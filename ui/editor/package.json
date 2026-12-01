@@ -12,10 +12,10 @@
     "spec:sync": "node tools/sync-spec.mjs --write"
   },
   "devDependencies": {
-    "dompurify": "3.4.18",
+    "dompurify": "3.5.0",
     "esbuild": "0.28.2",
-    "fast-check": "4.10.2",
-    "monaco-editor": "0.57.0",
+    "fast-check": "4.11.0",
+    "monaco-editor": "0.58.0",
     "monaco-vim": "0.4.4",
     "typescript": "7.0.2"
   },
