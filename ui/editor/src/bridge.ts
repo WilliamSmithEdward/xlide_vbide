@@ -4180,6 +4180,7 @@ export function demoTransport(): HostTransport {
           applyAttributesOnSave: message.applyAttributesOnSave !== false,
           theme: message.theme,
           vimMode: message.vimMode === true,
+          editorFontSize: message.editorFontSize,
         });
       }
       // The demo has no engine; answering the recase requests empty keeps a keystroke an

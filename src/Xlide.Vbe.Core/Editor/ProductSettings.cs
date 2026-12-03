@@ -73,6 +73,23 @@ public sealed record ProductSettings
     public bool VimMode { get; set; }
 
     /// <summary>
+    /// The size of the code text, in pixels (#184): the code editors and the designer's markup.
+    /// 13 is what the editor was fixed at before there was a setting. The panes around the code
+    /// keep their own sizes.
+    /// </summary>
+    [JsonPropertyName("editor.fontSize")]
+    public int EditorFontSize { get; set; } = DefaultEditorFontSize;
+
+    /// <summary>What <see cref="EditorFontSize"/> is until somebody changes it.</summary>
+    public const int DefaultEditorFontSize = 13;
+
+    /// <summary>The smallest code text offered: below it the glyphs stop being legible.</summary>
+    public const int MinimumEditorFontSize = 8;
+
+    /// <summary>The largest code text offered: above it a line holds too little to work in.</summary>
+    public const int MaximumEditorFontSize = 40;
+
+    /// <summary>
     /// The explorer's tree follows the editor: the module being worked on unfolds its procedures,
     /// the folders on the way to it open while the workbook's others fold (#23), and everything
     /// folds away when the last tab closes. Off leaves the tree entirely to the hand that opened
@@ -252,6 +269,11 @@ public sealed record ProductSettings
             ? "compact"
             : "comfy",
         FormatIndentSize = Math.Clamp(FormatIndentSize, 1, 8),
+        // Zero is a settings file that names the key with nothing usable in it, not a request
+        // for invisible text.
+        EditorFontSize = EditorFontSize <= 0
+            ? DefaultEditorFontSize
+            : Math.Clamp(EditorFontSize, MinimumEditorFontSize, MaximumEditorFontSize),
         DesignerGridSize = Math.Clamp(DesignerGridSize, 2, 24),
         DesignerSnap = DesignerSnap?.ToLowerInvariant() switch
         {

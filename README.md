@@ -99,6 +99,7 @@ native code, so Excel never loads a .NET runtime on its account.
   commands, and the mode in the status bar. `:w` saves the project and `:q` closes the tab. Ctrl
   shortcuts and the function keys keep their usual meaning, so F5 still runs and Ctrl+V still
   pastes. [docs/vim-mode.md](docs/vim-mode.md) has the keys and where it differs from Vim.
+- The size of the code text is yours to set: Editor font size in Settings, 8 to 40 pixels.
 - A Changes pane: what an agent, or you, changed in this project, in rounds, newest first, with
   the text from before kept so you can read it - and restored from: any round, one module or the
   whole project, or Reject everything since you last accepted. A restore is recorded as a round

@@ -22,6 +22,9 @@ public class ProductSettingsTests
         // The grid, at six points, which is what the editor's own Options dialog ships.
         Assert.Equal("grid", settings.DesignerSnap);
         Assert.Equal(6, settings.DesignerGridSize);
+
+        // The size the editor was fixed at before it became a setting (#184).
+        Assert.Equal(13, settings.EditorFontSize);
     }
 
     [Theory]
@@ -141,6 +144,33 @@ public class ProductSettingsTests
         var settings = ProductSettings.Parse($"{{ \"format.indentSize\": {asked} }}");
 
         Assert.Equal(kept, settings.FormatIndentSize);
+    }
+
+    /// <summary>
+    /// Zero and below are a file with nothing usable in the key, which reads as the default
+    /// rather than as the smallest size: nobody asks for invisible text.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 13)]
+    [InlineData(-4, 13)]
+    [InlineData(3, 8)]
+    [InlineData(8, 8)]
+    [InlineData(18, 18)]
+    [InlineData(40, 40)]
+    [InlineData(400, 40)]
+    public void TheEditorFontSizeIsClampedToItsLegalRange(int asked, int kept)
+    {
+        var settings = ProductSettings.Parse($"{{ \"editor.fontSize\": {asked} }}");
+
+        Assert.Equal(kept, settings.EditorFontSize);
+    }
+
+    [Fact]
+    public void TheEditorFontSizeRoundTrips()
+    {
+        var written = (ProductSettings.Default with { EditorFontSize = 18 }).ToJson();
+
+        Assert.Equal(18, ProductSettings.Parse(written).EditorFontSize);
     }
 
     [Theory]
