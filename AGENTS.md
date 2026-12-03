@@ -9,6 +9,21 @@ new dialog ID inherits another dialog's padding. Check computed spacing and the 
 appearance, including narrow windows and light/dark themes when relevant.
 
 <!-- repo-standards:begin. Copied from WilliamSmithEdward/repo-standards, templates/agents/AGENTS-block.md. Change it there; the weekly rescan fails a copy that differs. -->
+## Text that runs out of room
+
+A row, a label, a tab or a button keeps to one line and ends in an ellipsis when it runs out
+of room. It does not wrap. Give it `white-space: nowrap; overflow: hidden; text-overflow:
+ellipsis`, and make sure the flex or grid item holding it can shrink (`min-width: 0`). The
+whole text is then one hover away without any further work: `ui/editor/src/overflowtips.ts`
+answers every hover on the page, and gives whatever is actually cut a `title` with its full
+text. A `title` you set yourself is left alone, so set one only when it says more than the
+text does.
+
+Text wraps only where cutting it defeats it: an explanation (an empty pane's sentence about
+itself, a refusal, a dialog's description), a log or transcript, and code. Say so in a comment
+beside the rule. Check a new surface narrow, not only at the width you built it:
+`node tools\harness\overflow-tips.mjs` shows how to squeeze the page and read the line boxes.
+
 ## Releases, CI and security
 
 These rules are the same in every WilliamSmithEdward repository.

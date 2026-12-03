@@ -115,6 +115,7 @@ import { TestsPane } from "./testspane.js";
 import { defineThemes, preferredTheme, watchPreferredTheme } from "./theme.js";
 import { installTypingAutomation, type TypingAutomationHandle } from "./typing.js";
 import { VimModeController } from "./vimmode.js";
+import { installOverflowTips } from "./overflowtips.js";
 import { Workspace } from "./workspace.js";
 import { VBA_LANGUAGE_ID, registerVba } from "./vba.js";
 import { isImmediateModel } from "./immediateentry.js";
@@ -3172,6 +3173,11 @@ function toSuggestion(item: HostCompletionItem, range: monaco.Range): monaco.lan
 // One bundle, two documents: the editor surface, and the Object Browser palette the host
 // opens in its own floating window. The palette wants none of the editor's machinery -
 // no Monaco boot, no shell, no bridge - so it takes its own door before any of that starts.
+//
+// Both documents get the one thing every surface owes: whatever ends in an ellipsis says the
+// rest on hover (#193). A listener on the document, so it needs nothing either boot builds.
+installOverflowTips();
+
 const entry = new URLSearchParams(window.location.search).get("view") === "objbrowser"
   ? bootObjectBrowserPage
   : boot;

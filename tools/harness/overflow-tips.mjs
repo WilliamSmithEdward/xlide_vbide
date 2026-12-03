@@ -1,0 +1,118 @@
+/*
+ * One line and an ellipsis, with the whole text a hover away (#193).
+ *
+ * The surface's rule: a row, a label or a button keeps to one line and ends in an ellipsis when
+ * it runs out of room, and whatever is cut says the rest in a tooltip. Explanations are the
+ * exception and still wrap - an empty pane's sentence about itself, a refusal, a log.
+ *
+ * WHAT IS MEASURED IS THE PAINT. Text only wraps where there is no room, so the page is squeezed
+ * first: the shell to 620 pixels and the side docks to 150. Then a finding's message is read as
+ * the boxes the browser laid out for it - one line box, or more than one - and the tooltip as
+ * the `title` on the element after a real `pointerover`, which is the event the helper listens
+ * for (ui/editor/src/overflowtips.ts). The squeeze is put back in `finally`.
+ *
+ * Seen to fail before trusting it: with the stylesheet's `.row .message` rule taken out, the
+ * first check answers "3 line(s)" (2026-12-03).
+ *
+ * Needs findings to draw, so it runs against the rename fixture, which deliberately does not
+ * compile:
+ *   node tools\harness\overflow-tips.mjs
+ */
+import { open, reporter, wait, waitFor } from "./xlide-api.mjs";
+
+const api = await open();
+const { check, done } = reporter();
+
+const squeeze = `(() => {
+  document.getElementById("shell").style.right = Math.max(0, innerWidth - 620) + "px";
+  for (const id of ["dock-left", "dock-right"]) {
+    document.getElementById(id)?.style.setProperty("--dock-size", "150px");
+  }
+  window.dispatchEvent(new Event("resize"));
+  return true;
+})()`;
+
+const release = `(() => {
+  document.getElementById("shell").style.right = "";
+  for (const id of ["dock-left", "dock-right"]) {
+    document.getElementById(id)?.style.removeProperty("--dock-size");
+  }
+  window.dispatchEvent(new Event("resize"));
+  return true;
+})()`;
+
+// The first finding's message: its text, how many lines it was laid out on, whether it is cut,
+// and what a hover leaves in its title.
+const message = (hover) => `(() => {
+  const el = document.querySelector("#dock-bottom .row:not(.bookmark-row) .message, .row:not(.bookmark-row) .message");
+  if (!el) { return null; }
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+  ${hover ? 'el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));' : ""}
+  return { text: el.textContent, lines, clipped: el.scrollWidth > el.clientWidth + 1,
+    title: el.getAttribute("title"), ours: el.dataset.overflowTip !== undefined };
+})()`;
+
+const statusBar = `(() => {
+  const bar = document.getElementById("status");
+  const tops = new Set([...bar.children].filter((one) => one.getClientRects().length > 0)
+    .map((one) => Math.round(one.getBoundingClientRect().top)));
+  return { rows: tops.size, height: Math.round(bar.getBoundingClientRect().height) };
+})()`;
+
+// An element that clips AND already explains itself: a title the helper did not write.
+const foreign = `(() => {
+  const probe = document.createElement("div");
+  probe.id = "overflow-tips-probe";
+  probe.title = "said by somebody else";
+  probe.style.cssText = "position:fixed;left:0;top:0;width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+  probe.textContent = "a text much longer than forty pixels can hold";
+  document.body.appendChild(probe);
+  probe.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+  const answer = { title: probe.title, ours: probe.dataset.overflowTip !== undefined };
+  probe.remove();
+  return answer;
+})()`;
+
+try {
+  await api.ask(`(() => { xlideBridge.shell.docks.reveal("problems"); return true; })()`);
+  await waitFor("a finding to be drawn", async () => (await api.ask(message(false))) !== null);
+
+  const roomy = await api.ask(statusBar);
+
+  await api.ask(squeeze);
+  await wait(500);
+
+  const cut = await api.ask(message(false));
+  check("a finding's message keeps to one line when the pane is narrow",
+    cut.lines === 1, `${cut.lines} line(s) for ${JSON.stringify(cut.text.slice(0, 60))}`);
+  check("and is cut there, which is what the tooltip is for",
+    cut.clipped === true, `scroll width against client width says clipped=${cut.clipped}`);
+  const hovered = await api.ask(message(true));
+  check("a hover gives the cut message its whole text",
+    hovered.ours === true && hovered.title === hovered.text.replace(/\s+/g, " ").trim(),
+    `title ${JSON.stringify((hovered.title ?? "").slice(0, 60))}`);
+
+  const squeezedBar = await api.ask(statusBar);
+  check("the status bar stays one row however long the procedure's name",
+    squeezedBar.rows === 1 && squeezedBar.height === roomy.height,
+    `${squeezedBar.rows} row(s), ${squeezedBar.height}px against ${roomy.height}px with room`);
+
+  const other = await api.ask(foreign);
+  check("a title somebody else wrote is left alone",
+    other.title === "said by somebody else" && other.ours === false, JSON.stringify(other));
+
+  await api.ask(release);
+  await wait(500);
+
+  // With room again, the same hover takes the tooltip back - if the message now fits.
+  const wide = await api.ask(message(true));
+  check("and with room again the tooltip goes, or still says the whole text",
+    wide.clipped ? wide.title === wide.text.replace(/\s+/g, " ").trim() : wide.title === null,
+    `clipped=${wide.clipped}, title ${JSON.stringify(wide.title)}`);
+} finally {
+  await api.ask(release).catch(() => { });
+}
+
+process.exitCode = done();

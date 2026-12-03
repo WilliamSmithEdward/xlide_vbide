@@ -101,6 +101,25 @@ window. Dead properties after a layout change are worth grepping for; they fail 
 **Elements that swap must share a cell.** The editor area and the empty-workspace view are
 mutually exclusive and must occupy the same space, or swapping them moves everything else.
 
+## One line, an ellipsis, and the rest on hover
+
+**Whether text is cut is a fact about a width nobody knows when the row is built** (#193). A
+finding's message wrapped to three lines in a narrow dock, a filter chip's count broke under
+its icon, and the status bar grew a second row under a long procedure name, while forty other
+row kinds already clipped with an ellipsis and three of those said nothing on hover. Setting a
+`title` in each renderer would have meant ninety call sites, most of them writing a tooltip
+that repeats text already fully visible. One capturing `pointerover` listener asks the
+question when it has an answer: is this element, or one just above it, styled to end in an
+ellipsis, and is its `scrollWidth` past its `clientWidth`? If so it gets its own text as a
+`title`, marked as ours so it can be taken back once the text fits, and a title somebody else
+wrote is never replaced.
+
+**Measure wrapping as line boxes, with the page squeezed.** The first scan of the live page
+found nothing, because at the width the developer builds at nothing wraps. Squeezing the shell
+to 620 pixels and the side docks to 150, then walking every text node and counting the
+distinct tops of its client rectangles, listed thirteen kinds in one pass. Most were
+explanations, which are left to wrap on purpose.
+
 ## Drag and drop that a person can aim
 
 **Guessing intent from pointer position does not survive real geometry.** The first drop
