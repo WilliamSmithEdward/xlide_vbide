@@ -8,7 +8,6 @@ cards receive 16px padding through `.modal-card[role="alertdialog"]`. Do not ass
 new dialog ID inherits another dialog's padding. Check computed spacing and the actual live
 appearance, including narrow windows and light/dark themes when relevant.
 
-<!-- repo-standards:begin. Copied from WilliamSmithEdward/repo-standards, templates/agents/AGENTS-block.md. Change it there; the weekly rescan fails a copy that differs. -->
 ## Text that runs out of room
 
 A row, a label, a tab or a button keeps to one line and ends in an ellipsis when it runs out
@@ -24,6 +23,7 @@ itself, a refusal, a dialog's description), a log or transcript, and code. Say s
 beside the rule. Check a new surface narrow, not only at the width you built it:
 `node tools\harness\overflow-tips.mjs` shows how to squeeze the page and read the line boxes.
 
+<!-- repo-standards:begin. Copied from WilliamSmithEdward/repo-standards, templates/agents/AGENTS-block.md. Change it there; the weekly rescan fails a copy that differs. -->
 ## Releases, CI and security
 
 These rules are the same in every WilliamSmithEdward repository.
