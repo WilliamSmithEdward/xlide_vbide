@@ -133,6 +133,20 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   lenses or 7,200, at 17 to 30 ms a count; the editor's zone per lens line adds about 1 ms to a
   keystroke at 1,250 lens lines and 5 ms at 7,200, the 64,803-line module.
 
+- **The native editor gets its own arrangement back** (2026-12-03, #191, reported by
+  @yarecky1). A session hides the editor's Project Explorer, Properties and Immediate windows
+  and every toolbar, and the editor saved that as its own when Office closed, so turning the
+  add-in off left an editor with nothing in it. A session now writes down what was showing
+  before it hides anything (`nativeLayout` in `ui-state.json`, and on `doctor`) and shows it
+  again when it stops: Office closing, the Add-In Manager unloading it, a cancelled shutdown's
+  revival. The host saves its arrangement after it tells its add-ins, so the next editor opened
+  without the add-in is the one the developer had. `NativeLayout.Begin` decides which account
+  wins when the record and the editor disagree: after a restore the editor is the truth, after
+  a session that died the record is kept, and an editor an earlier version emptied is taken to
+  be the shipped arrangement (Project Explorer, Properties, the Standard toolbar).
+  - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
+    is docked back into the main window, which need not be the place it had.
+
 - **Vim mode** (2026-11-28, #173, requested by u/CptBadAss2016 on Reddit). Vim's modes and keys
   in the code editors, behind `editor.vimMode`, off by default. The keymap is monaco-vim 0.4.4
   (MIT; CodeMirror's Vim emulation over an adapter), bundled against the page's own Monaco; what

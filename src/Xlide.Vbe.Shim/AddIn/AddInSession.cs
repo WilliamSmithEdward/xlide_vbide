@@ -1614,6 +1614,10 @@ internal sealed partial class AddInSession : IDisposable
         // Now rather than at start-up. The editor answers that these windows are visible before
         // it has created them, so hiding one then closes something with no window behind it and
         // there is nothing to identify afterwards.
+        //
+        // And what is about to be hidden is written down first, so a session that stops can
+        // put the editor's own arrangement back (#191).
+        RememberNativeLayout();
         HideReplacedWindows();
         HideNativeToolbars();
         PrepareLocalsGhost();
@@ -13679,6 +13683,11 @@ internal sealed partial class AddInSession : IDisposable
 
         RestoreLocalsPalette();
         RestoreWatchPalette();
+
+        // The windows and toolbars this session hid come back, after the palettes are the
+        // editor's again. A host shutting down saves its arrangement after this, so an editor
+        // opened without the add-in is the one the developer had (#191).
+        RestoreNativeLayout();
 
         _typeLibraries?.Dispose();
         _typeLibraries = null;

@@ -3684,7 +3684,8 @@ internal sealed partial class AddInSession
                         EngineUp: _analysis?.IsReady == true,
                         GhostReadersUp: _ghostReaders is not null,
                         SurfaceReady: _surfaceShown,
-                        Findings: [.. findings]),
+                        Findings: [.. findings],
+                        NativeLayout: _nativeLayout),
                     DebugJsonContext.Default.DebugDoctorReply);
             }
 
