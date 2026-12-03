@@ -27,8 +27,10 @@ const BEFORE = [
   "End Sub",                                  // 7
   "",                                         // 8
   "Public Sub Fill()",                        // 9
-  "    Debug.Print New Collection.Count",     // 10
-  "End Sub",                                  // 11
+  "    Dim held As Collection",               // 10
+  "    Set held = New Collection",            // 11
+  "    Debug.Print held.Count",               // 12
+  "End Sub",                                  // 13
 ];
 
 async function hostText() {

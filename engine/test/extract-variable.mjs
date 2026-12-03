@@ -96,7 +96,9 @@ const object = await extract([
     'Option Explicit',
     '',
     'Public Sub Fill()',
-    '    Debug.Print New Collection.Count',
+    '    Dim held As Collection',
+    '    Set held = New Collection',
+    '    Debug.Print held.Count',
     'End Sub',
 ], 'New Collection', 'items');
 
