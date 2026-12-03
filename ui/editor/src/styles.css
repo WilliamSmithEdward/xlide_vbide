@@ -4249,6 +4249,55 @@ body.objbrowser-page #objbrowser-card {
   font-size: 12px;
 }
 
+/* ONE LINE, AND AN ELLIPSIS (#193). A finding's message wrapped to three lines in a narrow dock
+   and each row was a different height, so the list could not be scanned. The whole message is
+   one hover away (overflowtips.ts), and one click away in the editor it points at. The body
+   must be allowed to shrink or the text never meets its own edge. */
+.row .body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Not a bookmark's row: that one shows a line of code and keeps its spaces (white-space: pre). */
+.row:not(.bookmark-row) .message,
+.row .where {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The same rule for the small things that wrapped when a pane ran out of room: a filter chip's
+   count broke under its icon, a button's label broke in two, and the status bar grew a second
+   line when a procedure's name was long. Explanations are left to wrap on purpose - an empty
+   pane's sentence about itself, a refusal, a log - because cutting one short defeats it. */
+.tests-filter,
+.search-widget-run,
+.panel-empty-act {
+  white-space: nowrap;
+}
+
+.panel-empty-act {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Not Vim's line, which sets its own spacing (white-space: pre). */
+#status > span:not(#status-vim) {
+  white-space: nowrap;
+}
+
+#status-position {
+  flex: 0 0 auto;
+}
+
+#status-module,
+#status-procedure {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Decoration classes referenced from bridge.ts. Monaco applies them to lines and to the glyph
    margin, so they must exist in the bundled stylesheet rather than in the theme JSON. */
 
