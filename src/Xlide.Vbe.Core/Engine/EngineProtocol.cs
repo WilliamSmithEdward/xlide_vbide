@@ -166,7 +166,13 @@ public sealed record EngineCodeAction(
     [property: JsonPropertyName("command")] string? Command = null,
 
     /// <summary>The command's arguments, in the order the add-in's handler reads them.</summary>
-    [property: JsonPropertyName("arguments")] string[]? Arguments = null);
+    [property: JsonPropertyName("arguments")] string[]? Arguments = null,
+
+    /// <summary>
+    /// Why the engine withholds this fix, when it does: it tried the fix on a copy of the text
+    /// and the copy had an error the module does not have (#187). Null on a fix to offer.
+    /// </summary>
+    [property: JsonPropertyName("refused")] string? Refused = null);
 
 /// <summary>The quick fixes offered over a span.</summary>
 public sealed record EngineCodeActions(

@@ -796,7 +796,13 @@ public sealed record SurfaceCodeAction(
     /// edit can do.
     /// </summary>
     [property: JsonPropertyName("command")] string? Command = null,
-    [property: JsonPropertyName("arguments")] string?[]? Arguments = null);
+    [property: JsonPropertyName("arguments")] string?[]? Arguments = null,
+    /// <summary>
+    /// Why this fix is WITHHELD, when it is (#187): the engine tried it on a copy of the text
+    /// and it left an error the module does not have. The page lists it as withheld with this
+    /// reason and never offers it. Null on a fix to offer.
+    /// </summary>
+    [property: JsonPropertyName("refused"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refused = null);
 
 /// <summary>
 /// One analyzer rule for the rules modal: its stable code, its words, its default severity, and

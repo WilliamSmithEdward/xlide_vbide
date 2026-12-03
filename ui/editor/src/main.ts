@@ -1094,7 +1094,9 @@ function boot(): void {
     const word = model.getWordAtPosition({ lineNumber: line, column });
     const start = model.getOffsetAt({ lineNumber: line, column: word?.startColumn ?? column });
     const end = model.getOffsetAt({ lineNumber: line, column: word?.endColumn ?? column });
-    const offered = await bridge.requestCodeActions(start, end, { module, project });
+    // A fix the engine's dry run withheld is not an entry in this menu either (#187).
+    const offered = (await bridge.requestCodeActions(start, end, { module, project }))
+      .filter((action) => !action.refused);
     return offered.map((action) => ({
       title: action.title,
       run: () => {
@@ -2029,7 +2031,7 @@ function boot(): void {
       }
 
       // Both questions at once: the fixes for what is flagged here, and the refactorings' verdicts.
-      const [offered, verdicts] = await Promise.all([
+      const [answered, verdicts] = await Promise.all([
         markers.length === 0
           ? Promise.resolve<HostCodeAction[]>([])
           : bridge.requestCodeActions(
@@ -2039,6 +2041,17 @@ function boot(): void {
           ? Promise.resolve<(string | null)[] | null>([])
           : bridge.requestRefactorings(offers.map((one) => one.candidate)),
       ]);
+
+      /*
+       * A FIX THE ENGINE TRIED AND WOULD NOT STAND BEHIND is withheld, like a refactoring its
+       * planner refuses (#187). The engine applies each fix to a copy of the text and analyses
+       * the copy; one that leaves an error the module does not have arrives with the reason
+       * instead of being dropped, so the absence has an account the api can read.
+       */
+      const offered = answered.filter((action) => !action.refused);
+      const refusedFixes: Withheld[] = answered
+        .filter((action) => !!action.refused)
+        .map((action) => ({ title: action.title, refused: action.refused as string }));
 
       const actions: monaco.languages.CodeAction[] = offered.map((action) => {
         const start = model.getPositionAt(action.start);
@@ -2089,7 +2102,7 @@ function boot(): void {
       // in the order the shapes were read; what it would refuse is withheld with the planner's own
       // words; and an unanswered request withholds everything, because an entry nobody vouched
       // for is the thing this exists to stop.
-      const withheld: Withheld[] = [];
+      const withheld: Withheld[] = [...refusedFixes];
       offers.forEach((offer, at) => {
         const verdict = verdicts === null || at >= verdicts.length ? UNANSWERED : verdicts[at];
         if (verdict === null) {

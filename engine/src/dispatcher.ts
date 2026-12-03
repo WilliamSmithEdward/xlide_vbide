@@ -27,6 +27,7 @@ import {
 import { analyzerInputFor } from './analyzerInput.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
 import { codeActionsFor } from './codeActions';
+import { applyFixEdits, errorCounts, isDryRunnable, refusalFor } from './fixDryRun';
 import { completionsFor } from './completion';
 import { codeObjectsFor } from './codeObjects';
 import { forgetProjectWords, outlineFor, projectWordsFor } from './outline';
@@ -60,6 +61,7 @@ import {
     type AnalysisRulePayload,
     type AnalysisRulesResult,
     type CodeActionParams,
+    type CodeActionPayload,
     type CodeActionResult,
     type RefactoringsParams,
     type RefactoringsResult,
@@ -676,6 +678,7 @@ export class Dispatcher {
         for (const key of [...this.lastAnalysis.keys()]) {
             if (key.startsWith(prefix) && !present.has(key.slice(prefix.length))) {
                 this.lastAnalysis.delete(key);
+                this.dropDryRuns(key);
                 this.semanticMemo.delete(key);
                 this.outlineMemo.delete(key);
                 this.liveSources.delete(key);
@@ -736,6 +739,7 @@ export class Dispatcher {
         for (const key of this.lastAnalysis.keys()) {
             if (key.startsWith(prefix)) {
                 this.lastAnalysis.delete(key);
+                this.dropDryRuns(key);
             }
         }
 
@@ -1129,9 +1133,137 @@ export class Dispatcher {
             return { actions: [] };
         }
 
-        return {
-            actions: codeActionsFor(source, analysed, { start: params.start, end: params.end }),
+        const actions = codeActionsFor(source, analysed, { start: params.start, end: params.end });
+        return { actions: this.withDryRuns(params, source, actions) };
+    }
+
+    /**
+     * What each fix's dry run said, per module, for the text it was run on. A lightbulb asks
+     * again on every caret move, and the answer for a fix cannot change while the text has not.
+     */
+    private readonly dryRuns = new Map<string, {
+        source: string;
+        before: ReadonlyMap<string, number> | null;
+        verdicts: Map<string, string | null>;
+        /** The analyzer document the copies are analysed under, kept so it can be forgotten. */
+        dryKey: string;
+    }>();
+
+    /**
+     * The longest module a fix is tried in, in characters: about five thousand lines.
+     *
+     * This process answers one request at a time, so a dry run is time completion and hover
+     * wait. Measured on generated modules with the bundle (2026-12-03), first lightbulb on a
+     * module and then the one after an edit elsewhere in it: 54 and 16 ms at 460 lines, 91 and
+     * 39 ms at 1,800, 180 and 94 ms at 4,500. The same question asked again of unchanged text
+     * is under a millisecond. Before the dry-run document was kept, 18,000 lines cost 1.5
+     * seconds and 72,000 cost 21. Past this limit a fix is offered untried, as every fix was
+     * before there was a dry run.
+     */
+    private static readonly DryRunLimit = 120_000;
+
+    /** Forgets a module's dry runs, and the analyzer document they were made under. */
+    private dropDryRuns(key: string): void {
+        const memo = this.dryRuns.get(key);
+        if (memo) {
+            this.analysis.handle({ kind: 'forget', docKey: memo.dryKey });
+            this.dryRuns.delete(key);
+        }
+    }
+
+    /**
+     * Tries each fix on a copy of the text and marks the ones that would leave a new error
+     * (fixDryRun.ts has the rule and the reason).
+     *
+     * UNDER ITS OWN DOCUMENT KEY. The analyzer keeps its incremental state and its last answer
+     * per document, and a dry run through the module's own key would leave both describing
+     * text nobody has: the next keystroke's analysis would start from the fixed copy. Errors
+     * only, on both sides of the comparison, so the two are counted by the same pass.
+     *
+     * AND THAT DOCUMENT IS KEPT between requests, which is what makes this affordable. The
+     * text as it stands is analysed first and each fixed copy after it, so the copy differs
+     * from what the analyzer last saw by one fix, and the next request's text by a keystroke
+     * or two: the analyzer re-derives the procedures that changed and reuses the rest. Thrown
+     * away each time, every lightbulb on a line with a squiggle cost two whole passes.
+     *
+     * A dry run that cannot be made - no request to model it on, the analyzer threw - says
+     * nothing, and the fix is offered as it always was. Withholding is for a fix seen to break
+     * something, never for one that could not be checked.
+     */
+    private withDryRuns(params: CodeActionParams, source: string, actions: CodeActionPayload[]): CodeActionPayload[] {
+        if (!actions.some(isDryRunnable)) {
+            return actions;
+        }
+
+        const key = liveKey(params.projectId, params.moduleName);
+        const template = this.lastAnalysis.get(key)?.request;
+        if (!template || source.length > Dispatcher.DryRunLimit) {
+            return actions;
+        }
+
+        const dryKey = `${template.docKey}\0dry-run`;
+        let memo = this.dryRuns.get(key);
+        if (memo?.source !== source) {
+            memo = { source, before: null, verdicts: new Map(), dryKey };
+            this.dryRuns.set(key, memo);
+        }
+
+        const errorsOf = (text: string): readonly VbaModuleAnalysisDiagnostic[] | null => {
+            const response = this.analysis.handle({
+                ...template,
+                requestId: this.nextRequestId++,
+                docKey: dryKey,
+                source: text,
+                errorsOnly: true,
+                // NO CARET. The request this is modelled on is the live one, which names the
+                // caret so a half-typed expression's complaints are held back while it is
+                // typed. A fix is asked for with the caret on the very line it edits, so the
+                // error the fix would leave was being held back too, and every dry run in the
+                // live product passed (found by the live suite, never by the engine's).
+                activeIncompleteExpressionOffset: undefined,
+                // The project as it stands NOW. The request copied from was made when the
+                // squiggle was drawn, and a generation the analyzer has moved past is answered
+                // with a request for a seed rather than with findings.
+                generation: this.generations.get(params.projectId),
+            });
+
+            if (response?.kind !== 'result') {
+                // Said once per text, where the host's log will carry it: a dry run that could
+                // not be made offers the fix as before, and that must not be a silent state.
+                process.stderr.write(`fix dry run: ${params.moduleName} could not be analysed `
+                    + `(${response?.kind ?? 'no answer'}${response?.kind === 'error' ? `: ${response.message}` : ''}); `
+                    + 'its fixes are offered untried\n');
+                return null;
+            }
+
+            return response.diagnostics;
         };
+
+        return actions.map((action) => {
+            if (!isDryRunnable(action)) {
+                return action;
+            }
+
+            const identity = JSON.stringify([action.title, action.edits]);
+            let refused = memo.verdicts.get(identity);
+
+            if (refused === undefined) {
+                if (memo.before === null) {
+                    const standing = errorsOf(source);
+                    if (standing === null) {
+                        return action;
+                    }
+
+                    memo.before = errorCounts(standing);
+                }
+
+                const after = errorsOf(applyFixEdits(source, action.edits));
+                refused = after === null ? null : refusalFor(action, memo.before, after);
+                memo.verdicts.set(identity, refused);
+            }
+
+            return refused === null ? action : { ...action, isPreferred: false, refused };
+        });
     }
 
     /**

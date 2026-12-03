@@ -393,6 +393,11 @@ export interface HostCodeAction {
    */
   command?: string | null;
   arguments?: (string | null)[] | null;
+  /**
+   * Why this fix is WITHHELD, when it is (#187): the engine tried it on a copy of the text and
+   * it would leave an error the module does not have. Never offered; listed with this reason.
+   */
+  refused?: string | null;
 }
 
 /**
