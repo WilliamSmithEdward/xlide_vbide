@@ -8553,14 +8553,34 @@ internal sealed partial class AddInSession : IDisposable
                     // defect the project identity exists to prevent (2026-08-07).
                     action.Command is null
                         ? action.Arguments
-                        : WithProject(action.Arguments, DisplayFromProjectId(projectId)))),
+                        : WithProject(action.Arguments, DisplayFromProjectId(projectId)),
+                    // The engine's dry run said this one would leave a new error. It still
+                    // travels, so the page can say what it did not offer and why.
+                    action.Refused)),
                     .. AttributeCodeActions(module, projectId, source, start, end),
                     .. PredeclareCodeActions(module, projectId, source, start, end)];
             },
             (surface, actions) => surface.ShowCodeActions(requestId, actions),
-            actions => $"{actions.Length} fix(es)",
+            DescribeFixes,
             forModule,
             forSource);
+    }
+
+    /// <summary>
+    /// The log's line for a lightbulb's fixes: how many, and each one the engine's dry run
+    /// withheld with the start of its reason, so a fix that did not appear can be explained
+    /// from the log alone.
+    /// </summary>
+    private static string DescribeFixes(SurfaceCodeAction[] actions)
+    {
+        var withheld = actions
+            .Where(one => one.Refused is not null)
+            .Select(one => $"'{one.Title}': {(one.Refused!.Length <= 110 ? one.Refused : one.Refused[..107] + "...")}")
+            .ToArray();
+
+        return withheld.Length == 0
+            ? $"{actions.Length} fix(es)"
+            : $"{actions.Length - withheld.Length} fix(es); withheld {string.Join("; ", withheld)}";
     }
 
     /// <summary>

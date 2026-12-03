@@ -504,6 +504,14 @@ export interface CodeActionPayload {
 
     /** The command's arguments, in the order the host's handler reads them. */
     arguments?: readonly string[];
+
+    /**
+     * Why this fix is WITHHELD, when it is: it was applied to a copy of the text, the copy was
+     * analysed, and it would leave an error the module does not have now (#187). The action
+     * still travels, so the surface can say what was not offered and why instead of showing a
+     * lightbulb with an entry missing and no account of it. Absent on a fix that may be offered.
+     */
+    refused?: string;
 }
 
 export interface CodeActionResult {
