@@ -133,6 +133,14 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   lenses or 7,200, at 17 to 30 ms a count; the editor's zone per lens line adds about 1 ms to a
   keystroke at 1,250 lens lines and 5 ms at 7,200, the 64,803-line module.
 
+- **A closed editor stays closed through a Save As** (2026-12-03, #190, reported by
+  @indepndnt). With the editor's window closed and the Immediate panel showing, the host's poll
+  keeps publishing the tab list; a Save As in Excel renames every tab in it, the page asks for
+  one to be activated, and showing the native pane showed the whole editor, a second after the
+  save. A request that arrives while the window is closed now reaches the surface and leaves
+  the native pane alone. `Test-SaveAsKeepsEditorClosed.ps1` is the last step of the live
+  gate.
+
 - **Vim mode** (2026-11-28, #173, requested by u/CptBadAss2016 on Reddit). Vim's modes and keys
   in the code editors, behind `editor.vimMode`, off by default. The keymap is monaco-vim 0.4.4
   (MIT; CodeMirror's Vim emulation over an adapter), bundled against the page's own Monaco; what

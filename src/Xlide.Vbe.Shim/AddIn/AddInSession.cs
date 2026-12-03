@@ -1290,7 +1290,28 @@ internal sealed partial class AddInSession : IDisposable
             // when the native pane underneath was already this module and nothing else moves.
             _activeDesignerTab = null;
             _activeHistoryTab = null;
-            if (ShowModule(component, project) is { } missing)
+
+            /*
+             * WITH THE EDITOR'S WINDOW CLOSED, THIS IS NOT THE DEVELOPER ASKING (#190).
+             *
+             * Nobody can click a tab on a page that is not on screen, so a request that arrives
+             * then is the page keeping its own strip in order: a tab list went out that named no
+             * active module it holds text for, and it asked for one. That happens whenever the
+             * list changes behind a closed editor - and saving the file under a new name
+             * renames every tab in it. Showing a native pane is what brings the editor's window
+             * back, so a Save As in Excel reopened an editor the developer had closed, a second
+             * after the save (the Immediate panel keeps the poll that publishes the list alive).
+             *
+             * The page still gets its text; the native editor is left exactly as it was closed.
+             */
+            var windowClosed = _frame != 0 && !Win32.IsWindowVisible(_frame);
+            if (windowClosed)
+            {
+                Log.Info($"modules: {component} was asked for with the editor's window closed; "
+                    + "the surface takes it and the native pane is left alone");
+            }
+
+            if (ShowModule(component, project, native: !windowClosed) is { } missing)
             {
                 _editorSurface?.Notify(missing);
             }
@@ -12801,7 +12822,7 @@ internal sealed partial class AddInSession : IDisposable
     /// to the caller, so asking for a module that is not there and asking for one that is looked
     /// identical from outside. The same shape as the write route, found the same afternoon.
     /// </summary>
-    private string? ShowModule(string component, string? projectDisplay = null)
+    private string? ShowModule(string component, string? projectDisplay = null, bool native = true)
     {
         try
         {
@@ -12823,15 +12844,20 @@ internal sealed partial class AddInSession : IDisposable
                     + (projectDisplay is null ? string.Empty : $" in {projectDisplay}");
             }
 
-            pane.Invoke("Show");
+            // Showing a pane, or making one active, shows the editor's whole window with it.
+            // `native` is false for the one caller that must not: see ModuleRequested.
+            if (native)
+            {
+                pane.Invoke("Show");
 
-            try
-            {
-                _editor.SetObject("ActiveCodePane", pane);
-            }
-            catch (Exception ex)
-            {
-                Log.Info($"modules: {component} could not be made the active pane ({ex.GetType().Name})");
+                try
+                {
+                    _editor.SetObject("ActiveCodePane", pane);
+                }
+                catch (Exception ex)
+                {
+                    Log.Info($"modules: {component} could not be made the active pane ({ex.GetType().Name})");
+                }
             }
 
             if (_editorSurface?.Module != component || projectId is not null && _shownProject != projectId)
@@ -12866,7 +12892,13 @@ internal sealed partial class AddInSession : IDisposable
 
             // Activating the native pane moved keyboard focus onto it, and the developer is not
             // looking at it. Without this, the shortcut that switches module works exactly once.
-            _editorSurface?.Focus();
+            // Nothing moved it when the native pane was left alone, and there is no window
+            // on screen to take it.
+            if (native)
+            {
+                _editorSurface?.Focus();
+            }
+
             return null;
         }
         catch (Exception ex)
