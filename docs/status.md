@@ -133,6 +133,14 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   lenses or 7,200, at 17 to 30 ms a count; the editor's zone per lens line adds about 1 ms to a
   keystroke at 1,250 lens lines and 5 ms at 7,200, the 64,803-line module.
 
+- **A closed editor stays closed through a Save As** (2026-12-03, #190, reported by
+  @indepndnt). With the editor's window closed and the Immediate panel showing, the host's poll
+  keeps publishing the tab list; a Save As in Excel renames every tab in it, the page asks for
+  one to be activated, and showing the native pane showed the whole editor, a second after the
+  save. A request that arrives while the window is closed now reaches the surface and leaves
+  the native pane alone. `Test-SaveAsKeepsEditorClosed.ps1` is the last step of the live
+  gate.
+
 - **The native editor gets its own arrangement back** (2026-12-03, #191, reported by
   @yarecky1). A session hides the editor's Project Explorer, Properties and Immediate windows
   and every toolbar, and puts the form designer's Toolbox down, and the editor saved that as
@@ -171,6 +179,14 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Read through `ui.vim`; `vim.mjs` presses real keys (page-keys.mjs) and holds the project's
     module to the page through a Vim edit and its undo; `vimkeys.mjs` pins the key policy.
     [vim-mode.md](vim-mode.md).
+
+- **Editor font size** (2026-12-03, #184, reported by u/keith-kld on Reddit). The code text was
+  fixed at 13 pixels. `editor.fontSize` sets it, 8 through 40, from "Editor font size" in
+  Settings, for the code editors, a past version's tab and the designer's markup, and open
+  editors follow a change at once.
+  - Not done: the panes around the code (Explorer, Immediate, Locals, Problems, menus) keep
+    their sizes, which are fixed pixel values in `styles.css` with no root to scale from, and
+    page zoom stays off (`IsZoomControlEnabled`).
 
 ## What is not done
 

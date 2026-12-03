@@ -739,6 +739,7 @@ export class DesignerView {
       // creation-time measure is zero. The observer picks up the real box on mount, on group
       // moves, and on the splitter, the same way the group editors track their containers.
       automaticLayout: true,
+      fontSize: currentSettings().editorFontSize,
       // The language's own unit: four spaces per level, the printer's and the parser's.
       tabSize: 4,
       insertSpaces: true,
@@ -828,7 +829,10 @@ export class DesignerView {
 
     // The grid follows the SETTING, from wherever it was changed: this tab's switch, the
     // settings dialog, the api, another designer tab. One fact, several views of it.
-    this.unwatchSettings = onSettingsApplied(() => this.showGrid());
+    this.unwatchSettings = onSettingsApplied((next) => {
+      this.showGrid();
+      this.editor.updateOptions({ fontSize: next.editorFontSize });
+    });
     this.showGrid();
 
     this.request = deps.request;

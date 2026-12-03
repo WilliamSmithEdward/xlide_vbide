@@ -53,9 +53,16 @@ export interface EditorSettings {
   codeLens: boolean;
   /** Vim's modes and keys in the code editors (#173). Off unless asked for. */
   vimMode: boolean;
+  /** The size of the code text, in pixels: the code editors and the designer's markup (#184). */
+  editorFontSize: number;
   /** Ask GitHub for the newest release when the editor opens, once per Office session. */
   updateCheckOnStart: boolean;
 }
+
+/** The code text's size until somebody changes it, and the range the setting is held to. */
+export const DEFAULT_EDITOR_FONT_SIZE = 13;
+export const MIN_EDITOR_FONT_SIZE = 8;
+export const MAX_EDITOR_FONT_SIZE = 40;
 
 /** What ships: the companion editor's own defaults. */
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -74,6 +81,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   theme: "system",
   codeLens: true,
   vimMode: false,
+  editorFontSize: DEFAULT_EDITOR_FONT_SIZE,
   updateCheckOnStart: true,
 };
 
@@ -112,6 +120,8 @@ export function applySettings(next: IncomingSettings): void {
     theme: next.theme === "light" ? "light" : next.theme === "dark" ? "dark" : "system",
     codeLens: next.codeLens !== false,
     vimMode: next.vimMode === true,
+    editorFontSize: Math.min(MAX_EDITOR_FONT_SIZE, Math.max(MIN_EDITOR_FONT_SIZE,
+      Math.round(next.editorFontSize ?? DEFAULT_EDITOR_FONT_SIZE) || DEFAULT_EDITOR_FONT_SIZE)),
     updateCheckOnStart: next.updateCheckOnStart !== false,
   };
 

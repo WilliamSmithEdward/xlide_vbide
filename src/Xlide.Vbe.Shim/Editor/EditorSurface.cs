@@ -1913,7 +1913,8 @@ internal sealed class EditorSurface : IDisposable
                 settings.Theme,
                 settings.UpdateCheckOnStart,
                 settings.CodeLens,
-                settings.VimMode),
+                settings.VimMode,
+                settings.EditorFontSize),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -2852,6 +2853,10 @@ internal sealed class EditorSurface : IDisposable
                     var vimMode = document.RootElement.TryGetProperty("vimMode", out var vimValue)
                         ? vimValue.ValueKind is JsonValueKind.True
                         : held.VimMode;
+                    var fontSize = document.RootElement.TryGetProperty("editorFontSize", out var fontValue)
+                        && fontValue.TryGetInt32(out var fontAsked)
+                        ? fontAsked
+                        : held.EditorFontSize;
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -2877,6 +2882,7 @@ internal sealed class EditorSurface : IDisposable
                         UpdateCheckOnStart = checkForUpdates,
                         CodeLens = codeLens,
                         VimMode = vimMode,
+                        EditorFontSize = fontSize,
                     }).Normalized());
                     break;
                 }

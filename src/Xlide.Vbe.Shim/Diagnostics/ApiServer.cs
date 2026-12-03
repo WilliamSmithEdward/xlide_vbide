@@ -1221,7 +1221,9 @@ public sealed record DebugSettingsReply(
     /// <summary>Whether lenses are drawn above procedures.</summary>
     [property: JsonPropertyName("codeLens")] bool CodeLens = true,
     /// <summary>Whether the code editors take Vim's modes and keys.</summary>
-    [property: JsonPropertyName("vimMode")] bool VimMode = false);
+    [property: JsonPropertyName("vimMode")] bool VimMode = false,
+    /// <summary>The size of the code text, in pixels.</summary>
+    [property: JsonPropertyName("editorFontSize")] int EditorFontSize = 13);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(
