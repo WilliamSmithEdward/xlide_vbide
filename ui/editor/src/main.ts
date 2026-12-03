@@ -654,7 +654,7 @@ function boot(): void {
     renderLineHighlight: "line",
     renderWhitespace: "selection",
     fontFamily: '"Cascadia Mono", Consolas, "Courier New", monospace',
-    fontSize: 13,
+    fontSize: currentSettings().editorFontSize,
     // The width is the DEVELOPER'S choice, not a constant; the character is not a choice at all.
     //
     // Spaces, always: VBA's code store will not hold a tab, and expands any it is handed, so a
@@ -700,8 +700,14 @@ function boot(): void {
   // change. A developer who switches to spaces mid-session and finds the open module still
   // inserting tabs has been given a switch that half works.
   onSettingsApplied((next) => {
+    // The shared options too: an editor made after the change is built from them.
+    editorOptions.tabSize = next.formatIndentSize;
+    editorOptions.fontSize = next.editorFontSize;
     for (const editor of workspace.editors()) {
-      editor.updateOptions({ tabSize: next.formatIndentSize });
+      editor.updateOptions({ tabSize: next.formatIndentSize, fontSize: next.editorFontSize });
+    }
+    for (const view of historyViews.values()) {
+      view.editor.updateOptions({ fontSize: next.editorFontSize });
     }
   });
 

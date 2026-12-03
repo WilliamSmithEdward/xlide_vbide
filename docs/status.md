@@ -155,6 +155,14 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
     module to the page through a Vim edit and its undo; `vimkeys.mjs` pins the key policy.
     [vim-mode.md](vim-mode.md).
 
+- **Editor font size** (2026-12-03, #184, reported by u/keith-kld on Reddit). The code text was
+  fixed at 13 pixels. `editor.fontSize` sets it, 8 through 40, from "Editor font size" in
+  Settings, for the code editors, a past version's tab and the designer's markup, and open
+  editors follow a change at once.
+  - Not done: the panes around the code (Explorer, Immediate, Locals, Problems, menus) keep
+    their sizes, which are fixed pixel values in `styles.css` with no root to scale from, and
+    page zoom stays off (`IsZoomControlEnabled`).
+
 ## What is not done
 
 - **Not signed, and not going to be** (the owner, 2026-11-25). The installer carries no code

@@ -299,7 +299,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Whether lenses are drawn above procedures.</summary>
     [property: JsonPropertyName("codeLens")] bool CodeLens = true,
     /// <summary>Whether the code editors take Vim's modes and keys.</summary>
-    [property: JsonPropertyName("vimMode")] bool VimMode = false);
+    [property: JsonPropertyName("vimMode")] bool VimMode = false,
+    /// <summary>The size of the code text, in pixels.</summary>
+    [property: JsonPropertyName("editorFontSize")] int EditorFontSize = 13);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(

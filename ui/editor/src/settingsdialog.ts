@@ -4,7 +4,9 @@
  * writes each change through and echoes it back, and the dialog shows the echo.
  */
 
-import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
+import {
+  currentSettings, onSettingsApplied, MAX_EDITOR_FONT_SIZE, MIN_EDITOR_FONT_SIZE, type EditorSettings,
+} from "./settings.js";
 import { openModal } from "./modal.js";
 
 /** The rows, spelled the way the companion editor's own settings describe themselves. */
@@ -114,6 +116,14 @@ const OPTIONS = [
   // There is no "indent with tabs" here, and there cannot be a working one: VBA's code store
   // will not hold a tab, and expands any it is handed. Indentation is this many spaces, and
   // Backspace in a line's leading whitespace takes back a whole level of them.
+  {
+    key: "editorFontSize" as const,
+    kind: "number" as const,
+    label: "Editor font size",
+    description: "The size of the code text, in pixels. Applies to the code editors and the form designer's markup.",
+    min: MIN_EDITOR_FONT_SIZE,
+    max: MAX_EDITOR_FONT_SIZE,
+  },
   {
     key: "formatIndentSize" as const,
     kind: "number" as const,
