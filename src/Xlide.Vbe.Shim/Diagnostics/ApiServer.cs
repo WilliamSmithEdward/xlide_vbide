@@ -1343,7 +1343,12 @@ public sealed record DebugDoctorReply(
     [property: JsonPropertyName("engineUp")] bool EngineUp,
     [property: JsonPropertyName("ghostReadersUp")] bool GhostReadersUp,
     [property: JsonPropertyName("surfaceReady")] bool SurfaceReady,
-    [property: JsonPropertyName("findings")] string[] Findings);
+    [property: JsonPropertyName("findings")] string[] Findings,
+    /// <summary>
+    /// The native editor's windows and toolbars this session hid and will show again when it
+    /// stops (#191). Null before the session has hidden anything.
+    /// </summary>
+    [property: JsonPropertyName("nativeLayout")] Xlide.Vbe.Core.Editor.NativeLayout? NativeLayout = null);
 
 /// <summary>
 /// Everything a bug report needs, captured at one moment. Evidence gathered request by
