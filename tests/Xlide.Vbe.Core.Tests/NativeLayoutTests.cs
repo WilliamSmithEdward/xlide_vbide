@@ -40,7 +40,8 @@ public class NativeLayoutTests
     {
         var begun = NativeLayout.Begin(null, Nothing, earlierVersionRan: true);
 
-        Assert.Equal([NativeLayout.ProjectExplorer, NativeLayout.Properties], begun.Windows);
+        Assert.Equal([NativeLayout.ProjectExplorer, NativeLayout.Properties, NativeLayout.Toolbox], begun.Windows);
+        Assert.Equal([NativeLayout.ProjectExplorer, NativeLayout.Properties], begun.Docked);
         Assert.Equal([NativeLayout.StandardToolbar], begun.Toolbars);
         Assert.False(begun.Restored);
     }
@@ -89,6 +90,18 @@ public class NativeLayoutTests
 
         Assert.Equal([5, 6], begun.Windows);
         Assert.Equal(["Standard", "Debug"], begun.Toolbars);
+    }
+
+    [Fact]
+    public void AWindowPutDownLaterJoinsTheRecordOnce()
+    {
+        var layout = new NativeLayout([6, 7], [6, 7], ["Standard"], Restored: false);
+
+        var noted = layout.WithWindow(NativeLayout.Toolbox);
+
+        Assert.Equal([6, 7, 10], noted.Windows);
+        Assert.Same(noted, noted.WithWindow(NativeLayout.Toolbox));
+        Assert.Equal([6, 7], layout.Windows);
     }
 
     [Fact]

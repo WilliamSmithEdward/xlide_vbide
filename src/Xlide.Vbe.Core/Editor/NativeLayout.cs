@@ -13,7 +13,8 @@ namespace Xlide.Vbe.Core.Editor;
 /// in it and had to bring each window and toolbar back by hand.
 ///
 /// <see cref="Windows"/> are the editor's window types that were visible (vbext_WindowType: 3
-/// Watch, 4 Locals, 5 Immediate, 6 Project Explorer, 7 Properties). <see cref="Docked"/> are
+/// Watch, 4 Locals, 5 Immediate, 6 Project Explorer, 7 Properties, 10 the form designer's
+/// Toolbox). <see cref="Docked"/> are
 /// the ones of those that were docked in the main window, which matters only for the two the
 /// add-in floats. <see cref="Toolbars"/> are command bar names, the unlocalised ones.
 /// <see cref="Restored"/> says the last session to stop put all of it back, which is what makes
@@ -27,16 +28,23 @@ public sealed record NativeLayout(int[] Windows, int[] Docked, string[] Toolbars
     /// <summary>The Properties window, in the editor's window types.</summary>
     public const int Properties = 7;
 
+    /// <summary>
+    /// The form designer's Toolbox. The editor shows it only while a designer has the focus,
+    /// so "visible" here is its standing permission to appear, which is what the add-in takes
+    /// away when it puts it down.
+    /// </summary>
+    public const int Toolbox = 10;
+
     /// <summary>The one toolbar the editor shows until somebody changes that.</summary>
     public const string StandardToolbar = "Standard";
 
     /// <summary>
-    /// The editor as it ships: the Project Explorer and Properties docked, and the Standard
-    /// toolbar. What is assumed of an editor whose own arrangement an earlier version of this
+    /// The editor as it ships: the Project Explorer and Properties docked, the Toolbox there
+    /// for a designer, and the Standard toolbar. What is assumed of an editor whose own arrangement an earlier version of this
     /// add-in hid without recording.
     /// </summary>
     public static NativeLayout Factory { get; } =
-        new([ProjectExplorer, Properties], [ProjectExplorer, Properties], [StandardToolbar], Restored: false);
+        new([ProjectExplorer, Properties, Toolbox], [ProjectExplorer, Properties], [StandardToolbar], Restored: false);
 
     /// <summary>
     /// What a starting session must remember, given what was remembered and what the editor is
@@ -71,6 +79,10 @@ public sealed record NativeLayout(int[] Windows, int[] Docked, string[] Toolbars
             [.. remembered.Toolbars.Union(observed.Toolbars, StringComparer.OrdinalIgnoreCase)],
             Restored: false);
     }
+
+    /// <summary>This record with one more window to put back, or itself when it already has it.</summary>
+    public NativeLayout WithWindow(int type) =>
+        Windows.Contains(type) ? this : this with { Windows = [.. Windows.Append(type).Order()] };
 
     public string ToJson() => JsonSerializer.Serialize(this, NativeLayoutContext.Default.NativeLayout);
 

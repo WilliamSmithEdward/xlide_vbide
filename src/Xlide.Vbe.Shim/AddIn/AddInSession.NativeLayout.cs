@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
+using Xlide.Vbe.Shim.Editor;
 
 namespace Xlide.Vbe.Shim.AddIn;
 
@@ -54,6 +55,15 @@ internal sealed partial class AddInSession
             }
 
             _nativeLayout = NativeLayout.Begin(remembered, observed, EarlierVersionRan());
+
+            // A Toolbox put down before this session read anything (the boot sweep, an earlier
+            // session in this process) is owed back too, and one put down later says so.
+            if (NativeToolbox.WasPutDown)
+            {
+                _nativeLayout = _nativeLayout.WithWindow(NativeLayout.Toolbox);
+            }
+
+            NativeToolbox.PutDown = NoteToolboxPutDown;
             UserPreferences.WriteValue(UserStateStore.UiFile, NativeLayoutKey, _nativeLayout.ToJson());
 
             Log.Info("native layout: remembered windows ["
@@ -64,6 +74,30 @@ internal sealed partial class AddInSession
         catch (Exception ex)
         {
             Log.Error("native layout: the editor's arrangement could not be remembered", ex);
+        }
+    }
+
+    /// <summary>
+    /// The Toolbox was put down mid-session. It is not visible at start unless a designer has
+    /// the focus, so the reading at start cannot see it; the put-down itself is the evidence.
+    /// </summary>
+    private void NoteToolboxPutDown()
+    {
+        if (_nativeLayout is not { } layout || layout.Windows.Contains(NativeLayout.Toolbox))
+        {
+            return;
+        }
+
+        _nativeLayout = layout.WithWindow(NativeLayout.Toolbox);
+
+        try
+        {
+            UserPreferences.WriteValue(UserStateStore.UiFile, NativeLayoutKey, _nativeLayout.ToJson());
+            Log.Info("native layout: the Toolbox was put down, and is remembered with the rest");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("native layout: the Toolbox could not be added to the record", ex);
         }
     }
 
@@ -114,7 +148,7 @@ internal sealed partial class AddInSession
                 // The Object Browser (2) is left out on purpose: a remembered one came back
                 // blank at start-up, which is why it is put away in the first place.
                 if (window is null || type is not (WatchWindowType or LocalsWindowType or 5
-                    or NativeLayout.ProjectExplorer or NativeLayout.Properties)
+                    or NativeLayout.ProjectExplorer or NativeLayout.Properties or NativeLayout.Toolbox)
                     || shown.Contains(type) || !window.GetBool("Visible"))
                 {
                     continue;
@@ -181,6 +215,7 @@ internal sealed partial class AddInSession
         }
 
         _nativeLayout = null;
+        NativeToolbox.PutDown = null;
         var restored = true;
 
         try

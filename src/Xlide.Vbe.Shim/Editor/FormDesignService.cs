@@ -411,6 +411,7 @@ internal static partial class FormDesignService
                     if (toolWindow.GetInt32("Type") == 10 && toolWindow.GetBool("Visible"))
                     {
                         toolWindow.SetBool("Visible", false);
+                        NativeToolbox.NotePutDown();
                     }
                 }
             }

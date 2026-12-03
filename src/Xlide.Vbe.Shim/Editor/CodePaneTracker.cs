@@ -108,6 +108,7 @@ internal sealed class CodePaneTracker : IDisposable
         {
             Log.Info($"code panes: putting the boot toolbox down {standing:X}");
             Win32.ShowWindow(standing, 0);
+            NativeToolbox.NotePutDown();
         }
 
         Refresh();
@@ -312,6 +313,7 @@ internal sealed class CodePaneTracker : IDisposable
         {
             Log.Info($"window event: putting the toolbox down {windowEvent.Window:X} ({className})");
             Win32.ShowWindow(windowEvent.Window, 0);
+            NativeToolbox.NotePutDown();
         }
 
         // Moves are logged only for the editor's own windows. The hook hears the whole
