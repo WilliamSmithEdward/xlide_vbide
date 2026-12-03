@@ -1238,6 +1238,24 @@ if ($Live) {
         if ("$verdict" -notmatch 'PASS') { throw 'Test-CloseVbe.ps1 did not pass' }
         'three close and reopen cycles, Excel standing'
     }
+
+    # BEHIND IT, and for a reason of the same kind: this one saves the session's workbook under
+    # a new name in the temp folder, so the session holds a different file afterwards and
+    # nothing may share it. The editor is closed, the file saved as, and the editor must stay
+    # closed (#190); ~20 seconds.
+    Step 'a Save As leaves a closed editor closed' {
+        $excel = Find-DoorExcel
+        if (-not $excel) { throw 'no Excel to save a workbook in; the step before should have left one open' }
+
+        $answer = Invoke-Aimed $excel.Id {
+            powershell -NoProfile -ExecutionPolicy Bypass `
+                -File (Join-Path $repoRoot 'tools\harness\Test-SaveAsKeepsEditorClosed.ps1') 2>&1
+        }
+        $answer | Out-Host
+        $verdict = $answer | Select-String 'RESULT: (PASS|FAIL)' | Select-Object -Last 1
+        if ("$verdict" -notmatch 'PASS') { throw 'Test-SaveAsKeepsEditorClosed.ps1 did not pass' }
+        'the editor stayed closed, and opened again when asked'
+    }
 }
 
 if ($Deep) {

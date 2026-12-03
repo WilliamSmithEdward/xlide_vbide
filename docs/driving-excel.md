@@ -474,6 +474,7 @@ Also on the client, built from those: `waitUntilResponsive()` and `ask()`.
 | Close the editor window, the developer's own X click | `frame("close")`, then poll `state().frameVisible` |
 | Bring the editor window back | `frame("show")` |
 | Drive a cancelled shutdown and watch the session revive | `session("cancelledShutdown")`, then re-`discover()` for the revived port |
+| Does a Save As in Excel leave a CLOSED editor closed (#190). Brings the Immediate panel forward, closes the editor with SC_CLOSE, saves the workbook under a new name in the temp folder and reads the frame; it renames the session's workbook, so nothing shares the session after it | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\harness\Test-SaveAsKeepsEditorClosed.ps1` |
 | Run script in the page | `ask(script)` - see the trap below |
 | Reload the page and wait for it | `reload()` |
 | Put the arrangement back | `resetLayout()` |
