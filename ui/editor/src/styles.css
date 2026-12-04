@@ -74,6 +74,7 @@ body {
     --xl-editor-bg: #ffffff;
     --xl-border: #858590;
     --xl-accent: #005fb8;
+    --xl-badge-bg: #b3121a;
 
     --vscode-menu-background: #ffffff;
     --vscode-menu-foreground: #1b1b1f;
@@ -84,6 +85,8 @@ body {
     /* The dark theme's amber is 1.9:1 on white. The status colours below hold 5:1 or better even
        on a selected row's blue, which is where a chip or a glyph is often read. */
     --vscode-editorWarning-foreground: #7a4f00;
+    /* A Problems row's "i": without this it fell back to the dark theme's blue, 2.9:1 on white. */
+    --vscode-editorInfo-foreground: #005fb8;
     --vscode-problemsErrorIcon-foreground: #b3121a;
     --vscode-problemsWarningIcon-foreground: #7a4f00;
     --vscode-problemsInfoIcon-foreground: #005fb8;
@@ -1192,7 +1195,9 @@ span.prop-value.readonly {
   padding: 0 5px;
   border-radius: 8px;
   font-size: 11px;
-  background: var(--vscode-editorError-foreground, #f14c4c);
+  /* Darker than the error red the squiggles use: white on that is 3.6:1, short of what 11px
+     text needs. Light names its own, which was already dark enough. */
+  background: var(--xl-badge-bg, #c93c3c);
   color: #ffffff;
 }
 
@@ -2348,7 +2353,7 @@ body.live-resize .minimap {
   padding: 0 5px;
   border-radius: 8px;
   font-size: 11px;
-  background: var(--vscode-editorError-foreground, #f14c4c);
+  background: var(--xl-badge-bg, #c93c3c);
   color: #ffffff;
 }
 

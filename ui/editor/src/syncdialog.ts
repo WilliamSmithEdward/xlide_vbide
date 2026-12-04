@@ -393,6 +393,12 @@ export function openSyncDialog(
   // so the rows must not compete for the same stops.
   list.tabIndex = 0;
   list.addEventListener("keydown", (event) => {
+    // The list's own keys only. A key pressed on a row's checkbox bubbles up to here, and Space
+    // there ticked the SELECTED row instead of the one the checkbox belongs to.
+    if (event.target !== list) {
+      return;
+    }
+
     const items = plan?.items ?? [];
     if (items.length === 0) {
       return;
@@ -726,16 +732,24 @@ export function openSyncDialog(
 
     busy = false;
 
+    // AN ANSWER TO A QUESTION THAT HAS SINCE CHANGED IS NOT APPLIED. It names the folder it was
+    // planned against, and adopting that put the old project's folder back in the box after a
+    // project change had cleared it on purpose: the queued refresh then planned the new project
+    // against the old one's files, and Apply would have written or deleted them.
+    if (wanted) {
+      wanted = false;
+      await refresh();
+      return;
+    }
+
     if (typeof answer.error === "string") {
       plan = null;
+      // No plan, so no project's name over the empty list: the last plan's stayed in the title
+      // after a change of project whose own plan failed.
+      title.textContent = "Import and export";
       drawList();
       drawDiff();
       say(answer.error, "error");
-      if (wanted) {
-        wanted = false;
-        await refresh();
-      }
-
       return;
     }
 

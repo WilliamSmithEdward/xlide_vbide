@@ -158,6 +158,27 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **Answers that arrived late, and names without their project** (2026-12-04). Each was
+  reproduced against the old page, then the fix:
+  - Import and export: picking another project while a plan was being worked out put the
+    first project's folder back in the box, and the new project was planned against the
+    first one's files. An answer to a question that has since changed is now discarded.
+    Space on a row's checkbox ticked the selected row, not that one.
+  - Explorer: Enter on a module row opened by bare name, so with two workbooks open it
+    opened the shown workbook's module of that name.
+  - Panes: a pane dropped on a neighbour's edge, out of a group that held nothing else,
+    joined the neighbour's tabs (the target was a path read after the removal renumbered
+    the tree). A drag released over nothing left the tab in the last strip it crossed.
+    `pane-drag-page-probe.mjs` holds both, in the gate's headless probes.
+  - Changes: the comparison being read was replaced by the idle hint on the next re-read,
+    which follows every write. A re-read asked for while one was in flight was dropped, so a
+    file picked then listed the other file's rounds.
+  - Problems and Tests: "Current Module" went blank when the last tab closed and came back
+    as All Modules.
+  - Light theme: an info row's "i" in Problems was the dark theme's blue, 2.9:1. The red
+    count badges are darker in dark, 5:1 under white where they were 3.6:1.
+  - Not done: a count badge on an inactive pane tab is dimmed with the tab and reads about
+    4:1 in light. `theme.mjs` reports it only when a count is showing.
 - **Page defects from a read of the stylesheet and the dialogs** (2026-12-04). In the light
   theme the form designer's Toolbox, its grid, snap and tab-order buttons and the collapse
   chevrons were #1b1b1f on #1e1e1e, 1.03:1: they read three variables (`--xl-editor-bg`,
