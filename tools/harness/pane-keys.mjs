@@ -78,6 +78,8 @@ const typed = await ask(`(() => {
   const input = ${field};
   if (!input) { return JSON.stringify({ none: true, rows: document.querySelectorAll("#properties-list input.prop-value").length }); }
   const label = input.getAttribute("aria-label");
+  // Kept by the page: the later reads find the row by it without the name being written back into a script.
+  window.__paneKeysRow = label;
   const before = input.value;
   input.focus();
   input.value = before === "True" ? "False" : "True";
@@ -86,13 +88,13 @@ const typed = await ask(`(() => {
   return JSON.stringify({ label, before, typed: input.value });
 })()`);
 await wait(2500);
-const landed = await ask(`(() => { const input = [...document.querySelectorAll("#properties-list input.prop-value")].find((one) => one.getAttribute("aria-label") === ${JSON.stringify(typed.label ?? "")}); return JSON.stringify({ value: input?.value ?? null }); })()`);
+const landed = await ask(`(() => { const input = [...document.querySelectorAll("#properties-list input.prop-value")].find((one) => one.getAttribute("aria-label") === window.__paneKeysRow); return JSON.stringify({ value: input?.value ?? null }); })()`);
 // A republish is what tells a committed value from one still sitting in the field: ask for one.
 await api.pane("open", { module: "Runner", project: id });
 await wait(800);
 await api.pane("open", { module: sheet.name, project: id });
 await wait(1800);
-const held = await ask(`(() => { const input = [...document.querySelectorAll("#properties-list input.prop-value")].find((one) => one.getAttribute("aria-label") === ${JSON.stringify(typed.label ?? "")}); return JSON.stringify({ value: input?.value ?? null }); })()`);
+const held = await ask(`(() => { const input = [...document.querySelectorAll("#properties-list input.prop-value")].find((one) => one.getAttribute("aria-label") === window.__paneKeysRow); return JSON.stringify({ value: input?.value ?? null }); })()`);
 check("Properties: True or False typed into a boolean row and entered is kept", !typed.none && held.value === typed.typed, JSON.stringify({ typed, landed, held }));
 if (!typed.none && held.value === typed.typed) {
   await api.act("editProperty", { name: String(typed.label).replace(/ of .*$/, ""), value: typed.before });

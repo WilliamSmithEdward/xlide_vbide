@@ -28,7 +28,8 @@ const raced = await ask(`(() => {
   const refresh = document.querySelector("#scm-refresh") ?? [...document.querySelectorAll("#scm button")].find((one) => /refresh/i.test(one.title + one.textContent));
   refresh?.click();
   const file = document.querySelector("#scm-file");
-  file.value = ${JSON.stringify(other)};
+  // The other option, read here: a value the page gave is not written back into its script.
+  file.value = [...file.options].map((one) => one.value).find((one) => one !== file.value);
   file.dispatchEvent(new Event("change", { bubbles: true }));
   return JSON.stringify({ refresh: !!refresh, picked: file.value });
 })()`);
