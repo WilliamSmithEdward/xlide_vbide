@@ -2840,10 +2840,12 @@ against it: the suites whose code depends on the width of a pointer.
 `LibraryMachine.ps1` is dot-sourced by both: `Get-LibraryWidth <file>` answers 32 or 64 from the
 file's own header.
 
-The workflow is started by hand and never by a pull request
-(`gh workflow run office.yml --ref <branch>`). It rests on a download from Microsoft's servers
-and an unactivated Office coming up unattended, and both fail now and then. It
-uploads a screenshot and the shim's logs as `office-32` and `office-64` whatever the outcome,
+A pull request runs the 32-bit job only, with `-Depth Quick`: the load checks, `Test-DebugApi.ps1`
+and `debugger-features.mjs`. Started by hand (`gh workflow run office.yml --ref <branch>`) it
+runs both widths and every suite, which is what a release wants. It is not a required check: it
+rests on a download from Microsoft's servers and an unactivated Office coming up unattended, and
+both fail now and then. It
+uploads a screenshot, the shim's logs and everything each suite printed as `office-32` and `office-64` whatever the outcome,
 because a dialog nobody answered looks like a timeout from everywhere but the screen. When the
 analyzer pin moves, the commit written in `office.yml` moves with it, as in `ci.yml`.
 

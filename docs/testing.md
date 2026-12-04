@@ -247,9 +247,10 @@ The editor inside a 32-bit Office is the Office hosts workflow's question
 (`.github/workflows/office.yml`). A hosted runner is the one machine that can hold a 32-bit Office
 beside this product's development, so each of its two jobs installs an Excel of one width, and
 `Test-OfficeHost.ps1` loads the Debug shim of that width into it and runs the suites that depend
-on the width of a pointer. The 64-bit job is the control. It runs only when started by hand
-(`gh workflow run office.yml --ref <branch>`), because it rests on a download from Microsoft
-that sometimes fails. See
+on the width of a pointer. The 64-bit job is the control. A pull request runs the 32-bit job alone with the two
+quick suites; started by hand (`gh workflow run office.yml --ref <branch>`) the workflow runs
+both widths and every suite. It is not a required check, because it rests on a download from
+Microsoft that sometimes fails. See
 [driving-excel.md](driving-excel.md), section 3d.
 
 ## What the xlide api gives a probe

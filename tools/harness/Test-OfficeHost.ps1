@@ -19,6 +19,12 @@
     cover what depends on the width of a pointer: the api's own probe, the Object Browser's
     window, the debugger with the Locals and Immediate readers, and the leak count.
 
+    -Depth Quick runs two of them, the api's probe and the debugger, which is what a pull
+    request asks. The rest are worth their minutes before a release and not on every push.
+
+    Everything each suite printed is kept in artifacts\office-suites\<suite>.log. The console
+    shows the end of a failed one only, which on a runner was all that survived of it.
+
     On a development machine this is the 64-bit Office and says nothing new. It is written for
     the CI job that installs an Excel of each width (.github/workflows/office.yml), where the
     64-bit run is the control and the 32-bit run is the news.
@@ -37,6 +43,10 @@ param(
 
     # Also build the debug fixture and run the covering suites against it.
     [switch] $Suites,
+
+    # Which of them: every one, or the two a pull request waits for.
+    [ValidateSet('Full', 'Quick')]
+    [string] $Depth = 'Full',
 
     # Seconds to wait for Excel's window.
     [int] $TimeoutSeconds = 180
@@ -140,13 +150,23 @@ if ($Suites -and $failures.Count -eq 0) {
         $env:XLIDE_PID = "$fixtureId"
         try {
             Write-Host ''
-            Write-Host '==> The suites that depend on the width of a pointer' -ForegroundColor Cyan
-            foreach ($suite in 'Test-DebugApi.ps1', 'objbrowser-live-probe.mjs', 'debugger-features.mjs',
-                    'locals-hidden-rows.mjs', 'immediate-panel.mjs', 'com-leak.mjs') {
+            Write-Host "==> The suites that depend on the width of a pointer ($Depth)" -ForegroundColor Cyan
+            # Quick is the api's probe, which crosses every marshalling the door has, and the
+            # debugger, which reads the host's own windows through pointers of its width.
+            $chosen = if ($Depth -eq 'Quick') { 'Test-DebugApi.ps1', 'debugger-features.mjs' }
+                else {
+                    'Test-DebugApi.ps1', 'objbrowser-live-probe.mjs', 'debugger-features.mjs',
+                    'locals-hidden-rows.mjs', 'immediate-panel.mjs', 'com-leak.mjs'
+                }
+            $kept = Join-Path $repoRoot 'artifacts\office-suites'
+            New-Item -ItemType Directory -Path $kept -Force | Out-Null
+
+            foreach ($suite in $chosen) {
                 $file = Join-Path $PSScriptRoot $suite
                 $answer = if ($suite.EndsWith('.mjs')) { @(node $file 2>&1 | ForEach-Object { "$_" }) }
                     else { @(powershell -NoProfile -ExecutionPolicy Bypass -File $file 2>&1 | ForEach-Object { "$_" }) }
                 $exit = $LASTEXITCODE
+                $answer | Out-File -FilePath (Join-Path $kept "$suite.log") -Encoding utf8
 
                 # Two spellings of a verdict are in use, and a suite gives one of them.
                 $result = $answer | Select-String 'RESULT: (PASS|FAIL)' | Select-Object -Last 1
