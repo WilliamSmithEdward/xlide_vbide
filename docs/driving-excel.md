@@ -617,6 +617,12 @@ await api.act("toolbar", { group: "bookmarks" });    // open a command group as 
                                                 //   data.rows: the commands its rows offer
 await api.act("toolbar", { command: "xlide.bookmark.next" });  // a grouped command: its group
                                                 //   opens and the row is clicked, as by hand
+await api.act("toolbar", { command: "openSettings" });  // most commands are rows under a face:
+                                                //   stopped, find, lines, bookmarks, folding, more.
+                                                //   A command in the stopped group answers
+                                                //   did: false outside a break, as its greyed face
+                                                //   would. Never click a row by selector: it is
+                                                //   only in the page while its group is open
 await api.act("toolbar", { command: "openAgent" });  // the agent card: the api's own switch
 await api.act("agentCard", { press: "toggle" }); // OPENS OR SHUTS THE API DOOR, for real, and
                                                 //   writes the choice to the settings file. The
