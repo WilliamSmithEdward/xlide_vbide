@@ -246,7 +246,7 @@ internal sealed class EditorSurface : IDisposable
     public Action<string, string>? PicturePickRequested { get; set; }
 
     /// <summary>Raised when the developer selects a component in the explorer without opening it.</summary>
-    public Action<string>? ComponentSelected { get; set; }
+    public Action<string, string?>? ComponentSelected { get; set; }
 
     /// <summary>Raised when the developer closes a module's tab, with its workbook when the
     /// tab carries one. The third value is their answer for unsaved changes - "save" or
@@ -2764,7 +2764,12 @@ internal sealed class EditorSurface : IDisposable
                     if (document.RootElement.TryGetProperty("name", out var selected)
                         && selected.GetString() is { Length: > 0 } selectedName)
                     {
-                        ComponentSelected?.Invoke(selectedName);
+                        // The project too: two workbooks each hold a Sheet1.
+                        var selectedIn = document.RootElement.TryGetProperty("project", out var selectedProject)
+                            && selectedProject.ValueKind == JsonValueKind.String
+                            ? selectedProject.GetString()
+                            : null;
+                        ComponentSelected?.Invoke(selectedName, selectedIn);
                     }
 
                     break;

@@ -1308,7 +1308,7 @@ function boot(): void {
       bridge.editProperty(component, name, value);
     },
     pickPicture: (component, name) => bridge.pickPicture(component, name),
-    selectComponent: (name) => bridge.selectComponent(name),
+    selectComponent: (name, project) => bridge.selectComponent(name, project),
     renameModule: (name, project, newName) => {
       void bridge.requestModuleRename(name, project, newName).then((answer) => {
         bridge.shell?.notify(answer.refused
