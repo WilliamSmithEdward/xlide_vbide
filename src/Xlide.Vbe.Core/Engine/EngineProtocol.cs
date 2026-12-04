@@ -33,7 +33,29 @@ public sealed record EngineModule(
     /// reads as a sheet (member-exists-in-base-class, xlide_vscode 11.1.19). Null, and absent on
     /// the wire, for every other kind and for a document the host could not classify.
     /// </summary>
-    [property: JsonPropertyName("documentType")] string? DocumentType = null);
+    [property: JsonPropertyName("documentType")] string? DocumentType = null,
+    /// <summary>
+    /// `Attribute VB_Exposed`, which decides whether ANOTHER project that references this one
+    /// can name the class (#207). Read from the saved file like the default instance, and three
+    /// states for the same reason: null is "the file cannot vouch for it", and the engine hides
+    /// a class from a referencing project only on a vouched-for false.
+    /// </summary>
+    [property: JsonPropertyName("exposed")] bool? Exposed = null);
+
+/// <summary>
+/// One reference that is another VBA project rather than a type library: an .xlam, a Word
+/// template (#207). Its Public names are usable in the referencing project and are in no type
+/// library, so the engine reads them from that project's own seed.
+/// </summary>
+/// <param name="Name">What the reference calls the project.</param>
+/// <param name="ProjectId">
+/// That project's id in this session, which is its file's path. Null, and absent on the wire,
+/// when the reference gave no path; the engine then knows the project by name only and leaves
+/// its names alone.
+/// </param>
+public sealed record EngineReferenceProject(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("projectId")] string? ProjectId = null);
 
 /// <summary>One implicit member: the control's name, and the type completion resolves it as.</summary>
 public sealed record EngineImplicitMember(
@@ -557,6 +579,7 @@ public sealed record EngineProjectOpened(
 [JsonSerializable(typeof(EngineCodeObjects))]
 [JsonSerializable(typeof(EngineProjectOpened))]
 [JsonSerializable(typeof(EngineReferenceLibrary[]))]
+[JsonSerializable(typeof(EngineReferenceProject[]))]
 [JsonSerializable(typeof(JsonElement))]
 // Booleans ride the request dictionaries boxed, and a boxed value serialises only if its own
 // type is registered; leaving it out fails at run time, in the middle of a keystroke.

@@ -306,6 +306,14 @@ public sealed class SavedModules
         AssertedOf(moduleName) is { } asserted ? asserted.PredeclaredId
             : IsDoubted(moduleName) ? null : Flag(moduleName, "VB_PredeclaredId");
 
+    /// <summary>
+    /// Whether another project that references this one can name the class: `VB_Exposed`, with
+    /// the same three answers as <see cref="PredeclaredIdOf"/> and the same rule about null.
+    /// </summary>
+    public bool? ExposedOf(string moduleName) =>
+        AssertedOf(moduleName) is { } asserted ? asserted.Exposed
+            : IsDoubted(moduleName) ? null : Flag(moduleName, "VB_Exposed");
+
     /// <summary>One boolean attribute of one module, or null when it is not there to read.</summary>
     private bool? Flag(string moduleName, string attribute)
     {

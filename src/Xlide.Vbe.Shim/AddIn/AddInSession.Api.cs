@@ -5151,7 +5151,9 @@ internal sealed partial class AddInSession
                         // The seed's own reader, not a second walk: what a caller is shown here
                         // is what the analyzer was told, which is the only version of this fact
                         // worth having when the question is why a finding is on screen.
-                        [.. references.Select(one => new DebugReferenceRow(one.Name, one.LibraryId, one.Broken))],
+                        [.. references.Select(one => new DebugReferenceRow(
+                            one.Name, one.LibraryId, one.Broken, one.IsProject,
+                            one.IsProject && one.FullPath.Length > 0 ? one.FullPath : null))],
                         referencesComplete),
                     DebugJsonContext.Default.DebugProjectReply);
             }

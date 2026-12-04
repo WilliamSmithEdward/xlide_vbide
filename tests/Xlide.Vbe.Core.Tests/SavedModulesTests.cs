@@ -93,6 +93,25 @@ public class SavedModulesTests
     }
 
     [Fact]
+    public void ExposureIsReadFromTheSameHeader()
+    {
+        var fixture = Fixture();
+        Assert.SkipWhen(fixture is null, "No LanguageFixture.xlsm; run tools\\New-Fixture.ps1.");
+
+        var saved = SavedModules.For(fixture);
+        Assert.NotNull(saved);
+
+        // A class added through the object model is Private, which a project referencing this
+        // one cannot name (#207); a document module is always exposed. Both answers, so the
+        // reader is shown reading the attribute and not a default.
+        Assert.False(saved!.ExposedOf("Gadget"));
+        Assert.True(saved.ExposedOf("ThisWorkbook"));
+
+        // And a module the file never held is unknown, not hidden.
+        Assert.Null(saved.ExposedOf("NoSuchModule"));
+    }
+
+    [Fact]
     public void TheProjectCodePageIsRead()
     {
         var fixture = Fixture();

@@ -158,6 +158,19 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **A referenced VBA project's Public names are defined** (2026-12-03, #207). A workbook
+  that references an .xlam, or a Word document and its template, compiles the Public
+  variables, constants and procedures of the other project's standard modules, and every
+  one was reported `Variable not defined`: a project reference has no GUID and no type
+  library, so it was skipped. The host now says which references are projects and which
+  open file each one is, and the engine builds what the analyzer needs from that project's
+  own seed. A project that is referenced and not open has its names left alone. A class of
+  the referenced project is hidden only when the saved file vouches for
+  `VB_Exposed = False`. A pass analyses a referenced project before the ones that
+  reference it, and a project's findings are redone when a project it references is seeded
+  again, so a function added to the library clears the error in the workbook that calls
+  it. Completion and hover do not offer the referenced project's names yet.
+  `engine/test/referenced-projects.mjs`, `tools/harness/referenced-projects.mjs`.
 - **A quick fix is tried before it is offered** (2026-12-03, #187). An audit compiled every
   quick fix in the VBE and found four kinds, all the analyzer's, that leave code the VBE
   refuses (xlide_vscode#1722 to #1725). The lightbulb already asked each refactoring's planner

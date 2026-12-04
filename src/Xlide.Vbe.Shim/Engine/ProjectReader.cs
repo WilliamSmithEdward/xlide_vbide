@@ -38,7 +38,8 @@ internal sealed record ProjectSnapshot(
     string[]? ReferenceGuids = null,
     EngineReferenceLibrary[]? ReferenceLibraries = null,
     string[]? ReferenceNames = null,
-    string? ProjectName = null);
+    string? ProjectName = null,
+    EngineReferenceProject[]? ReferenceProjects = null);
 
 /// <summary>
 /// One of a project's type library references, as the reference declares itself.
@@ -53,7 +54,12 @@ internal sealed record ProjectSnapshot(
 /// because the compiler cannot use it either, but it is reported here: a project whose Word
 /// reference is broken and one that never had it look identical from the findings alone.
 /// </param>
-internal readonly record struct ProjectReference(string Name, string LibraryId, bool Broken, string FullPath = "");
+/// <param name="IsProject">
+/// Whether it is another VBA project rather than a type library (`Reference.Type` 1): an .xlam,
+/// a Word template. Such a reference has no GUID, and its path is the referenced file (#207).
+/// </param>
+internal readonly record struct ProjectReference(
+    string Name, string LibraryId, bool Broken, string FullPath = "", bool IsProject = false);
 
 /// <summary>
 /// Reads module sources out of the editor.
@@ -370,7 +376,9 @@ internal static class ProjectReader
                     null => "unanswered - the saved file cannot vouch for it",
                 });
 
-            modules[at] = module with { PredeclaredId = predeclaredId };
+            // And whether a project that references this one can name it (#207), from the same
+            // header and with the same three answers.
+            modules[at] = module with { PredeclaredId = predeclaredId, Exposed = saved?.ExposedOf(module.ModuleName) };
         }
     }
 
@@ -527,7 +535,8 @@ internal static class ProjectReader
             return new ProjectSnapshot(
                 identity.Id, identity.DisplayName, generation, [.. modules], constants,
                 ReferenceGuidsOf(references), ReferenceTypeLibraryModels.For(references),
-                ReferenceNamesOf(references, referencesComplete), name);
+                ReferenceNamesOf(references, referencesComplete), name,
+                ReferenceProjectsOf(references, referencesComplete));
         }
         catch (Exception ex)
         {
@@ -597,11 +606,17 @@ internal static class ProjectReader
                         catch (Exception) { /* A readable GUID remains useful without a path. */ }
                     }
 
+                    // vbext_rk_Project. Asked of a broken one too: it says so without a GUID.
+                    var isProject = false;
+                    try { isProject = reference.GetInt32("Type") == 1; }
+                    catch (Exception) { /* Unasked is a type library, which is what it was before. */ }
+
                     found.Add(new ProjectReference(
                         reference.GetString("Name") ?? string.Empty,
                         broken ? string.Empty : reference.GetString("GUID") ?? string.Empty,
                         broken,
-                        path));
+                        path,
+                        isProject));
                 }
                 catch (Exception ex)
                 {
@@ -648,6 +663,34 @@ internal static class ProjectReader
     /// </summary>
     private static string[]? ReferenceNamesOf(ProjectReference[] references, bool complete) =>
         complete ? [.. references.Select(one => one.Name)] : null;
+
+    /// <summary>
+    /// The references that are other VBA projects (#207), each with the id of the project it
+    /// points at: the referenced file's path, lowercased as <see cref="Identity"/> lowercases a
+    /// saved project's. Null when there are none or the walk was incomplete, like the names
+    /// these are sent with. A broken one is left out, because the compiler cannot use it.
+    /// </summary>
+    private static EngineReferenceProject[]? ReferenceProjectsOf(ProjectReference[] references, bool complete)
+    {
+        if (!complete)
+        {
+            return null;
+        }
+
+        var projects = references
+            .Where(one => one.IsProject && !one.Broken)
+            .Select(one => new EngineReferenceProject(
+                one.Name, one.FullPath.Length == 0 ? null : one.FullPath.ToLowerInvariant()))
+            .ToArray();
+
+        if (projects.Length > 0)
+        {
+            Log.Verbose("project: references "
+                + string.Join(", ", projects.Select(one => $"project {one.Name} ({one.ProjectId ?? "no path"})")));
+        }
+
+        return projects.Length == 0 ? null : projects;
+    }
 
     /// <summary>Component types, as the editor numbers them: a workbook, sheet or document's own module.</summary>
     private const int DocumentComponent = 100;
