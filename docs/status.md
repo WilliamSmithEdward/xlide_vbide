@@ -158,6 +158,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **Loaded again after being unloaded, the add-in comes back** (2026-12-03, #209). Clearing
+  Loaded in the Add-In Manager and ticking it again connected the add-in and showed
+  nothing. The host calls OnStartupComplete only for an add-in connected during its own
+  startup, and the engine, the panes and the surface all came up from that call. A
+  connection in any other mode now brings the session up itself.
+  `tools/harness/addin-reconnect.mjs`.
 - **A referenced VBA project's Public names are defined** (2026-12-03, #207). A workbook
   that references an .xlam, or a Word document and its template, compiles the Public
   variables, constants and procedures of the other project's standard modules, and every
