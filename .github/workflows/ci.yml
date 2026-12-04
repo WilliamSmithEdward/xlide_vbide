@@ -492,10 +492,21 @@ jobs:
             artifacts/shim-load/*.log
           if-no-files-found: warn
 
+  # THE EDITOR INSIDE A REAL 32-BIT EXCEL, which no job above can ask: they have no Office. The
+  # Office hosts workflow installs one on its runner, registers the 32-bit Debug shim and drives
+  # the editor with the quick suites. A development machine holds one width of Office, so this
+  # is the only place a change is run at the other one before it merges.
+  office:
+    name: Office hosts
+    uses: ./.github/workflows/office.yml
+    with:
+      widths: '[32]'
+      depth: Quick
+
   ci-passed:
     name: CI passed
     if: always()
-    needs: [engine, page, dotnet, shim, shim-check]
+    needs: [engine, page, dotnet, shim, shim-check, office]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
