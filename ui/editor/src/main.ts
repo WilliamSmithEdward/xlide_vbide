@@ -80,7 +80,7 @@ import { DocumentStore, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDesi
 import { DesignerView } from "./designerview.js";
 import { SearchWidget } from "./searchwidget.js";
 import { registerFormatting } from "./format.js";
-import { currentSettings, onSettingsApplied } from "./settings.js";
+import { currentSettings, editorFontPixels, onSettingsApplied } from "./settings.js";
 import { Lenses } from "./lenses.js";
 import { openPanesMenu, openSettingsDialog } from "./settingsdialog.js";
 import { openAnalysisRulesDialog } from "./analysisrulesdialog.js";
@@ -116,6 +116,7 @@ import { defineThemes, preferredTheme, watchPreferredTheme } from "./theme.js";
 import { installTypingAutomation, type TypingAutomationHandle } from "./typing.js";
 import { VimModeController } from "./vimmode.js";
 import { installOverflowTips } from "./overflowtips.js";
+import { addZoomActions, installEditorZoom } from "./editorzoom.js";
 import { Workspace } from "./workspace.js";
 import { VBA_LANGUAGE_ID, registerVba } from "./vba.js";
 import { isImmediateModel } from "./immediateentry.js";
@@ -655,7 +656,7 @@ function boot(): void {
     renderLineHighlight: "line",
     renderWhitespace: "selection",
     fontFamily: '"Cascadia Mono", Consolas, "Courier New", monospace',
-    fontSize: currentSettings().editorFontSize,
+    fontSize: editorFontPixels(currentSettings()),
     // The width is the DEVELOPER'S choice, not a constant; the character is not a choice at all.
     //
     // Spaces, always: VBA's code store will not hold a tab, and expands any it is handed, so a
@@ -703,12 +704,12 @@ function boot(): void {
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
     editorOptions.tabSize = next.formatIndentSize;
-    editorOptions.fontSize = next.editorFontSize;
+    editorOptions.fontSize = editorFontPixels(next);
     for (const editor of workspace.editors()) {
-      editor.updateOptions({ tabSize: next.formatIndentSize, fontSize: next.editorFontSize });
+      editor.updateOptions({ tabSize: next.formatIndentSize, fontSize: editorFontPixels(next) });
     }
     for (const view of historyViews.values()) {
-      view.editor.updateOptions({ fontSize: next.editorFontSize });
+      view.editor.updateOptions({ fontSize: editorFontPixels(next) });
     }
   });
 
@@ -773,9 +774,17 @@ function boot(): void {
     bookmarks.attach(editor);
     blame.attach(editor);
     registerHostActions(editor, bridge);
+    addZoomActions(editor);
     installMarginMenu(editor, bridge);
     vimMode.attach(editor);
   };
+
+  installEditorZoom({
+    status: document.getElementById("status-zoom") as HTMLElement,
+    editorArea,
+    post: (settings) => bridge.updateSettings(settings),
+    focusBack: () => workspace.activeEditor().focus(),
+  });
 
   searchWidget = new SearchWidget(() => workspace.activeEditor(), {
     search: (query, matchCase, wholeWord, scope) => bridge.requestSearch(query, matchCase, wholeWord, scope),
@@ -925,6 +934,7 @@ function boot(): void {
       readOnlyMessage: { value: `${id.module} @ ${short} is a past version. Restore it from the Source Control pane.` },
       glyphMargin: false,
     });
+    addZoomActions(editor);
 
     // The text arrives from the host, which reads it out of the repository; until it does, the
     // tab is an empty read-only editor rather than a spinner nobody asked for.

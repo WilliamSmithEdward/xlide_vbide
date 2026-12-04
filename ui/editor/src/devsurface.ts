@@ -2589,6 +2589,59 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     key: sendKey,
 
+    /**
+     * The code zoom, through the controls a person uses (#201): `how=in|out` clicks the status
+     * bar's plus or minus, `how=wheel` turns Ctrl+wheel over the active editor (`notches`, up is
+     * positive), `how=menu` clicks the figure and answers the list it opens in `data` - choose
+     * from it with chooseMenuItem. No `how` reads: the figure the bar shows, the setting, and
+     * the size the active editor is asked to draw at. The keys are editorAction's:
+     * xlide.zoomIn, xlide.zoomOut, xlide.zoomReset.
+     */
+    zoom: (args) => {
+      const how = args.how === undefined ? "" : String(args.how);
+      const button = (id: string) => document.getElementById(id) as HTMLButtonElement | null;
+      const reading = () => ({
+        shown: button("status-zoom-level")?.textContent ?? "",
+        setting: currentSettings().editorZoom,
+        fontSize: workspace.activeEditor().getOption(monacoApi.editor.EditorOption.fontSize),
+      });
+
+      if (how === "in" || how === "out") {
+        const pressed = button(how === "in" ? "status-zoom-in" : "status-zoom-out");
+        if (!pressed || pressed.disabled) {
+          return { did: false, detail: `the ${how} button is ${pressed ? "disabled" : "missing"}`, data: reading() };
+        }
+        pressed.click();
+      } else if (how === "wheel") {
+        const notches = Math.round(Number(args.notches ?? 1)) || 1;
+        const over = workspace.activeEditor().getDomNode()?.querySelector(".view-lines");
+        if (!over) {
+          return { did: false, detail: "the active editor has drawn no lines to turn the wheel over" };
+        }
+        for (let i = 0; i < Math.abs(notches); i++) {
+          over.dispatchEvent(new WheelEvent("wheel", {
+            deltaY: notches > 0 ? -100 : 100, ctrlKey: true, bubbles: true, cancelable: true,
+          }));
+        }
+      } else if (how === "menu") {
+        const level = button("status-zoom-level");
+        if (!level) {
+          return { did: false, detail: "the status bar has no zoom figure" };
+        }
+        level.click();
+        const rows = [...document.querySelectorAll<HTMLElement>(".menu-dropdown .menu-item")].map((row) => ({
+          label: row.querySelector(".menu-caption")?.textContent ?? "",
+          checked: row.getAttribute("aria-checked") === "true",
+        }));
+        return { did: rows.length > 0, detail: `${rows.length} levels listed`, data: { ...reading(), rows } };
+      } else if (how !== "") {
+        return { did: false, detail: "zoom takes how=in|out|wheel|menu, or nothing to read" };
+      }
+
+      const now = reading();
+      return { did: true, detail: `the code is at ${now.shown}`, data: now };
+    },
+
     focusEditor: () => {
       workspace.activeEditor().focus();
       return { did: true, detail: "the active editor has focus" };

@@ -4907,8 +4907,8 @@ internal sealed partial class AddInSession
                         UpdateCheckOnStart = Flag("updateCheckOnStart", settings.UpdateCheckOnStart),
                         CodeLens = Flag("codeLens", settings.CodeLens),
                         VimMode = Flag("vimMode", settings.VimMode),
-                        EditorFontSize = request.Query.TryGetValue("editorFontSize", out var font)
-                            && int.TryParse(font, out var fontAsked) ? fontAsked : settings.EditorFontSize,
+                        EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
+                            && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                     }).Normalized();
 
                     OnSettingsChanged(settings);
@@ -4932,7 +4932,7 @@ internal sealed partial class AddInSession
                         settings.UpdateCheckOnStart,
                         settings.CodeLens,
                         settings.VimMode,
-                        settings.EditorFontSize),
+                        settings.EditorZoom),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

@@ -23,8 +23,8 @@ public class ProductSettingsTests
         Assert.Equal("grid", settings.DesignerSnap);
         Assert.Equal(6, settings.DesignerGridSize);
 
-        // The size the editor was fixed at before it became a setting (#184).
-        Assert.Equal(13, settings.EditorFontSize);
+        // The code at the size it was fixed at before it became a setting (#184, #201).
+        Assert.Equal(100, settings.EditorZoom);
     }
 
     [Theory]
@@ -151,26 +151,26 @@ public class ProductSettingsTests
     /// rather than as the smallest size: nobody asks for invisible text.
     /// </summary>
     [Theory]
-    [InlineData(0, 13)]
-    [InlineData(-4, 13)]
-    [InlineData(3, 8)]
-    [InlineData(8, 8)]
-    [InlineData(18, 18)]
-    [InlineData(40, 40)]
-    [InlineData(400, 40)]
-    public void TheEditorFontSizeIsClampedToItsLegalRange(int asked, int kept)
+    [InlineData(0, 100)]
+    [InlineData(-4, 100)]
+    [InlineData(3, 50)]
+    [InlineData(50, 50)]
+    [InlineData(110, 110)]
+    [InlineData(300, 300)]
+    [InlineData(4000, 300)]
+    public void TheEditorZoomIsClampedToItsLegalRange(int asked, int kept)
     {
-        var settings = ProductSettings.Parse($"{{ \"editor.fontSize\": {asked} }}");
+        var settings = ProductSettings.Parse($"{{ \"editor.zoom\": {asked} }}");
 
-        Assert.Equal(kept, settings.EditorFontSize);
+        Assert.Equal(kept, settings.EditorZoom);
     }
 
     [Fact]
-    public void TheEditorFontSizeRoundTrips()
+    public void TheEditorZoomRoundTrips()
     {
-        var written = (ProductSettings.Default with { EditorFontSize = 18 }).ToJson();
+        var written = (ProductSettings.Default with { EditorZoom = 150 }).ToJson();
 
-        Assert.Equal(18, ProductSettings.Parse(written).EditorFontSize);
+        Assert.Equal(150, ProductSettings.Parse(written).EditorZoom);
     }
 
     [Theory]

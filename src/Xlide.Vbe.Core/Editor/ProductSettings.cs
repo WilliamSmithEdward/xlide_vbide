@@ -73,21 +73,23 @@ public sealed record ProductSettings
     public bool VimMode { get; set; }
 
     /// <summary>
-    /// The size of the code text, in pixels (#184): the code editors and the designer's markup.
-    /// 13 is what the editor was fixed at before there was a setting. The panes around the code
-    /// keep their own sizes.
+    /// The size of the code text, as a percentage (#184, #201): the code editors and the
+    /// designer's markup. 100 is the 13 pixels the editor was fixed at before there was a
+    /// setting. A percentage and not a pixel count because that is how the size is changed -
+    /// Ctrl and the wheel, a step at a time, with the figure on the status bar as Excel has it.
+    /// The panes around the code keep their own sizes.
     /// </summary>
-    [JsonPropertyName("editor.fontSize")]
-    public int EditorFontSize { get; set; } = DefaultEditorFontSize;
+    [JsonPropertyName("editor.zoom")]
+    public int EditorZoom { get; set; } = DefaultEditorZoom;
 
-    /// <summary>What <see cref="EditorFontSize"/> is until somebody changes it.</summary>
-    public const int DefaultEditorFontSize = 13;
+    /// <summary>What <see cref="EditorZoom"/> is until somebody changes it.</summary>
+    public const int DefaultEditorZoom = 100;
 
     /// <summary>The smallest code text offered: below it the glyphs stop being legible.</summary>
-    public const int MinimumEditorFontSize = 8;
+    public const int MinimumEditorZoom = 50;
 
     /// <summary>The largest code text offered: above it a line holds too little to work in.</summary>
-    public const int MaximumEditorFontSize = 40;
+    public const int MaximumEditorZoom = 300;
 
     /// <summary>
     /// The explorer's tree follows the editor: the module being worked on unfolds its procedures,
@@ -271,9 +273,9 @@ public sealed record ProductSettings
         FormatIndentSize = Math.Clamp(FormatIndentSize, 1, 8),
         // Zero is a settings file that names the key with nothing usable in it, not a request
         // for invisible text.
-        EditorFontSize = EditorFontSize <= 0
-            ? DefaultEditorFontSize
-            : Math.Clamp(EditorFontSize, MinimumEditorFontSize, MaximumEditorFontSize),
+        EditorZoom = EditorZoom <= 0
+            ? DefaultEditorZoom
+            : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
         DesignerGridSize = Math.Clamp(DesignerGridSize, 2, 24),
         DesignerSnap = DesignerSnap?.ToLowerInvariant() switch
         {

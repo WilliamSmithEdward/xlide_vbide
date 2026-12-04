@@ -12,6 +12,11 @@ export interface ContextMenuItem {
   label?: string;
   /** Defaults to true. Disabled items are shown when the action exists but cannot run now. */
   enabled?: boolean;
+  /**
+   * The one of several that is in force. A menu where any item says so, either way, gets the
+   * menu bar's tick column, so the captions line up whichever is ticked.
+   */
+  checked?: boolean;
   run?: () => void;
 }
 
@@ -49,6 +54,8 @@ export function showContextMenu(
   y: number,
   items: ContextMenuItem[],
   onClosed?: () => void,
+  /** "above" opens it upward from the point: for a control on the status bar. */
+  placement: "below" | "above" = "below",
 ): void {
   closeContextMenu();
 
@@ -65,6 +72,8 @@ export function showContextMenu(
   const menu = document.createElement("div");
   menu.className = "menu-dropdown";
   menu.setAttribute("role", "menu");
+
+  const ticked = rows.some((item) => item.checked !== undefined);
 
   let first = true;
   for (const item of items) {
@@ -89,6 +98,15 @@ export function showContextMenu(
       row.setAttribute("aria-disabled", "true");
     }
 
+    if (ticked) {
+      const check = document.createElement("span");
+      check.className = "menu-check codicon codicon-check" + (item.checked ? "" : " blank");
+      check.setAttribute("aria-hidden", "true");
+      row.appendChild(check);
+      row.setAttribute("role", "menuitemradio");
+      row.setAttribute("aria-checked", String(item.checked === true));
+    }
+
     const caption = document.createElement("span");
     caption.className = "menu-caption";
     caption.textContent = item.label;
@@ -109,7 +127,8 @@ export function showContextMenu(
 
   // Clamped after it has a size, so it never opens half off screen.
   menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4))}px`;
-  menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4))}px`;
+  const top = placement === "above" ? y - menu.offsetHeight : y;
+  menu.style.top = `${Math.max(4, Math.min(top, window.innerHeight - menu.offsetHeight - 4))}px`;
 
   openMenu = menu;
 
