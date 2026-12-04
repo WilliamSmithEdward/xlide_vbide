@@ -79,7 +79,7 @@ export function openAnalysisRulesDialog(
 
   const body = document.createElement("div");
   body.id = "analysis-rules-body";
-  body.textContent = "Reading the rule catalog…";
+  body.textContent = "Reading the rule catalog...";
   card.appendChild(body);
 
   close.addEventListener("click", dismiss);
