@@ -158,6 +158,11 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **An empty editor group can be closed** (2026-12-04, #222). A saved split comes back
+  empty, held for the next document opened in it, and until now stood until a tab had
+  been dragged in and out again. Its strip carries a close control while it is empty and
+  not the only group. The api: `act closeEmptyGroup`, and `closable` on each of
+  `ui.workspace.groups`. `empty-group-close.mjs`, 10 checks, 5 of them red on the old page.
 - **The rest of that read, each failing on the old page first** (2026-12-04, #222):
   - Editor tabs: a tree row dropped just right of its own tab moved the tab one place
     along. A reorder carried off the strip and released over nothing left the strip in

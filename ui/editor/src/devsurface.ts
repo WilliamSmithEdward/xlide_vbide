@@ -1740,6 +1740,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       return { did: true, detail: `split ${direction}, ${workspace.groupCount()} groups now` };
     },
 
+    /** Closes an empty group a saved arrangement brought back: the close control on its strip. */
+    closeEmptyGroup: (args) => {
+      const index = args.index === undefined ? 0 : Number(args.index);
+      return workspace.closeEmptyGroupAt(Number.isInteger(index) ? index : 0)
+        ? { did: true, detail: `closed, ${workspace.groupCount()} group(s) now` }
+        : { did: false, detail: "no empty group that may be closed" };
+    },
+
     // The tree, through the same methods its rows reach, so a script exercises the code a click
     // exercises rather than a parallel path that can drift away from it.
     expandProject: (args) => {

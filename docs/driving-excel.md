@@ -570,6 +570,9 @@ ui.bookmarksPane;                 // the Bookmarks pane: file (its filter, null 
 ui.longTasks;                     // main-thread stalls over 50ms, worst first
 
 await api.act("closeActive");
+await api.act("closeEmptyGroup");   // the close control on an empty editor group a saved split
+                                    //   brought back. ui.workspace.groups[n].closable says which
+                                    //   groups have one; { index } picks among them
 await api.act("answerCloseConfirm", { answer: "discard" });   // the unsaved-changes box
 await api.act("search", { query: "Recalculate", scope: "project", run: "findAll" });
 ui.search.scopedMatches;          // the project/workbook answer. `matches` is MODULE SCOPE ONLY

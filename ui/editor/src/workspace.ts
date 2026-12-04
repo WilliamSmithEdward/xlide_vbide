@@ -169,6 +169,9 @@ class EditorGroup {
   /** What the strip last rendered, so an echo that changes nothing rebuilds nothing. */
   private lastTabsKey: string | null = null;
 
+  /** Closes this group while it stands empty; hidden otherwise. */
+  private readonly closer: HTMLButtonElement;
+
   constructor(private readonly workspace: Workspace) {
     this.root = document.createElement("div");
     this.root.className = "editor-group";
@@ -184,7 +187,22 @@ class EditorGroup {
     // and every selector that names it are attached to exactly this node.
     this.tabbar = document.createElement("div");
     this.tabbar.className = "group-tabbar";
-    this.tabbar.append(this.strip);
+
+    // The way out of a split a past session saved. It comes back empty by design, to take the
+    // next document opened in it, and until this there was no way to say "not this time": it
+    // stood until a tab had been dragged in and out again.
+    this.closer = document.createElement("button");
+    this.closer.type = "button";
+    this.closer.className = "group-close";
+    this.closer.title = "Close this empty group";
+    this.closer.setAttribute("aria-label", "Close this empty group");
+    this.closer.hidden = true;
+    const cross = document.createElement("span");
+    cross.className = "codicon codicon-close";
+    cross.setAttribute("aria-hidden", "true");
+    this.closer.append(cross);
+    this.closer.addEventListener("click", () => this.workspace.closeEmptyGroup(this));
+    this.tabbar.append(this.strip, this.closer);
 
     this.body = document.createElement("div");
     this.body.className = "group-body";
@@ -417,6 +435,16 @@ class EditorGroup {
     return false;
   }
 
+  /** Whether this group is one the developer may close by hand: empty, held open, not alone. */
+  closable(): boolean {
+    return this.reserved && this.tabs.length === 0 && this.workspace.groupCount() > 1;
+  }
+
+  /** Shows the close control exactly when it would do something. */
+  showCloser(): void {
+    this.closer.hidden = !this.closable();
+  }
+
   /** Draws the strip from the tabs whether or not its key says anything changed. */
   redrawTabs(): void {
     this.lastTabsKey = null;
@@ -484,6 +512,7 @@ class EditorGroup {
    * (the developer, 2026-08-07). Both names are ambiguous, so both are qualified.
    */
   renderTabs(): void {
+    this.showCloser();
     const counts = this.workspace.openNameCounts;
     const renderKey = this.tabs
       .map((tab) => this.key(tab.id)
@@ -726,6 +755,7 @@ export class Workspace {
         number: Number(group.root.dataset.group ?? "0"),
         active: group === this.activeGroup,
         pending: group.pending ? { ...group.pending } : null,
+        closable: group.closable(),
         recent: group.shownOrder(),
         tabs: group.tabs.map(({ id, dirty }) => {
           const shown = labelOf(id);
@@ -1093,9 +1123,34 @@ export class Workspace {
     // the real container gives the observer truth to track from.
     for (const group of this.groups) {
       group.editor.layout();
+      // How many groups there are is part of whether an empty one may be closed.
+      group.showCloser();
     }
 
     this.handlers.layoutChanged();
+  }
+
+  /**
+   * Closes an empty group the developer asked to be rid of. Only one held open for the next
+   * document: any other empty group is on its way out or waiting for a tab already sent.
+   */
+  closeEmptyGroup(group: EditorGroup): boolean {
+    if (!group.closable() || !this.groups.includes(group)) {
+      return false;
+    }
+
+    group.reserved = false;
+    this.dissolveEmptyGroups();
+    this.rememberGeometry();
+    // The button that had the focus is gone with its group.
+    this.activeGroup.editor.focus();
+    return true;
+  }
+
+  /** Closes the nth empty group that may be closed, for the xlide api. False when there is none. */
+  closeEmptyGroupAt(index: number): boolean {
+    const group = this.groups.filter((one) => one.closable())[index];
+    return group ? this.closeEmptyGroup(group) : false;
   }
 
   private buildDom(node: LayoutNode): HTMLElement {
