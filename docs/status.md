@@ -158,6 +158,18 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **Page defects from a read of the stylesheet and the dialogs** (2026-12-04). In the light
+  theme the form designer's Toolbox, its grid, snap and tab-order buttons and the collapse
+  chevrons were #1b1b1f on #1e1e1e, 1.03:1: they read three variables (`--xl-editor-bg`,
+  `--xl-border`, `--xl-accent`) that nothing defined, so light kept the dark fallbacks. The
+  new-branch dialog had no padding. Escape on a Settings "i" closed Settings and not the
+  tooltip, because the dialog's captured listener ran first (a control now marks itself
+  `data-escape-first`). An emptied number field in Settings applied its minimum. Ctrl+wheel
+  stepped the zoom on every wheel event, so a touchpad pinch ran it to an end of its range:
+  it steps by travel now (`wheeltravel.ts`). Smaller: the Locals and Watch header was
+  see-through over scrolled rows, a focused References row had no ring, the Tests pane's Run
+  and Debug buttons stayed invisible under keyboard focus, and a Tab Order row and the status
+  notice wrapped or pushed where they should end in an ellipsis.
 - **Analyzer v11.2.14** (2026-12-04). An expression with a part missing is reported wherever
   the VBE refuses it: `n = 1 +`, `If n > Then`, `n = Abs(1 +)`, `For i = 1 + To 3`. That is
   the gap found here while choosing the dry run's test marker (xlide_vscode#1732). No longer

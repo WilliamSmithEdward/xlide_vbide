@@ -380,6 +380,8 @@ export function openSettingsDialog(
       more.setAttribute("aria-label", `About ${option.label}`);
       more.setAttribute("aria-expanded", "false");
       more.setAttribute("aria-controls", detailId);
+      // Tells the dialog's own Escape to stand down while this is open: see modal.ts.
+      more.dataset.escapeFirst = "true";
 
       const detail = document.createElement("div");
       detail.className = "settings-detail";
@@ -470,6 +472,14 @@ export function openSettingsDialog(
       field.step = "1";
 
       field.addEventListener("change", () => {
+        // An emptied field is not a request for the smallest value. Number("") is 0, which
+        // clamped to the minimum: clearing Editor zoom to type a new figure and tabbing away
+        // set it to 50%. The field goes back to what the setting holds.
+        if (field.value.trim() === "") {
+          field.value = String(currentSettings()[option.key]);
+          return;
+        }
+
         const asked = Math.round(Number(field.value));
         const legal = Math.min(option.max, Math.max(option.min, Number.isFinite(asked) ? asked : option.min));
         update({ ...currentSettings(), [option.key]: legal });
