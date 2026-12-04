@@ -134,6 +134,12 @@ export function openExtractDialog(
       answer = { signature: null, refused: "The extraction could not be sent, so nothing changed." };
     }
 
+    // An answer for a dialog that has since been closed is nobody's: acting on it closed
+    // whichever dialog was standing by then, a newer one included.
+    if (!card.isConnected) {
+      return;
+    }
+
     busy = false;
     extract.disabled = false;
     extract.textContent = "Extract";
@@ -143,7 +149,7 @@ export function openExtractDialog(
       return;
     }
 
-    closeExtractDialog();
+    dismiss();
   };
 
   extract.addEventListener("click", () => void submit());

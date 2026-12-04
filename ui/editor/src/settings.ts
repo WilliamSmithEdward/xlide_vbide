@@ -88,8 +88,30 @@ const EDITOR_FONT_PIXELS_AT_100 = 13;
  * own zoom puts it: 13 pixels at 100% whatever the interface text size is.
  */
 export function editorFontPixels(settings: EditorSettings): number {
-  const pixels = EDITOR_FONT_PIXELS_AT_100 * settings.editorZoom / 100 / interfaceScale(settings);
+  const pixels = EDITOR_FONT_PIXELS_AT_100 * drawnEditorZoom(settings) / 100 / interfaceScale(settings);
   return Math.round(pixels * 1000) / 1000;
+}
+
+/** The smallest size the editor draws: it holds any smaller request to this many pixels. */
+const EDITOR_FONT_PIXELS_FLOOR = 6;
+
+/**
+ * The lowest zoom that still draws smaller than the one above it. At the default interface text
+ * size that is the setting's own minimum. At a larger one the division above asks the editor for
+ * less than it will draw - 3.9 pixels for 50% at size 20 - and every level under 77% looked the
+ * same while the status bar went on counting down.
+ */
+export function lowestDrawnZoom(settings: EditorSettings): number {
+  return Math.max(MIN_EDITOR_ZOOM,
+    Math.ceil(EDITOR_FONT_PIXELS_FLOOR * 100 * interfaceScale(settings) / EDITOR_FONT_PIXELS_AT_100));
+}
+
+/**
+ * The zoom the code is drawn at. The setting itself is left alone when it is under the floor:
+ * it was chosen at a smaller interface text size, and going back to that size brings it back.
+ */
+export function drawnEditorZoom(settings: EditorSettings): number {
+  return Math.max(settings.editorZoom, lowestDrawnZoom(settings));
 }
 
 /** How much the host has scaled the page by: 1 at the default interface text size. */

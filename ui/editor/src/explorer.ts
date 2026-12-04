@@ -572,7 +572,8 @@ export class Explorer {
 
     // Outlines for modules that no longer exist go. The rest stay as shown until their refresh
     // lands, so an unfolded list is replaced, never blanked.
-    const names = new Set(projects.flatMap((project) => project.components.map((component) => component.name)));
+    const names = new Set(projects.flatMap((project) =>
+      project.components.map((component) => problemCountKey(project.name, component.name))));
     for (const known of [...this.outlines.keys()]) {
       if (!names.has(known)) {
         this.outlines.delete(known);
@@ -863,7 +864,7 @@ export class Explorer {
           folder: component.folder ?? null,
           problems: this.problemCounts.get(problemCountKey(project.name, component.name)) ?? 0,
           unfolded: this.isUnfolded(component.name, project.name),
-          procedures: (this.outlines.get(component.name) ?? []).map((one) => ({ ...one })),
+          procedures: (this.outlines.get(problemCountKey(project.name, component.name)) ?? []).map((one) => ({ ...one })),
         })),
       })),
     };
@@ -909,7 +910,8 @@ export class Explorer {
 
   /** The line of the outline row the mark sits on, resolved the same way the render resolves it. */
   private markedRow(current: { module: string; project: string | null; name: string; line: number }): number | null {
-    const rows = (this.outlines.get(current.module) ?? []).filter((one) => one.name === current.name);
+    const rows = (this.outlines.get(problemCountKey(current.project ?? this.unfoldedProject(), current.module)) ?? [])
+      .filter((one) => one.name === current.name);
     if (rows.length === 0) {
       return null;
     }
@@ -1031,8 +1033,14 @@ export class Explorer {
 
     this.outlineFetching.add(module);
     try {
-      const procedures = await this.handlers.outline(module, this.expandedModuleProject ?? undefined);
-      this.applyOutline(module, procedures);
+      // Asked of one project and filed under it: two workbooks can each hold a module of this
+      // name, and an answer filed by the name alone listed one's procedures under the other.
+      const asked = this.expandedModuleProject;
+      const owner = this.unfoldedProject();
+      const procedures = await this.handlers.outline(module, asked ?? undefined);
+      if (this.expandedModuleProject === asked) {
+        this.applyOutline(module, owner, procedures);
+      }
     } finally {
       this.outlineFetching.delete(module);
       if (this.outlineRefetch.delete(module) && this.expandedModule === module) {
@@ -1041,7 +1049,7 @@ export class Explorer {
     }
   }
 
-  private applyOutline(module: string, procedures: ExplorerProcedure[] | null): void {
+  private applyOutline(module: string, project: string | null, procedures: ExplorerProcedure[] | null): void {
     // No answer is not an answer: a timeout or a host failure says nothing about the module,
     // and what is already unfolded stays. Only a real answer may replace it - including a real
     // empty one, which is a module whose procedures were genuinely deleted.
@@ -1051,7 +1059,8 @@ export class Explorer {
 
     // An unchanged list redraws nothing: refreshes arrive with every analysis pass, and most
     // of them confirm what is already on screen.
-    const known = this.outlines.get(module);
+    const key = problemCountKey(project, module);
+    const known = this.outlines.get(key);
     if (known && known.length === procedures.length
       && known.every((procedure, i) => procedure.name === procedures[i]?.name
         && procedure.kind === procedures[i]?.kind
@@ -1059,7 +1068,7 @@ export class Explorer {
       return;
     }
 
-    this.outlines.set(module, procedures);
+    this.outlines.set(key, procedures);
     this.render();
   }
 
@@ -1134,7 +1143,7 @@ export class Explorer {
       ? this.markedRow(current)
       : null;
 
-    for (const procedure of orderMembers(this.outlines.get(component.name) ?? [], currentSettings().explorerSort)) {
+    for (const procedure of orderMembers(this.outlines.get(problemCountKey(project, component.name)) ?? [], currentSettings().explorerSort)) {
       const isCurrent = marked !== null && procedure.line === marked && procedure.name === current!.name;
       this.root.appendChild(this.procedureRow(component.name, procedure, project, depth, isCurrent));
     }

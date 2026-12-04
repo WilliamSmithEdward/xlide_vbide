@@ -158,6 +158,27 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **The rest of that read, each failing on the old page first** (2026-12-04, #222):
+  - Editor tabs: a tree row dropped just right of its own tab moved the tab one place
+    along. A reorder carried off the strip and released over nothing left the strip in
+    the dragged order while the group kept the old one. A strip redrawn under a drag (the
+    active tab or a count changing) left the group holding the dragged tab twice.
+    `tab-order-page-probe.mjs` holds all three, in the gate's headless probes.
+  - Explorer: procedure lists were filed by module name alone. With two workbooks each
+    holding a `Helper`, unfolding one listed its procedures under the other, and the
+    other's later answer replaced both. Filed by project and name, and an answer for a
+    module that is no longer the unfolded one is dropped.
+  - Extract dialog: an extraction answered after its dialog was cancelled closed whichever
+    extract dialog was standing by then. A dialog acts only on its own answer.
+  - Code zoom: at an interface text size above 13 the lowest zoom levels asked the editor
+    for less than the 6 pixels it will draw, so at size 20 every level under 77% looked
+    the same while the status bar counted down to 50. Stepping stops at the lowest level
+    that still draws smaller, and the status bar shows the level drawn. The stored
+    setting is left alone.
+  - Light theme: the count on an inactive pane tab was 4:1 through the tab's dimming. A
+    darker pill holds 4.7:1.
+  - Not changed: the quick-fix dry-run memo in `engine/src/dispatcher.ts`. No input was
+    found that makes it answer for the wrong text.
 - **Six more from the same read, each failing on the old page first** (2026-12-04, #222):
   - Object Browser: closing it hides it, and everything it had fetched was shown for the
     rest of the session. A Sub written since was missing and a workbook opened later was

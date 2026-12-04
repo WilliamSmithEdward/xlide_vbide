@@ -417,6 +417,12 @@ class EditorGroup {
     return false;
   }
 
+  /** Draws the strip from the tabs whether or not its key says anything changed. */
+  redrawTabs(): void {
+    this.lastTabsKey = null;
+    this.renderTabs();
+  }
+
   /** Where a document's caret and scroll stand in this group: live when it is showing. */
   viewStateOf(id: DocumentId): monaco.editor.ICodeEditorViewState | null {
     const key = this.key(id);
@@ -1291,7 +1297,14 @@ export class Workspace {
 
     const at = destination.index === undefined
       ? target.tabs.length
-      : Math.max(0, Math.min(destination.index, target.tabs.length));
+      : Math.max(0, Math.min(
+        // The index was counted with the tab still in the strip. Within its own group, a
+        // place to its right is one nearer once it has been taken out: a tree row dropped
+        // just right of its own tab landed one further along.
+        target === from && leavingIndex >= 0 && leavingIndex < destination.index
+          ? destination.index - 1
+          : destination.index,
+        target.tabs.length));
     target.tabs.splice(at, 0, tab);
 
     target.show(id);
@@ -1738,14 +1751,21 @@ export class Workspace {
 
         if (landing && "strip" in landing) {
           if (landing.strip === group) {
-            // The DOM already shows the new order; adopt it as the truth.
-            group.tabs = [...strip.querySelectorAll<HTMLElement>("[data-module]")]
+            // The DOM already shows the new order; adopt it as the truth. Each tab once: a
+            // strip redrawn mid-drag (a count or a dirty mark changing) holds a fresh element
+            // for the dragged tab beside the one being dragged, and adopting both left the
+            // group holding the tab twice.
+            const seen = new Set<Tab>();
+            const order = [...strip.querySelectorAll<HTMLElement>("[data-module]")]
               .filter((element) => !!element.dataset.module)
               .map((element) => {
                 const key = docKeyOf(element.dataset.module!, element.dataset.project || null, element.dataset.face || null);
                 return group.tabs.find((t) => docKeyOf(t.id.module, t.id.project, t.id.face) === key)!;
               })
-              .filter(Boolean);
+              .filter((one) => Boolean(one) && !seen.has(one) && Boolean(seen.add(one)));
+            // And none lost: a tab the strip does not show keeps its place at the end.
+            group.tabs = [...order, ...group.tabs.filter((one) => !seen.has(one))];
+            group.redrawTabs();
           } else {
             this.moveTab(id, group, { group: landing.strip, index: landing.index });
           }
@@ -1758,8 +1778,10 @@ export class Workspace {
             this.moveTab(id, group, { split: { of: landing.group, direction: landing.zone } });
           }
         } else {
-          // A drag that landed nowhere puts the strip back the way the tabs say it is.
-          group.renderTabs();
+          // A drag that landed nowhere puts the strip back the way the tabs say it is. Drawn
+          // again outright: the drag moved the element without changing anything the strip's
+          // own key is built from, so an ordinary render saw nothing to do.
+          group.redrawTabs();
         }
 
         // Cleared after the click this drag produces has already been ignored.
