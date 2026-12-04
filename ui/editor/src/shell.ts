@@ -104,7 +104,7 @@ export interface ShellHandlers {
   /** Which panel is showing, and whether the panel is open at all. */
   panelChanged(name: string, open: boolean): void;
   /** The developer selected a component in the explorer without opening it. */
-  selectComponent(name: string): void;
+  selectComponent(name: string, project?: string | null): void;
   /** The developer renamed a module, and everything that names it follows. */
   renameModule(name: string, project: string | null, newName: string): void;
   /** The developer opened a menu; the host is asked for its items. [] is the bar itself. */
@@ -295,7 +295,7 @@ export class Shell {
     this.statusNotice = root.querySelector("#status-notice") as HTMLElement;
 
     this.explorer = new Explorer(root.querySelector("#sidebar-tree") as HTMLElement, {
-      select: (name) => handlers.selectComponent(name),
+      select: (name, project) => handlers.selectComponent(name, project),
       changeView: (view) => handlers.changeView(view),
       changeSort: (sort) => handlers.changeSort(sort),
       open: (name, project) => handlers.activateModule(name, project),
