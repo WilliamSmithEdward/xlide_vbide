@@ -70,6 +70,24 @@ export interface ModulePayload {
      * stdVBA library alone is a dozen of them. Only a vouched-for `false` reports.
      */
     predeclaredId?: boolean;
+    /**
+     * `Attribute VB_Exposed`, which decides whether ANOTHER project that references this one
+     * can name the class (#207). Read from the saved file like the flag above, and three
+     * states for the same reason: absent is "the host cannot vouch for it", and a class is
+     * hidden from a referencing project only on a vouched-for `false`.
+     */
+    exposed?: boolean;
+}
+
+/**
+ * One reference that is another VBA project rather than a type library: an .xlam, a Word
+ * template. `name` is what the reference calls the project. `projectId` is that project's id
+ * in this session when it is one of the open ones, which is what lets the engine read what
+ * it offers; absent when the host could not tell which open project it is.
+ */
+export interface ReferenceProjectPayload {
+    name: string;
+    projectId?: string;
 }
 
 /** project/open: replaces everything the engine knows about a project. */
@@ -131,6 +149,12 @@ export interface ProjectOpenParams {
      */
     referenceNames?: readonly string[];
     projectName?: string;
+    /**
+     * Which of the references are other VBA projects (#207). Their Public names are usable
+     * here and are in no type library, so the analyzer is told what each offers, built from
+     * that project's own seed. Sent with `referenceNames` or not at all.
+     */
+    referenceProjects?: readonly ReferenceProjectPayload[];
 }
 
 export interface ReferenceLibraryPayload {

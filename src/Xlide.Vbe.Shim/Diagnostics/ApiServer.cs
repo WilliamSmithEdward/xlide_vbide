@@ -1077,7 +1077,14 @@ public sealed record DebugReferenceRow(
     /// the compiler cannot use it either - and a project whose Word reference is broken looks
     /// exactly like one that never had it if only the findings are read.
     /// </summary>
-    [property: JsonPropertyName("broken")] bool Broken);
+    [property: JsonPropertyName("broken")] bool Broken,
+    /// <summary>
+    /// Whether it is another VBA project rather than a type library (#207): an .xlam, a Word
+    /// template. Such a reference has no GUID, so without this it reads as a library that lost one.
+    /// </summary>
+    [property: JsonPropertyName("project")] bool IsProject = false,
+    /// <summary>The referenced file, for a project reference; null for a type library.</summary>
+    [property: JsonPropertyName("path")] string? Path = null);
 
 /// <summary>
 /// What an Immediate window line came to.

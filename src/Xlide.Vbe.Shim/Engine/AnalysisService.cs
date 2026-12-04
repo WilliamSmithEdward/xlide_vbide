@@ -119,6 +119,17 @@ internal sealed class AnalysisService : IAsyncDisposable
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Which seeding each project's record came from, numbered across the session and never
+    /// reused. A project that REFERENCES another one is judged against that one's number (#207):
+    /// a Public function added to a library clears `Variable not defined` in the workbook that
+    /// calls it, and nothing in the workbook's own text or references moved.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _seedEditions =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private long _seedEdition;
+
+    /// <summary>
     /// Fired when a pass finds a project's text has MOVED, with the module snapshot it just
     /// read - the whole project's sources, already in hand for the engine. The test runner's
     /// auto-rediscovery rides this so it never reads a module of its own: text scans on this
@@ -1378,7 +1389,9 @@ internal sealed class AnalysisService : IAsyncDisposable
          */
         var everything = new List<Finding>();
 
-        foreach (var snapshot in snapshots)
+        // A referenced project before the ones that reference it, so that by the time a workbook
+        // is asked whether anything moved, its library has already been seeded by this pass.
+        foreach (var snapshot in InReferenceOrder(snapshots))
         {
             // ONE PROJECT'S FAILURE IS ONE PROJECT'S. A pass that threw part way through
             // published nothing at all and recorded nothing, so the panes kept the findings they
@@ -1440,7 +1453,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                     snapshot.ProjectId, snapshot.Generation, snapshot.Modules,
                     snapshot.ConditionalConstants, snapshot.ReferenceGuids,
                     snapshot.ReferenceLibraries, snapshot.ReferenceNames, snapshot.ProjectName,
-                    _stopping.Token)
+                    snapshot.ReferenceProjects, _stopping.Token)
                     .ConfigureAwait(false);
 
                 if (opened is not null)
@@ -1557,6 +1570,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                         opened.Procedures ?? [],
                         _policyEdition,
                         ReferenceSeedOf(snapshot));
+                    _seedEditions[snapshot.ProjectId] = Interlocked.Increment(ref _seedEdition);
                 }
                 else
                 {
@@ -1611,6 +1625,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // Forgotten here too, or a workbook closed and reopened would be judged unchanged
                 // against the sources of the session before it and never seeded again.
                 _seeded.TryRemove(known, out _);
+                _seedEditions.TryRemove(known, out _);
 
                 try
                 {
@@ -1705,12 +1720,73 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// VBE holds references in an order the developer can change, and the analyzer resolves a
     /// name against them in that order, so a reorder is a real change to compare.
     /// </summary>
-    private static string ReferenceSeedOf(ProjectSnapshot snapshot) =>
+    private string ReferenceSeedOf(ProjectSnapshot snapshot) =>
         (snapshot.ReferenceGuids is null ? string.Empty : string.Join('\u0000', snapshot.ReferenceGuids))
         // The names too: a broken reference changes them and not the GUIDs, and a project whose
         // references could not all be read (null) is a different seed from one that read none.
         + '\u0001' + (snapshot.ReferenceNames is null ? "?" : string.Join('\u0000', snapshot.ReferenceNames))
-        + '\u0001' + (snapshot.ProjectName ?? "?");
+        + '\u0001' + (snapshot.ProjectName ?? "?")
+        // And which of them are projects, and which file each one is: re-pointing a reference
+        // at another copy of the library changes neither its name nor any GUID.
+        //
+        // AND WHICH SEEDING OF EACH ONE. What a referenced project offers is read from its own
+        // modules, so its text moving is this project's findings moving. "-" is a project that
+        // is not open here, which is a different answer from any seeding of it.
+        + '\u0001' + (snapshot.ReferenceProjects is null
+            ? string.Empty
+            : string.Join('\u0000', snapshot.ReferenceProjects.Select(one =>
+                $"{one.Name}={one.ProjectId}@"
+                + (one.ProjectId is { } id && _seedEditions.TryGetValue(id, out var edition) ? edition.ToString() : "-"))));
+
+    /// <summary>
+    /// The pass's projects with every referenced project ahead of the ones that reference it,
+    /// and otherwise in the order they were read, which is the order with no project references
+    /// at all. The VBE refuses a circular reference; one that turned up anyway is left in place
+    /// rather than looped on.
+    /// </summary>
+    private static List<ProjectSnapshot> InReferenceOrder(List<ProjectSnapshot> snapshots)
+    {
+        var ordered = new List<ProjectSnapshot>(snapshots.Count);
+        if (snapshots.All(one => one.ReferenceProjects is null))
+        {
+            ordered.AddRange(snapshots);
+            return ordered;
+        }
+
+        var byId = new Dictionary<string, ProjectSnapshot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var snapshot in snapshots)
+        {
+            byId[snapshot.ProjectId] = snapshot;
+        }
+
+        var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Place(ProjectSnapshot snapshot)
+        {
+            // Marked before its references are walked, which is what ends a cycle.
+            if (!placed.Add(snapshot.ProjectId))
+            {
+                return;
+            }
+
+            foreach (var reference in snapshot.ReferenceProjects ?? [])
+            {
+                if (reference.ProjectId is { } id && byId.TryGetValue(id, out var referenced))
+                {
+                    Place(referenced);
+                }
+            }
+
+            ordered.Add(snapshot);
+        }
+
+        foreach (var snapshot in snapshots)
+        {
+            Place(snapshot);
+        }
+
+        return ordered;
+    }
 
     /// <summary>
     /// Whether a project's modules are exactly what it was last seeded with: same names, same

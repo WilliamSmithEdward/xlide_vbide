@@ -26,6 +26,7 @@ import {
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor } from './analyzerInput.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
+import { referencedProjectFacts, type ReferencedProjectFacts } from './referencedProjects.js';
 import { codeActionsFor } from './codeActions';
 import { applyFixEdits, errorCounts, isDryRunnable, refusalFor } from './fixDryRun';
 import { completionsFor } from './completion';
@@ -77,6 +78,7 @@ import {
     type LoopSyncParams,
     type LoopSyncResult,
     type ModulePayload,
+    type ReferenceProjectPayload,
     type NavigationParams,
     type NavigationResult,
     type CodeObjectsParams,
@@ -323,6 +325,20 @@ export class Dispatcher {
      * hosts for the same reason. Absent for a project whose references were not all readable.
      */
     private readonly referencedLibraries = new Map<string, { names: readonly string[]; projectName: string | undefined }>();
+
+    /**
+     * Which of each project's references are other VBA projects, and which open project each
+     * one is (#207). What they OFFER is not kept here: it is read from the referenced
+     * project's seed when an analysis asks, so it is never older than that seed.
+     */
+    private readonly referenceProjects = new Map<string, readonly ReferenceProjectPayload[]>();
+
+    /** What an analysis of this project is told about the projects it references. */
+    private referencedProjectsOf(projectId: string | undefined): ReferencedProjectFacts | undefined {
+        return projectId === undefined
+            ? undefined
+            : referencedProjectFacts(this.referenceProjects.get(projectId), this.seededModules, this.generations);
+    }
 
     /**
      * The modules each project was last seeded with, kept for completion contexts. The analysis
@@ -653,6 +669,12 @@ export class Dispatcher {
             this.referencedLibraries.delete(params.projectId);
         }
 
+        if (params.referenceNames && params.referenceProjects && params.referenceProjects.length > 0) {
+            this.referenceProjects.set(params.projectId, params.referenceProjects.map((one) => ({ ...one })));
+        } else {
+            this.referenceProjects.delete(params.projectId);
+        }
+
         this.generations.set(params.projectId, params.generation);
         this.seededModules.set(params.projectId, modules.map((module) => ({ ...module })));
 
@@ -715,6 +737,7 @@ export class Dispatcher {
         this.generations.delete(params.projectId);
         this.referencedHosts.delete(params.projectId);
         this.referencedLibraries.delete(params.projectId);
+        this.referenceProjects.delete(params.projectId);
 
         // THE ANALYZER'S OWN PER-DOCUMENT STATE, which nothing else here releases.
         //
@@ -1329,6 +1352,8 @@ export class Dispatcher {
             referencedHosts: this.referencedHosts.get(params.projectId),
             referencedLibraries: this.referencedLibraries.get(params.projectId)?.names,
             projectName: this.referencedLibraries.get(params.projectId)?.projectName,
+            referencedProjects: this.referencedProjectsOf(params.projectId)?.names,
+            referencedProjectSurfaces: this.referencedProjectsOf(params.projectId)?.surfaces,
             implicitMembers: seededMembersOf(this.seededModules.get(params.projectId), params.moduleName),
             // Inherited rather than sent: a fix must be offered under the same rules that drew
             // the squiggle, and the last analysis of this module is what drew it.
@@ -1599,6 +1624,9 @@ export class Dispatcher {
             params.projectId === undefined
                 ? null
                 : this.referencedLibraries.get(params.projectId) ?? null,
+            // And the projects it references, by each one's generation: a Public procedure added
+            // to the library clears `Variable not defined` here without this module changing.
+            this.referencedProjectsOf(params.projectId)?.token ?? null,
         ]);
 
         const caret = params.activeIncompleteExpressionOffset ?? null;
@@ -1685,6 +1713,9 @@ export class Dispatcher {
             projectName: params.projectId === undefined
                 ? undefined
                 : this.referencedLibraries.get(params.projectId)?.projectName,
+            // The other VBA projects it references, and what each offers (#207).
+            referencedProjects: this.referencedProjectsOf(params.projectId)?.names,
+            referencedProjectSurfaces: this.referencedProjectsOf(params.projectId)?.surfaces,
             // The request's own members win at the worker (live designer truth when the host
             // sends them); the seeded copy answers otherwise, so a form is analysable without
             // a per-request supply. The .frm header fallback below both is dead for Excel

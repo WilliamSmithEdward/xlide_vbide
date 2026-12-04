@@ -189,6 +189,7 @@ internal sealed class EngineClient : IAsyncDisposable
         EngineReferenceLibrary[]? referenceLibraries,
         string[]? referenceNames,
         string? projectName,
+        EngineReferenceProject[]? referenceProjects,
         CancellationToken cancellation)
     {
         var payload = new Dictionary<string, object>
@@ -242,6 +243,15 @@ internal sealed class EngineClient : IAsyncDisposable
         {
             payload["referenceNames"] = referenceNames;
             payload["projectName"] = projectName;
+
+            // WHICH OF THEM ARE OTHER VBA PROJECTS (#207). A workbook that references an .xlam
+            // compiles `LibTwice(2)` against a Public function in it, and no type library says
+            // so. The engine holds that project's modules when it is open here, so it is told
+            // which one the reference means and reads what it offers from its seed.
+            if (referenceProjects is { Length: > 0 })
+            {
+                payload["referenceProjects"] = referenceProjects;
+            }
         }
 
         var result = await CallAsync("project/open", payload, cancellation).ConfigureAwait(false);
