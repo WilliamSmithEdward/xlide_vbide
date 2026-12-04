@@ -2833,6 +2833,13 @@ internal sealed partial class AddInSession
         // in lockstep for 100+ seconds), and the trace below tells them apart.
         var snapshotBegan = Environment.TickCount64;
         var standingBefore = DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal);
+
+        // Said BEFORE the request runs, so the watch an earlier request left behind knows the
+        // dialog about to appear is spoken for. See _keepAskedAt.
+        if (request.Query.ContainsKey("keep"))
+        {
+            System.Threading.Interlocked.Exchange(ref _keepAskedAt, Environment.TickCount64);
+        }
         var snapshotMs = Environment.TickCount64 - snapshotBegan;
 
         // WHEN the crossing began, which is what the timeout trace compares the queue's enqueue
@@ -3062,6 +3069,22 @@ internal sealed partial class AddInSession
     private readonly HashSet<string> _dialogsToKeep = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// When a request last asked to keep what it opens, by the tick count.
+    ///
+    /// Every request leaves a watch running for a few seconds after it answers, and each watch
+    /// owns whatever appears in its window. A request that opens a dialog on purpose lands
+    /// inside the watch of the request before it, and that watch looked first: it claimed the
+    /// dialog as raised, and the next sweep cancelled a References dialog opened with keep=1
+    /// before the keeping request's own watch had looked once (a hosted runner, 2026-12-04; the
+    /// log has the claim on one thread and the sweep on another 1.3 seconds later). While a keep
+    /// is this recent, a watch that was not asked to keep claims nothing.
+    /// </summary>
+    private long _keepAskedAt = -KeepClaimWindowMs;
+
+    /// <summary>Longer than a watch runs, so every watch standing when a keep is asked is covered.</summary>
+    private const long KeepClaimWindowMs = 4000;
+
+    /// <summary>
     /// Whether to clear a NOTICE this door did not raise. Off unless a caller asks.
     ///
     /// The rule that a dialog the developer opened is theirs is right for a person at the
@@ -3140,12 +3163,26 @@ internal sealed partial class AddInSession
                             continue;
                         }
 
+                        // Another request has just asked to keep what it opens: this is its
+                        // dialog as likely as ours, and a kept one must not be swept.
+                        if (!keep && Environment.TickCount64
+                            - System.Threading.Interlocked.Read(ref _keepAskedAt) < KeepClaimWindowMs)
+                        {
+                            continue;
+                        }
+
                         bool noted;
                         lock (_dialogGate)
                         {
                             noted = keep
                                 ? _dialogsToKeep.Add(dialog.Window)
                                 : _dialogsWeRaised.Add(dialog.Window);
+
+                            // Keeping wins over a claim made before this watch could look.
+                            if (keep)
+                            {
+                                _dialogsWeRaised.Remove(dialog.Window);
+                            }
                         }
 
                         if (noted)
