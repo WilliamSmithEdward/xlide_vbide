@@ -160,4 +160,64 @@ for (const command of ["run", "break", "reset", "designMode", "save", "openSync"
   check(`${command} is on the toolbar`, toolbar.includes(command));
 }
 
+console.log("\nwhat stands on the strip and what is under a face");
+
+// The strip is short enough to be read at a glance because the commands reached for in a burst,
+// or by key, are rows under six faces. What says a state by being greyed, or is pressed alone in
+// the middle of something else, keeps a button of its own.
+const listed = strip.data?.commands ?? [];
+const groupOf = (id) => listed.find((one) => one.id === id)?.group ?? null;
+const faces = await api.ask(`[...document.querySelectorAll('#toolbar button[data-group]')].map((b) => b.dataset.group).join(',')`);
+check("the faces stand in reading order", faces === "stopped,find,lines,bookmarks,folding,more", faces);
+
+for (const command of ["save", "undo", "redo", "compile", "run", "break", "reset", "designMode",
+  "stepInto", "stepOver", "stepOut", "toggleBreakpoint", "clearAllBreakpoints", "objectBrowser",
+  "openSync", "openAgent", "openPanes"]) {
+  check(`${command} keeps its own button`, toolbar.includes(command) && groupOf(command) === null
+    && await api.ask(`document.querySelector('#toolbar [data-command="${command}"]') !== null`));
+}
+
+for (const [group, ids] of Object.entries({
+  stopped: ["runToCursor", "setNextStatement", "showNextStatement", "callStack"],
+  find: ["xlide.search.open", "xlide.search.replace", "editor.action.gotoLine", "editor.action.quickCommand"],
+  lines: ["editor.action.addCommentLine", "editor.action.removeCommentLine", "editor.action.commentLine",
+    "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument"],
+  folding: ["editor.foldAll", "editor.unfoldAll"],
+  more: ["openSettings", "openAnalysisRules", "restorePaneDefaults", "checkUpdates", "openHelp", "openSponsor"],
+})) {
+  const under = listed.filter((one) => one.group === group).map((one) => one.id);
+  check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());
+}
+
+const buttons = await api.ask(`document.querySelectorAll('#toolbar button[data-command], #toolbar button[data-group]').length`);
+check("the strip is 23 buttons, down from 40", buttons === 23, String(buttons));
+
+// The face of the commands that only exist while stopped is greyed with them: a face that
+// opened onto four dead rows would be the click into silence the greying is there to prevent.
+const stopped = await api.ask(`(() => { const b = document.querySelector('#toolbar [data-group="stopped"]');
+  b.click(); return { disabled: b.disabled, open: document.querySelector('.toolbar-flyout') !== null }; })()`);
+check("outside a break the stopped face is greyed and does not open", stopped.disabled && !stopped.open, JSON.stringify(stopped));
+const refused = await api.act("toolbar", { command: "callStack" });
+check("and act toolbar says why it pressed nothing", refused.did === false && /break/.test(refused.detail ?? ""), refused.detail);
+
+// A row carries its key in the shortcut column, and a press through a row does what the button did.
+await api.ask(`document.querySelector('#toolbar [data-group="find"]').click()`);
+const rows = await api.ask(`[...document.querySelectorAll('.toolbar-flyout[data-group="find"] .menu-item')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')`);
+check("the find face's rows name their keys", /Find\s*Ctrl\+F/.test(rows) && /Go to line\s*Ctrl\+G/.test(rows), rows);
+
+// At a narrow window the whole strip still fits, where 40 buttons (1217px) slid behind the edge arrows.
+const fits = await api.ask(`(() => { const s = document.querySelector('#toolbar .toolbar-strip');
+  const last = s.lastElementChild.getBoundingClientRect(), first = s.firstElementChild.getBoundingClientRect();
+  return Math.round(last.right - first.left); })()`);
+check("the strip's buttons span under 800px", fits < 800, `${fits}px`);
+
+const found = await api.act("toolbar", { command: "xlide.search.open" });
+check("act toolbar opens Find through its row", found.did && (await api.ui()).search?.open === true, found.detail);
+await api.act("search", { close: true });
+
+const settings = await api.act("toolbar", { command: "openSettings" });
+check("act toolbar opens Settings through its row",
+  settings.did && await api.ask(`document.querySelector('.modal-card') !== null`), settings.detail);
+await api.act("closeDialogs");
+
 process.exit(done());

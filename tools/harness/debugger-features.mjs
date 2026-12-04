@@ -156,6 +156,17 @@ try {
     const counterNow = again.find((r) => (r.expression ?? "").toLowerCase() === "counter")?.value;
     check("and the increment ran a second time", String(counterNow).trim() === "3", counterNow);
     await parity("after set next statement");
+
+    // The commands that only exist while stopped are rows under one face, greyed with them
+    // outside a break (menu-bar.mjs reads that half). Here the face is live and a row presses.
+    const face = await api.ask(`(() => { const b = document.querySelector('#toolbar [data-group="stopped"]');
+      return { disabled: b.disabled, needsBreak: b.dataset.needsBreak === "1" }; })()`);
+    check("at a break the stopped face is live", face.needsBreak && face.disabled === false, JSON.stringify(face));
+    const shown = await api.act("toolbar", { command: "showNextStatement" });
+    await wait(500);
+    check("and its Show next statement row presses", shown.did === true, shown.detail);
+    check("leaving no flyout behind", await api.ask(`document.querySelector('.toolbar-flyout') === null`));
+    await parity("after show next statement from its row");
   }
 
   /*

@@ -36,16 +36,36 @@ export interface ToolbarCommand {
   project?: string;
   /**
    * The group the command is drawn in, a key of GROUPS. Consecutive commands of one group share a
-   * single button on the strip whose rows open beneath it; see buildGroup. A grouped command has
-   * no needsBreak: its row is drawn when the group opens, not kept on the strip to be greyed.
+   * single button on the strip whose rows open beneath it; see buildGroup. When every command of
+   * a group needs break mode the group's own face is the button greyed outside a break; a group
+   * does not mix commands that need one with commands that do not.
    */
   group?: string;
 }
 
 /** The face of each command group: the icon on the strip, and the name it is announced by. */
 export const GROUPS: Record<string, { icon: string; label: string }> = {
+  stopped: { icon: "debug-alt", label: "While stopped: run to cursor, next statement, call stack" },
+  find: { icon: "search", label: "Find, replace and go to" },
+  lines: { icon: "comment", label: "Comment, indent and format" },
   bookmarks: { icon: "bookmark", label: "Bookmarks" },
+  folding: { icon: "fold", label: "Fold and unfold" },
+  more: { icon: "settings-gear", label: "Settings, rules and help" },
 };
+
+/*
+ * WHAT STAYS ON THE STRIP AND WHAT GOES UNDER A FACE (the owner, 2026-12-04: the strip had 40
+ * buttons and slid at any ordinary width).
+ *
+ * On the strip: what is pressed once, on its own, and often in the middle of something else, and
+ * what says a state by being greyed or not - save, undo and redo, compile and the run cluster, the
+ * three steps, the breakpoint pair, the Object Browser, sync, the agent, Panes.
+ *
+ * Under a face: what is reached for in a burst (comment, indent, the bookmarks), what has a key
+ * everybody uses instead (find, replace, go to line), what only exists while stopped, and what
+ * is visited once a week (settings, the rules, help, updates). A row carries its key, so a
+ * group teaches the shortcut the button never did.
+ */
 
 /**
  * Editor action identifiers are Monaco's own. They are strings rather than an enumeration in
@@ -73,53 +93,56 @@ export const COMMANDS: ToolbarCommand[] = [
   // The rest of the Debug menu's stepping half, greyed outside a break like the Call Stack
   // button: each is disabled in the editor when nothing is stopped, and a click into
   // silence reads as a defect.
-  { id: "runToCursor", target: "host", icon: "debug-continue", label: "Run to cursor (break mode)", needsBreak: true },
-  { id: "setNextStatement", target: "host", icon: "arrow-circle-right", label: "Set next statement (Ctrl+F9, break mode)", needsBreak: true },
-  { id: "showNextStatement", target: "host", icon: "target", label: "Show next statement (break mode)", needsBreak: true },
+  // The four that exist only while stopped, under one face that is greyed anywhere else: the
+  // native commands are disabled outside a break and a click into silence reads as a defect
+  // ("won't appear again", 2026-08-05). Call Stack is the View menu's, rehomed when the menu
+  // went: a break-mode dialog belongs beside the stepping it narrates.
+  { id: "runToCursor", target: "host", icon: "debug-continue", label: "Run to cursor", needsBreak: true, group: "stopped" },
+  { id: "setNextStatement", target: "host", icon: "arrow-circle-right", label: "Set next statement (Ctrl+F9)", needsBreak: true, group: "stopped" },
+  { id: "showNextStatement", target: "host", icon: "target", label: "Show next statement", needsBreak: true, group: "stopped" },
+  { id: "callStack", target: "host", icon: "list-tree", label: "Call stack", needsBreak: true, group: "stopped" },
   { id: "toggleBreakpoint", target: "host", icon: "debug-breakpoint", label: "Toggle breakpoint (F9)" },
   { id: "clearAllBreakpoints", target: "host", icon: "clear-all", label: "Clear all breakpoints" },
-  // The View menu's Call Stack, rehomed when the menu went (2026-08-05): a break-mode
-  // dialog belongs beside the stepping it narrates - and greyed anywhere else, because
-  // the native command is disabled outside a break and a click into silence reads as a
-  // defect ("won't appear again", 2026-08-05).
-  { id: "callStack", target: "host", icon: "list-tree", label: "Call stack (break mode)", needsBreak: true },
 
-  { id: "xlide.search.open", target: "editor", icon: "search", label: "Find (Ctrl+F)", separatorBefore: true },
-  { id: "xlide.search.replace", target: "editor", icon: "replace", label: "Replace (Ctrl+H)" },
-  { id: "editor.action.quickCommand", target: "editor", icon: "list-flat", label: "Command palette (F1)" },
-  { id: "editor.action.gotoLine", target: "editor", icon: "go-to-file", label: "Go to line (Ctrl+G)" },
+  // The editing cluster is four faces. Each of these has a key that is used instead of its
+  // button, or is pressed several at a time.
+  { id: "xlide.search.open", target: "editor", icon: "search", label: "Find (Ctrl+F)", group: "find", separatorBefore: true },
+  { id: "xlide.search.replace", target: "editor", icon: "replace", label: "Replace (Ctrl+H)", group: "find" },
+  { id: "editor.action.gotoLine", target: "editor", icon: "go-to-file", label: "Go to line (Ctrl+G)", group: "find" },
+  { id: "editor.action.quickCommand", target: "editor", icon: "list-flat", label: "Command palette (F1)", group: "find" },
 
   // The comment suite, the way the native editor's Edit toolbar offered it: comment and
-  // uncomment as their own buttons for block work, the toggle for the quick single line.
-  { id: "editor.action.addCommentLine", target: "editor", icon: "comment", label: "Comment lines", separatorBefore: true },
-  { id: "editor.action.removeCommentLine", target: "editor", icon: "comment-draft", label: "Uncomment lines" },
-  { id: "editor.action.commentLine", target: "editor", icon: "comment-discussion", label: "Toggle comment (Ctrl+/)" },
-  { id: "editor.action.indentLines", target: "editor", icon: "arrow-right", label: "Indent" },
-  { id: "editor.action.outdentLines", target: "editor", icon: "arrow-left", label: "Outdent" },
-  { id: "editor.action.formatDocument", target: "editor", icon: "symbol-namespace", label: "Format module" },
+  // uncomment as their own rows for block work, the toggle for the quick single line.
+  { id: "editor.action.addCommentLine", target: "editor", icon: "comment", label: "Comment lines", group: "lines" },
+  { id: "editor.action.removeCommentLine", target: "editor", icon: "comment-draft", label: "Uncomment lines", group: "lines" },
+  { id: "editor.action.commentLine", target: "editor", icon: "comment-discussion", label: "Toggle comment (Ctrl+/)", group: "lines" },
+  { id: "editor.action.indentLines", target: "editor", icon: "arrow-right", label: "Indent (Tab)", group: "lines" },
+  { id: "editor.action.outdentLines", target: "editor", icon: "arrow-left", label: "Outdent (Shift+Tab)", group: "lines" },
+  { id: "editor.action.formatDocument", target: "editor", icon: "symbol-namespace", label: "Format module", group: "lines" },
 
   // The native Edit toolbar's bookmark four, which the surface hides with the rest of that bar
   // (#111). One button rather than four: the strip is wide already, and these are reached for
   // in bursts rather than one at a time between other commands.
-  { id: "xlide.bookmark.toggle", target: "editor", icon: "bookmark", label: "Toggle bookmark (Ctrl+Alt+K)", group: "bookmarks", separatorBefore: true },
+  { id: "xlide.bookmark.toggle", target: "editor", icon: "bookmark", label: "Toggle bookmark (Ctrl+Alt+K)", group: "bookmarks" },
   { id: "xlide.bookmark.next", target: "editor", icon: "arrow-down", label: "Next bookmark (Ctrl+Alt+N)", group: "bookmarks" },
   { id: "xlide.bookmark.previous", target: "editor", icon: "arrow-up", label: "Previous bookmark (Ctrl+Alt+P)", group: "bookmarks" },
   { id: "xlide.bookmark.clearAll", target: "editor", icon: "clear-all", label: "Clear all bookmarks (Ctrl+Alt+Shift+K)", group: "bookmarks" },
 
-  { id: "editor.foldAll", target: "editor", icon: "fold", label: "Fold all", separatorBefore: true },
-  { id: "editor.unfoldAll", target: "editor", icon: "unfold", label: "Unfold all" },
+  { id: "editor.foldAll", target: "editor", icon: "fold", label: "Fold all", group: "folding" },
+  { id: "editor.unfoldAll", target: "editor", icon: "unfold", label: "Unfold all", group: "folding" },
 
   { id: "objectBrowser", target: "host", icon: "library", label: "Object browser (F2)", separatorBefore: true },
 
   { id: "openSync", target: "editor", icon: "repo-sync", label: "Import and export modules", separatorBefore: true },
   { id: "openAgent", target: "editor", icon: "robot", label: "Work with an AI agent" },
   { id: "openPanes", target: "editor", icon: "layout", label: "Panes", separatorBefore: true },
-  { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout" },
-  { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules" },
-  { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings" },
-  { id: "openHelp", target: "editor", icon: "question", label: "About xlide" },
-  { id: "checkUpdates", target: "editor", icon: "cloud-download", label: "Check for updates" },
-  { id: "openSponsor", target: "editor", icon: "heart", label: "Support xlide" },
+  // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
+  { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings", group: "more" },
+  { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules", group: "more" },
+  { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout", group: "more" },
+  { id: "checkUpdates", target: "editor", icon: "cloud-download", label: "Check for updates", group: "more" },
+  { id: "openHelp", target: "editor", icon: "question", label: "About xlide", group: "more" },
+  { id: "openSponsor", target: "editor", icon: "heart", label: "Support xlide", group: "more" },
 ];
 
 /**
@@ -211,6 +234,16 @@ export function buildToolbar(
     button.appendChild(icon);
     button.addEventListener("click", () => run(command));
     strip.appendChild(button);
+  }
+
+  // A face stands for its rows: where every one of them needs a break, the face is what the
+  // shell greys outside one (setDebugState flips every [data-needs-break] on the strip).
+  for (const face of strip.querySelectorAll<HTMLButtonElement>("button[data-group]")) {
+    const items = groups.get(face)?.items ?? [];
+    if (items.length > 0 && items.every((one) => one.needsBreak)) {
+      face.dataset.needsBreak = "1";
+      face.disabled = true;
+    }
   }
 
   // The edges, and everything that makes the strip scroll. Shared with the tab strip so the two
@@ -312,7 +345,7 @@ function buildGroup(name: string, items: ToolbarCommand[], run: (command: Toolba
 
 function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   const group = groups.get(button);
-  if (!group) {
+  if (!group || button.disabled) {
     return;
   }
 
@@ -494,6 +527,14 @@ export function pressGroupedCommand(root: HTMLElement, id: string): { did: boole
     const group = groups.get(button);
     if (!group?.items.some((command) => command.id.toLowerCase() === wanted)) {
       continue;
+    }
+    // A greyed face swallows the press, as its rows' own buttons did when they stood on the strip.
+    if (button.disabled) {
+      return {
+        did: false,
+        detail: `${id} is in the ${group.name} group, which is disabled`
+          + (button.dataset.needsBreak === "1" ? "; it needs break mode" : ""),
+      };
     }
     openGroup(button, false);
     const row = [...(openGroupState?.flyout.querySelectorAll<HTMLButtonElement>(".menu-item") ?? [])]

@@ -368,6 +368,16 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
 - `pane-keys.mjs` now measures two of the 2026-12-04 pane fixes that had only been read: twelve
   Properties renders left 396 scroll listeners on the list (none now), and a project search's
   answer arriving after the scope moved to All Projects drew its 64 rows there (none now).
+- **The toolbar is 23 buttons, down from 40** (2026-12-04). Five more sets of commands are rows
+  under one face each, the way the bookmarks were: find, replace, go to line and the command
+  palette; comment, indent and format; fold and unfold; the four commands that only exist while
+  stopped; settings, the analyzer rules, restore pane layout, updates, About and Support. A row
+  shows its key. The face of the stopped set is greyed outside a break, as its buttons were, and
+  `act toolbar` on one of its commands answers `did: false` with the reason. What kept a button:
+  save, undo, redo, compile, run, break, reset, design mode, the three steps, the breakpoint
+  pair, the Object Browser, sync, the agent and Panes. The strip spans 708px, so it no longer
+  slides at an ordinary window width. `menu-bar.mjs` reads the strip and each face's rows,
+  `debugger-features.mjs` presses a stopped row at a real break.
 
 ## What is not done
 

@@ -28,7 +28,8 @@ if (process.argv[3] === 'restore') {
   await api.ask(`(() => { const d=window.xlideBridge.shell.docks; d.movePaneTo('immediate','top'); d.close('watch'); document.getElementById('dock-left-splitter').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true})); })()`);
   const custom = await snapshot();
   assert.ok(custom.closed.includes('watch') && custom.sides.top && custom.sizes.left!==260);
-  const open = () => api.ask(`document.querySelector('#toolbar [data-command="restorePaneDefaults"]').click()`);
+  // Through the strip's own press: the command is a row of the Settings group, drawn when it opens.
+  const open = () => api.act("toolbar", { command: "restorePaneDefaults" });
   const choose = label => api.ask(`([...document.querySelectorAll('#restore-panes-card button')].find(b=>b.textContent===${JSON.stringify(label)})).click()`);
   await open();
   const modal = await api.ask(`({role:document.getElementById('restore-panes-card')?.getAttribute('role'), focus:document.activeElement?.textContent, text:document.getElementById('restore-panes-card')?.textContent})`);
