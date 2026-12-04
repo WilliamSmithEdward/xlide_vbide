@@ -2840,7 +2840,9 @@ against it: the suites whose code depends on the width of a pointer.
 `LibraryMachine.ps1` is dot-sourced by both: `Get-LibraryWidth <file>` answers 32 or 64 from the
 file's own header.
 
-The workflow is not a required check. It rests on a download from Microsoft's servers, and it
+The workflow is started by hand and never by a pull request
+(`gh workflow run office.yml --ref <branch>`). It rests on a download from Microsoft's servers
+and an unactivated Office coming up unattended, and both fail now and then. It
 uploads a screenshot and the shim's logs as `office-32` and `office-64` whatever the outcome,
 because a dialog nobody answered looks like a timeout from everywhere but the screen. When the
 analyzer pin moves, the commit written in `office.yml` moves with it, as in `ci.yml`.
