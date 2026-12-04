@@ -15,6 +15,7 @@ import {
   applySettings, currentSettings, onSettingsApplied,
   DEFAULT_EDITOR_ZOOM, MAX_EDITOR_ZOOM, MIN_EDITOR_ZOOM, type EditorSettings,
 } from "./settings.js";
+import { wheelStepper } from "./wheeltravel.js";
 
 /** One notch of the wheel, one press of a key, one click of the minus or the plus. */
 export const EDITOR_ZOOM_STEP = 10;
@@ -166,6 +167,9 @@ export function installEditorZoom(options: {
   onSettingsApplied(show);
   show(currentSettings());
 
+  // A step per notch of travel, not per event: a touchpad pinch is dozens of small events.
+  const stepOf = wheelStepper();
+
   // Capturing and not passive: the editor scrolls on the same event, and a zoom that also
   // scrolls moves the line being looked at out from under the pointer.
   window.addEventListener("wheel", (event) => {
@@ -180,6 +184,11 @@ export function installEditorZoom(options: {
 
     event.preventDefault();
     event.stopPropagation();
-    stepEditorZoom(event.deltaY < 0 ? 1 : -1);
+
+    // Travel up is a negative delta, and zooms in.
+    const step = stepOf(event);
+    if (step !== 0) {
+      stepEditorZoom(step < 0 ? 1 : -1);
+    }
   }, { capture: true, passive: false });
 }

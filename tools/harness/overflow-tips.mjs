@@ -56,9 +56,18 @@ const message = (hover) => `(() => {
 
 const statusBar = `(() => {
   const bar = document.getElementById("status");
-  const tops = new Set([...bar.children].filter((one) => one.getClientRects().length > 0)
-    .map((one) => Math.round(one.getBoundingClientRect().top)));
-  return { rows: tops.size, height: Math.round(bar.getBoundingClientRect().height) };
+  // A ROW IS BOXES THAT OVERLAP VERTICALLY, not boxes with the same top. The zoom control is
+  // 20px tall beside 16px of text, so it sits two pixels higher on the SAME row, and counting
+  // distinct tops called that a second row from the day the control arrived (#203).
+  const boxes = [...bar.children].filter((one) => one.getClientRects().length > 0)
+    .map((one) => one.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+  let rows = 0;
+  let bottom = -Infinity;
+  for (const box of boxes) {
+    if (box.top >= bottom) { rows += 1; }
+    bottom = Math.max(bottom, box.bottom);
+  }
+  return { rows, height: Math.round(bar.getBoundingClientRect().height) };
 })()`;
 
 // An element that clips AND already explains itself: a title the helper did not write.

@@ -67,6 +67,14 @@ body {
     --vscode-editorWidget-background: #f5f5f7;
     --vscode-editorWidget-border: #c8c8cf;
 
+    /* The form designer and the property grid read their ground, edge and accent through these
+       three, which nothing defined: in light they kept the dark fallbacks, so the Toolbox, the
+       grid and snap toggles and the collapse chevrons were #1b1b1f text on #1e1e1e, 1.03:1. The
+       edge is the input's, 3.5:1 on white, because here too the edge is the control. */
+    --xl-editor-bg: #ffffff;
+    --xl-border: #858590;
+    --xl-accent: #005fb8;
+
     --vscode-menu-background: #ffffff;
     --vscode-menu-foreground: #1b1b1f;
     --vscode-menu-border: #858c96;
@@ -2958,11 +2966,17 @@ body.live-resize .minimap {
 
 .taborder-name {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .taborder-kind {
+  flex: 0 0 auto;
   opacity: 0.6;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .modal-buttons {
@@ -3190,7 +3204,9 @@ body.live-resize .minimap {
   position: sticky;
   top: 0;
   background: var(--vscode-panel-background, #1e1e1e);
-  opacity: 0.7;
+  /* Dimmed by colour, not opacity: the header is sticky, and opacity thinned its ground too, so
+     the rows scrolling under it showed through. */
+  color: var(--vscode-descriptionForeground, #a6a6a6);
   font-family: inherit;
 }
 
@@ -3747,8 +3763,15 @@ body.live-resize .minimap {
   font-size: 13px;
 }
 
-.tests-row:hover .tests-act:not(:disabled) {
+.tests-row:hover .tests-act:not(:disabled),
+.tests-row:focus-within .tests-act:not(:disabled) {
   opacity: 0.7;
+}
+
+/* Tab reaches these two whether or not the pointer is on the row, and a focused button nobody
+   can see is a dead stop in the tab order. */
+.tests-act:focus-visible:not(:disabled) {
+  opacity: 1;
 }
 
 .tests-act:hover:not(:disabled) {
@@ -4340,7 +4363,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #status-module,
-#status-procedure {
+#status-procedure,
+#status-notice {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4731,7 +4755,13 @@ body.objbrowser-page #objbrowser-card {
 .references-row:hover,
 .references-row:focus-visible {
   background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.18));
-  outline: none;
+}
+
+/* The keyboard's row carries a ring: the hover fill alone is 1.1:1 on the card in light, and it
+   is the same fill the pointer's row has, so the two could not be told apart. */
+.references-row:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 .references-line {
@@ -7724,8 +7754,12 @@ body.objbrowser-page #objbrowser-card {
 }
 
 /* The new-branch card: the restore card's shape, with one input and a line for git's refusal. */
+/* It pads itself: it is a dialog with a field, not an alertdialog, so the confirmation cards'
+   16px does not reach it, and without this its title, field and buttons sat on the border. */
 #scm-branch-card {
+  box-sizing: border-box;
   width: min(460px, 90vw);
+  padding: 16px;
 }
 
 #scm-branch-consequence {

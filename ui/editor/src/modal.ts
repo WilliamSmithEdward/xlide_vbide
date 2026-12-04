@@ -87,6 +87,17 @@ export function openModal(options: ModalOptions): OpenModal {
   const onKey = (event: KeyboardEvent): void => {
     // Captured, because Monaco answers Escape too and would otherwise swallow it first.
     if (event.key === "Escape") {
+      // A control inside the card that has something of its own open, and says so, takes
+      // Escape first: a tooltip closes before the dialog behind it does. This listener is
+      // captured on the document, so it runs BEFORE the control's own, and without standing
+      // down here the control never saw the key - Escape on a Settings "i" closed Settings.
+      const opened = event.target instanceof Element
+        ? event.target.closest('[data-escape-first][aria-expanded="true"]')
+        : null;
+      if (opened && card.contains(opened)) {
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
       dismiss();
