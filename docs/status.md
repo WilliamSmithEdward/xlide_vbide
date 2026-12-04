@@ -344,6 +344,23 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
     width to lay out in. The toolbar, the tab strips and the pane tabs already fold into
     their chevrons, which is what they do there.
 
+- **Two settings changed in quick succession are both kept** (2026-12-04). Every control posted
+  the whole settings object built from the host's last echo, so a second change made before
+  the first echo carried the first one's old value and took it back: two boxes ticked in the
+  Settings dialog left one ticked. A change now posts its one field, which the host already
+  lays over what it holds. `settings-bite.mjs` failed on the old page.
+- **The Panes menu and Find, from the same read** (2026-12-04). Both failed on the old page:
+  - Panes menu: closing it by its own toolbar button took the menu away and left its two
+    document listeners, so the next Escape anywhere was swallowed. Ticking a row redrew the
+    list and dropped the focus out of the menu. The button now closes through the menu's own
+    dismiss, a ticked row keeps the focus, and Escape hands it back to the button.
+  - Find and Replace stayed up over a designer or history tab and searched the editor that
+    tab leaves underneath, so Replace All could rewrite a module nobody was looking at. It
+    stands down while such a tab is the active one and comes back with the code.
+- `pane-keys.mjs` now measures two of the 2026-12-04 pane fixes that had only been read: twelve
+  Properties renders left 396 scroll listeners on the list (none now), and a project search's
+  answer arriving after the scope moved to All Projects drew its 64 rows there (none now).
+
 ## What is not done
 
 - **Not signed, and not going to be** (the owner, 2026-11-25). The installer carries no code

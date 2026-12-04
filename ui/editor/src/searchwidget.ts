@@ -593,7 +593,27 @@ export class SearchWidget {
     this.previous();
   }
 
+  /**
+   * Stands the widget down while the active tab is not code - a form on the designer, a
+   * revision's history - and brings it back with the code.
+   *
+   * It floats over the group's body whatever that body is showing, and it searches the group's
+   * editor, which a designer tab leaves in place underneath. Left up, Find stepped through and
+   * Replace All rewrote a module nobody could see.
+   */
+  setCovered(covered: boolean): void {
+    this.covered = covered;
+    this.root.hidden = covered || !this.isOpen;
+  }
+
+  private covered = false;
+
   open(options?: { scope?: string; withReplace?: boolean }): void {
+    // Nothing to find on a canvas, and the editor underneath is not what is being looked at.
+    if (this.covered) {
+      return;
+    }
+
     if (options?.scope && this.scopeSelect.value !== options.scope) {
       // Set AND announced. `change` does not fire for a value assigned in script, and everything
       // that reacts to a scope change hangs off that event: clearing the previous scope's

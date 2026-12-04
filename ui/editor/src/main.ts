@@ -80,7 +80,7 @@ import { DocumentStore, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDesi
 import { DesignerView } from "./designerview.js";
 import { SearchWidget } from "./searchwidget.js";
 import { registerFormatting } from "./format.js";
-import { currentSettings, editorFontPixels, onSettingsApplied } from "./settings.js";
+import { currentSettings, editorFontPixels, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { Lenses } from "./lenses.js";
 import { openPanesMenu, openSettingsDialog } from "./settingsdialog.js";
 import { openAnalysisRulesDialog } from "./analysisrulesdialog.js";
@@ -782,7 +782,7 @@ function boot(): void {
   installEditorZoom({
     status: document.getElementById("status-zoom") as HTMLElement,
     editorArea,
-    post: (settings) => bridge.updateSettings(settings),
+    post: (zoom) => bridge.changeSetting("editorZoom", zoom),
     focusBack: () => workspace.activeEditor().focus(),
   });
 
@@ -866,9 +866,9 @@ function boot(): void {
         viewCode: () => bridge.activateModule(id.module, id.project ?? undefined),
         setProperty: (control, property, value) =>
           bridge.designerSetProperty(id.module, id.project ?? null, control, property, value),
-        // The whole settings object with one field replaced, which is the call every control
-        // in the settings dialog makes: the grid's switch on the canvas is one more of them.
-        changeSetting: (key, value) => bridge.updateSettings({ ...currentSettings(), [key]: value }),
+        // One setting posted from the page, which is the call every control in the settings
+        // dialog makes: the grid's switch on the canvas is one more of them.
+        changeSetting: (key, value) => bridge.changeSetting(key as keyof EditorSettings, value as never),
         // Read at CALL time, not captured: `shell` is built after the views' factory is
         // declared, so binding it here would bind the undefined it holds now.
         handlers: () => bridge.requestOutline(id.module, id.project ?? undefined),
@@ -1014,6 +1014,7 @@ function boot(): void {
       // The search widget floats over the active group and searches its editor.
       searchWidget.attachTo(editor.getContainerDomNode());
       searchWidget.onActiveEditorChanged();
+      searchWidget.setCovered(id !== null && id !== undefined && (isDesignFace(id) || isHistoryFace(id)));
       shell?.setActiveModule(id?.module ?? null, id?.project ?? null);
       // The procedure readout follows the editor that now has the caret, and so does the host.
       bridge.announceCaret(true);
@@ -1124,9 +1125,9 @@ function boot(): void {
 
   shell = new Shell(document.body, {
     activateModule: (name, project) => bridge.activateModule(name, project),
-    // The layout is a setting: the same whole-object post the dialog makes, echoed back.
-    changeView: (view) => bridge.updateSettings({ ...currentSettings(), explorerView: view }),
-    changeSort: (sort) => bridge.updateSettings({ ...currentSettings(), explorerSort: sort }),
+    // The layout is a setting: the same one-field post the dialog makes, echoed back.
+    changeView: (view) => bridge.changeSetting("explorerView", view),
+    changeSort: (sort) => bridge.changeSetting("explorerSort", sort),
     openDesigner: (name, project) => bridge.activateModule(name, project, "design"),
     navigate: (module, line, column, selectLine, project) =>
       bridge.navigate(module, line, column, selectLine, project),
@@ -1173,7 +1174,7 @@ function boot(): void {
     command: (command) => {
       // The settings dialog is the page's own, not a Monaco action and not the host's.
       if (command.id === "openSettings") {
-        openSettingsDialog((next) => bridge.updateSettings(next), () => workspace.activeEditor().focus());
+        openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
         return;
       }
 
@@ -1720,7 +1721,7 @@ function boot(): void {
   // Tools > Options routes here from the host: the native Options dialog is superseded, and
   // the product's settings are where the choices that matter live.
   bridge.openSettings = () =>
-    openSettingsDialog((next) => bridge.updateSettings(next), () => workspace.activeEditor().focus());
+    openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
 
   // The update dialog's one way out: its buttons post to the host through here.
   installUpdateHandlers({ act: (action) => bridge.update(action) });
@@ -2532,16 +2533,15 @@ function boot(): void {
       openUpdateDialog({ check: true }, () => workspace.activeEditor().focus());
       return { did: true, detail: "update dialog opened, asking the host to check" };
     },
-    // The same call every control in the settings dialog makes: the whole settings object with
-    // one field replaced, posted to the host. Not the host's settings route, which is the path
-    // that could never have had this defect.
+    // The same call every control in the settings dialog makes: one field, posted to the host
+    // from the page. Not the host's settings route, which never passes through the page.
     changeSetting: (key, value) => {
       const settings = currentSettings();
       if (!Object.hasOwn(settings, key)) {
         return false;
       }
 
-      bridge.updateSettings({ ...settings, [key]: value });
+      bridge.changeSetting(key as keyof EditorSettings, value as never);
       return true;
     },
   });

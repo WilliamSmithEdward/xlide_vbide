@@ -26,7 +26,7 @@ export const EDITOR_ZOOM_LEVELS = [50, 75, 90, 100, 110, 125, 150, 175, 200, 250
 /** How long after the last step the host hears about it. */
 const POST_DELAY_MS = 250;
 
-let post: ((settings: EditorSettings) => void) | null = null;
+let post: ((zoom: number) => void) | null = null;
 let pending: ReturnType<typeof setTimeout> | undefined;
 
 // Down to the lowest level that still draws smaller, not the setting's own minimum: at a large
@@ -50,7 +50,7 @@ export function setEditorZoom(percent: number): number {
     pending = undefined;
     // Whatever the settings are NOW: another setting may have changed while this one waited,
     // and posting the object as it stood at the first notch would take that change back.
-    post?.(currentSettings());
+    post?.(currentSettings().editorZoom);
   }, POST_DELAY_MS);
 
   return next;
@@ -132,7 +132,7 @@ function openLevels(anchor: HTMLElement, focusBack: () => void): void {
 export function installEditorZoom(options: {
   status: HTMLElement;
   editorArea: HTMLElement;
-  post: (settings: EditorSettings) => void;
+  post: (zoom: number) => void;
   focusBack: () => void;
 }): void {
   post = options.post;

@@ -11,7 +11,7 @@ import type { SearchWidget } from "./searchwidget.js";
 import type { ToolbarCommand } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 import { markNotTyped, takeFormattingMark } from "./format.js";
-import { applySettings, type EditorSettings, type IncomingSettings } from "./settings.js";
+import { applySettings, currentSettings, type EditorSettings, type IncomingSettings } from "./settings.js";
 import { procedureAt, scanProcedures, type ProcedureRange } from "./procedureat.js";
 import { widenIfEmpty } from "./markerspan.js";
 import { effectiveTheme, showTheme, THEME_LIGHT, type ThemeSetting } from "./theme.js";
@@ -666,7 +666,7 @@ export type ClientMessage =
   // notice, because neither shape referred to the other or to EditorSettings. The effect was not a
   // setting that could not be changed but a setting that got RESET: every other change posted a
   // payload with no syncEngine in it, and the host read the absence as the default.
-  | ({ type: "updateSettings" } & EditorSettings)
+  | ({ type: "updateSettings" } & Partial<EditorSettings>)
   | { type: "uiStateChanged"; key: string; value: string }
   | { type: "themeShown"; light: boolean }
   | { type: "analysisRules"; id: number }
@@ -1321,11 +1321,16 @@ export class EditorBridge {
   }
 
   /**
-   * Asks the host to adopt and persist settings. The host echoes them back as setSettings once
-   * written, and the echo is what the page applies: a choice is real when the file has it.
+   * Asks the host to adopt and persist one setting. The host echoes the whole set back as
+   * setSettings once written, and the echo is what the page applies: a choice is real when the
+   * file has it.
+   *
+   * ONE KEY, not the object. Every caller used to post the settings whole, built from the last
+   * echo, so the second of two changes made inside one round trip carried the first one's old
+   * value and took the first change back. The host leaves a field it was not sent as it is.
    */
-  updateSettings(settings: EditorSettings): void {
-    this.transport.post({ type: "updateSettings", ...settings });
+  changeSetting<K extends keyof EditorSettings>(key: K, value: EditorSettings[K]): void {
+    this.transport.post({ type: "updateSettings", [key]: value } as { type: "updateSettings" } & Partial<EditorSettings>);
   }
 
   /**
@@ -4170,24 +4175,9 @@ export function demoTransport(): HostTransport {
         send({ type: "scmResult", id: message.id, json: JSON.stringify(demoScmAnswer(message)) });
       }
       if (message.type === "updateSettings") {
-        send({
-          type: "setSettings",
-          blockLayout: message.blockLayout === "compact" ? "compact" : "comfy",
-          continueCommentOnNewline: message.continueCommentOnNewline,
-          mirrorCommentSpacing: message.mirrorCommentSpacing,
-          insertOptionExplicit: message.insertOptionExplicit !== false,
-          treeFollowsEditor: message.treeFollowsEditor !== false,
-          formatIndentSize: message.formatIndentSize,
-          designerSnap: message.designerSnap,
-          designerGridSize: message.designerGridSize,
-          explorerView: message.explorerView,
-          explorerSort: message.explorerSort,
-          applyAttributesOnSave: message.applyAttributesOnSave !== false,
-          theme: message.theme,
-          vimMode: message.vimMode === true,
-          editorZoom: message.editorZoom,
-          uiFontSize: message.uiFontSize,
-        });
+        // As the host does it: a field that was not sent stays as it is.
+        const { type: _sent, ...changed } = message;
+        send({ ...currentSettings(), ...changed, type: "setSettings" });
       }
       // The demo has no engine; answering the recase requests empty keeps a keystroke an
       // ordinary keystroke. Smart Enter, Smart Tab, and loop sync are page-local and need no

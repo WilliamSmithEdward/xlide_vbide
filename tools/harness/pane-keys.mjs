@@ -1,8 +1,10 @@
 /*
- * Four panes, one defect each, all found by reading and all red on the page before the fix:
- * the Tests pane's outcome chips from the keyboard, a module's Find All table outliving its
- * scope, the Immediate prompt taking the focus for output nobody asked it for, and a value
- * typed into a Properties row that has a list.
+ * Pane defects found by reading, each red on the page before its fix: the Tests pane's outcome
+ * chips from the keyboard, a module's Find All table outliving its scope, the Immediate prompt
+ * taking the focus for output nobody asked it for, a value typed into a Properties row that has
+ * a list, scroll listeners piling up on the Properties list, a search answer drawn under a scope
+ * since left, the Panes menu's leftover listeners and lost focus, and Find standing over a
+ * designer tab.
  *
  * Run against the debug fixture:
  *   node tools\harness\pane-keys.mjs
@@ -99,6 +101,121 @@ check("Properties: True or False typed into a boolean row and entered is kept", 
 if (!typed.none && held.value === typed.typed) {
   await api.act("editProperty", { name: String(typed.label).replace(/ of .*$/, ""), value: typed.before });
   await wait(1200);
+}
+
+/* ---- Properties: a render adds no scroll listener of its own ---- */
+// Every row with a list used to add one to the list element and never take it off: twelve
+// renders left 396 standing on the old page.
+await ask(`(() => {
+  const list = document.querySelector("#properties-list");
+  window.__paneKeysScrolls = 0;
+  const real = list.addEventListener;
+  list.addEventListener = function (type) { if (type === "scroll") { window.__paneKeysScrolls++; } return real.apply(this, arguments); };
+  return "counting";
+})()`);
+for (const name of ["Sheet1", "ThisWorkbook", "Sheet1", "ThisWorkbook"]) {
+  await ask(`(document.querySelector('#sidebar-tree [data-component="${name}"]')?.click(), "clicked")`);
+  await wait(900);
+}
+const listeners = await ask(`(() => {
+  const list = document.querySelector("#properties-list");
+  delete list.addEventListener;
+  return JSON.stringify({ rows: list.querySelectorAll("input.prop-value").length, scrolls: window.__paneKeysScrolls });
+})()`);
+check("Properties: four renders add no scroll listener to the list", listeners.rows > 0 && listeners.scrolls === 0, JSON.stringify(listeners));
+
+/* ---- Find: an answer asked in a scope since left ---- */
+// The answer is held in the page until the scope has moved on, which is the order a slow
+// search over a large project gives it.
+await api.pane("open", { module: "Runner" });
+await wait(600);
+await api.act("search", { open: true }).catch(() => {});
+await wait(400);
+await ask(`(() => {
+  const widget = window.xlideBridge.searchWidget;
+  const real = widget.showSearchResults;
+  window.__paneKeysAnswer = null;
+  widget.showSearchResults = function () { const args = arguments; window.__paneKeysAnswer = () => { widget.showSearchResults = real; real.apply(widget, args); }; };
+  const scope = document.querySelector("#search-widget select");
+  scope.value = "project";
+  scope.dispatchEvent(new Event("change", { bubbles: true }));
+  const input = document.querySelector("#search-widget input");
+  input.value = "Sub";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  return "asked";
+})()`);
+await wait(2500);
+const late = await ask(`(() => {
+  const widget = window.xlideBridge.searchWidget;
+  const held = !!window.__paneKeysAnswer;
+  const scope = document.querySelector("#search-widget select");
+  scope.value = "all";
+  scope.dispatchEvent(new Event("change", { bubbles: true }));
+  window.__paneKeysAnswer?.();
+  delete widget.showSearchResults;
+  const results = document.querySelector("#search-widget-results");
+  const drawn = { held, scope: scope.value, hidden: results?.hidden ?? null, text: (results?.textContent ?? "").slice(0, 60) };
+  scope.value = "module";
+  scope.dispatchEvent(new Event("change", { bubbles: true }));
+  return JSON.stringify(drawn);
+})()`);
+check("Find: a project's answer arriving under All Projects is not drawn", late.held && late.hidden === true && late.text === "", JSON.stringify(late));
+
+/* ---- Panes menu: closed by its button, and a row toggled ---- */
+// Closing it by its own button took the menu off the page and left its two document listeners
+// standing, so the next Escape anywhere was swallowed. A toggle redrew every row and dropped
+// the focus out of the menu.
+const panes = await ask(`(() => {
+  const button = document.querySelector('#toolbar [data-command="openPanes"]');
+  if (!button) { return JSON.stringify({ none: true }); }
+  button.click();
+  const opened = !!document.querySelector("#panes-menu");
+  const row = document.querySelector('#panes-menu [data-pane="bookmarks"]') ?? document.querySelector("#panes-menu button:not([disabled])");
+  const pane = row.dataset.pane;
+  row.focus();
+  row.click();
+  const after = document.activeElement;
+  const kept = !!after?.closest?.("#panes-menu") && after.dataset.pane === pane;
+  document.querySelector('#panes-menu [data-pane="' + pane + '"]')?.click();
+  button.click();
+  const closed = !document.querySelector("#panes-menu");
+  let heard = 0;
+  const hear = () => { heard++; };
+  document.body.addEventListener("keydown", hear);
+  const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  document.body.dispatchEvent(key);
+  document.body.removeEventListener("keydown", hear);
+  return JSON.stringify({ opened, kept, closed, heard, prevented: key.defaultPrevented });
+})()`);
+check("Panes menu: a toggled row keeps the focus", panes.opened && panes.kept, JSON.stringify(panes));
+check("Panes menu: closed by its button, it leaves the next Escape alone", panes.closed && panes.heard === 1 && panes.prevented === false, JSON.stringify(panes));
+
+/* ---- Find: stood down over a designer tab ---- */
+// It floats over the group's body and searches the group's editor, which a designer tab
+// leaves underneath: left up, Replace All rewrote a module nobody could see.
+const form = `KeysForm${process.pid}`;
+await api.component("add", { kind: "form", name: form, project: id });
+await wait(1500);
+try {
+  await api.pane("open", { module: "Runner" });
+  await wait(600);
+  await api.act("search", { open: true }).catch(() => {});
+  await wait(400);
+  const widget = `JSON.stringify({ hidden: document.querySelector("#search-widget")?.hidden ?? null })`;
+  const overCode = await ask(widget);
+  await api.pane("open", { module: form, face: "design" });
+  await wait(2500);
+  const overDesigner = await ask(widget);
+  await api.act("activate", { module: "Runner" });
+  await wait(1200);
+  const backOverCode = await ask(widget);
+  check("Find: stood down while a designer tab is the active one", overCode.hidden === false && overDesigner.hidden === true, JSON.stringify({ overCode, overDesigner }));
+  check("Find: and back when the code is", backOverCode.hidden === false, JSON.stringify(backOverCode));
+  await api.act("search", { close: true }).catch(() => {});
+} finally {
+  await api.pane("open", { module: "Runner" }).catch(() => {});
+  await api.component("remove", { name: form, project: id }).catch(() => {});
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
