@@ -4343,7 +4343,14 @@ body.objbrowser-page #objbrowser-card {
    pane's sentence about itself, a refusal, a log - because cutting one short defeats it. */
 .tests-filter,
 .search-widget-run,
-.panel-empty-act {
+.panel-empty-act,
+.problems-filter,
+.modal-button,
+#bookmarks-actions button,
+#tests-actions button,
+#watch-actions button,
+#changes-actions button,
+#scm-actions button {
   white-space: nowrap;
 }
 
@@ -4477,8 +4484,13 @@ body.objbrowser-page #objbrowser-card {
   top: 6px;
   right: 24px;
   z-index: 40;
-  min-width: 460px;
-  max-width: min(640px, calc(100% - 48px));
+  /* 460px when the group has it, and the group's own width when it does not. A fixed minimum
+     beat the maximum below, so in a split group under about 510px the widget started left of
+     the group and the group cut off the replace chevron and the start of the Find box (at
+     420px: 78px and two controls). The rows wrap instead, see .search-widget-row. */
+  box-sizing: border-box;
+  min-width: min(460px, calc(100% - 30px));
+  max-width: min(640px, calc(100% - 30px));
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -4533,6 +4545,9 @@ body.objbrowser-page #objbrowser-card {
 
 .search-widget-row {
   display: flex;
+  /* Wraps, where a row elsewhere would end in an ellipsis: these are controls, and one cut off
+     at a narrow group's edge cannot be reached at all. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
 }

@@ -169,7 +169,10 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   it steps by travel now (`wheeltravel.ts`). Smaller: the Locals and Watch header was
   see-through over scrolled rows, a focused References row had no ring, the Tests pane's Run
   and Debug buttons stayed invisible under keyboard focus, and a Tab Order row and the status
-  notice wrapped or pushed where they should end in an ellipsis.
+  notice wrapped or pushed where they should end in an ellipsis. The search widget's fixed
+  460px minimum put it outside a split group narrower than about 510px, with the replace
+  chevron and the start of the Find box cut off: it takes the group's width there and its rows
+  wrap.
 - **Analyzer v11.2.14** (2026-12-04). An expression with a part missing is reported wherever
   the VBE refuses it: `n = 1 +`, `If n > Then`, `n = Abs(1 +)`, `For i = 1 + To 3`. That is
   the gap found here while choosing the dry run's test marker (xlide_vscode#1732). No longer

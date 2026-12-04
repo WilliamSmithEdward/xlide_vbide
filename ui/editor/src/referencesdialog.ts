@@ -58,7 +58,7 @@ export function openReferencesDialog(
   const close = document.createElement("button");
   close.type = "button";
   close.id = "references-close";
-  close.title = "Close";
+  close.title = "Close (Esc)";
   close.setAttribute("aria-label", "Close");
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
   close.addEventListener("click", () => closeReferencesDialog());
