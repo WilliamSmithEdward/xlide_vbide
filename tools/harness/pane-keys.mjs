@@ -274,6 +274,40 @@ check("Menu bar: Escape closes a menu and leaves the focus on the Immediate line
   JSON.stringify({ menuOpened, menuClosed }));
 await api.act("focusEditor").catch(() => {});
 
+/* ---- Tab Order: the list follows its selection past the fold ---- */
+const orderForm = `OrderForm${process.pid}`;
+await api.component("add", { kind: "form", name: orderForm, project: id });
+await wait(1500);
+try {
+  for (let at = 0; at < 24; at++) {
+    await api.designerEdit("add", { module: orderForm, project: id, type: "commandButton", name: `Button${String(at).padStart(2, "0")}`,
+      left: 6 + (at % 6) * 40, top: 6 + Math.floor(at / 6) * 24, width: 36, height: 18 });
+  }
+  await api.pane("open", { module: orderForm, face: "design" });
+  await wait(2500);
+  await ask(`([...document.querySelectorAll(".designer-taborder")].find((one) => one.offsetParent !== null)?.click(), "opened")`);
+  await wait(800);
+  const walked = await ask(`(() => {
+    const list = document.querySelector(".taborder-row")?.parentElement;
+    if (!list) { return JSON.stringify({ none: true }); }
+    const rows = list.querySelectorAll(".taborder-row").length;
+    const view = () => { const row = list.querySelector(".taborder-row.current"); const box = row?.getBoundingClientRect(), frame = list.getBoundingClientRect();
+      return !!box && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1; };
+    for (let press = 0; press < rows; press++) { list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })); }
+    const bottom = view();
+    for (let press = 0; press < rows; press++) { list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); }
+    const top = view();
+    const overflows = list.scrollHeight > list.clientHeight + 1;
+    [...document.querySelectorAll(".modal-buttons button")].find((one) => /close/i.test(one.textContent))?.click();
+    return JSON.stringify({ rows, overflows, bottom, top });
+  })()`);
+  check("Tab Order: arrowed to the last of 24 rows and back, the selected row stays in view",
+    walked.rows === 24 && walked.overflows && walked.bottom && walked.top, JSON.stringify(walked));
+} finally {
+  await api.act("activate", { module: "Runner" }).catch(() => {});
+  await api.component("remove", { name: orderForm, project: id }).catch(() => {});
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await api.dispose?.();
 process.exit(failed === 0 ? 0 : 1);

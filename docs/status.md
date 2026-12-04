@@ -383,6 +383,9 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   taking the focus, and Escape sent it to the code editor whatever had it: the Immediate
   line, a Properties field. Dismissed with nothing chosen, the focus stays; the editor
   still gets it after a command. Failed on the old page.
+- **The Tab Order list follows its selection** (2026-12-04). On a form with more controls
+  than the list shows, arrowing or moving a row past the fold left it out of sight: the list
+  never scrolled. The selected row is kept in view. Failed on the old page.
 
 ## What is not done
 
