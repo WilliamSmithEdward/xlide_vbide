@@ -4909,6 +4909,8 @@ internal sealed partial class AddInSession
                         VimMode = Flag("vimMode", settings.VimMode),
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
+                        UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
+                            && int.TryParse(uiSize, out var uiSizeAsked) ? uiSizeAsked : settings.UiFontSize,
                     }).Normalized();
 
                     OnSettingsChanged(settings);
@@ -4932,7 +4934,8 @@ internal sealed partial class AddInSession
                         settings.UpdateCheckOnStart,
                         settings.CodeLens,
                         settings.VimMode,
-                        settings.EditorZoom),
+                        settings.EditorZoom,
+                        settings.UiFontSize),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

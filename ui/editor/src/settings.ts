@@ -55,6 +55,12 @@ export interface EditorSettings {
   vimMode: boolean;
   /** The size of the code text, as a percentage: the code editors and the designer's markup (#201). */
   editorZoom: number;
+  /**
+   * The size of the text outside the code, in pixels (#202). The HOST applies it, as the
+   * browser's own zoom factor, so everything on the page scales together; the page's part is to
+   * divide the code text by the same factor, so the code keeps the size its own zoom gives it.
+   */
+  uiFontSize: number;
   /** Ask GitHub for the newest release when the editor opens, once per Office session. */
   updateCheckOnStart: boolean;
 }
@@ -64,16 +70,31 @@ export const DEFAULT_EDITOR_ZOOM = 100;
 export const MIN_EDITOR_ZOOM = 50;
 export const MAX_EDITOR_ZOOM = 300;
 
+/** The interface text's size until somebody changes it, and the range it is held to. */
+export const DEFAULT_UI_FONT_SIZE = 12;
+export const MIN_UI_FONT_SIZE = 9;
+export const MAX_UI_FONT_SIZE = 20;
+
 /** The code text's size at 100%: what the editor was fixed at before there was a setting. */
 const EDITOR_FONT_PIXELS_AT_100 = 13;
 
 /**
- * The size the code editors are asked to draw at, in CSS pixels. Rounded to a tenth: the editor
- * takes fractions, and 110% of 13 is 14.3 whichever way it is rounded to a whole pixel, which
- * would make two of the wheel's steps the same size and a third twice as large.
+ * The size the code editors are asked to draw at, in CSS pixels. A fraction, not a whole pixel:
+ * the editor takes fractions, and 110% of 13 is 14.3 whichever way it is rounded, which would
+ * make two of the wheel's steps the same size and a third twice as large.
+ *
+ * DIVIDED BY THE INTERFACE'S SCALE (#202). The host sizes the interface by zooming the whole
+ * page, the code editors with it, so the code is asked for that much less and lands where its
+ * own zoom puts it: 13 pixels at 100% whatever the interface text size is.
  */
 export function editorFontPixels(settings: EditorSettings): number {
-  return Math.round(EDITOR_FONT_PIXELS_AT_100 * settings.editorZoom / 10) / 10;
+  const pixels = EDITOR_FONT_PIXELS_AT_100 * settings.editorZoom / 100 / interfaceScale(settings);
+  return Math.round(pixels * 1000) / 1000;
+}
+
+/** How much the host has scaled the page by: 1 at the default interface text size. */
+export function interfaceScale(settings: EditorSettings): number {
+  return settings.uiFontSize / DEFAULT_UI_FONT_SIZE;
 }
 
 /** What ships: the companion editor's own defaults. */
@@ -94,6 +115,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   codeLens: true,
   vimMode: false,
   editorZoom: DEFAULT_EDITOR_ZOOM,
+  uiFontSize: DEFAULT_UI_FONT_SIZE,
   updateCheckOnStart: true,
 };
 
@@ -134,6 +156,8 @@ export function applySettings(next: IncomingSettings): void {
     vimMode: next.vimMode === true,
     editorZoom: Math.min(MAX_EDITOR_ZOOM, Math.max(MIN_EDITOR_ZOOM,
       Math.round(next.editorZoom ?? DEFAULT_EDITOR_ZOOM) || DEFAULT_EDITOR_ZOOM)),
+    uiFontSize: Math.min(MAX_UI_FONT_SIZE, Math.max(MIN_UI_FONT_SIZE,
+      Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE)),
     updateCheckOnStart: next.updateCheckOnStart !== false,
   };
 

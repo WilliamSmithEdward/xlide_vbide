@@ -92,6 +92,29 @@ public sealed record ProductSettings
     public const int MaximumEditorZoom = 300;
 
     /// <summary>
+    /// The size of the text everywhere that is not the code, in pixels (#202): the Project
+    /// Explorer, the panes, the menus, the tabs, the status bar, every dialog and the Object
+    /// Browser. 12 is what most of that text was fixed at. The whole interface scales with it -
+    /// rows, icons and spacing as well as the letters - and the code text does not: that has its
+    /// own zoom.
+    /// </summary>
+    [JsonPropertyName("ui.fontSize")]
+    public int UiFontSize { get; set; } = DefaultUiFontSize;
+
+    /// <summary>What <see cref="UiFontSize"/> is until somebody changes it.</summary>
+    public const int DefaultUiFontSize = 12;
+
+    /// <summary>The smallest interface text offered.</summary>
+    public const int MinimumUiFontSize = 9;
+
+    /// <summary>The largest: beyond it an ordinary window has no room left for the code.</summary>
+    public const int MaximumUiFontSize = 20;
+
+    /// <summary>How much the interface is scaled by, 1 at the default size.</summary>
+    [JsonIgnore]
+    public double UiScale => (double)UiFontSize / DefaultUiFontSize;
+
+    /// <summary>
     /// The explorer's tree follows the editor: the module being worked on unfolds its procedures,
     /// the folders on the way to it open while the workbook's others fold (#23), and everything
     /// folds away when the last tab closes. Off leaves the tree entirely to the hand that opened
@@ -276,6 +299,9 @@ public sealed record ProductSettings
         EditorZoom = EditorZoom <= 0
             ? DefaultEditorZoom
             : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
+        UiFontSize = UiFontSize <= 0
+            ? DefaultUiFontSize
+            : Math.Clamp(UiFontSize, MinimumUiFontSize, MaximumUiFontSize),
         DesignerGridSize = Math.Clamp(DesignerGridSize, 2, 24),
         DesignerSnap = DesignerSnap?.ToLowerInvariant() switch
         {

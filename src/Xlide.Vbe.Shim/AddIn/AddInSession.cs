@@ -964,7 +964,18 @@ internal sealed partial class AddInSession : IDisposable
             + $", continueComment {_settings.ContinueCommentOnNewline}"
             + $", mirrorSpacing {_settings.MirrorCommentSpacing})");
 
+        ScaleInterface();
         _editorSurface?.ShowSettings(_settings);
+    }
+
+    /// <summary>
+    /// Sizes both pages to the interface text size (#202): the editor's and the Object Browser's.
+    /// Asked wherever the settings are adopted and wherever a page is made.
+    /// </summary>
+    private void ScaleInterface()
+    {
+        _editorSurface?.Browser?.SetZoomFactor(_settings.UiScale);
+        _browserPalette?.Browser?.SetZoomFactor(_settings.UiScale);
     }
 
     private bool _stopped;
@@ -1557,6 +1568,7 @@ internal sealed partial class AddInSession : IDisposable
         // window event, so nothing else would recompute the bounds. The settings ride the same
         // moment: the page's typing behaviour starts from what the developer chose last time.
         _settings = LoadSettings();
+        ScaleInterface();
         _editorSurface.SettingsChangeRequested = OnSettingsChanged;
         _editorSurface.UiStateChangeRequested = SaveUiState;
         _editorSurface.ThemeShown = OnPageThemeShown;
@@ -4035,6 +4047,7 @@ internal sealed partial class AddInSession : IDisposable
         DressTitleBar(palette.Handle, FramesLight());
         palette.ShowTheme(FramesLight());
         _browserPalette = palette;
+        ScaleInterface();
     }
 
     /// <summary>

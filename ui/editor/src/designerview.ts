@@ -29,7 +29,7 @@ import {
   FORM_MARKUP_LANGUAGE, TOOLBOX, completionsAt, headerHintAt, hoverAt,
   markupVocabulary, registerMarkupLanguage, setMarkupVocabulary,
 } from "./formmarkuplang.js";
-import { currentSettings, editorFontPixels, onSettingsApplied } from "./settings.js";
+import { currentSettings, editorFontPixels, interfaceScale, onSettingsApplied } from "./settings.js";
 import { addZoomActions } from "./editorzoom.js";
 import {
   dressWithPicture, paintPictureSurface, pictureLayer,
@@ -416,14 +416,23 @@ export class DesignerView {
    * picture still shows its grid and a grid toggle does not wipe the picture. */
   private formGround: PictureLayer | null = null;
 
+  /**
+   * The factor the form is actually scaled by. The designer's zoom is a claim about the FORM:
+   * 100% is the size it will run at. The interface text size scales the whole page (#202), the
+   * canvas included, so the canvas takes that back out and 100% stays 100%.
+   */
+  private drawnZoom(): number {
+    return this.zoom / interfaceScale(currentSettings());
+  }
+
   /** Screen pixels to the form's own points, at whatever zoom is showing. */
   private toPoints(pixels: number): number {
-    return pixels / (PT * this.zoom);
+    return pixels / (PT * this.drawnZoom());
   }
 
   /** The form's own points to screen pixels, the same conversion the other way. */
   private toPixels(points: number): number {
-    return points * PT * this.zoom;
+    return points * PT * this.drawnZoom();
   }
 
   /** Whether the canvas is currently showing the DOCUMENT's draft rather than the form. */
@@ -836,6 +845,8 @@ export class DesignerView {
     this.unwatchSettings = onSettingsApplied((next) => {
       this.showGrid();
       this.editor.updateOptions({ fontSize: editorFontPixels(next) });
+      // The interface text size may be what changed: the form keeps its size against it.
+      this.applyZoom();
     });
     this.showGrid();
 
@@ -1745,9 +1756,10 @@ export class DesignerView {
     }
 
     form.style.transformOrigin = "top left";
-    form.style.transform = this.zoom === 1 ? "" : `scale(${this.zoom})`;
-    stage.style.width = `${form.offsetWidth * this.zoom}px`;
-    stage.style.height = `${form.offsetHeight * this.zoom}px`;
+    const drawn = this.drawnZoom();
+    form.style.transform = drawn === 1 ? "" : `scale(${drawn})`;
+    stage.style.width = `${form.offsetWidth * drawn}px`;
+    stage.style.height = `${form.offsetHeight * drawn}px`;
     this.zoomButton.textContent = `${Math.round(this.zoom * 100)}%`;
   }
 
@@ -1768,7 +1780,7 @@ export class DesignerView {
       const margin = 48 + 16;
       const wide = (room.width - margin) / Math.max(1, form.offsetWidth);
       const tall = (room.height - margin) / Math.max(1, form.offsetHeight);
-      this.zoom = Math.max(0.25, Math.min(2, Math.min(wide, tall)));
+      this.zoom = Math.max(0.25, Math.min(2, Math.min(wide, tall) * interfaceScale(currentSettings())));
     } else {
       this.zoom = Math.max(0.25, Math.min(4, what));
     }

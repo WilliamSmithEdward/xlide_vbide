@@ -5,7 +5,8 @@
  */
 
 import {
-  currentSettings, onSettingsApplied, MAX_EDITOR_ZOOM, MIN_EDITOR_ZOOM, type EditorSettings,
+  currentSettings, onSettingsApplied, MAX_EDITOR_ZOOM, MAX_UI_FONT_SIZE, MIN_EDITOR_ZOOM, MIN_UI_FONT_SIZE,
+  type EditorSettings,
 } from "./settings.js";
 import { openModal } from "./modal.js";
 
@@ -126,6 +127,17 @@ const OPTIONS = [
       + "returns to 100, and the status bar shows it.",
     min: MIN_EDITOR_ZOOM,
     max: MAX_EDITOR_ZOOM,
+  },
+  {
+    key: "uiFontSize" as const,
+    kind: "number" as const,
+    label: "Interface text size",
+    description:
+      "The size of the text everywhere that is not the code, in pixels: the Project Explorer, the "
+      + "panes, the menus, the tabs, the dialogs and the Object Browser. Rows, icons and spacing "
+      + "scale with it. The code keeps its own size, which is Editor zoom.",
+    min: MIN_UI_FONT_SIZE,
+    max: MAX_UI_FONT_SIZE,
   },
   {
     key: "formatIndentSize" as const,

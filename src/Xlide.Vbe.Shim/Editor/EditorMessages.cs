@@ -301,7 +301,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Whether the code editors take Vim's modes and keys.</summary>
     [property: JsonPropertyName("vimMode")] bool VimMode = false,
     /// <summary>The size of the code text, as a percentage.</summary>
-    [property: JsonPropertyName("editorZoom")] int EditorZoom = 100);
+    [property: JsonPropertyName("editorZoom")] int EditorZoom = 100,
+    /// <summary>The size of the text outside the code, in pixels.</summary>
+    [property: JsonPropertyName("uiFontSize")] int UiFontSize = 12);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(
