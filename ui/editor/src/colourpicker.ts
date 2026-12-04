@@ -74,6 +74,8 @@ let open: {
   property: string;
   value: string;
   choose: (spelling: string) => void;
+  /** The row's field, which gets the focus back when the picker closes with the focus in it. */
+  returnTo: HTMLElement | null;
 } | null = null;
 
 export function colourPickerState(): ColourPickerState | null {
@@ -119,8 +121,14 @@ export function closeColourPicker(): void {
     return;
   }
 
+  // A picker closed while the focus was inside it gives the focus back to the row's field:
+  // removed with the focus in it, the focus fell to the page and the next key went nowhere.
+  const back = open.root.contains(document.activeElement) ? open.returnTo : null;
   open.root.remove();
   open = null;
+  if (back?.isConnected) {
+    back.focus();
+  }
   document.removeEventListener("pointerdown", onPointerDown, true);
   document.removeEventListener("keydown", onKeyDown, true);
   afterClose?.();
@@ -192,6 +200,13 @@ export function openColourPicker(options: {
       event.preventDefault();
       choose(colour);
     });
+    // Enter and Space make a click with no pointer behind it (detail 0), and no pointerdown:
+    // the grid could be walked with the arrows and nothing could be chosen from it.
+    cell.addEventListener("click", (event) => {
+      if (event.detail === 0) {
+        choose(colour);
+      }
+    });
     grid.appendChild(cell);
   }
 
@@ -231,6 +246,11 @@ export function openColourPicker(options: {
       event.preventDefault();
       choose(colour.name);
     });
+    row.addEventListener("click", (event) => {
+      if (event.detail === 0) {
+        choose(colour.name);
+      }
+    });
     system.appendChild(row);
   }
 
@@ -267,7 +287,10 @@ export function openColourPicker(options: {
     ? `${Math.max(4, box.top - height - 2)}px`
     : `${box.bottom + 2}px`;
 
-  open = { root, property: options.property, value: options.value, choose: options.onPick };
+  open = {
+    root, property: options.property, value: options.value, choose: options.onPick,
+    returnTo: options.anchor.parentElement?.querySelector<HTMLElement>("input") ?? null,
+  };
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKeyDown, true);
 

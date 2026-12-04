@@ -158,6 +158,25 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **A second read, over the panes** (2026-12-04). Each failed on the old page first unless
+  it says otherwise:
+  - Source Control: a project picked while a read was in flight got the first project's
+    rows, branch and remote under its own name, and Commit would have sent the first's
+    module names to it. An answer for a project no longer picked is dropped and asked again.
+  - Tests: the outcome chips answered a pointer only. Enter and Space toggle them.
+  - Bookmarks: the row menu's Clear All cleared every file's marks while the list was
+    narrowed to one. It is the bar's button now, and says which it will do.
+  - Properties: a value typed into a row with a list or a colour picker was never sent.
+    Enter and leaving commit it, Escape puts the value back.
+  - Properties: every republish added a scroll listener for each list row and removed
+    none. One listener now. Fixed by reading; not measured.
+  - Immediate: a statement that prints nothing left the prompt waiting, and the next
+    Debug.Print from anywhere pulled the focus out of the code editor.
+  - Find: a module's Find All table stayed up under Project scope, where its rows did
+    nothing. An answer asked in a scope since left is dropped too (by reading).
+  - Colour picker: the arrows walked the palette and nothing could be picked without a
+    pointer; Escape left the focus on the page.
+  - `pane-keys.mjs`, `colour-keys.mjs`, `twin-panes.mjs`.
 - **An empty editor group can be closed** (2026-12-04, #222). A saved split comes back
   empty, held for the next document opened in it, and until now stood until a tab had
   been dragged in and out again. Its strip carries a close control while it is empty and
