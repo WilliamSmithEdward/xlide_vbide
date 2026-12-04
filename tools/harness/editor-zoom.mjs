@@ -45,14 +45,23 @@ const settles = async (percent) => {
   return { agreed, detail: `bar ${now.shown}, drawn ${await drawn()}, stored ${await stored()}; wanted ${percent}% and ${pixels}` };
 };
 
-/** The middle of an element, in the page's own pixels, for the pointer. */
-const middleOf = async (selector) => {
-  const { result } = await page.send("Runtime.evaluate", {
-    expression: `(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-      return JSON.stringify({ x: b.x + b.width / 2, y: b.y + b.height / 2 }); })()`,
-    returnByValue: true,
+/**
+ * The middles of the two places the pointer goes, in the page's own pixels. One fixed script and
+ * a name to pick the answer by: a selector spliced into script text is code built from a value.
+ */
+const MIDDLES = `(() => {
+  const middle = (element) => {
+    const box = element.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  return JSON.stringify({
+    code: middle(document.querySelector(".editor-group .monaco-editor")),
+    tree: middle(document.querySelector("#sidebar-tree")),
   });
-  return JSON.parse(result.value);
+})()`;
+const middleOf = async (place) => {
+  const { result } = await page.send("Runtime.evaluate", { expression: MIDDLES, returnByValue: true });
+  return JSON.parse(result.value)[place];
 };
 
 /** One notch of a real wheel at a point. Up is a negative delta, as the browser has it. */
@@ -86,7 +95,7 @@ try {
   /* ---- the wheel -------------------------------------------------------------------------- */
 
   // The editor's own box: the lines' element is as tall as the module, so its middle is off screen.
-  const overCode = await middleOf(".editor-group .monaco-editor");
+  const overCode = await middleOf("code");
   const firstLineDrawn = async () => (await page.send("Runtime.evaluate", {
     expression: `document.querySelector(".editor-group .monaco-editor .line-numbers")?.textContent ?? ""`,
     returnByValue: true,
@@ -111,7 +120,7 @@ try {
   check("the wheel without Ctrl leaves the zoom alone", (await reading()).setting === 110, JSON.stringify(await reading()));
   await api.caret(1, { module: NAME, project: project.projectId, column: 1 });
 
-  const overTree = await middleOf("#sidebar-tree");
+  const overTree = await middleOf("tree");
   await wheel(overTree, { up: true, ctrl: true });
   await wait(300);
   check("Ctrl+wheel over the Project Explorer leaves the zoom alone",
