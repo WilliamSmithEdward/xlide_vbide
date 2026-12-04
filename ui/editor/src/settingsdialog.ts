@@ -205,15 +205,20 @@ export interface PaneVisibilityControl {
   moveTo(name: string, side: "left" | "right" | "top" | "bottom"): boolean;
 }
 
+/** Closes the Panes menu that is open, listeners and all; null while none is. */
+let closePanesMenu: (() => void) | null = null;
+
 /**
  * The Panes menu: one checkable row per pane, dropped under its toolbar button. Its own
  * menu rather than a settings section (developer, 2026-08-06) - showing and hiding a pane
  * is a thing done while working, not a preference visited once.
  */
 export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement): void {
-  const existing = document.getElementById("panes-menu");
-  if (existing) {
-    existing.remove();
+  // The button is a toggle. Closing goes through the menu's own dismiss: taking the element
+  // off the page by hand left its two document listeners standing, and the next Escape
+  // anywhere - a dialog's, the suggest list's - was swallowed by a menu that was not there.
+  if (closePanesMenu !== null) {
+    closePanesMenu();
     return;
   }
 
@@ -228,6 +233,7 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
     menu.remove();
     document.removeEventListener("pointerdown", onPointerDown, true);
     document.removeEventListener("keydown", onKey, true);
+    closePanesMenu = null;
   };
 
   const onPointerDown = (event: PointerEvent): void => {
@@ -241,10 +247,16 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
       event.preventDefault();
       event.stopPropagation();
       dismiss();
+      // Back to the button that opened it, where the keyboard was before the menu.
+      anchor.focus();
     }
   };
 
   const draw = (): void => {
+    // The rows are rebuilt, so the one that had the focus is found again by its pane.
+    const held = menu.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.pane ?? null
+      : null;
     menu.replaceChildren();
 
     for (const pane of panes.list()) {
@@ -271,6 +283,9 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
       });
 
       menu.appendChild(item);
+      if (held !== null && pane.name === held) {
+        item.focus();
+      }
     }
   };
 
@@ -285,15 +300,17 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
 
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKey, true);
+  closePanesMenu = dismiss;
   menu.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
 }
 
 /**
  * Opens the dialog. One at a time: opening while open focuses the one that exists. Every
- * change posts through `update`; the card re-reads its state whenever the host echoes.
+ * change posts its one setting through `update`; the card re-reads its state whenever the
+ * host echoes.
  */
 export function openSettingsDialog(
-  update: (settings: EditorSettings) => void,
+  update: <K extends keyof EditorSettings>(key: K, value: EditorSettings[K]) => void,
   closed: () => void,
 ): void {
   if (document.getElementById("settings-backdrop")) {
@@ -456,7 +473,7 @@ export function openSettingsDialog(
       // showed up empty (its value had been set to "comfy", which is not one of its options) and
       // would have rewritten the block layout when changed (2026-08-09).
       select.addEventListener("change", () => {
-        update({ ...currentSettings(), [option.key]: select.value });
+        update(option.key, select.value as never);
       });
 
       refreshers.push(() => {
@@ -482,7 +499,7 @@ export function openSettingsDialog(
 
         const asked = Math.round(Number(field.value));
         const legal = Math.min(option.max, Math.max(option.min, Number.isFinite(asked) ? asked : option.min));
-        update({ ...currentSettings(), [option.key]: legal });
+        update(option.key, legal as never);
       });
 
       refreshers.push(() => {
@@ -495,7 +512,7 @@ export function openSettingsDialog(
       toggle.id = `setting-${option.key}`;
 
       toggle.addEventListener("change", () => {
-        update({ ...currentSettings(), [option.key]: toggle.checked });
+        update(option.key, toggle.checked as never);
       });
 
       refreshers.push(() => {

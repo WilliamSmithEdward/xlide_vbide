@@ -2083,17 +2083,17 @@ await api.settings({ syncEngine: "builtIn" });
 (await api.settings()).syncEngine;
 
 // THE OTHER PATH, and it is not the same one. This is what a control in the Settings dialog does:
-// the page posts the whole settings object with one field changed, where the route above replaces
-// one field of what the host already holds.
+// the page posts the one field that changed, and the host lays it over what it holds.
 await api.act("settings", { key: "formatIndentSize", value: 3 });
 ```
 
-**Test settings through BOTH paths.** They are genuinely different code, and only the page's can
-lose a field: the route reads the stored settings and edits one, the page sends six values it
-assembled itself. Its assembly was one short until 2026-08-11 - `syncEngine` was missing from
-`bridge.updateSettings`, and the host read the absence as the shipped default - so changing the
-indent size from the dialog quietly reset the developer's chosen planner. Every settings test at
-the time went through the route, where the defect cannot occur.
+**Test settings through BOTH paths.** They are genuinely different code, and the page's has lost
+a field twice. Until 2026-08-11 it sent values it assembled itself and `syncEngine` was missing
+from them; the host read the absence as the shipped default, so changing the indent size from the
+dialog quietly reset the developer's chosen planner. Until 2026-12-04 it sent the whole object
+built from the last echo, so the second of two changes made inside one round trip took the first
+back. The page now posts one field per change (`bridge.changeSetting`). Every settings test at
+the time of the first went through the route, where neither defect can occur.
 
 **The fallback is silent, and this is why the plan reports its planner.** If the shared planner
 cannot be reached the built-in one answers and the request succeeds, because a developer pressing Export

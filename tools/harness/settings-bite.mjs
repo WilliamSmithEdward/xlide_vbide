@@ -215,6 +215,25 @@ try {
     after.syncEngine === "builtIn",
     `syncEngine is ${JSON.stringify(after.syncEngine)} after a page-side change to a different setting`);
 
+  // ---- two changes inside one round trip ----
+  // The dialog built each post from the settings as last echoed, so the second of two changes
+  // made before the first echo carried the first one's old value and took it back.
+  await api.act("settings");
+  await waitFor("the settings dialog", async () => String(await api.ask(`String(!!document.querySelector("#settings-card"))`)).includes("true"), { budgetMs: 4000 });
+  let pair = await api.ask(`(() => {
+    const boxes = ["continueCommentOnNewline", "mirrorCommentSpacing"].map((key) => document.querySelector("#setting-" + key));
+    const before = boxes.map((box) => box.checked);
+    for (const box of boxes) { box.click(); }
+    return JSON.stringify({ before, clicked: boxes.map((box) => box.checked) });
+  })()`);
+  while (typeof pair === "string") { pair = JSON.parse(pair); }
+  await waitUntilStable(async () => JSON.stringify(await api.settings()), { quiet: 5, budgetMs: 5000 }).catch(() => {});
+  const both = await api.settings();
+  check("two settings changed before the first echo are both kept",
+    both.continueCommentOnNewline === !pair.before[0] && both.mirrorCommentSpacing === !pair.before[1],
+    JSON.stringify({ before: pair.before, held: [both.continueCommentOnNewline, both.mirrorCommentSpacing] }));
+  await api.ask(`(document.querySelector("#settings-close")?.click(), "closed")`);
+
 } finally {
   await api.settings(restore).catch(() => {});
   await api.component("remove", { name: `${name}Seeded`, project: project.projectId }).catch(() => {});
