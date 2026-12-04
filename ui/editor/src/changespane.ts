@@ -211,6 +211,12 @@ export class ChangesPane {
   /** The comparison on screen, kept so it can be shown full size without asking again. */
   private showingRows: SyncDiffLine[] = [];
   private showingTitle = "";
+
+  /** Which row those rows answered, so a redraw of the list can put them back. */
+  private drawn: { round: number; module: string; detail: string } | null = null;
+
+  /** A re-read asked for while one was in flight. */
+  private reloadWanted = false;
   private full: {
     card: HTMLElement;
     dismiss: () => void;
@@ -354,11 +360,15 @@ export class ChangesPane {
 
   private async reload(args: Record<string, string> = {}): Promise<void> {
     if (this.busy) {
+      // Remembered, not dropped: the one in flight may be for the file just left, and its
+      // answer would be listed under the new file's name with Restore aimed at the new file.
+      this.reloadWanted = true;
       return;
     }
 
     this.busy = true;
     this.setBusy(true);
+    this.reloadWanted = false;
 
     // Stamped BEFORE the ask, not after: a change recorded while the request is in flight is one
     // this answer may or may not carry, and claiming it was included would be the pane going
@@ -366,11 +376,13 @@ export class ChangesPane {
     // direction - the cost of a needless refresh is one read, and the cost of a missed one is a
     // number the developer trusts.
     const asOf = this.hostStamp;
+    const asked = this.file.value;
     try {
-      const answer = await this.ask(
-        this.file.value ? { project: this.file.value, ...args } : args);
-      this.state = answer as unknown as ChangeLogState;
-      this.drawnStamp = asOf;
+      const answer = await this.ask(asked ? { project: asked, ...args } : args);
+      if (this.file.value === asked) {
+        this.state = answer as unknown as ChangeLogState;
+        this.drawnStamp = asOf;
+      }
 
       // A round the developer just closed is gone from the list as a running one, so a diff
       // opened from it would be pointing at a row that has moved.
@@ -382,6 +394,9 @@ export class ChangesPane {
       this.setBusy(false);
       this.draw();
       void this.repaintHighlight();
+      if (this.reloadWanted) {
+        void this.reload();
+      }
     }
   }
 
@@ -445,7 +460,16 @@ export class ChangesPane {
     // The rail is the same list said shorter, so it is rebuilt from the same pass. One list drawn
     // twice by one rule cannot drift; two lists maintained separately always do.
     this.drawFullList();
-    this.drawDiff();
+
+    // THE COMPARISON BEING READ STAYS. The list is redrawn after every re-read, and a re-read
+    // follows every recorded write, so drawing the idle strip here took the comparison away
+    // from under the developer while its row was still marked as the one showing.
+    const drawn = this.drawn;
+    if (drawn && this.showing?.round === drawn.round && this.showing.module === drawn.module) {
+      this.drawDiff(this.showingRows, this.showingTitle, drawn.detail);
+    } else {
+      this.drawDiff();
+    }
   }
 
   private drawRound(round: ChangeRound): HTMLElement {
@@ -609,10 +633,12 @@ export class ChangesPane {
       return;
     }
 
+    const detail = (answer.detail as string | undefined) ?? "";
+    this.drawn = { round, module, detail };
     this.drawDiff(
       (answer.rows as SyncDiffLine[] | undefined) ?? [],
       `${module}, round ${round}`,
-      (answer.detail as string | undefined) ?? "");
+      detail);
   }
 
   private drawDiff(rows?: SyncDiffLine[], title?: string, detail?: string): void {

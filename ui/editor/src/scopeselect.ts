@@ -173,6 +173,11 @@ export class ScopeSelect {
     const options = [option(SCOPE_ALL, `All Modules (${total})`)];
     if (current !== null) {
       options.push(option(SCOPE_CURRENT, `Current Module: ${current.name} (${current.count})`));
+    } else if (keep && chosen === SCOPE_CURRENT) {
+      // Chosen, and for the moment there is no current module (the last tab closed, or the
+      // file chosen does not hold it). The option stays so the choice does: without it the
+      // select went blank, and the next tab found the scope back on All Modules.
+      options.push(option(SCOPE_CURRENT, "Current Module (0)"));
     }
 
     for (const entry of mine) {

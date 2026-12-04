@@ -437,7 +437,7 @@ export class Explorer {
     this.root.addEventListener("dblclick", (event) => {
       const name = this.componentAt(event);
       if (name) {
-        this.handlers.open(name);
+        this.handlers.open(name, this.projectOf(event));
       }
     });
 
@@ -448,7 +448,7 @@ export class Explorer {
         const name = this.componentAt(event);
         if (name) {
           event.preventDefault();
-          this.handlers.open(name);
+          this.handlers.open(name, this.projectOf(event));
           return;
         }
       }

@@ -730,6 +730,10 @@ export class PanelDocks {
       }, 0);
 
       if (ended.type === "pointercancel" || !target) {
+        // The drag moved the tab into each strip it crossed, to show where it would land. With
+        // no landing the strips are drawn again from the layout, or the tab stays in a strip
+        // whose group does not hold it and a click on it blanks that group.
+        this.render();
         return;
       }
 
@@ -800,6 +804,12 @@ export class PanelDocks {
       }
     }
 
+    // FOUND BEFORE THE REMOVAL. The target names its group by a path into the tree, and taking
+    // the pane out of a group that held nothing else prunes that group and renumbers what is
+    // left: the same path then named a neighbour or nothing, so a drop under the Properties
+    // group joined its tabs instead. A group is the same object either side of the prune.
+    const landing = target.kind === "side" ? null : this.nodeAt(target.side, target.path);
+
     this.removePane(name, from);
 
     if (target.kind === "side") {
@@ -821,9 +831,9 @@ export class PanelDocks {
         }
       }
     } else {
-      const node = this.nodeAt(target.side, target.path);
-      if (!node || node.kind !== "group") {
-        // The tree changed under the drag (the removal pruned it); land on the side.
+      const node = landing;
+      if (!node || node.kind !== "group" || !this.holdsGroup(target.side, node)) {
+        // The group itself went with the removal (it was the pane's own); land on the side.
         this.dropPane(name, { kind: "group", tabs: [name], active: name }, { kind: "side", side: target.side });
         return;
       }
@@ -859,6 +869,13 @@ export class PanelDocks {
       node = node.children[index] ?? null;
     }
     return node;
+  }
+
+  /** Whether a side's tree still holds this very group. */
+  private holdsGroup(side: DockSide, group: Group): boolean {
+    const within = (node: Node | null): boolean => node === group
+      || (node?.kind === "split" && node.children.some(within));
+    return within(this.layout[side]);
   }
 
   /** Takes a pane out of a group, dissolving the group and its empty ancestors. */
