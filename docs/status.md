@@ -165,16 +165,18 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   text, analyses the copy for errors, and withholds a fix that would leave an error the module
   does not have, with the error named (`fixDryRun.ts`, `Dispatcher.withDryRuns`). The copy is
   analysed under its own document, which is kept so the next dry run is incremental.
-  - Withheld today: parentheses closed after a line continuation, `End Sub`, `End Type` and
-    `End Enum` put at the end of the module, an object's initializer split without `Set`.
-  - Still offered though wrong: `Set` written before a one-line `If` or a line number. The
-    analyzer accepts that text, so a dry run through the analyzer cannot see it.
+  - Withheld today: nothing known. The fixes the audit found broken were repaired in the
+    analyzer and taken here with v11.2.13 (2026-12-03): parentheses around a line
+    continuation, `End Sub`, `End Type` and `End Enum` with code after the block, an object's
+    initializer split, and `Set` on a one-line `If` or a numbered line. The dry run stays, for
+    the next fix that is wrong.
+  - Its tests make their own failure now that there is none to borrow: a module carrying the
+    comment `' xlide-test: spoil the dry run` has it turned into a statement with an unclosed
+    parenthesis in each tried copy (`Dispatcher.SpoilMarker`). The fix offered is untouched.
   - Offered on purpose: Add Option Explicit, whose point is the errors it surfaces, and the
     placeholder for a missing argument, which is undeclared until it is replaced.
   - Not tried: a module over 120,000 characters, about five thousand lines. The engine
     answers one request at a time and a dry run there is time completion waits.
-  - This makes the lightbulb here differ from the VS Code extension's for those fixes, until
-    the analyzer's own fixes land (the owner, 2026-12-03).
 
 - **Vim mode** (2026-11-28, #173, requested by u/CptBadAss2016 on Reddit). Vim's modes and keys
   in the code editors, behind `editor.vimMode`, off by default. The keymap is monaco-vim 0.4.4

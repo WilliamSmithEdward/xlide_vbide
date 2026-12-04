@@ -7,9 +7,11 @@
  * survives the trip - engine, host, page - and reaches the two places a fix is offered: the
  * lightbulb, and a finding's right-click in the Problems pane.
  *
- * Both cases were compiled by the VBE when the defects were found (2026-12-03): the Call
- * continued over two lines gets `Helper(1, _)` from the fix, which the VBE refuses, and the
- * same Call on one line gets `Helper(1, 2)`, which it compiles.
+ * The fix this was first seen on - a Call continued over two lines, given `Helper(1, _)`, which
+ * the VBE refuses - was repaired in the analyzer (v11.2.13), and is here as a fix that must now
+ * be offered. The withheld case makes its own failure instead: the module carries the engine's
+ * test marker (Dispatcher.SpoilMarker), which every tried copy has turned into a statement with
+ * an unclosed parenthesis, so any fix in it is seen to leave a new error.
  *
  * Run against the debug fixture:
  *   node tools\harness\fix-dry-run.mjs
@@ -33,7 +35,10 @@ const HELPER = [
   "",                                                       // 6
   "Public Sub Main()",                                      // 7
 ];
-const CONTINUED = [...HELPER, "    Call Helper 1, _", "        2", "End Sub"];   // the Call is line 8
+const SPOIL = "' xlide-test: spoil the dry run";
+// The marker stands on line 2, so the Call is line 8 in every shape.
+const SPOILED = [...HELPER.map((one, index) => index === 1 ? SPOIL : one), "    Call Helper 1, 2", "End Sub"];
+const CONTINUED = [...HELPER, "    Call Helper 1, _", "        2", "End Sub"];
 const ONE_LINE = [...HELPER, "    Call Helper 1, 2", "End Sub"];
 
 const titles = (answer) => (answer.data ?? []).map((one) => one.title);
@@ -63,7 +68,7 @@ try {
 
   /* ---- the fix that would break the line -------------------------------------------------- */
 
-  const at = await seed(CONTINUED);
+  const at = await seed(SPOILED);
 
   const broken = await waitFor("the lightbulb to answer for the finding", async () => {
     const answer = await api.act("quickFixes", { line: at.line, column: at.column });
@@ -73,7 +78,7 @@ try {
   check("the lightbulb does not offer a fix that would leave a new error",
     !titles(broken).includes(FIX), titles(broken).join(" | ") || "(none)");
   check("and lists it as withheld, with the error it would leave",
-    withheld !== undefined && /invalid-line-continuation/.test(String(withheld.refused)),
+    withheld !== undefined && /statement-outside-procedure|unbalanced-parens/.test(String(withheld.refused)),
     withheld?.refused ?? `withheld: ${JSON.stringify(broken.withheld ?? [])}`);
   check("the finding's other entries are still there",
     titles(broken).some((one) => one.startsWith("Suppress 'call-requires-parens'")),
@@ -99,6 +104,18 @@ try {
   check("and is not listed as withheld there",
     sound !== null && !(sound.withheld ?? []).some((one) => one.title === FIX),
     JSON.stringify(sound?.withheld ?? []));
+
+  /* ---- the fix the analyzer repaired ---------------------------------------------------------- */
+
+  const last = await seed(CONTINUED);
+
+  const repaired = await waitFor("the fix to be offered on the continued Call", async () => {
+    const answer = await api.act("quickFixes", { line: last.line, column: last.column });
+    return titles(answer).includes(FIX) ? answer : null;
+  }, { budgetMs: 15000 }).catch(() => null);
+  check("the fix for a Call continued over two lines is offered now that it is written right",
+    repaired !== null && !(repaired.withheld ?? []).some((one) => one.title === FIX),
+    repaired === null ? "not offered" : titles(repaired).join(" | "));
 } finally {
   await api.pane("close", { module: NAME, project: project.projectId, answer: "discard" }).catch(() => { });
   await api.component("remove", { name: NAME, project: project.projectId }).catch(() => { });

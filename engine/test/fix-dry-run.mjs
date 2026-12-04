@@ -1,14 +1,18 @@
 /*
  * A quick fix is tried before it is offered (#187).
  *
- * Every case here was compiled by the VBE in the audit that found the defects (116 modules,
- * Excel 365 64-bit, 2026-12-03): the fixes marked WITHHELD below produced text the VBE refused,
- * and the ones marked OFFERED produced text it compiled, or are meant to leave the error they
- * leave. The engine cannot ask the VBE, so what it does is apply the fix to a copy, analyse the
- * copy, and withhold a fix that leaves an error the module did not have.
+ * The engine cannot ask the VBE whether a fix compiles, so what it does is apply the fix to a
+ * copy, analyse the copy, and withhold a fix that leaves an error the module did not have.
  *
- * The cases are the shapes, not the whole corpus: one per way a fix was seen to break, one per
- * way a good fix could be mistaken for a bad one.
+ * The audit that found the defects (116 modules compiled by the VBE, Excel 365 64-bit,
+ * 2026-12-03) found six fixes whose text the VBE refused, and they were this file's withheld
+ * cases until the analyzer stopped writing them (v11.2.13). They are still here, under REPAIRED:
+ * each must now be offered, which is the uptake's proof and stays a guard against their return.
+ *
+ * With no broken fix left to borrow, the withheld cases make their own: a module carrying the
+ * dispatcher's test marker has that comment turned into a statement with an unclosed
+ * parenthesis in every copy a fix is tried on. The fix itself is untouched. What is held here
+ * is the engine's half - the comparison, the memo, the caret, the generation, the size limit.
  *
  *   node test/fix-dry-run.mjs
  */
@@ -33,6 +37,10 @@ const HELPERS = [
   "Private Sub Helper(ByVal a As Long, ByVal b As Long)", "    Debug.Print a + b", "End Sub", "",
 ];
 const main = (...body) => ["Public Sub Main()", ...body.map((one) => `    ${one}`), "End Sub"];
+
+/** The dispatcher's test marker (Dispatcher.SpoilMarker), and what a tried copy holds in its place. */
+const SPOIL = "' xlide-test: spoil the dry run";
+const SPOILED_AS = "Debug.Print (1";
 
 let nextProject = 0;
 
@@ -60,29 +68,20 @@ async function fixesFor(lines) {
 
 const named = (fixes, title) => fixes.find((one) => one.title === title || one.title.startsWith(title));
 
-/* ---- withheld: each of these left text the VBE refused ------------------------------------ */
+/* ---- withheld: a fix whose tried copy has an error the module does not ---------------------- */
 
 console.log("\nwithheld:\n");
 
 const WITHHELD = [
-  ["a Call's parentheses closed after a line continuation",
-    [...HEAD, ...HELPERS, ...main("Call Helper 1, _", "    2")],
-    "Add parentheses to Call argument list", /invalid-line-continuation/],
-  ["a function call's parentheses closed after a line continuation",
-    [...HEAD, ...HELPERS, ...main("Dim n As Long", "n = Twice 3, _", "    4", "Debug.Print n")],
-    "Add parentheses to function call arguments", /invalid-line-continuation/],
-  ["End Sub put after the next procedure",
-    [...HEAD, "Public Sub Main()", "    Debug.Print 1", "", "Public Sub Other()", "    Debug.Print 2", "End Sub"],
-    "Insert 'End Sub'", /statement-outside-procedure/],
-  ["End Type put after the procedure that follows the Type",
-    [...HEAD, "Private Type Pair", "    A As Long", "", ...main("Dim p As Pair", "p.A = 1", "Debug.Print p.A")],
-    "Insert 'End Type'", /./],
-  ["End Enum put after the procedure that follows the Enum",
-    [...HEAD, "Private Enum Colour", "    Red", "", ...main("Debug.Print Red")],
-    "Insert 'End Enum'", /./],
-  ["an object's initializer split into an assignment without Set",
-    [...HEAD, ...main("Dim c As Collection = New Collection", "Debug.Print c.Count")],
-    "Split declaration initializer", /set-required|object-variable-not-set/],
+  ["a fix in a module whose tried copy is spoiled inside the procedure",
+    [...HEAD, ...HELPERS, ...main(SPOIL, "Call Helper 1, 2")],
+    "Add parentheses to Call argument list", /unbalanced-parens/],
+  ["a fix in a module whose tried copy is spoiled in another procedure",
+    [...HEAD, "Private Sub Elsewhere()", `    ${SPOIL}`, "End Sub", "", ...main("Dim c As Collection", "c = New Collection", "Debug.Print c.Count")],
+    "Add Set to object assignment", /unbalanced-parens/],
+  ["a block closer in a module whose tried copy is spoiled",
+    [...HEAD, ...main(SPOIL, "If True Then", "    Debug.Print 1")],
+    "Insert 'End If'", /unbalanced-parens/],
 ];
 
 for (const [what, lines, title, reason] of WITHHELD) {
@@ -100,6 +99,25 @@ for (const [what, lines, title, reason] of WITHHELD) {
 console.log("\noffered:\n");
 
 const OFFERED = [
+  // REPAIRED: withheld until analyzer v11.2.13, each for text the VBE refused.
+  ["REPAIRED: a Call's parentheses closed around a line continuation",
+    [...HEAD, ...HELPERS, ...main("Call Helper 1, _", "    2")],
+    "Add parentheses to Call argument list"],
+  ["REPAIRED: a function call's parentheses closed around a line continuation",
+    [...HEAD, ...HELPERS, ...main("Dim n As Long", "n = Twice 3, _", "    4", "Debug.Print n")],
+    "Add parentheses to function call arguments"],
+  ["REPAIRED: End Sub put before the next procedure",
+    [...HEAD, "Public Sub Main()", "    Debug.Print 1", "", "Public Sub Other()", "    Debug.Print 2", "End Sub"],
+    "Insert 'End Sub'"],
+  ["REPAIRED: End Type put before the procedure that follows the Type",
+    [...HEAD, "Private Type Pair", "    A As Long", "", ...main("Dim p As Pair", "p.A = 1", "Debug.Print p.A")],
+    "Insert 'End Type'"],
+  ["REPAIRED: End Enum put before the procedure that follows the Enum",
+    [...HEAD, "Private Enum Colour", "    Red", "", ...main("Debug.Print Red")],
+    "Insert 'End Enum'"],
+  ["REPAIRED: an object's initializer split into an assignment with Set",
+    [...HEAD, ...main("Dim c As Collection = New Collection", "Debug.Print c.Count")],
+    "Split declaration initializer"],
   ["Set added to a plain object assignment",
     [...HEAD, ...main("Dim c As Collection", "c = New Collection", "Debug.Print c.Count")],
     "Add Set to object assignment"],
@@ -146,7 +164,7 @@ for (const [what, lines, title] of OFFERED) {
 console.log("\nthe memo:\n");
 
 {
-  const lines = [...HEAD, ...HELPERS, ...main("Call Helper 1, _", "    2")];
+  const lines = [...HEAD, ...HELPERS, ...main(SPOIL, "Call Helper 1, 2")];
   const source = lines.join(CRLF);
   const projectId = `dry${nextProject++}`;
   await call("project/open", { projectId, generation: 1, modules: [{ moduleName: "Subject", source, type: "standard" }] });
@@ -162,7 +180,7 @@ console.log("\nthe memo:\n");
   check("asked twice over the same text, the verdict is the same",
     typeof once?.refused === "string" && once.refused === twice?.refused, twice?.refused ?? "offered");
 
-  // The same call on one line: the text changed, so the old verdict must not be reused.
+  // The same call without the marker: the text changed, so the old verdict must not be reused.
   const joined = [...HEAD, ...HELPERS, ...main("Call Helper 1, 2")].join(CRLF);
   const after = await ask(joined);
   check("and a verdict is not carried over to different text",
@@ -175,12 +193,14 @@ console.log("\nwith a caret on the line:\n");
 
 {
   // The live path names the caret, which holds back a half-typed expression's complaints. A dry
-  // run modelled on that request held back the fix's own error and passed everything.
-  const source = [...HEAD, ...HELPERS, ...main("Call Helper 1, _", "    2")].join(CRLF);
+  // run modelled on that request held back the fix's own error and passed everything. The caret
+  // here stands where the tried copy's unclosed parenthesis will be, which is as long as the
+  // marker, so the offset means the same place in both texts and the analyzer would hold it back.
+  const source = [...HEAD, ...HELPERS, ...main("Call Helper 1, 2", SPOIL)].join(CRLF);
   const projectId = `dry${nextProject++}`;
   await call("project/open", { projectId, generation: 1, modules: [{ moduleName: "Subject", source, type: "standard" }] });
   const common = { documentKey: `${projectId}/Subject`, projectId, generation: 1, source, moduleName: "Subject", moduleType: "standard" };
-  const caret = source.indexOf("Helper 1, _") + "Helper 1, _".length;
+  const caret = source.indexOf(SPOIL) + SPOILED_AS.length;
   await call("textDocument/diagnostics", { ...common, activeIncompleteExpressionOffset: caret });
   const { actions } = await call("textDocument/codeAction", { ...common, start: 0, end: source.length });
   const fix = named(actions ?? [], "Add parentheses to Call argument list");
@@ -198,7 +218,7 @@ console.log("\nafter the project's generation moved:\n");
   // request the squiggle was drawn under, generation included, and the analyzer answers a
   // generation it has moved past by asking for a seed - so no dry run was ever made, and
   // every fix was offered untried. Only the live suite saw it (2026-12-03).
-  const source = [...HEAD, ...HELPERS, ...main("Call Helper 1, _", "    2")].join(CRLF);
+  const source = [...HEAD, ...HELPERS, ...main(SPOIL, "Call Helper 1, 2")].join(CRLF);
   const projectId = `dry${nextProject++}`;
   const modules = [{ moduleName: "Subject", source, type: "standard" }];
   await call("project/open", { projectId, generation: 1, modules });
@@ -219,17 +239,18 @@ console.log("\npast the size limit:\n");
 {
   // The engine answers one request at a time, and a dry run over a huge module is seconds that
   // completion waits. Past the limit the fix is offered untried, as it was before there was a
-  // dry run - including one known to be wrong, which is the price and is said here on purpose.
+  // dry run - including one that would be withheld, which is the price and is said here on
+  // purpose: this module carries the marker and its fix is offered all the same.
   const filler = [];
   for (let i = 0; i < 2600; i++) {
     filler.push(`Public Function Work${i}(ByVal seed As Long) As Long`, `    Work${i} = seed * 2`, "End Function", "");
   }
-  const source = [...HEAD, ...filler, ...HELPERS, ...main("Call Helper 1, _", "    2")].join(CRLF);
+  const source = [...HEAD, ...filler, ...HELPERS, ...main(SPOIL, "Call Helper 1, 2")].join(CRLF);
   const projectId = `dry${nextProject++}`;
   await call("project/open", { projectId, generation: 1, modules: [{ moduleName: "Subject", source, type: "standard" }] });
   const common = { documentKey: `${projectId}/Subject`, projectId, generation: 1, source, moduleName: "Subject", moduleType: "standard" };
   await call("textDocument/diagnostics", common);
-  const at = source.indexOf("Call Helper 1, _");
+  const at = source.indexOf("Call Helper 1, 2");
   const { actions } = await call("textDocument/codeAction", { ...common, start: at, end: at + 16 });
   const fix = named(actions ?? [], "Add parentheses to Call argument list");
   check(`a module of ${source.length.toLocaleString()} characters has its fixes offered untried`,
