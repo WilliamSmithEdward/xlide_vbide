@@ -33,8 +33,11 @@ export interface MenubarHandlers {
   request(path: number[]): void;
   /** Run the item at this path. */
   execute(path: number[]): void;
-  /** Every menu closed, so focus belongs to the editor again. */
-  closed(): void;
+  /**
+   * Every menu closed. `dismissed` when nothing was chosen - Escape, a press outside, the
+   * menu's own button again - so the focus the menu never took is still where it was.
+   */
+  closed(dismissed: boolean): void;
 }
 
 /** One open dropdown: the path it shows, what it hangs from, and what it holds. */
@@ -186,7 +189,7 @@ export class Menubar {
       button.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         if (this.levels[0]?.anchor === button) {
-          this.closeAll(true);
+          this.closeAll(true, true);
         } else {
           this.openTop(item, button, false);
         }
@@ -433,7 +436,7 @@ export class Menubar {
     }
   }
 
-  private closeAll(notify: boolean): void {
+  private closeAll(notify: boolean, dismissed = false): void {
     if (this.hoverTimer !== undefined) {
       clearTimeout(this.hoverTimer);
       this.hoverTimer = undefined;
@@ -441,7 +444,7 @@ export class Menubar {
     const wasOpen = this.levels.length > 0;
     this.clearFrom(0);
     if (notify && wasOpen) {
-      this.handlers.closed();
+      this.handlers.closed(dismissed);
     }
   }
 
@@ -453,7 +456,7 @@ export class Menubar {
     if (target?.closest(".menu-dropdown") || target?.closest("#menubar")) {
       return;
     }
-    this.closeAll(true);
+    this.closeAll(true, true);
   }
 
   private onKeyDown(event: KeyboardEvent): void {
@@ -513,7 +516,7 @@ export class Menubar {
         if (this.levels.length > 1) {
           this.clearFrom(this.levels.length - 1);
         } else {
-          this.closeAll(true);
+          this.closeAll(true, true);
         }
         return;
 

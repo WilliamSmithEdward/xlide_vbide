@@ -379,6 +379,24 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   slides at an ordinary window width. `menu-bar.mjs` reads the strip and each face's rows,
   `debugger-features.mjs` presses a stopped row at a real break.
 
+- **Work done on every caret move and every test result** (2026-12-04). Measured before and
+  after:
+  - Code bar: the Procedure list was filtered, sorted and replaced entry for entry on every
+    caret move, 5.2ms a move on a module of 600 procedures, so on every arrow key and every
+    character typed. It is refilled when a scan or an objects answer changes what it lists,
+    and a move only selects: 1.0ms, most of it the move itself.
+  - Tests: the host sends the whole picture for every result that lands and each one rebuilt
+    every row, so a run of 500 tests was 500 rebuilds of 500 rows (1.2s of the page's thread).
+    A running picture is drawn at most once in 60ms, the first at once and the last always;
+    a picture that says the run is over is drawn as it comes.
+- **A dismissed menu leaves the focus where it was** (2026-12-04). A menu opens without
+  taking the focus, and Escape sent it to the code editor whatever had it: the Immediate
+  line, a Properties field. Dismissed with nothing chosen, the focus stays; the editor
+  still gets it after a command. Failed on the old page.
+- **The Tab Order list follows its selection** (2026-12-04). On a form with more controls
+  than the list shows, arrowing or moving a row past the fold left it out of sight: the list
+  never scrolled. The selected row is kept in view. Failed on the old page.
+
 ## What is not done
 
 - **Not signed, and not going to be** (the owner, 2026-11-25). The installer carries no code

@@ -315,7 +315,18 @@ export class Shell {
     this.menubar = new Menubar(root.querySelector("#menubar") as HTMLElement, {
       request: (path) => handlers.menuRequest(path),
       execute: (path) => handlers.menuExecute(path),
-      closed: () => handlers.menuClosed(),
+      closed: (dismissed) => {
+        // A menu opens without taking the focus. Dismissed with nothing chosen, the focus is
+        // still on the Immediate line or the Properties field it was opened from, and sending
+        // it to the code took the developer's place away. The editor gets it when a command
+        // ran, or when nothing in particular holds it.
+        const at = document.activeElement;
+        if (dismissed && at instanceof HTMLElement && at !== document.body && at.isConnected) {
+          return;
+        }
+
+        handlers.menuClosed();
+      },
     });
 
     this.propertiesList = root.querySelector("#properties-list") as HTMLElement;

@@ -218,6 +218,96 @@ try {
   await api.component("remove", { name: form, project: id }).catch(() => {});
 }
 
+/* ---- Tests: a run's stream of pictures is not one rebuild each ---- */
+// The host sends the whole picture for every result that lands, and each rebuilt every row:
+// 200 results over 200 rows were 200 rebuilds. A picture that says the run is over is drawn
+// at once, whatever is waiting.
+await show("tests");
+await wait(800);
+const stream = await ask(`(async () => {
+  const bridge = window.xlideBridge;
+  const list = document.querySelector("#tests-list");
+  const row = (at, status) => ({ id: "Stream" + at, file: "Stream.xlsm", module: "StreamSuite", procedure: "Test" + at, line: 3 + at, status,
+    message: null, durationMs: 0, output: [], tags: [], owner: null, requirement: null, timeoutMs: null, expectedError: null });
+  const picture = (running, done) => ({ support: "installed", running, currentTest: null, ranAt: null,
+    files: [{ file: "Stream.xlsm", support: "installed", tests: 200 }], rows: Array.from({ length: 200 }, (_, at) => row(at, at < done ? "passed" : "none")) });
+  let rebuilt = 0;
+  const real = list.replaceChildren;
+  list.replaceChildren = function () { rebuilt++; return real.apply(this, arguments); };
+  for (let done = 0; done < 200; done++) { bridge.testsChanged(picture(true, done)); }
+  const during = rebuilt;
+  bridge.testsChanged(picture(false, 200));
+  const atEnd = rebuilt;
+  const summary = document.querySelector("#tests-summary")?.textContent ?? "";
+  await new Promise((later) => setTimeout(later, 200));
+  delete list.replaceChildren;
+  return JSON.stringify({ during, atEnd, after: rebuilt, rows: list.querySelectorAll(".tests-row").length, summary });
+})()`);
+check("Tests: 200 results streamed in are not 200 rebuilds, and the finished picture is drawn at once",
+  stream.during <= 2 && stream.atEnd === stream.during + 1 && stream.after === stream.atEnd && stream.rows === 200 && /^200 passed/.test(stream.summary),
+  JSON.stringify(stream));
+// The host's own picture back: showing the pane asks for it.
+await show("bookmarks");
+await show("tests");
+await wait(1200);
+
+/* ---- Menu bar: dismissed, it leaves the focus where it was ---- */
+// A menu opens without taking the focus. Escape used to send it to the code editor whatever
+// had it: the Immediate line, a Properties field.
+await show("immediate");
+await wait(600);
+const where = `(() => { const at = document.activeElement; return at?.closest?.("#immediate") ? "immediate" : at?.closest?.(".monaco-editor") ? "editor" : (at?.tagName ?? "none"); })()`;
+const menuOpened = await ask(`(() => {
+  document.querySelector("#immediate textarea, #immediate input")?.focus();
+  const top = document.querySelector("#menubar .menu-top");
+  top?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+  return JSON.stringify({ bar: !!top, before: ${where} });
+})()`);
+await wait(900);
+const menuClosed = await ask(`(() => {
+  const open = document.querySelectorAll(".menu-dropdown").length;
+  (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  return JSON.stringify({ open, left: document.querySelectorAll(".menu-dropdown").length, focus: ${where} });
+})()`);
+check("Menu bar: Escape closes a menu and leaves the focus on the Immediate line it was opened from",
+  menuOpened.before === "immediate" && menuClosed.open === 1 && menuClosed.left === 0 && menuClosed.focus === "immediate",
+  JSON.stringify({ menuOpened, menuClosed }));
+await api.act("focusEditor").catch(() => {});
+
+/* ---- Tab Order: the list follows its selection past the fold ---- */
+const orderForm = `OrderForm${process.pid}`;
+await api.component("add", { kind: "form", name: orderForm, project: id });
+await wait(1500);
+try {
+  for (let at = 0; at < 24; at++) {
+    await api.designerEdit("add", { module: orderForm, project: id, type: "commandButton", name: `Button${String(at).padStart(2, "0")}`,
+      left: 6 + (at % 6) * 40, top: 6 + Math.floor(at / 6) * 24, width: 36, height: 18 });
+  }
+  await api.pane("open", { module: orderForm, face: "design" });
+  await wait(2500);
+  await ask(`([...document.querySelectorAll(".designer-taborder")].find((one) => one.offsetParent !== null)?.click(), "opened")`);
+  await wait(800);
+  const walked = await ask(`(() => {
+    const list = document.querySelector(".taborder-row")?.parentElement;
+    if (!list) { return JSON.stringify({ none: true }); }
+    const rows = list.querySelectorAll(".taborder-row").length;
+    const view = () => { const row = list.querySelector(".taborder-row.current"); const box = row?.getBoundingClientRect(), frame = list.getBoundingClientRect();
+      return !!box && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1; };
+    for (let press = 0; press < rows; press++) { list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })); }
+    const bottom = view();
+    for (let press = 0; press < rows; press++) { list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); }
+    const top = view();
+    const overflows = list.scrollHeight > list.clientHeight + 1;
+    [...document.querySelectorAll(".modal-buttons button")].find((one) => /close/i.test(one.textContent))?.click();
+    return JSON.stringify({ rows, overflows, bottom, top });
+  })()`);
+  check("Tab Order: arrowed to the last of 24 rows and back, the selected row stays in view",
+    walked.rows === 24 && walked.overflows && walked.bottom && walked.top, JSON.stringify(walked));
+} finally {
+  await api.act("activate", { module: "Runner" }).catch(() => {});
+  await api.component("remove", { name: orderForm, project: id }).catch(() => {});
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 await api.dispose?.();
 process.exit(failed === 0 ? 0 : 1);

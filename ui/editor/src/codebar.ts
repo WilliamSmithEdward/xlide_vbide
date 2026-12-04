@@ -41,6 +41,11 @@ export class CodeBar {
   private objectsTimer: ReturnType<typeof setTimeout> | null = null;
   /** Set while the lists are being filled, so their change events are not read as picks. */
   private painting = false;
+  /**
+   * What the right-hand list was last filled from. A scan and an objects answer each replace
+   * their array, so the same three mean the same entries and a caret move only has to select.
+   */
+  private filledFrom: { object: string; procedures: ProcedureRange[]; objects: HostCodeObject[] } | null = null;
 
   constructor(private readonly editor: monaco.editor.IStandaloneCodeEditor, private readonly deps: CodeBarDeps) {
     this.root = document.createElement("div");
@@ -189,31 +194,44 @@ export class CodeBar {
       }
       this.objectSelect.value = objectNames.includes(objectName) ? objectName : GENERAL;
 
-      const handled = new Set(this.procedures.map((one) => one.name.toLowerCase()));
       const object = this.objects.find((one) => one.name === this.objectSelect.value);
-      const entries: HTMLOptionElement[] = object
-        ? object.events.map((event) => {
-          const entry = option(event.name, event.name);
-          if (handled.has(`${object.name}_${event.name}`.toLowerCase())) {
-            entry.style.fontWeight = "bold";
-          }
-          return entry;
-        })
-        : [
-          option(DECLARATIONS, DECLARATIONS),
-          ...this.procedures
-            .filter((one) => !this.handlerOf(one.name))
-            .map(procedureValue)
-            // By name, as the native list orders them, a property's legs Get, Let, Set.
-            .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
-            .map((value) => option(value, value)),
-        ];
-      this.procedureSelect.replaceChildren(...entries);
-      if (selected !== undefined && entries.some((one) => one.value === selected)) {
+
+      // REBUILT ONLY WHEN WHAT IT LISTS HAS CHANGED. This runs on every caret move, and it
+      // used to filter, sort and replace every entry each time: 5ms a move on a module of 600
+      // procedures, on every arrow key and every character typed.
+      const filled = this.filledFrom;
+      if (filled === null || filled.object !== this.objectSelect.value
+        || filled.procedures !== this.procedures || filled.objects !== this.objects) {
+        const handled = new Set(this.procedures.map((one) => one.name.toLowerCase()));
+        const entries: HTMLOptionElement[] = object
+          ? object.events.map((event) => {
+            const entry = option(event.name, event.name);
+            if (handled.has(`${object.name}_${event.name}`.toLowerCase())) {
+              entry.style.fontWeight = "bold";
+            }
+            return entry;
+          })
+          : [
+            option(DECLARATIONS, DECLARATIONS),
+            ...this.procedures
+              .filter((one) => !this.handlerOf(one.name))
+              .map(procedureValue)
+              // By name, as the native list orders them, a property's legs Get, Let, Set.
+              .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+              .map((value) => option(value, value)),
+          ];
+        this.procedureSelect.replaceChildren(...entries);
+        this.filledFrom = { object: this.objectSelect.value, procedures: this.procedures, objects: this.objects };
+      }
+
+      // Assigned and then asked: a value no entry holds leaves the list with nothing selected.
+      if (selected !== undefined && this.procedureSelect.value !== selected) {
         this.procedureSelect.value = selected;
-      } else if (!object) {
+      }
+      const landed = selected !== undefined && this.procedureSelect.value === selected;
+      if (!landed && !object) {
         this.procedureSelect.value = DECLARATIONS;
-      } else {
+      } else if (!landed) {
         this.procedureSelect.selectedIndex = -1;
       }
     } finally {

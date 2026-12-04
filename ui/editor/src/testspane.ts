@@ -113,6 +113,9 @@ function describeRun(iso: string | null): string {
     : `Ran ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${clock}`;
 }
 
+/** How often, at most, a run in flight redraws the list. */
+const STREAM_PAINT_MS = 60;
+
 export class TestsPane {
   private readonly deps: TestsPaneDeps;
   private readonly list: HTMLElement;
@@ -284,8 +287,54 @@ export class TestsPane {
     }
   }
 
+  /**
+   * The host's picture, as it arrives. While a run is under way the host sends the whole
+   * picture again for every result that lands, and each one rebuilt every row: a run of 500
+   * tests was 500 rebuilds of 500 rows. A running picture is drawn at most once in
+   * STREAM_PAINT_MS, the first at once and the last always; anything else is drawn as it comes.
+   *
+   * A timer and not an animation frame: frames stop while the window is not showing, and the
+   * list has to be right when it is next looked at or read.
+   */
+  update(state: SetTestsState): void {
+    this.state = state;
+
+    if (!state.running) {
+      this.cancelStreamPaint();
+      this.paint(state);
+      return;
+    }
+
+    if (this.streamPaint !== null) {
+      return;
+    }
+
+    const since = performance.now() - this.paintedAt;
+    if (since >= STREAM_PAINT_MS) {
+      this.paint(state);
+      return;
+    }
+
+    this.streamPaint = setTimeout(() => {
+      this.streamPaint = null;
+      this.paint(this.state);
+    }, STREAM_PAINT_MS - since);
+  }
+
+  private streamPaint: ReturnType<typeof setTimeout> | null = null;
+  private paintedAt = 0;
+
+  private cancelStreamPaint(): void {
+    if (this.streamPaint !== null) {
+      clearTimeout(this.streamPaint);
+      this.streamPaint = null;
+    }
+  }
+
   paint(state: SetTestsState): void {
     this.state = state;
+    this.paintedAt = performance.now();
+    this.cancelStreamPaint();
 
     // The scope's option list, rebuilt from the discovered tests so it follows the session as
     // modules and files come and go. A module is keyed by its file as well as its name: two

@@ -206,6 +206,10 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     // the rows rather than rebuilt with them.
     list.appendChild(marker);
 
+    // The list follows its selection. Arrows, Move Up and Move Down all walk it past the fold
+    // on a form of any size, and the row being moved was out of sight after the first few.
+    list.querySelector<HTMLElement>(".taborder-row.current")?.scrollIntoView({ block: "nearest" });
+
     const at = rows.findIndex((row) => row.name === selected);
     up.disabled = at <= 0;
     down.disabled = at < 0 || at >= rows.length - 1;
