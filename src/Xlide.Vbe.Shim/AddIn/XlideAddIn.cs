@@ -94,6 +94,18 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
             _session = new AddInSession(editor, addIn);
             _session.Start();
 
+            // LOADED INTO A HOST THAT HAS ALREADY STARTED, which is the Add-In Manager's Loaded
+            // box ticked again after it was cleared (#209). The host calls OnStartupComplete
+            // only for an add-in connected during its own startup, so nothing follows this
+            // call: the add-in was connected, and the engine, the panes and the surface, which
+            // all come up from that second call, never did. The object model is settled here by
+            // definition, so the second half runs now.
+            if (connectMode != ExtConnectMode.Startup)
+            {
+                Log.Info("connected after the host's startup, so the session comes up now");
+                _session.HostStartupComplete();
+            }
+
             Current = this;
             return HResult.Ok;
         }

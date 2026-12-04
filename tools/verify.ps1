@@ -1071,6 +1071,9 @@ if ($Live) {
                                      # VBE's reference read as one, and do the findings follow
                                      # the library's code when only the library changes (#207).
                                      'referenced-projects.mjs',
+                                     # The Add-In Manager's Loaded box, cleared and ticked
+                                     # again in one Excel: the editor has to come back (#209).
+                                     'addin-reconnect.mjs',
                                      # the code zoom: a real Ctrl+wheel and the three keys,
                                      # read on the bar, the drawn lines and the store (#201).
                                      'editor-zoom.mjs',
