@@ -1067,6 +1067,9 @@ if ($Live) {
                                      # through the host and the page, in the lightbulb and in
                                      # the Problems pane's right-click (#187).
                                      'fix-dry-run.mjs',
+                                     # the code zoom: a real Ctrl+wheel and the three keys,
+                                     # read on the bar, the drawn lines and the store (#201).
+                                     'editor-zoom.mjs',
                                      # inline-variable is extract-variable's pair, and runs the
                                      # round trip neither can run alone: extract a value back out
                                      # of what was inlined and the module comes back.

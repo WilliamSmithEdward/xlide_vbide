@@ -2226,6 +2226,54 @@ body.live-resize .minimap {
   opacity: 1;
 }
 
+/* The code zoom (#201): a minus, the figure, a plus, at the bar's right end where Excel keeps
+   its own. Never shrinks: it is the one thing on the bar that is a control. */
+#status-zoom {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  gap: 2px;
+  margin: -2px -6px -2px 0;
+}
+
+#status-zoom button {
+  min-width: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  /* The figure's digits change under the pointer; tabular ones keep the plus where it was. */
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#status-zoom .codicon {
+  font-size: 12px;
+}
+
+#status-zoom-level {
+  min-width: 44px;
+}
+
+#status-zoom button:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+}
+
+#status-zoom button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+
+#status-zoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* The strip and its two edges. The edges live here rather than in the strip so they hold still
    while it moves under them. */
 .group-tabbar {

@@ -29,7 +29,8 @@ import {
   FORM_MARKUP_LANGUAGE, TOOLBOX, completionsAt, headerHintAt, hoverAt,
   markupVocabulary, registerMarkupLanguage, setMarkupVocabulary,
 } from "./formmarkuplang.js";
-import { currentSettings, onSettingsApplied } from "./settings.js";
+import { currentSettings, editorFontPixels, onSettingsApplied } from "./settings.js";
+import { addZoomActions } from "./editorzoom.js";
 import {
   dressWithPicture, paintPictureSurface, pictureLayer,
   SURFACE_PICTURE_TYPES, type PictureLayer,
@@ -739,7 +740,7 @@ export class DesignerView {
       // creation-time measure is zero. The observer picks up the real box on mount, on group
       // moves, and on the splitter, the same way the group editors track their containers.
       automaticLayout: true,
-      fontSize: currentSettings().editorFontSize,
+      fontSize: editorFontPixels(currentSettings()),
       // The language's own unit: four spaces per level, the printer's and the parser's.
       tabSize: 4,
       insertSpaces: true,
@@ -827,11 +828,14 @@ export class DesignerView {
       deps.requestVocabulary();
     }
 
+    // The markup is code text: the zoom's keys work in it as they do in a module (#201).
+    addZoomActions(this.editor);
+
     // The grid follows the SETTING, from wherever it was changed: this tab's switch, the
     // settings dialog, the api, another designer tab. One fact, several views of it.
     this.unwatchSettings = onSettingsApplied((next) => {
       this.showGrid();
-      this.editor.updateOptions({ fontSize: next.editorFontSize });
+      this.editor.updateOptions({ fontSize: editorFontPixels(next) });
     });
     this.showGrid();
 

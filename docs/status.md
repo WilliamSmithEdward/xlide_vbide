@@ -198,10 +198,13 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
     module to the page through a Vim edit and its undo; `vimkeys.mjs` pins the key policy.
     [vim-mode.md](vim-mode.md).
 
-- **Editor font size** (2026-12-03, #184, reported by u/keith-kld on Reddit). The code text was
-  fixed at 13 pixels. `editor.fontSize` sets it, 8 through 40, from "Editor font size" in
-  Settings, for the code editors, a past version's tab and the designer's markup, and open
-  editors follow a change at once.
+- **Editor zoom** (2026-12-03, #184 and #201, reported by u/keith-kld on Reddit). The code text
+  was fixed at 13 pixels. `editor.zoom` sets it as a percentage, 50 through 300, for the code
+  editors, a past version's tab and the designer's markup, and open editors follow a change
+  at once. Ctrl+wheel over the code, Ctrl+= and Ctrl+- step it by 10, Ctrl+0 returns to 100,
+  and the status bar's right end shows it with a minus and a plus; clicking the figure lists
+  the levels. "Editor zoom" in Settings is the same value. `editor.fontSize`, the pixel count
+  #184 added, was never released and is no longer read.
   - Not done: the panes around the code (Explorer, Immediate, Locals, Problems, menus) keep
     their sizes, which are fixed pixel values in `styles.css` with no root to scale from, and
     page zoom stays off (`IsZoomControlEnabled`).

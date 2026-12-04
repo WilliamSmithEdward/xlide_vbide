@@ -5,7 +5,7 @@
  */
 
 import {
-  currentSettings, onSettingsApplied, MAX_EDITOR_FONT_SIZE, MIN_EDITOR_FONT_SIZE, type EditorSettings,
+  currentSettings, onSettingsApplied, MAX_EDITOR_ZOOM, MIN_EDITOR_ZOOM, type EditorSettings,
 } from "./settings.js";
 import { openModal } from "./modal.js";
 
@@ -117,12 +117,15 @@ const OPTIONS = [
   // will not hold a tab, and expands any it is handed. Indentation is this many spaces, and
   // Backspace in a line's leading whitespace takes back a whole level of them.
   {
-    key: "editorFontSize" as const,
+    key: "editorZoom" as const,
     kind: "number" as const,
-    label: "Editor font size",
-    description: "The size of the code text, in pixels. Applies to the code editors and the form designer's markup.",
-    min: MIN_EDITOR_FONT_SIZE,
-    max: MAX_EDITOR_FONT_SIZE,
+    label: "Editor zoom",
+    description:
+      "The size of the code text, as a percentage. Applies to the code editors and the form "
+      + "designer's markup. Ctrl+mouse wheel, Ctrl+= and Ctrl+- change it from the editor, Ctrl+0 "
+      + "returns to 100, and the status bar shows it.",
+    min: MIN_EDITOR_ZOOM,
+    max: MAX_EDITOR_ZOOM,
   },
   {
     key: "formatIndentSize" as const,

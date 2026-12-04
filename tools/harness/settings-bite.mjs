@@ -143,7 +143,7 @@ try {
   await api.component("remove", { name: seeded, project: project.projectId });
 
   /*
-   * editorFontSize is read off the PAINT: the computed size of the lines the editor drew, which
+   * editorZoom is read off the PAINT: the computed size of the lines the editor drew, which
    * is the only place a size is a size (#184). Both ways, and through the page's own update too,
    * since the dialog is how a person changes it.
    */
@@ -152,25 +152,25 @@ try {
     const found = await api.inspect(".editor-group .monaco-editor .view-lines", { styles: "font-size", max: 1 });
     return String((found.elements ?? [])[0]?.styles?.["font-size"] ?? "");
   };
-  await api.settings({ editorFontSize: 13 });
-  await waitFor("the code to be drawn at 13px", async () => (await drawnSize()) === "13px");
-  await api.settings({ editorFontSize: 20 });
-  const large = await waitFor("the code to be drawn at 20px",
-    async () => ((await drawnSize()) === "20px" ? "20px" : null)).catch(() => null);
-  check("editorFontSize changes the size the code is drawn at", large === "20px",
-    `asked for 20 and the lines are drawn at ${JSON.stringify(await drawnSize())}`);
+  await api.settings({ editorZoom: 100 });
+  await waitFor("the code to be drawn at 13px, which is 100%", async () => (await drawnSize()) === "13px");
+  await api.settings({ editorZoom: 150 });
+  const large = await waitFor("the code to be drawn at 19.5px",
+    async () => ((await drawnSize()) === "19.5px" ? "19.5px" : null)).catch(() => null);
+  check("editorZoom changes the size the code is drawn at", large === "19.5px",
+    `asked for 150% and the lines are drawn at ${JSON.stringify(await drawnSize())}`);
 
-  const dialled = await api.act("settings", { key: "editorFontSize", value: 16 });
+  const dialled = await api.act("settings", { key: "editorZoom", value: 200 });
   const viaPage = await waitFor("the dialog's change to be drawn",
-    async () => ((await drawnSize()) === "16px" ? "16px" : null)).catch(() => null);
+    async () => ((await drawnSize()) === "26px" ? "26px" : null)).catch(() => null);
   check("and the dialog's own change reaches the paint and the store",
-    dialled.did && viaPage === "16px" && (await api.settings()).editorFontSize === 16,
-    `${dialled.detail}; drawn ${JSON.stringify(await drawnSize())}, stored ${(await api.settings()).editorFontSize}`);
+    dialled.did && viaPage === "26px" && (await api.settings()).editorZoom === 200,
+    `${dialled.detail}; drawn ${JSON.stringify(await drawnSize())}, stored ${(await api.settings()).editorZoom}`);
 
-  await api.settings({ editorFontSize: 400 });
-  check("a size outside the range is held to the range",
-    (await api.settings()).editorFontSize === 40, String((await api.settings()).editorFontSize));
-  await api.settings({ editorFontSize: restore.editorFontSize ?? 13 });
+  await api.settings({ editorZoom: 4000 });
+  check("a zoom outside the range is held to the range",
+    (await api.settings()).editorZoom === 300, String((await api.settings()).editorZoom));
+  await api.settings({ editorZoom: restore.editorZoom ?? 100 });
 
   /*
    * THERE ARE SIX SETTINGS, not seven. `formatCanonicalKeywords` was removed on 2026-08-09 after
