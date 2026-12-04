@@ -274,6 +274,8 @@ export class Shell {
   private pendingRename: string | null = null;
 
   private readonly propertiesList: HTMLElement;
+  /** Closes each option list the pane is showing; emptied with the rows on every render. */
+  private readonly optionListClosers: (() => void)[] = [];
   private readonly propertiesObject: HTMLElement;
   private propertiesComponent = "";
   private propertiesKind = "";
@@ -317,6 +319,11 @@ export class Shell {
     });
 
     this.propertiesList = root.querySelector("#properties-list") as HTMLElement;
+    this.propertiesList.addEventListener("scroll", () => {
+      for (const close of this.optionListClosers) {
+        close();
+      }
+    }, { passive: true });
 
     // The republish a colour picker held back paints the moment the picker closes - by a
     // pick, an Escape, a click outside, or the scroll underneath - so the panel never shows
@@ -758,6 +765,7 @@ export class Shell {
     // republish never reaches here with one open - setProperties holds it - so this close only
     // fires for direct renders, where the selection itself moved.
     closeColourPicker();
+    this.optionListClosers.length = 0;
     this.propertiesList.replaceChildren();
 
     // The object header, naming the selection and its class the way the editor's own window does.
@@ -832,6 +840,25 @@ export class Shell {
           } else if (property.swatch) {
             this.attachColour(cell, input, property);
           }
+
+          // The field stays typeable beside its list or its picker, and what is typed has to go
+          // somewhere: these rows had no Enter, no Escape and no commit on leaving, so a typed
+          // False or &H00FF0000& sat in the field until the next republish took it away. After
+          // the control's own handler, which prevents the default of every key it used.
+          input.addEventListener("keydown", (event) => {
+            if (event.defaultPrevented) {
+              return;
+            }
+            if (event.key === "Enter") {
+              event.preventDefault();
+              this.commitProperty(property, input);
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              input.value = property.value;
+              input.blur();
+            }
+          });
+          input.addEventListener("blur", () => this.commitProperty(property, input));
 
           row.appendChild(cell);
           this.propertiesList.appendChild(row);
@@ -1020,8 +1047,10 @@ export class Shell {
     });
     input.addEventListener("blur", () => close());
     // The list is fixed to the viewport, so anything that moves the panel moves it out from
-    // under the field: closing is honest and costs the developer one click.
-    this.propertiesList.addEventListener("scroll", () => close(), { passive: true });
+    // under the field: closing is honest and costs the developer one click. Through the pane's
+    // one scroll listener: a listener a row, added on every republish to a list that outlives
+    // them all, kept every row ever drawn alive and ran them all on each scroll.
+    this.optionListClosers.push(close);
 
     cell.append(caret, list);
   }
@@ -1158,9 +1187,17 @@ export class Shell {
 
     // The answer to a submitted line puts focus back at the prompt, and only that: output that
     // arrives on its own must not yank focus away from wherever the developer is typing.
+    //
+    // A statement that prints nothing gets no answer, so the wait it started was still standing
+    // when some later Debug.Print arrived, and that took the focus out of the code editor in the
+    // middle of a word. The prompt takes it back only from where a submit leaves it: on the
+    // prompt, in this pane, or nowhere.
     if (kind !== "echo" && this.immediateAwaitingResult) {
       this.immediateAwaitingResult = false;
-      this.immediateInput.focus();
+      const at = document.activeElement;
+      if (!at || at === document.body || document.getElementById("immediate")?.contains(at)) {
+        this.immediateInput.focus();
+      }
     }
   }
 

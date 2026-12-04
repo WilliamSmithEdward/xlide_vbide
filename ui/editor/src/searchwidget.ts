@@ -200,12 +200,15 @@ export class SearchWidget {
     }
   }
 
+  /** The scope the search in flight was asked in; null once the scope has changed under it. */
+  private askedScope: string | null = null;
+
   /** Routes the answer to a scoped search; the bridge calls this on searchResult. */
   showSearchResults(id: number, matches: SearchMatch[], truncated: boolean, replaced: number): void {
     // Ids are monotonic, so "not older than what we asked for last" is the acceptance test.
     // Equality was a race: a transport that answers synchronously - the demo does - delivered
     // the result before the id assignment landed, and the panel ignored its own answer.
-    if (id < this.pendingSearchId || this.scope() === "module") {
+    if (id < this.pendingSearchId || this.scope() === "module" || this.scope() !== this.askedScope) {
       return;
     }
 
@@ -667,8 +670,15 @@ export class SearchWidget {
       this.matches = [];
       this.current = -1;
       this.counter.textContent = "";
-      this.results.hidden = this.results.childElementCount === 0;
+      // The rows go with the scope they answered. A module's Find All table left standing under
+      // Project read as the project's matches, and none of its rows did anything when clicked.
+      this.moduleResultsOpen = false;
+      this.results.replaceChildren();
+      this.results.hidden = true;
     }
+
+    // And an answer still on its way was asked in the scope that has just been left.
+    this.askedScope = null;
   }
 
   private runScoped(replace: boolean): void {
@@ -685,6 +695,7 @@ export class SearchWidget {
     // as the previous query's count. A caller polling for the answer needs those to differ.
     this.scopedResult = null;
 
+    this.askedScope = this.scope();
     this.pendingSearchId = replace
       ? this.handlers.replaceAll(query, matchCase, wholeWord, this.scope(), this.replaceInput.value)
       : this.handlers.search(query, matchCase, wholeWord, this.scope());

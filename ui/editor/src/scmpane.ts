@@ -638,11 +638,20 @@ export class ScmPane {
     // Stamped BEFORE the ask: a move recorded while the request is in flight may or may not be
     // in this answer, and "there is newer" is the safe direction to err in.
     const asOf = this.hostStamp;
+    // And the project it is asked of. The file select stays live while a read is in flight, and
+    // this gate swallows the read its change asks for: without the check below the first
+    // project's rows, branch and remote were drawn under the second one's name, and Commit sent
+    // the first's module names to the second.
+    const askedOf = this.file.value;
+    let moved = false;
     let answer: Record<string, unknown> | null = null;
     try {
       answer = await this.ask(this.withProject(args), body);
+      moved = this.file.value !== askedOf;
 
-      if (typeof answer.error === "string") {
+      if (moved) {
+        // Nobody's answer now. The read the change asked for goes out below.
+      } else if (typeof answer.error === "string") {
         this.setNotice(answer.error, true);
       } else {
         const status = statusOf(answer.status ?? answer);
@@ -675,16 +684,23 @@ export class ScmPane {
 
         // An action's own words are worth showing; a bare read's "ready" is not.
         this.setNotice(args.action ? asString(answer.detail) : "", false);
-        if (this.state?.state === "ready") {
-          this.commits = await this.readLog();
+        const commits = this.state?.state === "ready" ? await this.readLog() : [];
+        if (this.file.value === askedOf) {
+          this.commits = commits;
         } else {
-          this.commits = [];
+          moved = true;
+          this.forgetProject();
         }
       }
     } catch (failed) {
       this.setNotice(failed instanceof Error ? failed.message : String(failed), true);
     } finally {
       this.busy = false;
+      if (moved) {
+        void this.run();
+        return answer;
+      }
+
       this.draw();
 
       // The comparison on screen is asked again, because its rows may have moved with the

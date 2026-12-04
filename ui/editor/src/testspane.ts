@@ -207,7 +207,7 @@ export class TestsPane {
       // and a repaint between a real press and its release breaks the browser's click
       // pairing - the same churn that broke the canvas double-click. The down always fires
       // on the pressed node, whatever happens to the DOM after it.
-      button.addEventListener("pointerdown", (event) => {
+      const press = (event: MouseEvent): void => {
         event.preventDefault();
         if (event.ctrlKey || event.metaKey) {
           // SOLO: only this group shows - and soloing the solo brings everything back.
@@ -226,6 +226,15 @@ export class TestsPane {
 
         button.setAttribute("aria-pressed", String(this.filters[group]));
         this.paint(this.state);
+      };
+      button.addEventListener("pointerdown", press);
+      // Enter and Space make a click and no pointerdown, so the chips did nothing from the
+      // keyboard. A click with no pointer behind it (detail 0) is one of those; a pointer's own
+      // click has already been answered by its down.
+      button.addEventListener("click", (event) => {
+        if (event.detail === 0) {
+          press(event);
+        }
       });
       filterRow.appendChild(button);
       this.filterButtons.set(group, button);

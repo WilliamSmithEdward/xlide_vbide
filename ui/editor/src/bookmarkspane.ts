@@ -67,15 +67,7 @@ export class BookmarksPane {
 
     // Narrowed to a file, the button clears what the list shows and says so: clearing marks in
     // files the developer cannot see from here would be a loss they find later.
-    this.clear.addEventListener("click", () => {
-      if (this.scope.showsEverything()) {
-        this.store.clearAll();
-        return;
-      }
-      for (const entry of this.entries) {
-        this.store.remove(entry.uri, entry.line);
-      }
-    });
+    this.clear.addEventListener("click", () => this.clearShown());
     store.onDidChange(() => this.schedule());
 
     this.list.addEventListener("click", (event) => {
@@ -114,11 +106,26 @@ export class BookmarksPane {
         { label: "Go To", run: () => this.goTo(i) },
         { label: "Remove Bookmark", run: () => this.removeAt(i) },
         {},
-        { label: "Clear All Bookmarks", run: () => this.store.clearAll() },
+        // The bar's button and this are one command: narrowed to a file, both clear that file.
+        {
+          label: this.scope.showsEverything() ? "Clear All Bookmarks" : "Clear This File's Bookmarks",
+          run: () => this.clearShown(),
+        },
       ]);
     });
 
     this.render();
+  }
+
+  /** Clears what the list shows: everything, or the one file it is narrowed to. */
+  private clearShown(): void {
+    if (this.scope.showsEverything()) {
+      this.store.clearAll();
+      return;
+    }
+    for (const entry of [...this.entries]) {
+      this.store.remove(entry.uri, entry.line);
+    }
   }
 
   /** The rows as drawn, in order. */
