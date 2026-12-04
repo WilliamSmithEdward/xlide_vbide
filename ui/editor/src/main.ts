@@ -1336,7 +1336,7 @@ function boot(): void {
     navigate: (module, line, file) => bridge.navigate(module, line, 1, true, file),
   });
   bridge.testsChanged = (tests) => {
-    testsPane.paint(tests);
+    testsPane.update(tests);
     // Which procedures are tests is the runner's list, so a Run lens follows it.
     lenses.testsMoved();
   };

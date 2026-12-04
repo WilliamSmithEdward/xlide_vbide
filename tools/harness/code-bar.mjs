@@ -86,6 +86,39 @@ try {
   check("(General) lists the module's procedures and a pick goes there",
     general.object === "(General)" && general.procedure === "Describe", `${general.object} / ${general.procedure}`);
 
+  // ---- a caret move selects, it does not refill ------------------------------------------
+  // The list was filtered, sorted and replaced entry for entry on every caret move: 5ms a move
+  // on a module of 600 procedures. It is refilled when a scan or an objects answer changes it.
+  const moved = await api.ask(`(() => {
+    const editor = window.xlideBridge.workspace.activeEditor();
+    const select = [...document.querySelectorAll(".code-bar-procedure")].find((one) => one.offsetParent !== null);
+    if (!select) { return null; }
+    let refilled = 0;
+    const real = select.replaceChildren;
+    select.replaceChildren = function () { refilled++; return real.apply(this, arguments); };
+    const lines = editor.getModel().getLineCount();
+    const shown = new Set();
+    for (let line = 1; line <= lines; line++) { editor.setPosition({ lineNumber: line, column: 1 }); shown.add(select.value); }
+    delete select.replaceChildren;
+    return { lines, refilled, shown: shown.size };
+  })()`);
+  check("walking the caret down the module follows it through the list without refilling it",
+    moved && moved.refilled === 0 && moved.shown > 1, JSON.stringify(moved));
+
+  // And the list still learns of a procedure that is typed in.
+  const helper = (await api.readModule("Helper", project.projectId)).text ?? "";
+  await api.ask(`(() => {
+    const editor = window.xlideBridge.workspace.activeEditor();
+    const model = editor.getModel();
+    const end = model.getLineCount();
+    editor.executeEdits("code-bar-suite", [{ range: { startLineNumber: end, startColumn: model.getLineMaxColumn(end), endLineNumber: end, endColumn: model.getLineMaxColumn(end) },
+      text: "\\r\\nPublic Sub BarSuiteAdded()\\r\\nEnd Sub\\r\\n" }]);
+    return "typed";
+  })()`);
+  const learned = await until("the typed procedure to be listed", async () => (await lists())?.procedures?.includes("BarSuiteAdded")).catch(() => null);
+  check("a procedure typed into the module joins the list", learned !== null, JSON.stringify((await lists())?.procedures));
+  await api.writeModule("Helper", helper, project.projectId).catch(() => {});
+
   // ---- the look: inset, sized, popup rows in the theme -----------------------------------
   const look = await api.ask(`(() => {
     const bar = [...document.querySelectorAll(".code-bar")].find((one) => !one.hidden);
