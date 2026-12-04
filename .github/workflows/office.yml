@@ -17,35 +17,32 @@ name: Office hosts
 #
 # TWO DEPTHS (2026-12-03).
 #
-# A PULL REQUEST gets the 32-bit Excel only, and the quick suites: the add-in loads, the editor
-# comes up, the api's own probe passes and the debugger runs with its Locals reader. That is
-# what a change is most likely to break at the other width, and nothing a development machine
-# can ask. The 64-bit control and the long suites are left out because they doubled the wait
-# and the leak count was red twice in twelve runs for the runner's own reasons.
+# CALLED BY CI (ci.yml's `office` job), it runs the 32-bit Excel only, and the quick suites:
+# the add-in loads, the editor comes up, the api's own probe passes and the debugger runs with
+# its Locals reader. That is what a change is most likely to break at the other width, and
+# nothing a development machine can ask. CI PASSED WAITS ON IT, so a pull request does not
+# merge while the editor does not come up in a 32-bit Office. The 64-bit control and the long
+# suites are left out because they doubled the wait.
+#
+# It depends on a download from Microsoft's servers that fails now and then. When that is what
+# failed, run the job again: `gh run rerun <run-id> --failed`.
 #
 # STARTED BY HAND, it runs both widths and every suite. Do that when a change touches what
 # depends on the width of a pointer, and before a release:
 #
 #   gh workflow run office.yml --ref <branch>
-#
-# Not a required check. It depends on a download from Microsoft's servers that fails now and
-# then, and a pull request that did nothing wrong should not wait on it.
 
 on:
-  pull_request:
-    paths:
-      - src/**
-      - installer/**
-      - engine/**
-      - ui/editor/**
-      - tools/harness/**
-      - tools/Xlide.Vbe.Register/**
-      - tools/FixtureDriver.ps1
-      - tools/New-DebugFixture.ps1
-      - Directory.Build.props
-      - global.json
-      - .github/analyzer.json
-      - .github/workflows/office.yml
+  workflow_call:
+    inputs:
+      widths:
+        description: The Excel widths to install and drive, as a JSON list.
+        type: string
+        default: '[64, 32]'
+      depth:
+        description: Full runs every suite, Quick the two a pull request waits for.
+        type: string
+        default: Full
   workflow_dispatch:
 
 permissions:
@@ -68,14 +65,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The widths as an expression, because a job's `if` cannot read its own matrix: a pull
-        # request asks about 32-bit, a run started by hand about both.
-        width: ${{ fromJSON(github.event_name == 'pull_request' && '[32]' || '[64, 32]') }}
+        # The widths the caller asked for. A run started by hand has no inputs and gets both.
+        width: ${{ fromJSON(inputs.widths || '[64, 32]') }}
     env:
       WIDTH: ${{ matrix.width }}
       RUNTIME: ${{ matrix.width == 32 && 'win-x86' || 'win-x64' }}
       BITNESS: ${{ matrix.width == 32 && 'x86' || 'x64' }}
-      DEPTH: ${{ github.event_name == 'pull_request' && 'Quick' || 'Full' }}
+      DEPTH: ${{ inputs.depth || 'Full' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
