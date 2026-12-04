@@ -42,7 +42,11 @@ const READ = `(() => {
     form: form ? form.getBoundingClientRect().width * dpr : null,
     spillsWide: document.documentElement.scrollWidth > innerWidth,
     spillsTall: document.documentElement.scrollHeight > innerHeight,
-    statusInside: status.bottom <= innerHeight + 0.5 && status.right <= innerWidth + 0.5,
+    // Against the visual viewport, which keeps its fraction. innerHeight is a whole number,
+    // and at a zoom that does not divide the window evenly it rounds down: a window 1126
+    // pixels tall is 675.6 at 20px and innerHeight says 675, so a status bar that ends
+    // exactly at the window's edge read as 0.6 outside it.
+    statusInside: status.bottom <= visualViewport.height + 0.5 && status.right <= visualViewport.width + 0.5,
   });
 })()`;
 
