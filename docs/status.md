@@ -205,9 +205,20 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   and the status bar's right end shows it with a minus and a plus; clicking the figure lists
   the levels. "Editor zoom" in Settings is the same value. `editor.fontSize`, the pixel count
   #184 added, was never released and is no longer read.
-  - Not done: the panes around the code (Explorer, Immediate, Locals, Problems, menus) keep
-    their sizes, which are fixed pixel values in `styles.css` with no root to scale from, and
-    page zoom stays off (`IsZoomControlEnabled`).
+- **Interface text size** (2026-12-03, #202). `ui.fontSize`, 9 through 20 pixels with 12 the
+  default, sizes the text everywhere that is not the code: the Project Explorer, the panes,
+  the menus, the tabs, the status bar, every dialog and the Object Browser. "Interface text
+  size" in Settings.
+  - The stylesheet is fixed pixel values with no root to scale from, so the host applies the
+    size as the browser's own zoom factor on both pages. Rows, icons and spacing scale with
+    the text, and pointer coordinates stay the browser's.
+  - The code text and a form on the designer's canvas are divided by the same factor, so the
+    code keeps the size its zoom gives it and a form at 100% is the size it will run at.
+  - The person's own Ctrl+wheel page zoom stays off (`IsZoomControlEnabled`); over the code
+    that gesture is the editor's zoom.
+  - A larger size leaves fewer pixels for everything: at 20 a window has six tenths of its
+    width to lay out in. The toolbar, the tab strips and the pane tabs already fold into
+    their chevrons, which is what they do there.
 
 ## What is not done
 

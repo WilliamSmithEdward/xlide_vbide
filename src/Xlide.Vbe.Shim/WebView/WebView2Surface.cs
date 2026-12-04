@@ -316,6 +316,45 @@ internal sealed class WebView2Surface : IDisposable
     /// <summary>The bounds the controller last accepted; null until it exists to accept any.</summary>
     private PixelRect? _appliedBounds;
 
+    /// <summary>
+    /// Scales the whole page: text, icons, spacing and every dialog in it, as the browser's own
+    /// zoom does. This is the interface text size (#202). The page's stylesheet is fixed pixel
+    /// values, and scaling the text alone would leave it in rows and buttons sized for the old
+    /// text; the browser's zoom scales the layout with it and keeps pointer coordinates honest,
+    /// which a CSS transform or a `zoom` rule does not for the editor inside. Remembered when
+    /// asked before the controller exists, and applied the moment it does.
+    /// </summary>
+    public void SetZoomFactor(double factor)
+    {
+        if (double.IsNaN(factor) || factor <= 0)
+        {
+            return;
+        }
+
+        _zoomFactor = factor;
+
+        var controller = _controller;
+        if (controller is null || Math.Abs(_appliedZoomFactor - factor) < 0.0005)
+        {
+            return;
+        }
+
+        var result = controller.Target.PutZoomFactor(factor);
+        if (result < 0)
+        {
+            Log.Warn($"webview: the zoom factor {factor:0.###} was refused (0x{result:X8})");
+            return;
+        }
+
+        _appliedZoomFactor = factor;
+        Log.Info($"webview: {DebugName} zoom factor {factor:0.###}");
+    }
+
+    private double _zoomFactor = 1;
+
+    /// <summary>What the controller last accepted. A fresh controller starts at 1.</summary>
+    private double _appliedZoomFactor = 1;
+
     /// <summary>Gives keyboard focus to the browser.</summary>
     public void Focus() => _controller?.Target.MoveFocus(MoveFocusReason.Programmatic);
 
@@ -670,6 +709,11 @@ internal sealed class WebView2Surface : IDisposable
         }
 
         SetBounds(_bounds);
+
+        // Before the page loads, so it is laid out once at the developer's size and not at the
+        // default and then again.
+        _appliedZoomFactor = 1;
+        SetZoomFactor(_zoomFactor);
 
         // Held invisible until the page reports ready. A controller shown now is the
         // compositor's blank rectangle for as long as the page takes to arrive; the overlay's

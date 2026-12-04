@@ -1070,6 +1070,9 @@ if ($Live) {
                                      # the code zoom: a real Ctrl+wheel and the three keys,
                                      # read on the bar, the drawn lines and the store (#201).
                                      'editor-zoom.mjs',
+                                     # the interface text size: everything outside the code
+                                     # scales, the code and a form on the canvas do not (#202).
+                                     'ui-text-size.mjs',
                                      # inline-variable is extract-variable's pair, and runs the
                                      # round trip neither can run alone: extract a value back out
                                      # of what was inlined and the module comes back.

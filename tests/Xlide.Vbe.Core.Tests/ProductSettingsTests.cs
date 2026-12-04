@@ -165,6 +165,36 @@ public class ProductSettingsTests
         Assert.Equal(kept, settings.EditorZoom);
     }
 
+    /// <summary>
+    /// The interface text size is held to its range, and nothing usable reads as the default.
+    /// The scale the pages are zoomed by is the size over the default one, so 12 leaves them
+    /// exactly as they were before there was a setting (#202).
+    /// </summary>
+    [Theory]
+    [InlineData(0, 12, 1.0)]
+    [InlineData(-3, 12, 1.0)]
+    [InlineData(4, 9, 0.75)]
+    [InlineData(12, 12, 1.0)]
+    [InlineData(15, 15, 1.25)]
+    [InlineData(18, 18, 1.5)]
+    [InlineData(200, 20, 20.0 / 12.0)]
+    public void TheInterfaceTextSizeIsClampedAndScalesFromTwelve(int asked, int kept, double scale)
+    {
+        var settings = ProductSettings.Parse($"{{ \"ui.fontSize\": {asked} }}");
+
+        Assert.Equal(kept, settings.UiFontSize);
+        Assert.Equal(scale, settings.UiScale, 6);
+    }
+
+    [Fact]
+    public void TheInterfaceTextSizeRoundTripsAndItsScaleIsNotWritten()
+    {
+        var written = (ProductSettings.Default with { UiFontSize = 15 }).ToJson();
+
+        Assert.Equal(15, ProductSettings.Parse(written).UiFontSize);
+        Assert.DoesNotContain("UiScale", written, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void TheEditorZoomRoundTrips()
     {

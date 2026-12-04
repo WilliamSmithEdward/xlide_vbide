@@ -88,7 +88,9 @@ try {
   await waitFor("the page to be showing the module", async () =>
     ((await api.ui()).focus.model ?? "").toLowerCase().endsWith(`/${NAME.toLowerCase()}`));
 
-  await api.settings({ editorZoom: 100 });
+  // The sizes below are 13 pixels times the zoom, which is only so at the default interface
+  // text size: at any other the page is zoomed and the code is asked for less (#202).
+  await api.settings({ editorZoom: 100, uiFontSize: 12 });
   const start = await settles(100);
   check("the bar shows the zoom the settings hold", start.agreed, start.detail);
 
@@ -187,7 +189,7 @@ try {
   check("the minus is disabled at the smallest", atBottom.did === false && /disabled/.test(atBottom.detail), atBottom.detail);
 } finally {
   page.socket.close();
-  await api.settings({ editorZoom: restore.editorZoom ?? 100 }).catch(() => { });
+  await api.settings({ editorZoom: restore.editorZoom ?? 100, uiFontSize: restore.uiFontSize ?? 12 }).catch(() => { });
   await restoreTyping();
   await api.pane("close", { module: NAME, project: project.projectId, answer: "discard" }).catch(() => { });
   await api.component("remove", { name: NAME, project: project.projectId }).catch(() => { });
