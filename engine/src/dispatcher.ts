@@ -1162,6 +1162,23 @@ export class Dispatcher {
      */
     private static readonly DryRunLimit = 120_000;
 
+    /**
+     * THE TESTS' WAY TO MAKE A FIX FAIL ITS DRY RUN. A module carrying this comment has it
+     * replaced, in every copy a fix is tried on, by a statement with an unclosed parenthesis, so
+     * every fix in it leaves an error the module does not have, and is withheld. The statement
+     * is as long as the comment, so an offset after it means the same place in both texts, and
+     * a test can stand the caret on the broken expression.
+     *
+     * The tests used the analyzer's own broken fixes for this until the analyzer stopped
+     * writing them (v11.2.13, 2026-12-04), which is the outcome the dry run exists to wait for
+     * and left nothing to try it against. What the tests hold is this engine's half - the
+     * comparison, the memo, the caret, the generation, the trip to the lightbulb - and that
+     * should not depend on a defect being available upstream. Only the tried copy is touched:
+     * the fix that is offered, or withheld, is the analyzer's own.
+     */
+    static readonly SpoilMarker = "' xlide-test: spoil the dry run";
+    static readonly Spoil = 'Debug.Print (1'.padEnd(Dispatcher.SpoilMarker.length);
+
     /** Forgets a module's dry runs, and the analyzer document they were made under. */
     private dropDryRuns(key: string): void {
         const memo = this.dryRuns.get(key);
@@ -1239,6 +1256,8 @@ export class Dispatcher {
             return response.diagnostics;
         };
 
+        const spoiled = source.includes(Dispatcher.SpoilMarker);
+
         return actions.map((action) => {
             if (!isDryRunnable(action)) {
                 return action;
@@ -1257,7 +1276,8 @@ export class Dispatcher {
                     memo.before = errorCounts(standing);
                 }
 
-                const after = errorsOf(applyFixEdits(source, action.edits));
+                const fixed = applyFixEdits(source, action.edits);
+                const after = errorsOf(spoiled ? fixed.replace(Dispatcher.SpoilMarker, Dispatcher.Spoil) : fixed);
                 refused = after === null ? null : refusalFor(action, memo.before, after);
                 memo.verdicts.set(identity, refused);
             }

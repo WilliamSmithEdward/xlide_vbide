@@ -1,6 +1,6 @@
 {
   "source": "xlide_vscode",
-  "commit": "ec9c8a4343653d023b509304f70791a8e67a897b",
+  "commit": "23481827aa0233b5de30438cb461489172c99e01",
   "entries": [
     "analyzer/lexer/keywordTable",
     "analyzer/lexer/strippedLines",
@@ -22,6 +22,6 @@
     "vbaSmartEnter.ts": "8df62fd99cbfe8f74b77fedb555c176e23089d242e0c67f24dc856c06ecd3d71",
     "vbaSmartTab.ts": "551d20c3ee06e9a47996f39f352065e83a36d164f7d92e03c87ef46e25f00b0c",
     "vbaSourceScan.ts": "70d98024d1211a3e12f6cf3f22f716566e17d4e5b2274003b5277616d80cc46a",
-    "vbaStructuralDiagnostics.ts": "bac2ece19e127952696d93031d38ca374e244ccfd854149c38de512879257504"
+    "vbaStructuralDiagnostics.ts": "56a124b3457ff3a7fbb00b5de8c7d2341c0b98411908aa7d52c7cd51ffee937e"
   }
 }
