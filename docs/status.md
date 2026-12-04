@@ -158,6 +158,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **Analyzer v11.2.14** (2026-12-04). An expression with a part missing is reported wherever
+  the VBE refuses it: `n = 1 +`, `If n > Then`, `n = Abs(1 +)`, `For i = 1 + To 3`. That is
+  the gap found here while choosing the dry run's test marker (xlide_vscode#1732). No longer
+  reported, as the VBE compiles them: `If n = 1 GoTo Done`, `Go To Done`, `Case = 3`.
+  Compared in a real VBE for one line of each half. Across 176 fixture sources the only new
+  finding is in the test runner's module that is meant not to compile.
 - **Loaded again after being unloaded, the add-in comes back** (2026-12-03, #209). Clearing
   Loaded in the Add-In Manager and ticking it again connected the add-in and showed
   nothing. The host calls OnStartupComplete only for an add-in connected during its own
