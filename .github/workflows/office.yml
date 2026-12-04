@@ -15,24 +15,14 @@ name: Office hosts
 # the runner, and the Office it installs is not activated. tools/harness/Install-OfficeOnRunner.ps1
 # says how, and what is pinned. The method is the one DecimalTurn/setup-vba uses.
 #
-# Not a required check. It depends on a download from Microsoft's servers that fails now and
-# then, and a pull request that did nothing wrong should not wait on it.
+# STARTED BY HAND ONLY, never by a pull request (2026-12-03). It depends on a download from
+# Microsoft's servers and on an unactivated Office coming up unattended, both of which fail now
+# and then, and it put a red mark on pull requests that did nothing wrong. Run it when a change
+# touches what depends on the width of a pointer, and before a release:
+#
+#   gh workflow run office.yml --ref <branch>
 
 on:
-  pull_request:
-    paths:
-      - src/**
-      - installer/**
-      - engine/**
-      - ui/editor/**
-      - tools/harness/**
-      - tools/Xlide.Vbe.Register/**
-      - tools/FixtureDriver.ps1
-      - tools/New-DebugFixture.ps1
-      - Directory.Build.props
-      - global.json
-      - .github/analyzer.json
-      - .github/workflows/office.yml
   workflow_dispatch:
 
 permissions:
@@ -42,10 +32,10 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: 1
 
-# A new push to a pull request cancels its older runs.
+# Each run stands alone: two started by hand on one branch are both wanted.
 concurrency:
-  group: office-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: office-${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   excel:
