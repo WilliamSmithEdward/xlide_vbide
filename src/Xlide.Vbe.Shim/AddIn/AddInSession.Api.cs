@@ -5095,16 +5095,31 @@ internal sealed partial class AddInSession
                 var savedHeaders = Xlide.Vbe.Core.Vba.SavedModules.For(Engine.ProjectReader.SavedPathOf(project));
                 var projectIdentity = ProjectReader.Identity(project).Id;
 
+                // A pane exists once the module has been LOOKED at. Reading CodePane would
+                // create one, which would make asking the question change the answer, so this
+                // asks the open list instead.
+                //
+                // ONCE, before the walk. It was read inside it, a whole pass over the editor's
+                // panes for every component: 112 components with their panes open held the host
+                // thread past the three seconds a request waits, every time, so a project that
+                // size could not be read at all (the chaos walk, 2026-12-04). And BY PROJECT: a
+                // module of the same name open in another workbook is not this one open.
+                var projectDisplay = DisplayFromProjectId(projectIdentity);
+                var openHere = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pane in ReadOpenModules() ?? [])
+                {
+                    if (pane.Project is null
+                        || string.Equals(pane.Project, projectDisplay, StringComparison.OrdinalIgnoreCase))
+                    {
+                        openHere.Add(pane.Name);
+                    }
+                }
+
                 ForEachRealComponent(project, (component, name) =>
                 {
                     var type = component.GetInt32("Type");
                     using var code = component.GetObject("CodeModule");
-
-                    // A pane exists once the module has been LOOKED at. Reading CodePane
-                    // would create one, which would make asking the question change the
-                    // answer, so this asks the open list instead.
-                    var open = ReadOpenModules()?.Any(pane =>
-                        string.Equals(pane.Name, name, StringComparison.OrdinalIgnoreCase)) ?? false;
+                    var open = openHere.Contains(name);
 
                     rows.Add(new DebugComponentRow(
                         name,
