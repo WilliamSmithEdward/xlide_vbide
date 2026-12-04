@@ -131,8 +131,9 @@ function kindMeta(kind: number): KindMeta {
 }
 
 export interface ExplorerHandlers {
-  /** Single click: the component becomes the selection, and nothing opens. */
-  select(name: string): void;
+  /** Single click: the component becomes the selection, and nothing opens. The project says
+   *  WHICH one: the Properties pane follows the selection, and two projects can share a name. */
+  select(name: string, project?: string | null): void;
   /** Double click, or Enter on the focused item: the component's code opens. The project says
    *  WHICH one when two projects share the name. */
   open(name: string, project?: string): void;
@@ -411,7 +412,7 @@ export class Explorer {
         this.selectedProject = project ?? null;
         this.setExpandedModule(name, project);
         this.render();
-        this.handlers.select(name);
+        this.handlers.select(name, project);
         this.handlers.open(name, project);
         return;
       }
@@ -493,7 +494,7 @@ export class Explorer {
         this.selected = item.dataset.component;
         this.selectedProject = item.dataset.inProject ?? null;
         this.render();
-        this.handlers.select(item.dataset.component);
+        this.handlers.select(item.dataset.component, this.selectedProject);
         this.handlers.context(
           item.dataset.component,
           Number(item.dataset.kind ?? "0"),
@@ -677,7 +678,7 @@ export class Explorer {
     this.render();
 
     if (this.active) {
-      this.handlers.select(this.active);
+      this.handlers.select(this.active, this.activeProject);
     }
   }
 

@@ -611,7 +611,7 @@ export type ClientMessage =
   | { type: "menuExecute"; path: number[] }
   | { type: "editProperty"; component: string; name: string; value: string }
   | { type: "pickPicture"; component: string; name: string }
-  | { type: "selectComponent"; name: string }
+  | { type: "selectComponent"; name: string; project?: string }
   | { type: "closeModule"; name: string; project?: string; action?: string; face?: string }
   | { type: "requestFormMarkup"; module: string; project?: string }
   | { type: "applyFormMarkup"; module: string; project?: string; markup: string }
@@ -1302,8 +1302,8 @@ export class EditorBridge {
   }
 
   /** Tells the host the explorer's selection changed, which the properties panel follows. */
-  selectComponent(name: string): void {
-    this.transport.post({ type: "selectComponent", name });
+  selectComponent(name: string, project?: string | null): void {
+    this.transport.post(project ? { type: "selectComponent", name, project } : { type: "selectComponent", name });
   }
 
   /** Asks the host to close a module's pane, which is what closes its tab. The host holds a

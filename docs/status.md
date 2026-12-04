@@ -344,6 +344,14 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
     width to lay out in. The toolbar, the tab strips and the pane tabs already fold into
     their chevrons, which is what they do there.
 
+- **Properties follows the project of what was selected** (2026-12-04). With two workbooks
+  open that each hold a component of one name, the pane was aimed by the bare name and read
+  whichever project the editor was showing: selecting the second workbook's `Sheet1` showed
+  the first's values, and an edit landed on the first. The selection now carries its
+  project from the Explorer, a designer tab and a shown module, and the pane and its edits
+  keep to it. `tools\harness\twin-properties.mjs` fails two of its three checks on the old
+  host.
+
 ## What is not done
 
 - **Not signed, and not going to be** (the owner, 2026-11-25). The installer carries no code

@@ -1423,6 +1423,7 @@ internal sealed partial class AddInSession : IDisposable
                 // The canvas said what it selected; the panel follows. An empty control is
                 // the form's ground - the component itself, the row set that always existed.
                 _propertiesTarget = module;
+                _propertiesProject = ProjectIdFromDisplay(project);
                 _propertiesControl = string.IsNullOrEmpty(control) ? null : control;
                 PublishProperties();
             });
@@ -4773,6 +4774,29 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private string? _propertiesTarget;
 
+    /// <summary>
+    /// The project <see cref="_propertiesTarget"/> belongs to, by identity. Two workbooks each
+    /// hold a ThisWorkbook and a Sheet1, and a target held by name alone was looked up in
+    /// whichever project answered first: the panel showed, and edited, the other workbook's
+    /// sheet. Null when the selection came without one, which falls back to the shown project.
+    /// </summary>
+    private string? _propertiesProject;
+
+    /// <summary>
+    /// The component the panel is aimed at, in the project it was selected in. Anywhere at all
+    /// only when that project no longer holds it, which is what the lookup did before.
+    /// </summary>
+    private DispatchObject? FindPropertiesComponent(string component, out string? foundProject)
+    {
+        var owner = _propertiesTarget is null ? _shownProject : _propertiesProject ?? _shownProject;
+        if (owner is not null && FindComponent(component, owner, out foundProject) is { } inOwner)
+        {
+            return inOwner;
+        }
+
+        return FindComponent(component, null, out foundProject);
+    }
+
     /*
      * The document-component properties that are safe to read, which are the ones the editor's own
      * Properties window shows. That window filters to the properties the type library marks
@@ -4901,7 +4925,7 @@ internal sealed partial class AddInSession : IDisposable
 
         try
         {
-            using var found = FindComponent(target, null, out var foundIn);
+            using var found = FindPropertiesComponent(target, out var foundIn);
             using var properties = found?.GetObject("Properties");
             if (found is null || properties is null)
             {
@@ -5162,6 +5186,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         Log.Info($"properties: {missing} is gone, the panel lets it go");
         _propertiesTarget = null;
+        _propertiesProject = null;
         _propertiesControl = null;
 
         // The shown module, unless the shown module IS the thing that went - which is the case
@@ -5187,7 +5212,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         try
         {
-            using var component = FindComponent(formName);
+            using var component = FindPropertiesComponent(formName, out _);
             using var designer = component?.GetObject("Designer");
             if (component is null || designer is null)
             {
@@ -5246,7 +5271,7 @@ internal sealed partial class AddInSession : IDisposable
 
         try
         {
-            using var component = FindComponent(formName);
+            using var component = FindPropertiesComponent(formName, out _);
             using var designer = component?.GetObject("Designer");
             using var control = designer is null
                 ? null
@@ -5514,9 +5539,10 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>Follows the explorer's selection with the properties panel, and nothing else.</summary>
-    private void OnComponentSelected(string component)
+    private void OnComponentSelected(string component, string? project)
     {
         _propertiesTarget = component;
+        _propertiesProject = ProjectIdFromDisplay(project);
         _propertiesControl = null;
         PublishProperties();
     }
@@ -5541,7 +5567,7 @@ internal sealed partial class AddInSession : IDisposable
 
         try
         {
-            using var found = FindComponent(component, null, out var foundIn);
+            using var found = FindPropertiesComponent(component, out var foundIn);
             if (found is null)
             {
                 Log.Info($"properties: {component} no longer exists");
@@ -7029,6 +7055,7 @@ internal sealed partial class AddInSession : IDisposable
             // designer tab does the same (queued 2026-08-13, when a probe showed the panel
             // holding a prior component over an active designer tab).
             _propertiesTarget = cased;
+            _propertiesProject = ownerId;
             _propertiesControl = null;
 
             PublishModules();
@@ -10620,6 +10647,7 @@ internal sealed partial class AddInSession : IDisposable
 
         // Opening a module also selects it, the way the editor's own tree behaves.
         _propertiesTarget = component;
+        _propertiesProject = owner;
         _propertiesControl = null;
 
         var display = DisplayFromProjectId(owner);
