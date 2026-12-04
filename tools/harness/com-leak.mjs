@@ -31,7 +31,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { open, wait, reporter, waitFor } from "./xlide-api.mjs";
+import { hostBusy, open, wait, reporter, waitFor } from "./xlide-api.mjs";
 import { buildForm } from "./form-plan.mjs";
 
 const api = await open({});
@@ -89,15 +89,27 @@ const held = async () => {
   // this is called twice a row across 35 rows: 42 seconds of the sweep's 123 were spent here, for
   // a floor that three readings establish as well as four. What the floor needs is more than one
   // look, not a long one.
+  //
+  // AND THE WRAPPERS ARE READ ONCE THEY HOLD STILL (#212). The session's own background work
+  // takes wrappers and gives them back, and on a slow machine it holds them across all three
+  // readings: in 32-bit Excel on a hosted runner the BASELINE of a row read 30 to 35 against a
+  // resting 29 in nine rows of three sweeps (`state`, `layout`, `problems`, `immediate`), each of
+  // which then "fell" by up to six. A baseline read high hides a leak of that size in its row,
+  // and the same hold landing on the reading after the rounds is the row failing for nothing.
+  // So the reading goes on, a few more looks, until three in a row agree, and the count is the
+  // lowest of those: a leaked wrapper is there at every look. On a quiet machine three looks
+  // agree at once and this costs what it did.
   const samples = [];
-  for (let i = 0; i < 3; i += 1) {
+  const same = () => samples.length >= 3
+    && samples.slice(-3).every((one) => one.comWrappersLive === samples[samples.length - 1].comWrappersLive);
+  for (let i = 0; i < 30 && !same(); i += 1) {
+    if (i > 0) { await wait(i < 3 ? 60 : 100); }
     samples.push(await api.stats());
-    if (i < 2) { await wait(60); }
   }
 
   const last = samples[samples.length - 1];
   return {
-    wrappers: last.comWrappersLive,
+    wrappers: Math.min(...samples.slice(-3).map((one) => one.comWrappersLive)),
     handles: Math.min(...samples.map((s) => s.handleCount)),
     bytes: last.managedMemoryBytes,
   };
@@ -123,6 +135,38 @@ async function onScreen(module) {
 }
 
 /**
+ * Whether growth is a leak: above the allowance, and above it again when the rounds were run a
+ * second time. `second` is null when they were not, and then the first batch is the verdict.
+ */
+function scales(first, second, allowance) {
+  if (first <= allowance) { return { leaks: false }; }
+  return { leaks: second === null || second > allowance };
+}
+
+/**
+ * A row's first round, asked again while the door says the host thread is busy.
+ *
+ * The first round is where a route does its one-off work, and on a slow machine that work can
+ * outlast the three seconds a request waits for the thread: the door answers "busy, ask again",
+ * the work carries on behind it, and the row threw, which left the whole suite with no verdict
+ * (#212, the markup vocabulary creating fourteen controls in a 32-bit Excel on a runner). Busy
+ * is not a leak and not a failure, so the first round waits it out. Only the first: a busy
+ * answer inside the counted rounds is still thrown, because a round that did not run would be
+ * counted as one that leaked nothing.
+ */
+async function patiently(ask) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!hostBusy(error) || attempt >= 10) { throw error; }
+      console.log(`    the host thread was busy, asking again (${attempt})`);
+      await wait(2000);
+    }
+  }
+}
+
+/**
  * An operation run many times over, with the live count before and after.
  *
  * `allowance` is what the operation may legitimately still be holding once it is done: opening a
@@ -130,7 +174,7 @@ async function onScreen(module) {
  */
 async function repeat(what, allowance, body, howMany = rounds) {
   // A round first, so anything the operation sets up once is set up before the baseline.
-  await body(0);
+  await patiently(() => body(0));
   await wait(250);
 
   const before = await held();
@@ -160,6 +204,26 @@ async function repeat(what, allowance, body, howMany = rounds) {
     }
   }
 
+  // AND GROWTH THAT STAYS IS ASKED WHETHER IT SCALES, which is the question the check below has
+  // always claimed to answer and never asked (#212). The session takes wrappers of its own that
+  // it keeps: a pane tracked for the first time, a reader coming up late. One of those arriving
+  // during a row reads exactly like the row leaking once, and no recount tells them apart,
+  // because neither is given back. In 32-bit Excel on a hosted runner it landed on `watches`, a
+  // route that touches no COM object at all.
+  //
+  // What tells them apart is the same rounds run again from where the count now stands. A leak
+  // is per round, so it grows again; something the session took once does not. The verdict is
+  // the SECOND batch's, and the allowance does not move: a row that leaks one wrapper in twelve
+  // rounds fails here as it did before, and one that leaks more fails by more.
+  let again = null;
+  if (after.wrappers - before.wrappers > allowance) {
+    for (let round = 1; round <= howMany; round += 1) {
+      await body(round);
+    }
+    await wait(1500);
+    again = await held();
+  }
+
   // Against howMany, not the file's default. The state-changing rows run fewer rounds, and
   // dividing by the default understated their per-round figure fourfold while the line above
   // announced a round count that had not happened. An instrument that misreports its own
@@ -174,10 +238,17 @@ async function repeat(what, allowance, body, howMany = rounds) {
     + `(${perRound} per round), handles ${handles >= 0 ? "+" : ""}${handles}, `
     + `managed ${kb >= 0 ? "+" : ""}${kb}KB${settled}`);
 
+  const verdict = scales(grew, again === null ? null : again.wrappers - after.wrappers, allowance);
+  if (again !== null) {
+    console.log(`    and over ${howMany} more rounds, wrappers ${after.wrappers} -> ${again.wrappers}: `
+      + (verdict.leaks ? "it grew again, which is per round" : "it did not grow again, so it arrived once"));
+  }
+
   check(`${what} gives back the wrappers it takes`,
-    grew <= allowance,
-    `live grew by ${grew} over ${howMany} rounds, ${perRound} per round, allowance ${allowance}. ` +
-    "A count that scales with the rounds is a wrapper reaching the finalizer thread.");
+    !verdict.leaks,
+    `live grew by ${grew} over ${howMany} rounds, ${perRound} per round, allowance ${allowance}`
+    + (again === null ? ". " : `, and by ${again.wrappers - after.wrappers} over ${howMany} more. `)
+    + "A count that scales with the rounds is a wrapper reaching the finalizer thread.");
 
   // Handles are REPORTED per row and judged once at the end, over the whole sweep.
   //
@@ -196,6 +267,16 @@ async function repeat(what, allowance, body, howMany = rounds) {
   totalRounds += howMany;
   handleRows.push({ what, handles, rounds: howMany });
 }
+
+/*
+ * THE RULE ABOVE, ASKED OF NUMBERS IT CANNOT ARGUE WITH. A verdict that forgives growth is the
+ * kind of change that quietly stops an instrument from ever failing, so the rule is a function
+ * of three numbers and is shown both of its answers before any row is trusted to it.
+ */
+check("the rule passes growth within the allowance", !scales(0, null, 0).leaks && !scales(1, null, 1).leaks);
+check("the rule passes growth that arrived once and did not come again", !scales(1, 0, 0).leaks);
+check("the rule fails growth that comes again with the rounds", scales(1, 1, 0).leaks && scales(3, 2, 0).leaks);
+check("and fails growth nobody ran again", scales(1, null, 0).leaks);
 
 const atStart = await held();
 console.log(`resting live count: ${atStart.wrappers}, handles ${atStart.handles}\n`);
@@ -619,7 +700,7 @@ await repeat("renaming a component and back", 0, async () => {
 // over. The name is not what this row measures; the wrappers are.
 let leakFormRound = 0;
 await repeat("building, reading and removing a form", 0, async () => {
-  const name = `LeakForm${++leakFormRound}`;
+  const name = `LeakForm${process.pid % 10000}x${++leakFormRound}`;
   await buildForm(api, project.projectId, name);
   await api.designer(name, project.projectId);
   await api.component("remove", { name, project: project.projectId });
