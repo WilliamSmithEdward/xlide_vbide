@@ -7288,6 +7288,13 @@ body.objbrowser-page #objbrowser-card {
   vertical-align: 1px;
 }
 
+/* On the light surface the dimming lets the ground through the pill as well as through the
+   number, and the tree's red fell to 4:1 on an inactive tab. A darker red holds 4.7:1 there and
+   is still the same pill on the active one. */
+:root[data-theme="light"] .panel-tab .tab-badge {
+  background: #9a0d14;
+}
+
 /* ---- the Source Control pane ------------------------------------------------------------- */
 
 /* The Changes pane's shape, worn a third time: the rows on the left, what one of them means on

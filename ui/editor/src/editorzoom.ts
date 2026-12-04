@@ -12,8 +12,8 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 
 import { showContextMenu } from "./contextmenu.js";
 import {
-  applySettings, currentSettings, onSettingsApplied,
-  DEFAULT_EDITOR_ZOOM, MAX_EDITOR_ZOOM, MIN_EDITOR_ZOOM, type EditorSettings,
+  applySettings, currentSettings, drawnEditorZoom, lowestDrawnZoom, onSettingsApplied,
+  DEFAULT_EDITOR_ZOOM, MAX_EDITOR_ZOOM, type EditorSettings,
 } from "./settings.js";
 import { wheelStepper } from "./wheeltravel.js";
 
@@ -29,8 +29,10 @@ const POST_DELAY_MS = 250;
 let post: ((settings: EditorSettings) => void) | null = null;
 let pending: ReturnType<typeof setTimeout> | undefined;
 
+// Down to the lowest level that still draws smaller, not the setting's own minimum: at a large
+// interface text size the levels under it all draw alike, and a step into them did nothing.
 const clamp = (percent: number): number =>
-  Math.min(MAX_EDITOR_ZOOM, Math.max(MIN_EDITOR_ZOOM, Math.round(percent)));
+  Math.min(MAX_EDITOR_ZOOM, Math.max(lowestDrawnZoom(currentSettings()), Math.round(percent)));
 
 /** Sets the zoom: on the page now, in the settings file shortly. Answers what it became. */
 export function setEditorZoom(percent: number): number {
@@ -59,7 +61,8 @@ export function setEditorZoom(percent: number): number {
  * the step lands on the next multiple, so two presses never leave the zoom a few points off.
  */
 export function stepEditorZoom(direction: 1 | -1): number {
-  const held = currentSettings().editorZoom;
+  // From the level that is drawn: a setting under the floor steps in from the floor.
+  const held = drawnEditorZoom(currentSettings());
   const next = direction > 0
     ? Math.floor(held / EDITOR_ZOOM_STEP) * EDITOR_ZOOM_STEP + EDITOR_ZOOM_STEP
     : Math.ceil(held / EDITOR_ZOOM_STEP) * EDITOR_ZOOM_STEP - EDITOR_ZOOM_STEP;
@@ -103,13 +106,16 @@ export function addZoomActions(editor: monaco.editor.IStandaloneCodeEditor): voi
 
 /** Opens the list of levels above the status bar's figure. */
 function openLevels(anchor: HTMLElement, focusBack: () => void): void {
-  const held = currentSettings().editorZoom;
+  const held = drawnEditorZoom(currentSettings());
+  const lowest = lowestDrawnZoom(currentSettings());
   const box = anchor.getBoundingClientRect();
 
-  // The level in force is listed even when the wheel left it between two of the list's own.
-  const levels = EDITOR_ZOOM_LEVELS.includes(held)
-    ? EDITOR_ZOOM_LEVELS
-    : [...EDITOR_ZOOM_LEVELS, held].sort((a, b) => a - b);
+  // The level in force is listed even when the wheel left it between two of the list's own,
+  // and no level is listed that would draw the same as the one above it.
+  const offered = EDITOR_ZOOM_LEVELS.filter((level) => level >= lowest);
+  const levels = offered.includes(held)
+    ? offered
+    : [...offered, held].sort((a, b) => a - b);
 
   showContextMenu(box.left, box.top, levels.map((level) => ({
     label: `${level}%`,
@@ -157,12 +163,13 @@ export function installEditorZoom(options: {
   options.status.replaceChildren(out, level, into);
 
   const show = (settings: EditorSettings): void => {
-    level.textContent = `${settings.editorZoom}%`;
-    const says = `Code zoom ${settings.editorZoom}%. Click to choose a level; Ctrl+0 returns to 100%.`;
+    const drawn = drawnEditorZoom(settings);
+    level.textContent = `${drawn}%`;
+    const says = `Code zoom ${drawn}%. Click to choose a level; Ctrl+0 returns to 100%.`;
     level.title = says;
     level.setAttribute("aria-label", says);
-    out.disabled = settings.editorZoom <= MIN_EDITOR_ZOOM;
-    into.disabled = settings.editorZoom >= MAX_EDITOR_ZOOM;
+    out.disabled = drawn <= lowestDrawnZoom(settings);
+    into.disabled = drawn >= MAX_EDITOR_ZOOM;
   };
   onSettingsApplied(show);
   show(currentSettings());

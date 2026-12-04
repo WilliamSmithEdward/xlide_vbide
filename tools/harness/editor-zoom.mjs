@@ -187,6 +187,37 @@ try {
   await settles(50);
   const atBottom = await api.act("zoom", { how: "out" });
   check("the minus is disabled at the smallest", atBottom.did === false && /disabled/.test(atBottom.detail), atBottom.detail);
+
+  /* ---- the floor under a large interface text size ----------------------------------------- */
+
+  // The code is asked for less by however much the interface was scaled up, and the editor
+  // draws nothing under 6 pixels: at size 20 that is 77%, and every level under it drew alike.
+  await api.settings({ uiFontSize: 20, editorZoom: 100 });
+  await wait(600);
+  const walk = [];
+  for (let step = 0; step < 8; step++) {
+    const out = await api.act("zoom", { how: "out" });
+    if (!out.did) { break; }
+    await wait(350);
+    walk.push(await reading());
+  }
+  const sizes = walk.map((one) => one.fontSize);
+  check("at interface size 20, every step out draws the code smaller",
+    sizes.length > 0 && sizes.every((size, at) => size < (at === 0 ? Infinity : sizes[at - 1])) && sizes.at(-1) >= 6,
+    walk.map((one) => `${one.shown} ${one.fontSize}px`).join(", "));
+
+  await api.settings({ editorZoom: 50 });
+  await wait(600);
+  const under = await reading();
+  check("a stored level under the floor shows the level it is drawn at, and stays stored",
+    under.setting === 50 && under.shown !== "50%"
+      && Math.abs(13 * parseInt(under.shown, 10) / 100 / (20 / 12) - under.fontSize) < 0.06,
+    JSON.stringify(under));
+
+  await api.act("zoom", { how: "in" });
+  await wait(350);
+  const lifted = await reading();
+  check("and one step in from there draws larger", lifted.fontSize > under.fontSize, JSON.stringify(lifted));
 } finally {
   page.socket.close();
   await api.settings({ editorZoom: restore.editorZoom ?? 100, uiFontSize: restore.uiFontSize ?? 12 }).catch(() => { });
