@@ -861,7 +861,7 @@ export class Explorer {
           name: component.name,
           kind: kindMeta(component.kind).type,
           folder: component.folder ?? null,
-          problems: this.problemCounts.get(component.name) ?? 0,
+          problems: this.problemCounts.get(problemCountKey(project.name, component.name)) ?? 0,
           unfolded: this.isUnfolded(component.name, project.name),
           procedures: (this.outlines.get(component.name) ?? []).map((one) => ({ ...one })),
         })),

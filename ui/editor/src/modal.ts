@@ -35,6 +35,9 @@ export interface OpenModal {
   dismiss: () => void;
 }
 
+/** The cards standing, in the order they opened: the last is the one on top. */
+const standingCards: HTMLElement[] = [];
+
 /**
  * Everything in the card the keyboard can land on, in DOM order. Queried live on every Tab
  * rather than snapshotted at open, because dialog content changes while it stands - the sync
@@ -73,6 +76,10 @@ export function openModal(options: ModalOptions): OpenModal {
     }
 
     standing = false;
+    const at = standingCards.lastIndexOf(card);
+    if (at >= 0) {
+      standingCards.splice(at, 1);
+    }
     document.removeEventListener("keydown", onKey, true);
     backdrop.remove();
 
@@ -85,6 +92,13 @@ export function openModal(options: ModalOptions): OpenModal {
   };
 
   const onKey = (event: KeyboardEvent): void => {
+    // Only the card on top answers. Every standing modal listens on the document, and a
+    // listener there is not stopped by another's stopPropagation: Escape on a confirm opened
+    // from inside a card closed the confirm and the card under it.
+    if (standingCards[standingCards.length - 1] !== card) {
+      return;
+    }
+
     // Captured, because Monaco answers Escape too and would otherwise swallow it first.
     if (event.key === "Escape") {
       // A control inside the card that has something of its own open, and says so, takes
@@ -134,6 +148,7 @@ export function openModal(options: ModalOptions): OpenModal {
       dismiss();
     }
   });
+  standingCards.push(card);
   document.addEventListener("keydown", onKey, true);
 
   backdrop.appendChild(card);

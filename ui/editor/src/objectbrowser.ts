@@ -571,15 +571,117 @@ export function bootObjectBrowserPage(): void {
       return;
     }
 
+    listLibraries(rows);
+    picker.selectedIndex = 0;
+    adoptScope(first);
+  });
+
+  function listLibraries(rows: ObLibrary[]): void {
     libraries = rows;
-    for (const library of rows) {
+    picker.replaceChildren(...rows.map((library) => {
       const option = document.createElement("option");
       option.textContent = library.kind === "project" ? `${library.name} (project)` : library.name;
       option.title = library.description;
-      picker.appendChild(option);
+      return option;
+    }));
+  }
+
+  /*
+   * WHAT A PROJECT HOLDS IS ASKED AGAIN ON EVERY SUMMONS.
+   *
+   * Closing this window hides it, and the next summons presents the same page (see
+   * BrowserPalette), so everything fetched once was shown for the life of the session: a Sub
+   * written since the first look was missing, an old member went to the line it used to be
+   * on, and a workbook opened later was not in the picker. A referenced library does not
+   * change under the developer; a project does, so only projects are asked again.
+   *
+   * What is on screen stays until its replacement lands, so a summons never blanks the panes.
+   */
+  let refreshing = false;
+  const refreshProjects = async (): Promise<void> => {
+    if (refreshing || libraries.length === 0) {
+      return;
     }
 
-    picker.selectedIndex = 0;
-    adoptScope(first);
+    refreshing = true;
+    try {
+      const rows = await host.libraries();
+      if (!rows || rows.length === 0) {
+        return;
+      }
+
+      const kept = scope?.name ?? null;
+      listLibraries(rows);
+
+      // The projects not on screen are forgotten and asked for when they are next chosen.
+      const projects = new Set(rows.filter((one) => one.kind === "project").map((one) => one.name));
+      for (const name of [...typesOf.keys()]) {
+        if (name !== kept && (projects.has(name) || !rows.some((one) => one.name === name))) {
+          typesOf.delete(name);
+        }
+      }
+      for (const key of [...membersOf.keys()]) {
+        const owner = [...projects].find((name) => key.startsWith(`${name} `));
+        if (owner !== undefined && owner !== kept) {
+          membersOf.delete(key);
+        }
+      }
+
+      const again = rows.find((one) => one.name === kept);
+      if (!again) {
+        const first = rows[0];
+        if (first) {
+          picker.selectedIndex = 0;
+          adoptScope(first);
+        }
+        return;
+      }
+
+      picker.selectedIndex = rows.indexOf(again);
+      scope = again;
+      if (again.kind !== "project") {
+        return;
+      }
+
+      const types = await host.types(again.name);
+      if (!types || scope !== again) {
+        return;
+      }
+
+      typesOf.set(again.name, [...types].sort(byName));
+      if (selectedType !== null && !types.some((one) => one.name === selectedType)) {
+        selectedType = null;
+      }
+
+      // The members that were loaded are loaded again, each replaced as its answer lands.
+      const prefix = `${again.name} `;
+      const loaded = [...membersOf.keys()].filter((key) => key.startsWith(prefix));
+      await Promise.all(loaded.map(async (key) => {
+        const typeName = key.slice(prefix.length);
+        if (!types.some((one) => one.name === typeName)) {
+          membersOf.delete(key);
+          return;
+        }
+
+        const members = await host.members(again.name, typeName);
+        if (members) {
+          membersOf.set(key, members);
+        }
+      }));
+
+      if (scope === again) {
+        renderTypes();
+        renderMembers();
+      }
+    } finally {
+      refreshing = false;
+    }
+  };
+
+  window.addEventListener("focus", () => void refreshProjects());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      void refreshProjects();
+    }
   });
 }

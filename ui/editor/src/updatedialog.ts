@@ -227,7 +227,26 @@ function askFor(action: UpdateAction): void {
   redraw?.();
 }
 
+const megabytes = (bytes: number): string => (bytes / 1048576).toFixed(1);
+
+function downloadLine(): string {
+  return `Downloading xlide-setup.exe: ${megabytes(state.received)} of ${megabytes(state.size)} MB.`;
+}
+
 function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismiss: () => void): void {
+  // A DOWNLOAD'S PROGRESS MOVES THE BAR, NOT THE CARD. The host says how far it has got up
+  // to five times a second, and rebuilding everything for each one made Cancel a new button
+  // every 200ms: focus on it fell off, and a click whose press and release straddled a
+  // rebuild was a click on nothing.
+  const bar = body.querySelector<HTMLProgressElement>(".update-progress");
+  const said = body.querySelector<HTMLElement>(".update-line");
+  if (state.phase === "downloading" && bar && said) {
+    said.textContent = downloadLine();
+    bar.max = Math.max(1, state.size);
+    bar.value = Math.min(state.received, Math.max(1, state.size));
+    return;
+  }
+
   body.replaceChildren();
   buttons.replaceChildren();
 
@@ -269,7 +288,6 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
   };
 
   const published = state.publishedAt ? ` Published ${state.publishedAt.slice(0, 10)}.` : "";
-  const megabytes = (bytes: number): string => (bytes / 1048576).toFixed(1);
 
   switch (state.phase) {
     case "checking":
@@ -313,7 +331,7 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
 
     case "downloading": {
       title.textContent = `Installing xlide ${state.version}`;
-      line(`Downloading xlide-setup.exe: ${megabytes(state.received)} of ${megabytes(state.size)} MB.`);
+      line(downloadLine());
       const progress = document.createElement("progress");
       progress.className = "update-progress";
       progress.max = Math.max(1, state.size);
