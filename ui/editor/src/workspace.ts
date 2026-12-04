@@ -417,6 +417,25 @@ class EditorGroup {
     return false;
   }
 
+  /** Where a document's caret and scroll stand in this group: live when it is showing. */
+  viewStateOf(id: DocumentId): monaco.editor.ICodeEditorViewState | null {
+    const key = this.key(id);
+    if (id.face) {
+      return null;
+    }
+
+    const showing = this.active !== null && this.key(this.active) === key
+      && this.editor.getModel() === this.workspace.documents.get(id.module, id.project);
+    return showing ? this.editor.saveViewState() : this.viewStates.get(key) ?? null;
+  }
+
+  /** Takes a document's caret and scroll from the group it came from, for the next show. */
+  adoptViewState(id: DocumentId, state: monaco.editor.ICodeEditorViewState | null): void {
+    if (state) {
+      this.viewStates.set(this.key(id), state);
+    }
+  }
+
   /** Drops a document from this group; true when it was the active one. */
   remove(id: DocumentId): boolean {
     const key = this.key(id);
@@ -778,7 +797,17 @@ export class Workspace {
 
     // Groups emptied by the diff dissolve; the last one stays as the empty workspace.
     for (const group of this.groups) if (group.tabs.length > 0) group.reserved = false;
+    const stood = this.groups.length;
     this.dissolveEmptyGroups();
+
+    // A SPLIT THAT CLOSED IS FORGOTTEN. The arrangement was saved when a group was made and
+    // not when one dissolved, so a split whose last tab was closed came back empty the next
+    // time the page loaded, and one more for each time it had happened. Only while something
+    // is still open: a file closing takes every tab with it, and the arrangement it was
+    // closed in is the one to come back to.
+    if (this.groups.length < stood && this.groups.some((group) => group.tabs.length > 0)) {
+      this.rememberGeometry();
+    }
 
     // A group whose active tab closed goes back to what it was showing before it: only the
     // HOST-active document gets a reveal below, and a background group must not sit blank either.
@@ -1241,7 +1270,11 @@ export class Workspace {
 
     const leavingIndex = from.tabs.findIndex((candidate) =>
       docKeyOf(candidate.id.module, candidate.id.project, candidate.id.face) === key);
+    // THE CARET AND THE SCROLL GO WITH THE TAB. Each group keeps them per document and drops
+    // them when the document leaves, so a tab split off to the right arrived at line 1.
+    const carried = from !== target ? from.viewStateOf(id) : null;
     const wasActive = from.remove(id);
+    target.adoptViewState(id, carried);
 
     // The source group does not sit blank: it goes back to what it was last showing, the way
     // every tabbed editor promotes on close.

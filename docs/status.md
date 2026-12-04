@@ -158,6 +158,22 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   - Not done: the Object Browser is not shown again. A Locals or Watch window that was docked
     is docked back into the main window, which need not be the place it had.
 
+- **Six more from the same read, each failing on the old page first** (2026-12-04, #222):
+  - Object Browser: closing it hides it, and everything it had fetched was shown for the
+    rest of the session. A Sub written since was missing and a workbook opened later was
+    not in the picker. Projects are asked again on every summons; referenced libraries are
+    not.
+  - A tab split off to another group arrived at line 1. Its caret and scroll go with it.
+  - A split whose last tab was closed came back as an empty group on the next page load,
+    one more each time: the arrangement was saved when a group was made and not when one
+    dissolved. An empty group already saved this way stays until a document is opened in
+    it.
+  - Escape on a confirm opened from inside a card closed both. Only the card on top
+    answers a key now (`modal.ts`).
+  - Update dialog: every progress message rebuilt the card, so Cancel was a new button
+    five times a second and lost keyboard focus. Progress moves the bar and the sentence.
+  - The api reported 0 problems for every Explorer row (`ui().explorer`): it read the
+    counts by bare name where the tree files them by project and name.
 - **Answers that arrived late, and names without their project** (2026-12-04). Each was
   reproduced against the old page, then the fix:
   - Import and export: picking another project while a plan was being worked out put the
