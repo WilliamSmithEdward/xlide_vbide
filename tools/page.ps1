@@ -150,6 +150,18 @@ function Invoke-PageDeploy {
     foreach ($live in $sessions) {
         Write-Step "Reload the live page (pid $($live.Pid))"
 
+        # A session can end between being listed and being asked: a harness closes its host, a
+        # developer closes theirs. That one has no page left to reload, and the ones after it
+        # still do, so its failure is told apart from a page that did not come back.
+        try {
+            Invoke-RestMethod "$($live.Api)/state" -TimeoutSec 8 | Out-Null
+        } catch {
+            if (-not (Get-Process -Id $live.Pid -ErrorAction SilentlyContinue)) {
+                Write-Host "That host has ended since it was listed. Skipped." -ForegroundColor Yellow
+                continue
+            }
+        }
+
         if ($Reset) {
             # Reset reloads on its own, so this is the reload as well.
             $reset = Invoke-RestMethod "$($live.Api)/layout?reset=1" -Method Post -TimeoutSec 45
