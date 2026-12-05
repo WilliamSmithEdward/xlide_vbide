@@ -262,7 +262,7 @@ internal sealed partial class AddInSession
         {
             return System.Text.Json.JsonSerializer.Serialize(
                 new ChangeLogReply(
-                    "no project is shown, and none was named", string.Empty, 0, ChangeLogCovers, []),
+                    "No project is open.", string.Empty, 0, ChangeLogCovers, []),
                 ChangeJsonContext.Default.ChangeLogReply);
         }
 
@@ -380,7 +380,7 @@ internal sealed partial class AddInSession
         {
             return System.Text.Json.JsonSerializer.Serialize(
                 new Changes.ChangeDiffReply(
-                    log is null ? "no project is shown, and none was named" : "diff since=accept needs module=",
+                    log is null ? "No project is open." : "diff since=accept needs module=",
                     0, module ?? string.Empty, false, []),
                 ChangeJsonContext.Default.ChangeDiffReply);
         }
@@ -522,7 +522,7 @@ internal sealed partial class AddInSession
         var log = ChangeLogFor(wanted);
         if (log is null)
         {
-            return RestoreRefused(boundary, "No project is shown, and none was named.");
+            return RestoreRefused(boundary, "No project is open.");
         }
 
         // The same refusal every write path opens with, asked ONCE here so a stopped project

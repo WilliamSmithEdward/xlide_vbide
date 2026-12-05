@@ -206,7 +206,7 @@ internal sealed partial class AddInSession
 
         if (gathered is null)
         {
-            _editorSurface?.ShowScmResult(requestId, refusal ?? ScmError("nothing was gathered"));
+            _editorSurface?.ShowScmResult(requestId, refusal ?? ScmError("The request could not be read."));
             return;
         }
 
@@ -242,7 +242,7 @@ internal sealed partial class AddInSession
                     return;
                 }
 
-                answer(step.Json ?? ScmError("the request produced no answer"));
+                answer(step.Json ?? ScmError("Source control did not answer."));
             });
 
             if (queued != true)
@@ -264,7 +264,7 @@ internal sealed partial class AddInSession
         var host = _editorSurface;
         if (host is null)
         {
-            return ScmError("the surface is not up yet");
+            return ScmError("The editor is still starting. Try again in a moment.");
         }
 
         query.TryGetValue("by", out var by);
@@ -283,7 +283,7 @@ internal sealed partial class AddInSession
 
         if (gathered is null)
         {
-            return refusal ?? ScmError("nothing was gathered");
+            return refusal ?? ScmError("The request could not be read.");
         }
 
         while (true)
@@ -298,12 +298,12 @@ internal sealed partial class AddInSession
 
             if (step is null)
             {
-                return ScmError("the apply produced no answer");
+                return ScmError("Source control did not answer.");
             }
 
             if (step.Next is null)
             {
-                return step.Json ?? ScmError("the request produced no answer");
+                return step.Json ?? ScmError("Source control did not answer.");
             }
 
             gathered = step.Next;
@@ -386,7 +386,7 @@ internal sealed partial class AddInSession
         {
             if (!answersStatus)
             {
-                refusal = ScmError("no project is shown, and none was named");
+                refusal = ScmError("No project is open.");
                 return null;
             }
 
@@ -482,7 +482,7 @@ internal sealed partial class AddInSession
 
         if (action == "commit" && string.IsNullOrWhiteSpace(message))
         {
-            refusal = ScmError("commit needs message=<text>; a commit with no message is not one anybody can read later");
+            refusal = ScmError("A commit needs a message (message=<text>).");
             return null;
         }
 
@@ -544,7 +544,7 @@ internal sealed partial class AddInSession
             using var project = FindProjectByDisplayName(projectId);
             if (project is null)
             {
-                refusal = ScmError($"the project could not be reached: nothing open is {display}");
+                refusal = ScmError($"{display} is no longer open.");
                 return null;
             }
 
@@ -741,7 +741,7 @@ internal sealed partial class AddInSession
 
         if (g.ProjectId.Length == 0)
         {
-            return Answer(g, ScmStatusJson(BareStatus(g, "noProject", "no project is shown, and none was named", version)));
+            return Answer(g, ScmStatusJson(BareStatus(g, "noProject", "No project is open.", version)));
         }
 
         if (g.Unsaved)
@@ -784,8 +784,8 @@ internal sealed partial class AddInSession
         if (root is null)
         {
             return answersStatus
-                ? Answer(g, ScmStatusJson(BareStatus(g, "noRepository", "no repository holds this folder; Initialize runs git init in it", version)))
-                : Answer(g, ScmError($"no repository holds {g.Folder}; initialise one first (scm?action=init)"));
+                ? Answer(g, ScmStatusJson(BareStatus(g, "noRepository", "This folder is not a git repository yet. Initialize makes it one.", version)))
+                : Answer(g, ScmError($"{g.Folder} is not a git repository yet. Initialise one first (scm?action=init)."));
         }
 
         var rel = Path.GetRelativePath(root, g.Folder).Replace('\\', '/');

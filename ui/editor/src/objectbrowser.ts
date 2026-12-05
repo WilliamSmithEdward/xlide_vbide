@@ -567,7 +567,7 @@ export function bootObjectBrowserPage(): void {
   void host.libraries().then((rows) => {
     const first = rows?.[0];
     if (!rows || !first) {
-      setDetail("No libraries answered. Close this window and open the Object Browser again.");
+      setDetail("No libraries could be loaded. Close this window and open the Object Browser again.");
       return;
     }
 

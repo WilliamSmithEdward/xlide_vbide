@@ -169,7 +169,7 @@ export function openAnalysisRulesDialog(
       const empty = document.createElement("div");
       empty.className = "settings-description";
       empty.textContent = catalog.length === 0
-        ? "The rule catalog could not be read - the analysis engine is not up."
+        ? "The rules could not be loaded. The analysis engine is not running."
         : `Nothing matches "${search.value.trim()}".`;
       body.appendChild(empty);
       return;

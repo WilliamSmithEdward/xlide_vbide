@@ -78,8 +78,8 @@ const OPTIONS = [
     label: "Show lenses above procedures",
     description:
       "Run test and Debug test above each test, and above every procedure a count of the places "
-      + "that use it, which opens the list when clicked. Off draws nothing and asks the analysis "
-      + "nothing.",
+      + "that use it, which opens the list when clicked. When off, nothing is drawn and no counts "
+      + "are worked out.",
   },
   {
     key: "vimMode" as const,
@@ -104,7 +104,7 @@ const OPTIONS = [
     description:
       "Saving the file first writes each module's '@PredeclaredId, '@Description and the other "
       + "attribute annotations into the attributes the code pane cannot show; importing a module does "
-      + "the same. Off leaves the drift in the Problems pane with its quick fix.",
+      + "the same. When off, a mismatch stays in the Problems pane with its quick fix.",
   },
   {
     key: "updateCheckOnStart" as const,
@@ -112,7 +112,7 @@ const OPTIONS = [
     label: "Check for updates when the editor opens",
     description:
       "Asks GitHub for the newest release once per Office session and offers it when it is newer "
-      + "than this build. Off asks nothing; Check for updates on the wrench menu still does.",
+      + "than this build. When off, Check for updates under Settings on the toolbar still checks.",
   },
   // There is no "indent with tabs" here, and there cannot be a working one: VBA's code store
   // will not hold a tab, and expands any it is handed. Indentation is this many spaces, and
@@ -161,7 +161,7 @@ const OPTIONS = [
     // Short enough to stay on ONE line beside its 'i'. The longer version wrapped, which put the
     // symbol next to half a heading and left it looking like it belonged to nothing.
     label: "Import and export",
-    description: "Which one works out what to write. Both let you review it first.",
+    description: "Which engine plans the import and export. Both let you review the changes first.",
     /*
      * THE LONG ONE GOES BEHIND THE 'i'. At 623 characters it was four times the next longest
      * description in this list and made its row taller than the other six put together, so the

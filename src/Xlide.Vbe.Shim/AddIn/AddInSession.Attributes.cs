@@ -439,7 +439,7 @@ internal sealed partial class AddInSession
             {
                 if (!Enum.TryParse<AnnotationKind>(Arg(2), ignoreCase: true, out var kind))
                 {
-                    _editorSurface?.Notify($"'{Arg(2)}' is not an attribute annotation this product knows.");
+                    _editorSurface?.Notify($"'{Arg(2)}' is not a known attribute annotation.");
                     break;
                 }
                 var occurrence = int.TryParse(Arg(4), out var parsed) ? parsed : 0;
@@ -470,7 +470,7 @@ internal sealed partial class AddInSession
             }
             default:
                 Log.Warn($"hostAction: '{command}' is not an action this host performs");
-                _editorSurface?.Notify($"'{command}' is not something this editor can do.");
+                _editorSurface?.Notify($"'{command}' is not a known command.");
                 break;
         }
     }

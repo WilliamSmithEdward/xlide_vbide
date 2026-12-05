@@ -203,8 +203,8 @@ export function openSyncDialog(
     return button;
   };
 
-  const exportButton = makeDirection("export", "export", "Export", "the project writes the folder");
-  const importButton = makeDirection("import", "cloud-download", "Import", "the folder writes the project");
+  const exportButton = makeDirection("export", "export", "Export", "Project to folder");
+  const importButton = makeDirection("import", "cloud-download", "Import", "Folder to project");
   directions.append(exportButton, importButton);
 
   // ---- folder -----------------------------------------------------------------------------
@@ -247,7 +247,7 @@ export function openSyncDialog(
 
   const projectHint = document.createElement("span");
   projectHint.className = "sync-row-hint";
-  projectHint.textContent = "The one these modules are imported into, or exported from.";
+  projectHint.textContent = "The project to import into or export from.";
 
   projectSelect.addEventListener("change", () => {
     project = projectSelect.value;
@@ -467,7 +467,7 @@ export function openSyncDialog(
   headerToggle.append(headerCheck, headerText);
   headerToggle.title =
     "The VERSION and Attribute lines a file carries. They are what makes an exported file come back "
-    + "as the same kind of module, and nobody edits them, so they are out of the way by default.";
+    + "as the same kind of module, and they are rarely edited by hand, so they are hidden by default.";
 
   diffHead.append(leftTitle, rightTitle, headerToggle);
 

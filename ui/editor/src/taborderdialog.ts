@@ -179,8 +179,8 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
       item.className = "taborder-row" + (row.name === selected ? " current" : "")
         + (row.stops === false ? " passed-over" : "");
       if (row.stops === false) {
-        item.title = `Tab does not stop on ${row.name}; its place in the order is what an `
-          + "accelerator moves from. TabStop turns this on and off.";
+        item.title = `Tab skips ${row.name}. Its place in the order still decides where its `
+          + "accelerator key sends the focus. TabStop turns this on and off.";
       }
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(row.name === selected));

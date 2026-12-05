@@ -1525,7 +1525,7 @@ export class EditorBridge {
     // The budget is long because it covers reading every module of a project and, for a
     // browse, a developer deciding where to put them.
     return this.pendingSyncs.ask(
-      () => ({ error: "the host did not answer in time" }),
+      () => ({ error: "The editor did not answer in time. Try again." }),
       120000,
       (id) => this.transport.post({ type: "sync", id, body, ...args }));
   }
@@ -1538,7 +1538,7 @@ export class EditorBridge {
    */
   requestChanges(args: Record<string, string>): Promise<Record<string, unknown>> {
     return this.pendingChanges.ask(
-      () => ({ error: "the host did not answer in time" }),
+      () => ({ error: "The editor did not answer in time. Try again." }),
       30000,
       (id) => this.transport.post({ type: "changes", id, ...args }));
   }
@@ -1575,7 +1575,7 @@ export class EditorBridge {
     }
 
     return this.pendingScm.ask(
-      () => ({ error: "the host did not answer in time" }),
+      () => ({ error: "The editor did not answer in time. Try again." }),
       120000,
       (id) => this.transport.post({ type: "scm", id, body, ...strings }));
   }
@@ -1589,7 +1589,7 @@ export class EditorBridge {
 
   requestApi(args: Record<string, string>): Promise<Record<string, unknown>> {
     return this.pendingApi.ask(
-      () => ({ error: "the host did not answer in time" }),
+      () => ({ error: "The editor did not answer in time. Try again." }),
       10000,
       (id) => this.transport.post({ type: "api", id, ...args }));
   }
