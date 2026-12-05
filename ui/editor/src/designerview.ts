@@ -1217,7 +1217,7 @@ export class DesignerView {
 
     // The document keeps the developer's text; the canvas will show what actually landed
     // (the projection follows a partial apply too); the strip explains the gap.
-    this.errorStrip.textContent = outcome.refused ?? "the apply was refused";
+    this.errorStrip.textContent = outcome.refused ?? "The form could not be updated.";
     this.errorStrip.hidden = false;
   }
 
@@ -1245,7 +1245,7 @@ export class DesignerView {
     void this.paintHandlers();
 
     if (payload.markup === null) {
-      this.notice.textContent = payload.reason ?? "the form could not be read";
+      this.notice.textContent = payload.reason ?? "This form could not be loaded.";
       this.notice.hidden = false;
       return;
     }
@@ -2086,7 +2086,7 @@ export class DesignerView {
    */
   zorder(names: string[], front: boolean): string {
     if (names.length === 0) {
-      return "nothing is selected";
+      return "Select a control first.";
     }
 
     // Front-most last, so a group keeps its own order when it arrives at the front - and the
@@ -2128,7 +2128,7 @@ export class DesignerView {
   async format(how: string): Promise<string> {
     const names = this.selection().filter((one) => one !== "");
     if (names.length === 0) {
-      return "nothing is selected";
+      return "Select a control first.";
     }
 
     const step = Math.max(1, currentSettings().designerGridSize);
@@ -2138,7 +2138,7 @@ export class DesignerView {
       const header = this.headerOf(name);
       const element = this.elementFor(name);
       if (!header || !element) {
-        return "a line in the selection is not one this can rewrite";
+        return "Some of the selected controls cannot be changed here.";
       }
 
       const box = this.baseBox(header, element);
@@ -2147,7 +2147,7 @@ export class DesignerView {
       if (how === "centreX" || how === "centreY") {
         const room = this.roomFor(element);
         if (!room) {
-          return `${name} is not inside anything to centre it in`;
+          return `${name} has no container to centre in.`;
         }
 
         if (how === "centreX") {
@@ -2171,7 +2171,7 @@ export class DesignerView {
          */
         const natural = await this.deps.autoSize(name);
         if (!natural) {
-          return `${name} has no natural size to fit to`;
+          return `${name} has no contents to size to.`;
         }
 
         wanted.width = Math.max(MIN_CONTROL, natural.width);
@@ -2199,7 +2199,7 @@ export class DesignerView {
     }
 
     if (!this.writeBoxes(moves)) {
-      return "the document refused the change";
+      return "The change could not be applied.";
     }
 
     this.lintNow();
@@ -2218,7 +2218,7 @@ export class DesignerView {
       return header && element ? { name, box: this.baseBox(header, element), element } : null;
     });
     if (placed.some((one) => one === null)) {
-      return "a line in the selection is not one this can rewrite";
+      return "Some of the selected controls cannot be changed here.";
     }
 
     const all = placed as { name: string; box: Box; element: HTMLElement }[];
@@ -3462,7 +3462,7 @@ export class DesignerView {
   copySelection(): string {
     const blocks = this.selectionBlocks();
     if (!blocks) {
-      return "nothing is selected that can be copied";
+      return "Select a control to copy.";
     }
 
     this.clipboard = blocks;
@@ -3477,7 +3477,7 @@ export class DesignerView {
       return copied;
     }
 
-    return this.deleteSelection() ? copied.replace("copied", "cut") : "the document would not take the removal";
+    return this.deleteSelection() ? copied.replace("copied", "cut") : "The selected controls could not be removed.";
   }
 
   /** Copy and paste in one gesture, without disturbing what the clipboard already holds - which
@@ -3485,7 +3485,7 @@ export class DesignerView {
   duplicateSelection(): string {
     const blocks = this.selectionBlocks();
     if (!blocks) {
-      return "nothing is selected that can be duplicated";
+      return "Select a control to duplicate.";
     }
 
     return this.pasteBlocks(blocks);
@@ -3494,7 +3494,7 @@ export class DesignerView {
   /** Pastes whatever the last Copy or Cut took. */
   pasteClipboard(): string {
     return this.clipboard === null
-      ? "nothing has been copied yet"
+      ? "Nothing to paste. Copy a control first."
       : this.pasteBlocks(this.clipboard);
   }
 
@@ -3544,11 +3544,11 @@ export class DesignerView {
       const kind = /^\s*<([A-Za-z][\w.]*)/.exec(block)?.[1] ?? "";
       const wants = kind === "Page" ? "MultiPage" : kind === "Tab" ? "TabStrip" : null;
       if (wants !== null && hostKind !== wants) {
-        return `a ${kind} can only be pasted into a ${wants}`;
+        return `A ${kind} can only be pasted into a ${wants}.`;
       }
 
       if (wants === null && (hostKind === "MultiPage" || hostKind === "TabStrip")) {
-        return `a ${hostKind} holds only ${hostKind === "MultiPage" ? "Pages" : "Tabs"}`;
+        return `A ${hostKind} can only contain ${hostKind === "MultiPage" ? "Pages" : "Tabs"}.`;
       }
     }
 
@@ -3566,7 +3566,7 @@ export class DesignerView {
     } else {
       const header = this.headerOf(host);
       if (!header) {
-        return `${host} is not a line this can paste into`;
+        return `Cannot paste into ${host}.`;
       }
 
       level = indent(lines[header.line - 1] ?? "");
@@ -3578,7 +3578,7 @@ export class DesignerView {
       // A container written self-closing has no body to paste into; it has to be opened first,
       // the same courtesy the toolbox drop gives an empty page.
       if (/\/>\s*$/.test(lines[header.line - 1] ?? "")) {
-        return `${host} is empty and self-closed; drop a control into it first`;
+        return `${host} is empty. Add a control to it first, then paste.`;
       }
 
       level += 4;

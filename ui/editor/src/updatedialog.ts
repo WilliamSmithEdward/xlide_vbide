@@ -312,7 +312,7 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
       title.textContent = `xlide ${state.version} is available`;
       line(`You have ${state.installed}.${published}`);
       if (state.phase === "skipped") {
-        line("You chose to skip this version. It is offered here only because you asked.", true);
+        line("You chose to skip this version. It is shown because you checked by hand.", true);
       }
       if (state.notes) {
         const notes = document.createElement("pre");
@@ -344,14 +344,14 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
 
     case "verified":
       title.textContent = `Installing xlide ${state.version}`;
-      line("The download is whole and matches the release's digest. Starting the installer...");
+      line("Download complete and verified. Starting the installer...");
       button("Close", "close");
       break;
 
     case "launched":
       title.textContent = `Installing xlide ${state.version}`;
-      line(`The installer is open in its own window. Save your work and close ${state.host}; `
-        + `it installs the moment ${state.host} has closed, and the next time you open the editor it is xlide ${state.version}.`);
+      line(`The installer is open in its own window. Save your work and close ${state.host}. `
+        + `The update installs when ${state.host} closes, and the editor is xlide ${state.version} the next time you open it.`);
       developmentNote();
       button("Close", "close", true);
       break;
@@ -384,7 +384,7 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
 
     default:
       title.textContent = "Update xlide";
-      line(`You have xlide ${state.installed}. It has not checked for a newer release yet.`);
+      line(`You have xlide ${state.installed}. No update check has run yet.`);
       button("Check now", "check", true);
       button("Close", "close");
       break;

@@ -181,7 +181,7 @@ internal sealed partial class AddInSession : IDisposable
             var projectId = ProjectIdFromDisplay(project) ?? _shownProject;
             if (string.IsNullOrEmpty(projectId))
             {
-                refusal = Refuse("no project is shown, and none was named");
+                refusal = Refuse("No project is open.");
                 return false;
             }
 
@@ -189,7 +189,7 @@ internal sealed partial class AddInSession : IDisposable
             var folder = string.IsNullOrEmpty(asked) ? remembered.Folder : asked;
             if (string.IsNullOrEmpty(folder))
             {
-                refusal = Refuse("no folder was given and this project remembers none");
+                refusal = Refuse("Choose a folder first. This project has no saved folder.");
                 return false;
             }
 
@@ -209,7 +209,7 @@ internal sealed partial class AddInSession : IDisposable
             using var target = FindProjectByDisplayName(projectId);
             if (target is null)
             {
-                refusal = Refuse($"the project could not be reached: nothing open is {projectId}");
+                refusal = Refuse($"{projectId} is no longer open.");
                 return false;
             }
 
@@ -359,7 +359,7 @@ internal sealed partial class AddInSession : IDisposable
             if (string.IsNullOrEmpty(syncProjectId))
             {
                 return System.Text.Json.JsonSerializer.Serialize(
-                    new SyncErrorReply("no project is shown, and none was named"),
+                    new SyncErrorReply("No project is open."),
                     SyncJsonContext.Default.SyncErrorReply);
             }
 
@@ -395,7 +395,7 @@ internal sealed partial class AddInSession : IDisposable
                 if (string.IsNullOrEmpty(folder))
                 {
                     return System.Text.Json.JsonSerializer.Serialize(
-                        new SyncErrorReply("no folder was given and this project remembers none"),
+                        new SyncErrorReply("Choose a folder first. This project has no saved folder."),
                         SyncJsonContext.Default.SyncErrorReply);
                 }
 
@@ -405,7 +405,7 @@ internal sealed partial class AddInSession : IDisposable
                 if (syncTarget is null)
                 {
                     return System.Text.Json.JsonSerializer.Serialize(
-                        new SyncErrorReply($"the project could not be reached: nothing open is {syncProjectId}"),
+                        new SyncErrorReply($"{syncProjectId} is no longer open."),
                         SyncJsonContext.Default.SyncErrorReply);
                 }
 
@@ -5604,7 +5604,7 @@ internal sealed partial class AddInSession : IDisposable
                 using var designer = found.GetObject("Designer");
                 if (designer is null)
                 {
-                    _editorSurface?.Notify($"{component} has no designer to write a picture to");
+                    _editorSurface?.Notify($"{component} has no designer, so the picture was not set.");
                     return;
                 }
 
@@ -7033,7 +7033,7 @@ internal sealed partial class AddInSession : IDisposable
 
             if (component.GetInt32("Type") != 3)
             {
-                _editorSurface?.Notify($"{moduleName} is not a UserForm, so it has no designer");
+                _editorSurface?.Notify($"{moduleName} is not a UserForm, so it has no designer.");
                 return;
             }
 
@@ -7064,7 +7064,7 @@ internal sealed partial class AddInSession : IDisposable
         catch (Exception ex)
         {
             Log.Info($"designer tab: {moduleName} would not open ({ex.GetType().Name})");
-            _editorSurface?.Notify($"{moduleName}'s designer could not be read");
+            _editorSurface?.Notify($"The designer of {moduleName} could not be read.");
         }
     }
 
@@ -7243,7 +7243,7 @@ internal sealed partial class AddInSession : IDisposable
                 using var designer = component?.GetObject("Designer");
                 if (component is null || designer is null)
                 {
-                    surface.Notify($"{moduleName} has no designer to reorder");
+                    surface.Notify($"{moduleName} has no designer.");
                     return;
                 }
 
@@ -7254,12 +7254,12 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 FormDesignService.KeepDesignerDown(component);
-                surface.Notify($"{controlName} moved to the {(toFront ? "front" : "back")}");
+                surface.Notify($"{controlName} moved to the {(toFront ? "front" : "back")}.");
                 Log.Info($"designer: {controlName} to the {(toFront ? "front" : "back")} on {moduleName}");
             }
             catch (Exception why)
             {
-                surface.Notify($"{controlName} could not be reordered ({why.Message.Trim()})");
+                surface.Notify($"{controlName} could not be moved: {why.Message.Trim()}");
             }
         });
     }
@@ -7287,7 +7287,7 @@ internal sealed partial class AddInSession : IDisposable
                 using var designer = component?.GetObject("Designer");
                 if (component is null || designer is null)
                 {
-                    surface.Notify($"{moduleName} has no designer to write to");
+                    surface.Notify($"{moduleName} has no designer.");
                     return;
                 }
 
@@ -7299,7 +7299,7 @@ internal sealed partial class AddInSession : IDisposable
             }
             catch (Exception why)
             {
-                surface.Notify($"{controlName}.{property} refused the write ({why.Message.Trim()})");
+                surface.Notify($"{controlName}.{property} could not be set: {why.Message.Trim()}");
             }
         });
     }
@@ -7367,7 +7367,7 @@ internal sealed partial class AddInSession : IDisposable
                 var text = bare.Length == 0 ? $"{stub}\r\n" : $"{bare}\r\n\r\n{stub}\r\n";
                 if (WriteModule(moduleName, text, projectId, hostRewrite: true) is { } refused)
                 {
-                    surface.Notify($"the event stub could not be written: {refused}");
+                    surface.Notify($"The event handler could not be written: {refused}");
                     return;
                 }
 
@@ -7378,7 +7378,7 @@ internal sealed partial class AddInSession : IDisposable
             catch (Exception ex)
             {
                 Log.Error($"designer: the event stub on {moduleName} failed", ex);
-                surface.Notify("the event stub could not be written");
+                surface.Notify("The event handler could not be written.");
             }
         });
     }
@@ -7493,7 +7493,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         if (found is null)
         {
-            surface.Notify($"{objectName} raises no such event.");
+            surface.Notify($"{objectName} has no event of that name.");
             return;
         }
 
@@ -10474,7 +10474,7 @@ internal sealed partial class AddInSession : IDisposable
         if (!outcome.Ran)
         {
             Log.Info($"command: the strip's '{name}' was refused ({outcome.Detail})");
-            _editorSurface?.Notify($"{name}: the editor refused it - {outcome.Detail}.");
+            _editorSurface?.Notify($"{name} could not run: {outcome.Detail}.");
         }
     }
 
@@ -12709,7 +12709,7 @@ internal sealed partial class AddInSession : IDisposable
         // message is a wire anyone can speak: the refusal has to live where the insert does.
         if (kind == 3 && !HostApp.CarriesMsForms)
         {
-            _editorSurface?.Notify($"{HostApp.Name} VBA has no UserForms, so none can be added");
+            _editorSurface?.Notify($"{HostApp.Name} VBA has no UserForms, so none can be added.");
             return;
         }
 

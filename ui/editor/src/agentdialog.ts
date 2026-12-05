@@ -282,8 +282,8 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
 
     const script = instructionsFor(state);
     text.value = script || (state.error
-      ? `The editor could not answer: ${state.error}`
-      : "Turn the switch on and this fills with the address to hand your agent.");
+      ? `The agent settings could not be read: ${state.error}`
+      : "Turn the switch on to get the text to give your agent.");
     text.disabled = !state.on;
     copy.disabled = !state.on || busy;
     paste.classList.toggle("agent-paste-shut", !state.on);
@@ -296,7 +296,7 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       const answer = await ask({ action });
       state = { ...BLANK, ...(answer as unknown as ApiState) };
     } catch {
-      state = { ...state, error: "the editor did not answer" };
+      state = { ...state, error: "No response." };
     } finally {
       busy = false;
       draw();

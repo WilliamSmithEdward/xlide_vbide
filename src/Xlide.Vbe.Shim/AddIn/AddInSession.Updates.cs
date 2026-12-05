@@ -434,7 +434,7 @@ internal sealed partial class AddInSession
         }
 
         Log.Info($"update: {release.Version} will not be offered again");
-        _editorSurface?.Notify($"xlide {release.Version} will not be offered again. Check for updates is on the wrench menu.");
+        _editorSurface?.Notify($"xlide {release.Version} will not be offered again. Check for updates is under Settings on the toolbar.");
         return null;
     }
 

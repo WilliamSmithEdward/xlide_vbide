@@ -274,9 +274,8 @@ export class ChangesPane {
     this.reject.addEventListener("click", () => this.confirmRestore(
       { action: "reject" },
       "Reject the changes since the accept mark?",
-      "Every module goes back to how it was when Accept was last pressed, or to before the log "
-        + "began if it never was. The restore is recorded as a round, so it can itself be "
-        + "restored away."));
+      "Every module goes back to how it was at the last Accept, or to the start of the log if "
+        + "there was none. This is recorded as a round, so it can be undone."));
 
     this.draw();
   }
@@ -453,7 +452,7 @@ export class ChangesPane {
     if (held > state.rounds.length) {
       const more = document.createElement("div");
       more.className = "changes-empty changes-more";
-      more.textContent = `the newest ${state.rounds.length} of ${held} rounds`;
+      more.textContent = `Showing the newest ${state.rounds.length} of ${held} rounds.`;
       this.list.appendChild(more);
     }
 
@@ -492,7 +491,7 @@ export class ChangesPane {
 
     const said = document.createElement("span");
     said.className = "changes-label";
-    said.textContent = round.label ?? (round.open ? "still writing" : `${round.entries.length} module(s)`);
+    said.textContent = round.label ?? (round.open ? "in progress" : `${round.entries.length} module(s)`);
 
     const clock = document.createElement("span");
     clock.className = "changes-when";
@@ -517,8 +516,8 @@ export class ChangesPane {
         this.confirmRestore(
           { action: "restore", round: String(round.round) },
           `Restore the project to after round ${round.round}?`,
-          "Every module touched since goes back to how it stood when the round ended. Nothing "
-            + "is lost: what stands now is recorded before it is replaced.");
+          "Every module changed since goes back to how it was when this round ended. Nothing "
+            + "is lost: the current code is recorded first.");
       });
       head.appendChild(back);
     }
@@ -566,7 +565,7 @@ export class ChangesPane {
     } else {
       // A text the log has let go. Saying so is the difference between a log that ages and one
       // that quietly lies about what it can still show.
-      counts.textContent = "text let go";
+      counts.textContent = "text no longer kept";
       counts.classList.add("changes-gone");
     }
 
@@ -1031,7 +1030,7 @@ export class ChangesPane {
       removed.textContent = `-${entry.removed}`;
       counts.append(added, removed);
     } else {
-      counts.textContent = "let go";
+      counts.textContent = "not kept";
       counts.classList.add("changes-gone");
     }
 

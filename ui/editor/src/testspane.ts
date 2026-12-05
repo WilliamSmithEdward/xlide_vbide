@@ -447,8 +447,8 @@ export class TestsPane {
     if (standing === "installed") {
       this.install.textContent = "XlideAssert Installed";
       this.install.title = scopedFile
-        ? `The XlideAssert module in ${scopedFile} matches this product.`
-        : "Every open file carries an XlideAssert matching this product.";
+        ? `${scopedFile} has the current XlideAssert module.`
+        : "Every open file has the current XlideAssert module.";
       this.install.classList.remove("tests-install-needed");
       this.install.classList.add("tests-install-ok");
       this.install.disabled = true;
@@ -502,7 +502,7 @@ export class TestsPane {
           ? `${GROUP_ORDER.filter((group) => this.filters[group]).map((group) => GROUP_SHAPE[group].many).join(", ")} only`
           : null,
       ].filter(Boolean).join("; ")}`
-      : `No filter is narrowing the list, so this runs all ${showing} in view`;
+      : `No filter is on, so this runs all ${showing} in view`;
 
     this.list.replaceChildren();
     if (state.rows.length === 0) {
@@ -522,7 +522,7 @@ export class TestsPane {
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       const said = document.createElement("span");
-      said.textContent = (only ? `No tests in ${only}.` : "The active tab holds no tests.")
+      said.textContent = (only ? `No tests in ${only}.` : "The active tab has no tests.")
         + ` ${state.rows.length} elsewhere.`;
       const showAll = document.createElement("button");
       showAll.type = "button";

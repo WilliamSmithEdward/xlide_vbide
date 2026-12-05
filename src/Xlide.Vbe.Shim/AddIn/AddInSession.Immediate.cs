@@ -135,7 +135,7 @@ internal sealed partial class AddInSession
         var surface = _editorSurface;
         if (surface is null)
         {
-            return new ImmediateAnswer(false, "the surface is not up yet", true);
+            return new ImmediateAnswer(false, "The editor is still starting. Try again in a moment.", true);
         }
 
         var entered = Environment.TickCount64;

@@ -960,11 +960,11 @@ export class ScmPane {
         // A pane restored open by the saved layout is shown without shown() firing, and a read
         // that runs git is not something to start on a hunch: it says how to ask.
         const said = document.createElement("span");
-        said.textContent = "The repository is read when this pane is opened.";
+        said.textContent = "The repository has not been read yet.";
         const read = document.createElement("button");
         read.type = "button";
         read.className = "panel-empty-act";
-        read.textContent = "Read it now";
+        read.textContent = "Read It Now";
         read.addEventListener("click", () => void this.run());
         empty.append(said, " ", read);
       }
@@ -1016,7 +1016,7 @@ export class ScmPane {
     if (this.commits.length >= LOG_LIMIT) {
       const more = document.createElement("div");
       more.className = "scm-empty";
-      more.textContent = `the newest ${LOG_LIMIT} commits`;
+      more.textContent = `Showing the newest ${LOG_LIMIT} commits.`;
       this.list.appendChild(more);
     }
 
@@ -1380,8 +1380,8 @@ export class ScmPane {
         text.textContent = "No project is open.";
         break;
       case "unsaved":
-        text.textContent = "Save the file first. An unsaved file has no path for a repository "
-          + "folder to be remembered against.";
+        text.textContent = "Save the file first. Source control needs a saved file to keep the "
+          + "repository folder against.";
         break;
       case "noFolder": {
         text.textContent = "Choose the folder this project's modules are exported to. A repository is "
@@ -1611,8 +1611,8 @@ export class ScmPane {
     const said = document.createElement("div");
     said.id = "scm-branch-consequence";
     said.className = "modal-detail";
-    said.textContent = `Cut from ${from}, ${at}: the modules stay as they are, only the branch under `
-      + "them is new. The first push sets its upstream.";
+    said.textContent = `Made from ${from}, ${at}. Your modules do not change. `
+      + "The first push sets its upstream.";
     card.setAttribute("aria-describedby", said.id);
 
     const input = document.createElement("input");
@@ -1731,9 +1731,9 @@ export class ScmPane {
     const said = document.createElement("div");
     said.id = "scm-restore-consequence";
     said.className = "modal-detail";
-    said.textContent = "The module's code goes back to how it stood at that commit. What stands now is "
-      + "recorded in the Changes pane first, so this can itself be restored away. A form's design is "
-      + "not restored, only its code.";
+    said.textContent = "The module's code goes back to that commit. The current code is recorded "
+      + "in the Changes pane first, so this can be undone. Only code is restored, "
+      + "not a form's design.";
     card.setAttribute("aria-describedby", said.id);
 
     const buttons = document.createElement("div");
