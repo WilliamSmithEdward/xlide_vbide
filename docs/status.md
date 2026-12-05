@@ -266,6 +266,18 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   460px minimum put it outside a split group narrower than about 510px, with the replace
   chevron and the start of the Find box cut off: it takes the group's width there and its rows
   wrap.
+- **A handler Access adds reaches the open tab** (#254, 2026-12-05). Choosing an event in a
+  form's property sheet makes Access add the handler to the form's module and bring the
+  editor forward. With that module already open here nothing followed: the pane was already
+  the active one, so not one window event arrived and the tab kept its old text. The editor
+  coming forward is now a cue of its own (a second window hook, for the foreground event): the
+  open modules are compared with the host once the events settle, and when the host moved
+  its caret while the developer was away the surface's caret goes there too. Proven in a
+  live Access with `Module.CreateEventProc` and `DoCmd.OpenModule` standing in for the
+  builder: the handler shows 155ms after the editor comes forward with the caret on its
+  first line, as the native editor leaves it, and pointing at a handler that already exists
+  moves the caret there with nothing written. The shim log says
+  `resync: the host moved its caret to L,C in <module>; following it`.
 - **A large project no longer ends analysis** (#257, 2026-12-05). The engine kept, for every
   module, the whole text of the cross-module facts that module was analysed with, and made
   them all on the first request after a seed. Each text names every procedure in the project,

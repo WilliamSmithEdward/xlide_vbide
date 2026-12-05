@@ -9,6 +9,9 @@ namespace Xlide.Vbe.Shim.Interop;
 /// </summary>
 internal static unsafe partial class Win32
 {
+    /// <summary>A top-level window became the foreground window. Outside the object range.</summary>
+    public const uint EventSystemForeground = 0x0003;
+
     public const uint EventObjectCreate = 0x8000;
     public const uint EventObjectDestroy = 0x8001;
     public const uint EventObjectShow = 0x8002;

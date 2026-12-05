@@ -144,6 +144,19 @@ internal sealed class CodePaneTracker : IDisposable
     public Action? FrameChanged { get; set; }
 
     /// <summary>
+    /// Raised when a top-level window of the host process becomes the foreground window: the
+    /// developer came back to the editor, or the host brought it forward.
+    ///
+    /// The one cue there is that a module may have been written from the host's side while its
+    /// pane stayed active. Access adds an event handler to a form's module and then points at
+    /// that module; when its pane is already the active one, no pane is created, shown, moved
+    /// or renamed, so nothing above this fires (#254, measured: not one window event). Carries
+    /// the window, because the host's own frame coming forward is the other half of the story:
+    /// the developer leaving the editor for the host.
+    /// </summary>
+    public Action<nint>? CameForward { get; set; }
+
+    /// <summary>
     /// A window was renamed, with its handle. The editor renames its own main window as the active
     /// project and module change, which is the only notice anything holding that title bar gets.
     /// </summary>
@@ -256,6 +269,14 @@ internal sealed class CodePaneTracker : IDisposable
 
     private void OnWindowEvent(WindowEvent windowEvent)
     {
+        // Its own fact, and nothing below is about it: no pane moved and none was made.
+        if (windowEvent.IsForeground)
+        {
+            Log.Verbose($"window event: foreground {Win32.ReadClassName(windowEvent.Window)} {windowEvent.Window:X}");
+            CameForward?.Invoke(windowEvent.Window);
+            return;
+        }
+
         // Ahead of the layout gate, which does not admit renames: the editor rewrites its own
         // caption whenever the active project or module changes, and that is exactly when anything
         // that has taken the title bar over has to take it over again.
