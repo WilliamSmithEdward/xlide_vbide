@@ -153,6 +153,11 @@ body {
      not fill (reported within the minute, 2026-08-09). A row count is a thing to change WITH the
      markup, never after it. */
   grid-template-rows: auto 1fr auto;
+  /* ONE column that is exactly the window's width. Left unsaid, the column is `auto`, which is
+     never narrower than the widest thing its rows ask for, and a status notice asks for its
+     whole text even though the bar cuts it: a long one (a compile error's words) pushed the
+     toolbar, the editor and the bar itself past the window's edge until it faded. */
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
 }
 
