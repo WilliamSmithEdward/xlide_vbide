@@ -15,7 +15,7 @@ import { openModal } from "./modal.js";
 
 /** The updater's state, as the host sends it with every change. */
 export interface UpdateState {
-  /** idle, checking, upToDate, available, skipped, downloading, verified, launched, exited or failed. */
+  /** idle, checking, upToDate, available, skipped, downloading, ready, launched, exited or failed. */
   phase: string;
   /** The version this build is. */
   installed: string;
@@ -42,7 +42,7 @@ export interface UpdateState {
 }
 
 /** The actions the card can ask of the host. `dismiss` is for the record; the host does nothing with it. */
-export type UpdateAction = "check" | "install" | "skip" | "notes" | "cancel" | "dismiss";
+export type UpdateAction = "check" | "install" | "proceed" | "skip" | "notes" | "cancel" | "dismiss";
 
 /** What the dialog needs of the world: a host to send a choice to. */
 export interface UpdateHandlers {
@@ -117,9 +117,10 @@ export function describeUpdateState(): string {
     case "skipped":
       return `${state.version} is available (skipped)`;
     case "downloading":
-    case "verified":
     case "launched":
       return `installing ${state.version}`;
+    case "ready":
+      return `${state.version} is downloaded and ready to install`;
     case "exited":
       return `${state.version} is available (the installer closed)`;
     case "failed":
@@ -342,23 +343,30 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
       break;
     }
 
-    case "verified":
-      title.textContent = `Installing xlide ${state.version}`;
-      line("Download complete and verified. Starting the installer...");
-      button("Close", "close");
+    // The question the install waits on (#262). Installing closes every Office application
+    // without asking any of them to save, so this is asked here, once, and the installer asks
+    // nothing more. Not now is the one focus starts on: the answer that loses nothing.
+    case "ready":
+      title.textContent = `Install xlide ${state.version} now?`;
+      line("The download is complete and verified.");
+      line(`Installing closes ${state.host} and every other open Office application, `
+        + `then opens ${state.host} again. Any unsaved work may be lost. Proceed?`);
+      developmentNote();
+      button("Close and install", "proceed");
+      button("Not now", "close", true);
       break;
 
     case "launched":
       title.textContent = `Installing xlide ${state.version}`;
-      line(`The installer is open in its own window. Save your work and close ${state.host}. `
-        + `The update installs when ${state.host} closes, and the editor is xlide ${state.version} the next time you open it.`);
+      line(`The installer is open in its own window. It closes ${state.host}, installs, `
+        + `and opens ${state.host} again.`);
       developmentNote();
       button("Close", "close", true);
       break;
 
     case "exited":
       title.textContent = `xlide ${state.version} was not installed`;
-      line(`The installer closed before ${state.host} did`
+      line(`The installer ended while ${state.host} was still open`
         + `${state.exitCode === null ? "" : ` (exit code ${state.exitCode})`}, so nothing changed.`);
       if (state.path) {
         const path = document.createElement("p");

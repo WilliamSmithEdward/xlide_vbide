@@ -47,6 +47,13 @@ internal static class Program
         ("MSACCESS", "Access"),
     ];
 
+    /// <summary>
+    /// Set by <c>--close-hosts</c>: the update dialog already asked "any unsaved work may be
+    /// lost, proceed?" and was told yes, so the hosts are closed here without another question
+    /// (#262). An install started by hand never carries it, and keeps its prompt.
+    /// </summary>
+    private static bool _closeHosts;
+
     private static int Main(string[] args)
     {
         // Which installer this is, for a support question and for the harness that drives the
@@ -60,6 +67,8 @@ internal static class Program
         var silent = args.Contains("--silent", StringComparer.OrdinalIgnoreCase);
         var uninstall = args.Contains("--uninstall", StringComparer.OrdinalIgnoreCase);
         var relaunched = args.Contains("--relaunched", StringComparer.OrdinalIgnoreCase);
+        _closeHosts = args.Contains("--close-hosts", StringComparer.OrdinalIgnoreCase);
+        var reopen = HostToReopen(args);
 
         // The elevated pass of this same executable: touch only the Click-to-Run overlay and exit.
         if (args.Contains("--overlay-only", StringComparer.OrdinalIgnoreCase))
@@ -91,6 +100,15 @@ internal static class Program
 
             var result = uninstall ? Uninstall(silent, keepData) : Install(silent);
 
+            // An update ends where it started: in the application, on the file it had open. The
+            // window then has nothing left to say, so it does not wait to be dismissed. A failed
+            // install opens nothing and stays up, because what it printed is the only account
+            // of why.
+            if (result == 0 && !uninstall && reopen is { } host && Reopen(host, ArgumentAfter(args, "--reopen-file")))
+            {
+                return result;
+            }
+
             if (!silent)
             {
                 WaitForAcknowledgement();
@@ -109,6 +127,73 @@ internal static class Program
             }
 
             return 1;
+        }
+    }
+
+    private static string? ArgumentAfter(string[] args, string name)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i].Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i + 1];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The application <c>--reopen</c> names, when it is one of the Office hosts and is there.
+    /// Anything else is refused: this program starts what it is handed, and the only thing it
+    /// has any business starting is the application it just closed.
+    /// </summary>
+    private static string? HostToReopen(string[] args)
+    {
+        if (ArgumentAfter(args, "--reopen") is not { Length: > 0 } path)
+        {
+            return null;
+        }
+
+        try
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            return Path.IsPathFullyQualified(path)
+                && Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)
+                && Hosts.Any(host => host.Process.Equals(name, StringComparison.OrdinalIgnoreCase))
+                && File.Exists(path)
+                ? path
+                : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Starts the application again, on <paramref name="file"/> when it is still there. Returns
+    /// false when it could not, and the window then stays up to say so.
+    /// </summary>
+    private static bool Reopen(string host, string? file)
+    {
+        try
+        {
+            var start = new ProcessStartInfo(host) { UseShellExecute = false };
+            if (file is { Length: > 0 } && Path.IsPathFullyQualified(file) && File.Exists(file))
+            {
+                start.ArgumentList.Add(file);
+            }
+
+            using var started = Process.Start(start);
+            Console.WriteLine($"Opening {Path.GetFileNameWithoutExtension(host)} again.");
+            return started is not null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException
+                                       or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not open {host} again: {ex.Message}");
+            return false;
         }
     }
 
@@ -603,15 +688,35 @@ internal static class Program
     /// nothing registered to load. What is true in every case is that the host is running and these
     /// files cannot safely be replaced while it might pick them up.
     ///
-    /// Continuing on its own is what makes this the update's last step as well as the install's
-    /// first: the editor starts this program while the host is still up, the developer saves and
-    /// closes, and the install happens with nothing more to press.
+    /// An update does not wait here at all: its dialog asks whether to close the applications,
+    /// and on a yes this program is started with <c>--close-hosts</c> and closes them itself.
     /// </summary>
     private static bool WaitForHostToClose(bool silent)
     {
         if (!IsHostRunning(out var processId, out var host))
         {
             return true;
+        }
+
+        // Told to by the update dialog, which asked first. No key: the answer was already given.
+        if (_closeHosts)
+        {
+            Console.WriteLine();
+            ForceCloseHosts();
+
+            for (var waited = 0; waited < 40 && IsHostRunning(out _, out _); waited++)
+            {
+                Thread.Sleep(250);
+            }
+
+            if (!IsHostRunning(out processId, out host))
+            {
+                Console.WriteLine("The Office applications have closed. Continuing.");
+                return true;
+            }
+
+            // One would not end. Fall through to the wait a hand-run install has, which says
+            // which one and offers the same choices.
         }
 
         if (silent || Console.IsInputRedirected)

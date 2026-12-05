@@ -266,13 +266,23 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   460px minimum put it outside a split group narrower than about 510px, with the replace
   chevron and the start of the Find box cut off: it takes the group's width there and its rows
   wrap.
-- **The installer's force close works when an update started it** (#262, 2026-12-05). An
-  update runs the installer from inside the Office host, so the installer is the host's
-  child. Pressing F asked the runtime to end the host's process tree, and the runtime refuses
-  a tree that holds its caller, so the one case the key was offered for was the case it
-  failed in. The installer now ends the host and what it started and spares itself, what it
-  stands on and its own console (`ProcessTree.KillSparing`). Tested with real processes in
-  `ProcessTreeTests`; the keypress itself is not driven by any suite.
+- **An update asks once, closes the Office applications itself, and opens the one it came
+  from again** (#262, 2026-12-05). An update runs the installer from inside the Office host,
+  so the installer is the host's child. Pressing F asked the runtime to end the host's
+  process tree, and the runtime refuses a tree that holds its caller, so the one case the key
+  was offered for was the case it failed in. The installer now ends the host and what it
+  started and spares itself, what it stands on and its own console
+  (`ProcessTree.KillSparing`). The update no longer waits on a key at all. A verified
+  download stops at a new phase, `ready`, and the dialog asks: installing closes every open
+  Office application, "Any unsaved work may be lost. Proceed?". Close and install
+  (`update?action=proceed`) starts the installer with `--close-hosts`, `--reopen` and
+  `--reopen-file`; it closes the applications, installs, and starts the one named again on
+  the project that was on screen, when that is a file on disk. It reopens only an Office
+  host, and a failed install reopens nothing and keeps its window up. Not now leaves the
+  download and the question for the next Check for updates. An install started by hand keeps
+  its prompt. Tested with real processes in `ProcessTreeTests` and through `update.mjs` up to
+  the installer's start; the installer's own close-install-reopen has not been run against a
+  real host, because running it replaces the registered development build.
 - **Find and replace take a pattern, and text that spans lines** (#259, 2026-12-05). The find
   box has a `.*` toggle that reads the query as a regular expression, and both boxes take
   several lines: Ctrl+Enter is a new line, pasted lines stay lines, and the box grows to six

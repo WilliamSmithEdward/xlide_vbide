@@ -228,10 +228,12 @@ internal sealed class UpdateService : IDisposable
     }
 
     /// <summary>
-    /// Starts a downloaded installer in its own window. The installer finds the Office host
-    /// open, says so, and installs the moment it closes; nothing here waits for that.
+    /// Starts a downloaded installer in its own window, telling it to close the Office
+    /// applications itself and to open <paramref name="reopen"/> again afterwards, on
+    /// <paramref name="reopenFile"/> when there is one. The developer has already said yes to
+    /// that in the update dialog, which is the only place this is called from (#262).
     /// </summary>
-    public static Process Launch(string path)
+    public static Process Launch(string path, string? reopen, string? reopenFile)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -243,6 +245,19 @@ internal sealed class UpdateService : IDisposable
             UseShellExecute = false,
             WorkingDirectory = Path.GetDirectoryName(path) ?? string.Empty,
         };
+
+        start.ArgumentList.Add("--close-hosts");
+        if (reopen is { Length: > 0 })
+        {
+            start.ArgumentList.Add("--reopen");
+            start.ArgumentList.Add(reopen);
+
+            if (reopenFile is { Length: > 0 })
+            {
+                start.ArgumentList.Add("--reopen-file");
+                start.ArgumentList.Add(reopenFile);
+            }
+        }
 
         return Process.Start(start) ?? throw new UpdateException("Windows did not start the installer");
     }
