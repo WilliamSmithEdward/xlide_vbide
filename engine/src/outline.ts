@@ -3,6 +3,7 @@
 // truth, so the tree and the diagnostics describe the same procedures.
 
 import { parseModule } from '../../../xlide_vscode/src/analyzer';
+import { isAccessDesignType } from './accessDesigns';
 import { lineStarts, toLineColumn } from './navigation';
 import type { ModulePayload, OutlineParams, OutlineProcedure } from './protocol';
 
@@ -83,7 +84,7 @@ export function projectWordsFor(
     for (const module of modules) {
         // Name-derived, so it cannot be read from a cache of the TEXT: two empty document
         // modules have the same source and different names.
-        if (module.type === 'class' || module.type === 'document') {
+        if (module.type === 'class' || module.type === 'document' || isAccessDesignType(module.type)) {
             types.add(module.moduleName);
         }
 

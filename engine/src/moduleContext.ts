@@ -19,6 +19,7 @@ import {
     type VbaProjectModuleInput,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor } from './analyzerInput.js';
+import { moduleTypeWithDesign } from './accessDesigns.js';
 import { hostApp, hostModelOverrideWith } from './hostApp.js';
 import type { HostObjectModel } from '../../../xlide_vscode/src/analyzer';
 import type { ModulePayload } from './protocol';
@@ -34,6 +35,8 @@ export interface ModuleEntry {
     name: string;
     type: string;
     documentType?: EventHandlerDocumentType;
+    /** The class a design makes the module: `Access.Form` behind an Access form (#240). */
+    designerClass?: string;
     source: string;
 }
 
@@ -64,6 +67,8 @@ export interface AssembledContext {
     codeNameList: string[];
     meType?: string;
     meProjectType?: string;
+    /** The class an Access design makes the module (#240); absent everywhere else. */
+    designerClass?: string;
     /**
      * The host's own object model, when the host is not Excel: Word's in Word, the empty model
      * in a host the registry does not know, and undefined in Excel so every resolver's
@@ -71,7 +76,7 @@ export interface AssembledContext {
      */
     hostModel?: HostObjectModel;
     /** A form's controls, host-supplied: the analyzer's implicit members (xlide_vscode#17). */
-    implicitMembers?: readonly { name: string; type: string }[];
+    implicitMembers?: readonly { name: string; type: string; eventClass?: string }[];
     projectClassMembers?: MemberCompletionContext['projectClassMembers'];
     projectProcedures?: IdentifierCompletionContext['projectProcedures'];
     projectSymbols?: IdentifierCompletionContext['projectSymbols'];
@@ -172,12 +177,16 @@ function buildContext(
             name: module.moduleName,
             type: module.type ?? 'standard',
             documentType: module.documentType as EventHandlerDocumentType | undefined,
+            designerClass: module.designerClass ?? undefined,
             source: module.source,
         }));
 
     const current: ModuleEntry = {
         name: request.moduleName,
-        type: request.moduleType ?? seededTypeOf(seeded, request.moduleName) ?? 'standard',
+        // The seed outranks the request for the code behind an Access design, which the host
+        // can only call a document (accessDesigns.ts).
+        type: moduleTypeWithDesign(request.moduleType, seededTypeOf(seeded, request.moduleName)) ?? 'standard',
+        designerClass: seededDesignerClassOf(seeded, request.moduleName),
         documentType: (request.documentType ?? seededDocumentTypeOf(seeded, request.moduleName)) as
             | EventHandlerDocumentType
             | undefined,
@@ -196,6 +205,7 @@ function buildContext(
         codeNameList: entries.filter((entry) => entry.type === 'document').map((entry) => entry.name),
         meType: meTypeFor(current),
         meProjectType: meProjectTypeFor(current),
+        designerClass: current.designerClass,
         hostModel: hostModelOverrideWith(request.referencedHosts),
         // From the SEEDED module, like every cross-module fact here: the designer facts ride
         // the seed, and a control set that changes without a reseed lags the same way the rest
@@ -226,6 +236,13 @@ function buildContext(
 function meTypeFor(entry: ModuleEntry | undefined): string | undefined {
     if (!entry) {
         return undefined;
+    }
+
+    // An Access form or report is its own library's class, so `Me.` reaches RecordSource and
+    // Requery as well as the design's controls. The extension's meTypeFor trusts the class the
+    // design names in the same way, and before every other rule.
+    if (entry.designerClass) {
+        return entry.designerClass;
     }
 
     // A form's Me is the form: MSForms.UserForm plus the controls and the module's own code,
@@ -272,7 +289,7 @@ function meTypeFor(entry: ModuleEntry | undefined): string | undefined {
 }
 
 function meProjectTypeFor(entry: ModuleEntry | undefined): string | undefined {
-    if (!entry || !['class', 'document', 'userform'].includes(entry.type)) {
+    if (!entry || !['class', 'document', 'userform', 'accessform', 'accessreport'].includes(entry.type)) {
         return undefined;
     }
     return entry.name;
@@ -310,6 +327,11 @@ function seededTypeOf(seeded: readonly ModulePayload[], moduleName: string): str
     return seeded.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.type;
 }
 
+function seededDesignerClassOf(seeded: readonly ModulePayload[], moduleName: string): string | undefined {
+    return seeded.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.designerClass
+        ?? undefined;
+}
+
 function seededSourceOf(seeded: readonly ModulePayload[], moduleName: string): string | undefined {
     return seeded.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.source;
 }
@@ -321,7 +343,7 @@ function seededDocumentTypeOf(seeded: readonly ModulePayload[], moduleName: stri
 function seededImplicitMembersOf(
     seeded: readonly ModulePayload[],
     moduleName: string,
-): readonly { name: string; type: string }[] | undefined {
+): readonly { name: string; type: string; eventClass?: string }[] | undefined {
     const members = seeded.find(
         (module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.implicitMembers;
     return members && members.length > 0 ? members : undefined;

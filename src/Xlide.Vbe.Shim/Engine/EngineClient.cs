@@ -271,6 +271,7 @@ internal sealed class EngineClient : IAsyncDisposable
         string[]? referenceNames,
         string? projectName,
         EngineReferenceProject[]? referenceProjects,
+        string? designsPath,
         CancellationToken cancellation)
     {
         var payload = new Dictionary<string, object>
@@ -333,6 +334,14 @@ internal sealed class EngineClient : IAsyncDisposable
             {
                 payload["referenceProjects"] = referenceProjects;
             }
+        }
+
+        // THE DATABASE, in Access, where a form is an object in it rather than a component of the
+        // project. The engine reads each form's class and controls from this file, which is the
+        // only place they are written down (#240). Sent by no other host.
+        if (designsPath is { Length: > 0 })
+        {
+            payload["filePath"] = designsPath;
         }
 
         var result = await CallAsync("project/open", payload, cancellation).ConfigureAwait(false);

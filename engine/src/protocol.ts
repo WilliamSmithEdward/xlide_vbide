@@ -58,7 +58,15 @@ export interface ModulePayload {
      * (xlide_vscode#17). The host supplies them because a CodeModule's text carries no .frm
      * header for the analyzer to parse them from.
      */
-    implicitMembers?: { name: string; type: string }[];
+    implicitMembers?: { name: string; type: string; eventClass?: string }[];
+    /**
+     * The class a design makes the module, which is what `Me` is there: `Access.Form` or
+     * `Access.Report` behind an Access form or report (#240). No host sends it. The engine reads
+     * it, the module's type and its members out of the database named by the project's
+     * `filePath`, because the VBE says nothing about a form that is not a component
+     * (accessDesigns.ts).
+     */
+    designerClass?: string;
     /**
      * `Attribute VB_PredeclaredId = True`, which gives a class module a default instance and so
      * makes its own name usable as a value: `Ticket.ChangeTest` is legal against a predeclared
@@ -99,6 +107,13 @@ export interface ProjectOpenParams {
      */
     generation: number;
     modules: ModulePayload[];
+    /**
+     * The file the project was opened from, where the host is Access. A form or a report there
+     * is an object in the database rather than a component of the project, so its class and its
+     * controls are read from this file (#240). Absent from every other host, and from a database
+     * that has no file yet; absent means the designs are unknown, never that there are none.
+     */
+    filePath?: string;
     /**
      * Which Office application the add-in is loaded into: `excel`, `word`, `powerpoint`,
      * `access`, `outlook`, `visio`, `project`, or `other`.

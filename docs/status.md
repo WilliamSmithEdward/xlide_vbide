@@ -107,6 +107,17 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   temp file as its own after every save, and every reader of a project's file goes through one
   resolver for it (finding 81).
 
+- **The code behind an Access form knows its form (#240).** A form or report is an object in the
+  database, not a component of the VBA project: the VBE lists `Form_Orders` as a document module
+  and says nothing about its controls. The engine reads them from the saved database, with the
+  reader the editor extension uses, so `Me.` offers the form's members, its controls and a bound
+  form's fields, a bare control name binds, and the code bar lists the form's objects and writes
+  the event the native list would (`Form_Load`, a text box's `BeforeUpdate`, a button's `Click`).
+  A database that cannot be read, or a design added since the last save, still types the module
+  as an Access form by its name and leaves its controls unknown, which reports nothing. The
+  project is seeded again when the file's size or write time moves. `engine/test/access-forms.mjs`
+  holds it headlessly on the analyzer's own databases.
+
 - **Source control is git.exe behind the export folder.** A Source Control pane whose rows are
   the project's modules live against the branch head; a commit that is save, then export, then
   `git commit --only` of the ticked rows, and Undo on the head's row that takes the commit back
