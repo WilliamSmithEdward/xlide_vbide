@@ -378,6 +378,14 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   pair, the Object Browser, sync, the agent and Panes. The strip spans 708px, so it no longer
   slides at an ordinary window width. `menu-bar.mjs` reads the strip and each face's rows,
   `debugger-features.mjs` presses a stopped row at a real break.
+- **A dialog opened with `keep=1` is not claimed by the request before it** (2026-12-04). Every
+  api request leaves a watch that owns what appears for the next two seconds. On a slow hosted
+  runner the watch of the previous request saw a References dialog first, claimed it as raised,
+  and the next sweep cancelled it (the Excel 32-bit job of #229, once). While a keep was asked in
+  the last four seconds, a watch that was not asked to keep claims nothing, and keeping takes a
+  window out of the raised set. Not reproduced on this machine: twelve rounds at gaps up to
+  2.7s kept the dialog before the change and after. The cost is that a dialog another request
+  raises by accident inside those four seconds stands until the next request's watch sees it.
 - **The rest of the pane read: what a redraw takes, and what was reachable only by pointer**
   (2026-12-04, #227). Each failed on the old page first.
   - Source Control rebuilt its list on every status and dropped the keyboard focus and any
