@@ -300,15 +300,17 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
     /// <summary>The theme the page should show, and whether the page has spoken yet.</summary>
     private bool _light;
+    private string? _theme;
     private bool _pageSpoke;
 
     /// <summary>
     /// Shows the editor's theme here too (#114): told now if the page is listening, otherwise on
     /// its first word, which is its first question.
     /// </summary>
-    public void ShowTheme(bool light)
+    public void ShowTheme(bool light, string? theme = null)
     {
         _light = light;
+        _theme = theme;
         if (_pageSpoke)
         {
             PostTheme();
@@ -316,7 +318,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
     }
 
     private void PostTheme() => Post(JsonSerializer.Serialize(
-        new SetThemeMessage("setTheme", _light),
+        new SetThemeMessage("setTheme", _light, _theme),
         EditorMessageContext.Default.SetThemeMessage));
 
     private void FitBrowser()

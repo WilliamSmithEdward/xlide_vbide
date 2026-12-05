@@ -1677,7 +1677,7 @@ internal sealed partial class AddInSession : IDisposable
         // native faults - GhostReaderThread carries the story.
         _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette);
 
-        DressTitleBar(host, FramesLight());
+        DressTitleBar(host, FramesLight(), _pageGround);
 
         return true;
     }
@@ -4074,8 +4074,8 @@ internal sealed partial class AddInSession : IDisposable
             GoTo(module, line, 1, project);
         };
 
-        DressTitleBar(palette.Handle, FramesLight());
-        palette.ShowTheme(FramesLight());
+        DressTitleBar(palette.Handle, FramesLight(), _pageGround);
+        palette.ShowTheme(FramesLight(), _pageShowsTheme);
         _browserPalette = palette;
         ScaleInterface();
     }
@@ -12315,14 +12315,41 @@ internal sealed partial class AddInSession : IDisposable
     private bool? _pageShowsLight;
 
     /// <summary>
+    /// Its name for that theme: "light", "dark" or a color theme's id (#265). The frames need
+    /// only light or dark; the Object Browser's page is told the name, so it shows the same one.
+    /// </summary>
+    private string? _pageShowsTheme;
+
+    /// <summary>
+    /// A color theme's ground as the compositor wants it, for the caption; null under light and
+    /// dark, which have their own above.
+    /// </summary>
+    private int? _pageGround;
+
+    /// <summary>"#rrggbb" as blue, green, red; null for anything else.</summary>
+    private static int? CompositorColour(string? hex)
+    {
+        if (hex is not { Length: 7 } || hex[0] != '#'
+            || !int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out var rgb))
+        {
+            return null;
+        }
+
+        return ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF);
+    }
+
+    /// <summary>
     /// Whether the frames should be light: what the page last reported, or before it has, what the
     /// setting says - with "system" read from Windows' app mode, as the page reads it.
     /// </summary>
     private bool FramesLight() => _pageShowsLight ?? _settings.Theme switch
     {
         "light" => true,
-        "dark" => false,
-        _ => WindowsAppsUseLightTheme(),
+        "system" => WindowsAppsUseLightTheme(),
+
+        // Dark, and every color theme: they are all dark (#265).
+        _ => false,
     };
 
     private static bool WindowsAppsUseLightTheme()
@@ -12344,23 +12371,25 @@ internal sealed partial class AddInSession : IDisposable
     /// The page switched theme - the setting changed, or Windows did under "system" - so every
     /// frame the add-in dresses follows it.
     /// </summary>
-    private void OnPageThemeShown(bool light)
+    private void OnPageThemeShown(bool light, string? theme, string? ground)
     {
-        if (_pageShowsLight == light)
+        if (_pageShowsLight == light && string.Equals(_pageShowsTheme, theme, StringComparison.Ordinal))
         {
             return;
         }
 
         _pageShowsLight = light;
+        _pageShowsTheme = theme;
+        _pageGround = light ? null : CompositorColour(ground);
         if (_frame != 0)
         {
-            DressTitleBar(_frame, light);
+            DressTitleBar(_frame, light, _pageGround);
         }
 
         if (_browserPalette is not null)
         {
-            DressTitleBar(_browserPalette.Handle, light);
-            _browserPalette.ShowTheme(light);
+            DressTitleBar(_browserPalette.Handle, light, _pageGround);
+            _browserPalette.ShowTheme(light, theme);
         }
     }
 
@@ -12374,7 +12403,7 @@ internal sealed partial class AddInSession : IDisposable
     /// The attribute was renumbered once, before it was documented. Both numbers are tried because
     /// which one works depends on the build of Windows rather than on anything observable here.
     /// </summary>
-    private static void DressTitleBar(nint frame, bool light)
+    private static void DressTitleBar(nint frame, bool light, int? ground = null)
     {
         if (light)
         {
@@ -12394,7 +12423,9 @@ internal sealed partial class AddInSession : IDisposable
         // explicitly so the frame matches the surface rather than approximately matching it.
         // These are refused on Windows versions that predate them, which is why nothing checks.
         Win32.DwmSetWindowAttribute(frame, Win32.BorderColor, in BorderColour, sizeof(int));
-        Win32.DwmSetWindowAttribute(frame, Win32.CaptionColor, in CaptionColour, sizeof(int));
+        // A color theme's caption is its own ground (#265), so the window stays one thing.
+        var caption = ground ?? CaptionColour;
+        Win32.DwmSetWindowAttribute(frame, Win32.CaptionColor, in caption, sizeof(int));
         Win32.DwmSetWindowAttribute(frame, Win32.CaptionTextColor, in CaptionTextColour, sizeof(int));
 
         // The frame is redrawn only when it is told something about it changed.

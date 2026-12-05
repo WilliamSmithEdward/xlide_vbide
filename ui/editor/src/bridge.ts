@@ -14,7 +14,7 @@ import { markNotTyped, takeFormattingMark } from "./format.js";
 import { applySettings, currentSettings, type EditorSettings, type IncomingSettings } from "./settings.js";
 import { procedureAt, scanProcedures, type ProcedureRange } from "./procedureat.js";
 import { widenIfEmpty } from "./markerspan.js";
-import { effectiveTheme, showTheme, THEME_LIGHT, type ThemeSetting } from "./theme.js";
+import { effectiveTheme, showTheme, themeGround, themeName, THEME_LIGHT, type ThemeSetting } from "./theme.js";
 import { updateVbaLanguageFacts } from "./vba.js";
 import { restoreUiPreferences } from "./preferences.js";
 
@@ -129,7 +129,7 @@ export type HostMessage =
   | { type: "setDebugState"; mode: string }
   | { type: "obLibrariesResult"; id: number; libraries: ObLibrary[] }
   /** The Object Browser palette's theme, from the host, which hears it from the editor (#114). */
-  | { type: "setTheme"; light: boolean }
+  | { type: "setTheme"; light: boolean; theme?: string }
   | { type: "obTypesResult"; id: number; types: ObType[] }
   | { type: "obMembersResult"; id: number; members: ObMember[] }
   | { type: "searchResult"; id: number; matches: HostSearchMatch[]; truncated: boolean; replaced?: number; invalid?: boolean }
@@ -668,7 +668,7 @@ export type ClientMessage =
   // payload with no syncEngine in it, and the host read the absence as the default.
   | ({ type: "updateSettings" } & Partial<EditorSettings>)
   | { type: "uiStateChanged"; key: string; value: string }
-  | { type: "themeShown"; light: boolean }
+  | { type: "themeShown"; light: boolean; theme: string; ground: string | null }
   | { type: "analysisRules"; id: number }
   | { type: "setRuleSeverity"; code: string; severity: string }
   | { type: "suppressFinding"; module: string; project: string | null; line: number; code: string }
@@ -2668,7 +2668,9 @@ export class EditorBridge {
     // developer who chose dark under a light Windows would see the title bar flip twice.
     if (report && (changed || !this.themeReported)) {
       this.themeReported = true;
-      this.transport.post({ type: "themeShown", light: theme === THEME_LIGHT });
+      this.transport.post({
+        type: "themeShown", light: theme === THEME_LIGHT, theme: themeName(theme), ground: themeGround(theme),
+      });
     }
   }
 

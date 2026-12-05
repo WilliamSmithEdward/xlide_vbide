@@ -7,6 +7,14 @@
  * dialog's state the file's state and not a hope about it.
  */
 
+import { paletteById } from "./palettes.js";
+
+/** Whether a value is one the Theme setting takes: the three that were there, or a color theme. */
+function isThemeSetting(value: unknown): value is string {
+  return value === "system" || value === "light" || value === "dark"
+    || (typeof value === "string" && paletteById(value) !== null);
+}
+
 export interface EditorSettings {
   /** Smart Enter block layout: spacer lines around the body, or body against the closer. */
   blockLayout: "comfy" | "compact";
@@ -48,7 +56,8 @@ export interface EditorSettings {
   /** The grid's spacing in points, the designer's own unit. */
   designerGridSize: number;
   /** The colours: "system" follows Windows' app mode; "light" and "dark" hold one (#114). */
-  theme: "system" | "light" | "dark";
+  /** "system", "light", "dark", or a colour theme's id (#265). */
+  theme: string;
   /** Run test, Debug test and a count of uses, drawn above procedures. */
   codeLens: boolean;
   /** Vim's modes and keys in the code editors (#173). Off unless asked for. */
@@ -173,7 +182,7 @@ export function applySettings(next: IncomingSettings): void {
     designerSnap: next.designerSnap === "objects" ? "objects"
       : next.designerSnap === "off" ? "off" : "grid",
     designerGridSize: Math.min(24, Math.max(2, Math.round(next.designerGridSize ?? 6) || 6)),
-    theme: next.theme === "light" ? "light" : next.theme === "dark" ? "dark" : "system",
+    theme: isThemeSetting(next.theme) ? next.theme : "system",
     codeLens: next.codeLens !== false,
     vimMode: next.vimMode === true,
     editorZoom: Math.min(MAX_EDITOR_ZOOM, Math.max(MIN_EDITOR_ZOOM,

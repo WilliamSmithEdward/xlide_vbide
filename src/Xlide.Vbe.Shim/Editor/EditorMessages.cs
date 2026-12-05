@@ -379,7 +379,8 @@ public sealed record ObMembersResultMessage(
 /// <summary>The Object Browser palette's theme: the editor's, passed on (#114).</summary>
 public sealed record SetThemeMessage(
     [property: JsonPropertyName("type")] string Type,
-    [property: JsonPropertyName("light")] bool Light);
+    [property: JsonPropertyName("light")] bool Light,
+    [property: JsonPropertyName("theme")] string? Theme = null);
 
 /// <summary>Which debug mode the editor is in: design, run, or break.</summary>
 public sealed record SetDebugStateMessage(

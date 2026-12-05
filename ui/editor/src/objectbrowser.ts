@@ -16,7 +16,7 @@
 
 import { webView2Transport } from "./bridge.js";
 import type { HostTransport, ObLibrary, ObMember, ObType } from "./bridge.js";
-import { showTheme, THEME_DARK, THEME_LIGHT } from "./theme.js";
+import { effectiveTheme, isThemeSetting, showTheme, THEME_DARK, THEME_LIGHT } from "./theme.js";
 
 const TYPE_ICONS: Record<string, string> = {
   class: "symbol-class",
@@ -60,7 +60,11 @@ class PaletteHost {
     transport.subscribe((message) => {
       // The editor's theme, which the host passes on: this page never sees the settings (#114).
       if (message.type === "setTheme") {
-        showTheme(message.light ? THEME_LIGHT : THEME_DARK);
+        // The editor's theme by name, colour themes included (#265); a host that names
+        // none, or one this page does not know, still says light or dark.
+        showTheme(isThemeSetting(message.theme) && message.theme !== "system"
+          ? effectiveTheme(message.theme)
+          : message.light ? THEME_LIGHT : THEME_DARK);
         return;
       }
       if (message.type === "obLibrariesResult" || message.type === "obTypesResult"

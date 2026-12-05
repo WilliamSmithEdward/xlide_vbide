@@ -9,6 +9,7 @@ import {
   type EditorSettings,
 } from "./settings.js";
 import { openModal } from "./modal.js";
+import { PALETTES } from "./palettes.js";
 
 /** The rows, spelled the way the companion editor's own settings describe themselves. */
 const OPTIONS = [
@@ -18,11 +19,19 @@ const OPTIONS = [
     label: "Theme",
     description:
       "'Use system' follows Windows' app mode (Settings, Personalization, Colors) and changes with "
-      + "it. 'Light' and 'Dark' keep one whatever Windows says. The title bar follows too.",
+      + "it. Every other choice keeps one theme whatever Windows says. The color themes are dark. "
+      + "The title bar follows too.",
+    // In sections (#265): the one choice that moves with Windows stands apart from the ones
+    // that hold still, and the color themes are listed after the two plain ones.
     choices: [
-      { value: "system", label: "Use system" },
-      { value: "light", label: "Light" },
-      { value: "dark", label: "Dark" },
+      { value: "system", label: "Use system", group: "Follows Windows" },
+      { value: "light", label: "Light", group: "Standard" },
+      { value: "dark", label: "Dark", group: "Standard" },
+      ...PALETTES.map((palette) => ({
+        value: palette.id,
+        label: palette.label,
+        group: palette.group === "pair" ? "Two-color themes" : "Color themes",
+      })),
     ],
   },
   {
@@ -459,11 +468,28 @@ export function openSettingsDialog(
     if (option.kind === "choice") {
       const select = document.createElement("select");
       select.id = `setting-${option.key}`;
-      for (const choice of option.choices) {
+      // A choice that names a group is listed under it; the groups come in the order their
+      // first choice does.
+      const groups = new Map<string, HTMLOptGroupElement>();
+      for (const choice of option.choices as readonly { value: string; label: string; group?: string }[]) {
         const entry = document.createElement("option");
         entry.value = choice.value;
         entry.textContent = choice.label;
-        select.appendChild(entry);
+
+        if (choice.group === undefined) {
+          select.appendChild(entry);
+          continue;
+        }
+
+        let group = groups.get(choice.group);
+        if (!group) {
+          group = document.createElement("optgroup");
+          group.label = choice.group;
+          groups.set(choice.group, group);
+          select.appendChild(group);
+        }
+
+        group.appendChild(entry);
       }
 
       // BY THE ROW'S OWN KEY, both ways.
