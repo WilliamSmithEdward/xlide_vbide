@@ -1374,7 +1374,22 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.SearchRequested = OnSearchRequested;
         _editorSurface.ReplaceAllRequested = OnReplaceAllRequested;
         _editorSurface.Polled = PollDebugState;
-        _editorSurface.PlacementSettled = RefreshSurfacePlacement;
+        _editorSurface.PlacementSettled = () =>
+        {
+            RefreshSurfacePlacement();
+
+            // AND THE TEXT, once the events have paused. The host can write into the module
+            // already showing and then point at it, which changes nothing about which pane is
+            // active, so the pane follow never reads a module. Access does it for every event
+            // chosen in a form's property sheet: it adds the handler to the form's module and
+            // brings the editor forward. With the module already open here the tab kept the
+            // text from before, and the handler appeared to have not been made (#254). The
+            // editor coming forward arms this settle (CameForward), as a frame event does. One
+            // compare a burst, never one an event.
+            var followHostCaret = _followHostCaretAtSettle;
+            _followHostCaretAtSettle = false;
+            ResyncFromModule(followHostCaret);
+        };
         _editorSurface.EvaluateRequested = EvaluateFromPanel;
         _editorSurface.ExternalOpenRequested = OpenExternal;
         _editorSurface.UpdateActionRequested = action =>
@@ -6555,12 +6570,33 @@ internal sealed partial class AddInSession : IDisposable
     /// difference that has not been reconciled yet, and the write that is already scheduled will
     /// reconcile it a moment later.
     /// </summary>
-    private void ResyncFromModule()
+    private void ResyncFromModule() => ResyncFromModule(followHostCaret: false);
+
+    /// <summary>Set when the editor's frame came forward, for the settle that follows it.</summary>
+    private bool _followHostCaretAtSettle;
+
+    /// <summary>The editor's own caret as the developer last left for the host, if they did.</summary>
+    private PaneSelection? _hostCaretOnLeaving;
+
+    /// <summary>
+    /// The resync, and with <paramref name="followHostCaret"/> the caret as well: when the
+    /// editor's own caret moved in the module showing while the developer was in the host, the
+    /// surface's caret goes where the host put it. That is the host pointing at something -
+    /// Access leaves the caret inside the event handler it added, or on the one that was
+    /// already there (#254) - and without it the text arrives and the caret stays where it was.
+    /// </summary>
+    private void ResyncFromModule(bool followHostCaret)
     {
         var surface = _editorSurface;
         if (surface is null)
         {
             return;
+        }
+
+        var left = _hostCaretOnLeaving;
+        if (followHostCaret)
+        {
+            _hostCaretOnLeaving = null;
         }
 
         // Every live document is compared, not just the active one: a macro can rewrite a
@@ -6614,6 +6650,23 @@ internal sealed partial class AddInSession : IDisposable
             {
                 Log.Error($"resync: {module} could not be compared with the module", ex);
             }
+        }
+
+        // After the text, so the caret lands in the text it was put in. Whether or not anything
+        // was adopted: the host also points at a handler that already exists, and writes
+        // nothing to do it.
+        if (followHostCaret && left is not null
+            && surface.Module is { } shown
+            && !surface.HasUnwritten(shown, surface.Project)
+            && ActivePaneSelection() is { } now
+            && string.Equals(now.Module, shown, StringComparison.OrdinalIgnoreCase)
+            && (now.ProjectId is null || surface.Project is null
+                || string.Equals(DisplayFromProjectId(now.ProjectId), surface.Project, StringComparison.OrdinalIgnoreCase))
+            && (!string.Equals(left.Module, now.Module, StringComparison.OrdinalIgnoreCase)
+                || left.StartLine != now.StartLine || left.StartColumn != now.StartColumn))
+        {
+            Log.Info($"resync: the host moved its caret to {now.StartLine},{now.StartColumn} in {shown}; following it");
+            surface.SetCaret(now.StartLine, now.StartColumn);
         }
 
         if (adopted)
@@ -13670,6 +13723,25 @@ internal sealed partial class AddInSession : IDisposable
             // workspace - nothing else hears it, and the surface sat at its old size while the
             // window grew around it. The frame's own events re-derive placement in every state.
             _codePanes.FrameChanged = OnFrameChanged;
+            _codePanes.CameForward = window =>
+            {
+                if (!_surfaceShown)
+                {
+                    return;
+                }
+
+                if (window == _frame)
+                {
+                    _followHostCaretAtSettle = true;
+                    _editorSurface?.ArmPlacementSettle(PlacementSettleMilliseconds);
+                }
+                else
+                {
+                    // The developer went to the host. Where the editor's own caret stood as
+                    // they left is what tells a caret the host moved from one it only kept.
+                    _hostCaretOnLeaving = ActivePaneSelection();
+                }
+            };
 
             // The title bar is the last thing in the window still announcing the product this one
             // replaced, and the editor rewrites it as the active module changes, so it is retaken

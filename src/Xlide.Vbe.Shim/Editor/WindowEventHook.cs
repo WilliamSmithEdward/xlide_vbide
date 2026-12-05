@@ -28,6 +28,7 @@ internal sealed unsafe class WindowEventHook : IDisposable
 
     private readonly Action<WindowEvent> _listener;
     private nint _hook;
+    private nint _foregroundHook;
 
     private WindowEventHook(Action<WindowEvent> listener) => _listener = listener;
 
@@ -65,6 +66,24 @@ internal sealed unsafe class WindowEventHook : IDisposable
             Log.Error($"window events: the hook could not be installed, error {Marshal.GetLastWin32Error()}");
             _current = null;
             return null;
+        }
+
+        // A second hook, because the foreground event sits outside the object range above and a
+        // range wide enough to hold both would deliver every system event in between. Its loss
+        // is survivable - the editor only misses one cue to re-read a module (see
+        // CodePaneTracker.CameForward) - so a failure here is said and nothing else changes.
+        hook._foregroundHook = Win32.SetWinEventHook(
+            Win32.EventSystemForeground,
+            Win32.EventSystemForeground,
+            0,
+            (nint)(delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void>)&OnWindowEvent,
+            processId,
+            0,
+            Win32.WinEventOutOfContext);
+
+        if (hook._foregroundHook == 0)
+        {
+            Log.Warn($"window events: the foreground hook could not be installed, error {Marshal.GetLastWin32Error()}");
         }
 
         Log.Info("window events: hook installed");
@@ -111,6 +130,13 @@ internal sealed unsafe class WindowEventHook : IDisposable
         var hook = _hook;
         _hook = 0;
 
+        var foregroundHook = _foregroundHook;
+        _foregroundHook = 0;
+        if (foregroundHook != 0)
+        {
+            Win32.UnhookWinEvent(foregroundHook);
+        }
+
         if (hook != 0)
         {
             Win32.UnhookWinEvent(hook);
@@ -143,6 +169,9 @@ internal readonly record struct WindowEvent(uint EventId, nint Window, int Objec
 
     public bool IsNameChange => EventId == Win32.EventObjectNameChange;
 
+    /// <summary>True when a top-level window of this process became the foreground window.</summary>
+    public bool IsForeground => EventId == Win32.EventSystemForeground;
+
     /// <summary>True when the event describes the text cursor rather than the window frame.</summary>
     public bool IsCaret => ObjectId == Win32.ObjIdCaret;
 
@@ -155,6 +184,7 @@ internal readonly record struct WindowEvent(uint EventId, nint Window, int Objec
     /// <summary>The event as one word, for the development log.</summary>
     public string Describe() => EventId switch
     {
+        Win32.EventSystemForeground => "foreground",
         Win32.EventObjectCreate => "create",
         Win32.EventObjectDestroy => "destroy",
         Win32.EventObjectShow => "show",
