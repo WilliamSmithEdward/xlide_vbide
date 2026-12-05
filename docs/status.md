@@ -402,6 +402,13 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
     marks are let go when their module is no longer there. A closed tab still keeps its marks.
   - Not changed: the References list groups by module name alone, but its lookup answers inside
     one project, so two files' modules cannot meet in one list.
+- **Messages a person reads are in plain words** (2026-12-04). About seventy strings in the
+  host and the page were written for the code and shown to the user: "no folder was given and
+  this project remembers none", "the document would not take the removal", "restored away",
+  "the surface is not up yet". Each now says what happened and, where it is obvious, what to do
+  ("Choose a folder first. This project has no saved folder."), starts with a capital and ends
+  with a full stop. Two places still said the wrench menu; Check for updates is under Settings
+  on the toolbar. The one phrase the harness matches, "did not answer in time", is kept.
 
 - **Work done on every caret move and every test result** (2026-12-04). Measured before and
   after:

@@ -873,7 +873,7 @@ internal sealed partial class AddInSession
         var host = _editorSurface;
         if (host is null)
         {
-            return (false, 0, string.Empty, "the surface is not up yet");
+            return (false, 0, string.Empty, "The editor is still starting. Try again in a moment.");
         }
 
         var ticket = Interlocked.Increment(ref _pageScriptId);
@@ -1004,7 +1004,7 @@ internal sealed partial class AddInSession
         var host = _editorSurface;
         if (host is null)
         {
-            return (false, 0, string.Empty, "the surface is not up yet");
+            return (false, 0, string.Empty, "The editor is still starting. Try again in a moment.");
         }
 
         // From the host thread itself this can only ever time out: ExecuteScript's answer is
@@ -1659,7 +1659,7 @@ internal sealed partial class AddInSession
                 var surface = _editorSurface;
                 if (surface is null)
                 {
-                    return ApiError("the surface is not up yet");
+                    return ApiError("The editor is still starting. Try again in a moment.");
                 }
 
                 request.Query.TryGetValue("text", out var text);
@@ -2470,7 +2470,7 @@ internal sealed partial class AddInSession
                 var reloadHost = _editorSurface;
                 if (reloadHost is null)
                 {
-                    return ApiError("the surface is not up yet");
+                    return ApiError("The editor is still starting. Try again in a moment.");
                 }
 
                 var startedAt = Environment.TickCount64;
@@ -2528,7 +2528,7 @@ internal sealed partial class AddInSession
                 // only one still moving while a modal owns the editor.
                 if (_editorSurface is not { } compileSurface)
                 {
-                    return ApiError("the surface is not up yet");
+                    return ApiError("The editor is still starting. Try again in a moment.");
                 }
 
                 var standing = DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal);
@@ -2809,7 +2809,7 @@ internal sealed partial class AddInSession
         var host = _editorSurface;
         if (host is null)
         {
-            return ApiError("the surface is not up yet");
+            return ApiError("The editor is still starting. Try again in a moment.");
         }
 
         // The sweep already ran, at the top of this method, so every route heals - including the
@@ -4367,7 +4367,7 @@ internal sealed partial class AddInSession
                     {
                         var log = ChangeLogFor(ChangeLogProject(changesProject));
                         return log is null
-                            ? HostError("no project is shown, and none was named")
+                            ? HostError("No project is open.")
                             : ChangeRestoreReply(
                                 changesProject, log.AcceptedAt, changesModule, changesBy,
                                 acceptAfter: true);

@@ -818,7 +818,7 @@ function boot(): void {
 
       const outcome = await view.saveNow();
       if (outcome !== null && !outcome.ok) {
-        refused.push(`${view.id.module}: ${outcome.refused ?? "the apply was refused"}`);
+        refused.push(`${view.id.module}: ${outcome.refused ?? "The form could not be updated."}`);
       } else {
         saved.push(view.id.module);
       }
@@ -949,7 +949,7 @@ function boot(): void {
       }
 
       const text = typeof answer.text === "string" ? answer.text : null;
-      model.setValue(text ?? `' ${typeof answer.error === "string" ? answer.error : "the host answered no text"}`);
+      model.setValue(text ?? `' ${typeof answer.error === "string" ? answer.error : "This version could not be loaded."}`);
     });
 
     view = {
@@ -1207,7 +1207,7 @@ function boot(): void {
               const flushed = await saveDirtyDesigners();
               if (flushed.refused.length > 0) {
                 return {
-                  error: "the export did not run: a designer document refuses to apply - "
+                  error: "The export did not run. These forms could not be applied first: "
                     + flushed.refused.join("; "),
                 } as never;
               }
@@ -1687,7 +1687,7 @@ function boot(): void {
             field.setRangeText(text, from, to, "end");
             field.dispatchEvent(new Event("input", { bubbles: true }));
           }, () => {
-            shell?.notify("This host will not let the page read the clipboard; Ctrl+V still will.");
+            shell?.notify("Paste from the menu is blocked here. Use Ctrl+V.");
           });
         },
       },
