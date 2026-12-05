@@ -549,6 +549,31 @@ internal sealed class AnalysisService : IAsyncDisposable
             .ConfigureAwait(false);
     }
 
+    /// <summary>True while a second engine process answers the interactive questions (#219).</summary>
+    public bool QuickLaneIsUp => _engine is { IsRunning: true, QuickLaneIsUp: true };
+
+    /// <summary>
+    /// The quick lane's copy of a module, which is the first lane's or the two have come apart.
+    /// Null when there is no quick lane.
+    /// </summary>
+    public async Task<System.Text.Json.JsonElement?> QuickLaneLiveSourceAsync(
+        string moduleName,
+        CancellationToken cancellation)
+    {
+        if (_engine is not { IsRunning: true } engine)
+        {
+            return null;
+        }
+
+        if (ResolveHome(moduleName) is not { } home)
+        {
+            return null;
+        }
+
+        return await engine.QuickLaneLiveSourceAsync(home.ProjectId, moduleName, includeText: true, cancellation)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Asks the engine what can be typed at an offset into a module's live text, or null when
     /// there is no engine or it has not yet seen the module's project.

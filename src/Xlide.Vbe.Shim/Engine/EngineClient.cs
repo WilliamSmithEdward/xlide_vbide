@@ -43,9 +43,41 @@ internal sealed class EngineClient : IAsyncDisposable
     /// </summary>
     private readonly CallGate _oneCall = new();
 
-    private EngineClient(string executablePath)
+    /// <summary>
+    /// A SECOND ENGINE PROCESS, for the questions a person is waiting on (#219).
+    ///
+    /// An engine answers one request at a time, and a diagnostics pass over a large module is
+    /// seconds of it: 2.4 s for 255,000 characters, 15 s for a module at VBA's ceiling. The gate
+    /// above lets a hover go in front of a pass that is QUEUED. It cannot stop the one that is
+    /// running, so a hover asked for during a pass waited for all of it, and the page's own two
+    /// seconds ran out first: the tooltip showed nothing. Measured 2026-12-04: hover waited up to
+    /// 2,351 ms for an answer that costs 15.
+    ///
+    /// So the questions that only READ what the engine holds, and that somebody is waiting for,
+    /// go to a process of their own. Both processes are told the same things in the same order -
+    /// every seed, every close, every edit - so they hold the same projects and the same text,
+    /// and the second never has a pass in front of it. See <see cref="AnswersOnTheQuickLane"/>
+    /// and <see cref="ChangesWhatBothLanesHold"/>.
+    ///
+    /// Null on the second process itself, when it could not be started, and once it has been
+    /// retired. Without it every call goes down the one lane, as it always did.
+    /// </summary>
+    private EngineClient? _quick;
+
+    /// <summary>True on the second process. It names itself in the log and in the counters.</summary>
+    private readonly bool _isQuickLane;
+
+    /// <summary>
+    /// Held while a change takes its place in BOTH lanes' queues. A change's place in the queue
+    /// is its meaning, and two changes made on two threads must not land in one order here and
+    /// the other order there, or the lanes hold different text from then on.
+    /// </summary>
+    private readonly object _sameOrder = new();
+
+    private EngineClient(string executablePath, bool isQuickLane = false)
     {
         _executablePath = executablePath;
+        _isQuickLane = isQuickLane;
 
         // Unique per add-in instance: two hosts open at once must not share a pipe.
         _pipeName = $"xlide-{Environment.ProcessId}-{Guid.NewGuid():N}";
@@ -67,19 +99,59 @@ internal sealed class EngineClient : IAsyncDisposable
 
         var client = new EngineClient(executablePath);
 
+        // Both at once, and both before the first seed: a lane that joined later would have to be
+        // told everything the other already holds, and starting them together costs no time.
+        var quick = new EngineClient(executablePath, isQuickLane: true);
+        var quickIsUp = quick.TryLaunchAsync(cancellation);
+
         try
         {
             await client.LaunchAsync(cancellation).ConfigureAwait(false);
             Log.Info($"engine: connected on {client._pipeName}");
-            return client;
         }
         catch (Exception ex)
         {
             Log.Error("engine: could not be started", ex);
+            await quickIsUp.ConfigureAwait(false);
+            await quick.DisposeAsync().ConfigureAwait(false);
             await client.DisposeAsync().ConfigureAwait(false);
             return null;
         }
+
+        if (await quickIsUp.ConfigureAwait(false))
+        {
+            client._quick = quick;
+        }
+        else
+        {
+            await quick.DisposeAsync().ConfigureAwait(false);
+        }
+
+        return client;
     }
+
+    /// <summary>
+    /// Starts the second process. Its failure is not the engine's: the first one answers
+    /// everything on its own, as it did before there were two.
+    /// </summary>
+    private async Task<bool> TryLaunchAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            await LaunchAsync(cancellation).ConfigureAwait(false);
+            Log.Info($"engine: quick lane connected on {_pipeName}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"engine: the quick lane could not be started ({ex.GetType().Name}: {ex.Message}); "
+                     + "hover and completions will wait their turn behind analysis");
+            return false;
+        }
+    }
+
+    /// <summary>True while the second process is answering the interactive questions.</summary>
+    public bool QuickLaneIsUp => _quick is { IsRunning: true };
 
     private async Task LaunchAsync(CancellationToken cancellation)
     {
@@ -127,7 +199,16 @@ internal sealed class EngineClient : IAsyncDisposable
         // would turn a warning into a dead editor; the line is what turns "hover stopped working"
         // into one grep. Bump ExpectedEngineProtocol on the shim side and `protocol` in
         // engine/src/dispatcher.ts together whenever a method or a shape changes.
-        var hello = await CallAsync("initialize", new Dictionary<string, object>(), cancellation)
+        //
+        // The second process is told which it is, so it can leave out the part of a seed that
+        // none of its answers read. An engine older than that ignores the word and seeds in full.
+        var greetingParameters = new Dictionary<string, object>();
+        if (_isQuickLane)
+        {
+            greetingParameters["lane"] = "quick";
+        }
+
+        var hello = await CallAsync("initialize", greetingParameters, cancellation)
             .ConfigureAwait(false);
 
         var spoken = hello is { } greeting
@@ -279,6 +360,31 @@ internal sealed class EngineClient : IAsyncDisposable
         };
 
         return await CallAsync("debug/liveSource", payload, cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The same question put to the quick lane, or null when there is none. The two answers are
+    /// the same text or the lanes have come apart, which is what a harness asks this to find out.
+    /// </summary>
+    public async Task<JsonElement?> QuickLaneLiveSourceAsync(
+        string projectId,
+        string moduleName,
+        bool includeText,
+        CancellationToken cancellation)
+    {
+        if (_quick is not { IsRunning: true } quick)
+        {
+            return null;
+        }
+
+        var payload = new Dictionary<string, object>
+        {
+            ["projectId"] = projectId,
+            ["moduleName"] = moduleName,
+            ["includeText"] = includeText,
+        };
+
+        return await quick.SendAsync("debug/liveSource", payload, cancellation).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -924,15 +1030,31 @@ internal sealed class EngineClient : IAsyncDisposable
             ["params"] = payload,
         };
 
-        _ = SendNotificationAsync(request);
+        if (QuickLane() is not { } quick)
+        {
+            _ = SendNotificationAsync(request);
+            return;
+        }
+
+        // To both lanes, each place in line taken before this returns and under one lock, so the
+        // edit is in the same position among the seeds and the other edits in both.
+        Task<bool> sent;
+        Task<bool> mirrored;
+        lock (_sameOrder)
+        {
+            sent = SendNotificationAsync(request);
+            mirrored = quick.SendNotificationAsync(request);
+        }
+
+        _ = RetireIfTheLanesPartAsync(quick, "textDocument/didChange", sent, mirrored);
     }
 
-    private async Task SendNotificationAsync(Dictionary<string, object> request)
+    private async Task<bool> SendNotificationAsync(Dictionary<string, object> request)
     {
         var writer = _writer;
         if (writer is null)
         {
-            return;
+            return false;
         }
 
         try
@@ -958,10 +1080,113 @@ internal sealed class EngineClient : IAsyncDisposable
             {
                 _oneCall.Leave();
             }
+
+            return true;
         }
         catch (Exception ex)
         {
             Log.Info($"engine: didChange could not be sent ({ex.GetType().Name})");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The questions the quick lane answers: the ones a person is waiting for that read the
+    /// seeded modules and the live text and NOTHING ELSE the engine holds.
+    ///
+    /// That last part is why this is shorter than the interactive list below. A quick fix is
+    /// resolved from the last diagnostics answer, which only the first process has, and the
+    /// refactoring verdicts are worked out from the same index the refactorings use. Those stay
+    /// where the analysis is. Add a method here only after reading its handler in
+    /// engine/src/dispatcher.ts: it may touch the seeded modules, the live text and the
+    /// project's references, all of which both lanes are given, and nothing more.
+    /// </summary>
+    private static bool AnswersOnTheQuickLane(string method) => method
+        is "textDocument/completion"
+        or "textDocument/hover"
+        or "textDocument/signatureHelp"
+        or "textDocument/canonicalCase"
+        or "textDocument/smartEnter"
+        or "textDocument/loopSync";
+
+    /// <summary>
+    /// What both lanes must be told, because it sets what the quick lane's answers are read
+    /// from: a project's modules and references, a project going away, and (as a notification,
+    /// see <see cref="NotifyDidChange"/>) a module's live text.
+    /// </summary>
+    private static bool ChangesWhatBothLanesHold(string method) => method
+        is "project/open"
+        or "project/close";
+
+    /// <summary>The second process, while it is there to be used.</summary>
+    private EngineClient? QuickLane()
+    {
+        var quick = _quick;
+        if (quick is null)
+        {
+            return null;
+        }
+
+        if (quick.IsRunning)
+        {
+            return quick;
+        }
+
+        Retire(quick, "its process is gone");
+        return null;
+    }
+
+    /// <summary>
+    /// Stops using the second process, for the rest of the session. Everything goes back down
+    /// the one lane, slower behind a pass and never wrong. Said once, in the log.
+    /// </summary>
+    private void Retire(EngineClient quick, string why)
+    {
+        if (Interlocked.CompareExchange(ref _quick, null, quick) != quick)
+        {
+            return;
+        }
+
+        Log.Warn($"engine: the quick lane is retired ({why}); hover and completions will wait their turn behind analysis");
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await quick.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Its job object ends the process when this one goes.
+            }
+        });
+    }
+
+    /// <summary>
+    /// A change that reached one lane and not the other leaves them holding different things, and
+    /// a quick lane that holds something else answers about text nobody is looking at. It is not
+    /// repaired: it is retired, and the first process answers alone.
+    /// </summary>
+    private async Task RetireIfTheLanesPartAsync<T>(EngineClient quick, string method, Task<T> sent, Task<T> mirrored)
+    {
+        var reached = await Reached(sent).ConfigureAwait(false);
+        var reachedTheOther = await Reached(mirrored).ConfigureAwait(false);
+
+        if (reached != reachedTheOther)
+        {
+            Retire(quick, $"{method} reached {(reached ? "the first lane and not it" : "it and not the first lane")}");
+        }
+
+        static async Task<bool> Reached(Task<T> call)
+        {
+            try
+            {
+                // A refusal answers null and a failed notification answers false: both "no".
+                return await call.ConfigureAwait(false) is { } answer && answer is not false;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
     }
 
@@ -1000,7 +1225,42 @@ internal sealed class EngineClient : IAsyncDisposable
         _ => CallKind.Barrier,
     };
 
-    private async Task<JsonElement?> CallAsync(string method, Dictionary<string, object> parameters, CancellationToken cancellation)
+    /// <summary>
+    /// One call, sent down the lane it belongs to: the quick one for what a person is waiting
+    /// on, both for what changes what they hold, this one for everything else.
+    /// </summary>
+    private Task<JsonElement?> CallAsync(string method, Dictionary<string, object> parameters, CancellationToken cancellation)
+    {
+        if (QuickLane() is not { } quick)
+        {
+            return SendAsync(method, parameters, cancellation);
+        }
+
+        if (AnswersOnTheQuickLane(method))
+        {
+            return quick.SendAsync(method, parameters, cancellation);
+        }
+
+        if (!ChangesWhatBothLanesHold(method))
+        {
+            return SendAsync(method, parameters, cancellation);
+        }
+
+        // Each takes its place in its own queue before it first waits, so under the lock the two
+        // places are taken together. The answer is the first lane's; the other is only watched.
+        Task<JsonElement?> answer;
+        Task<JsonElement?> mirrored;
+        lock (_sameOrder)
+        {
+            answer = SendAsync(method, parameters, cancellation);
+            mirrored = quick.SendAsync(method, parameters, cancellation);
+        }
+
+        _ = RetireIfTheLanesPartAsync(quick, method, answer, mirrored);
+        return answer;
+    }
+
+    private async Task<JsonElement?> SendAsync(string method, Dictionary<string, object> parameters, CancellationToken cancellation)
     {
         var writer = _writer;
         var reader = _reader;
@@ -1128,13 +1388,23 @@ internal sealed class EngineClient : IAsyncDisposable
                              ? ", and whoever asked had already given up on it"
                              : string.Empty));
             }
+            // The quick lane's copy of a seed or a close is counted under its own name, so the
+            // method's own row still reads one call per call.
             Diagnostics.EngineCounters.Record(
-                method, queued.ElapsedMilliseconds, served.ElapsedMilliseconds, refused);
+                _isQuickLane && !AnswersOnTheQuickLane(method) ? $"{method} (quick lane)" : method,
+                queued.ElapsedMilliseconds,
+                served.ElapsedMilliseconds,
+                refused);
         }
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _quick, null) is { } quickLane)
+        {
+            await quickLane.DisposeAsync().ConfigureAwait(false);
+        }
+
         try
         {
             if (IsRunning)

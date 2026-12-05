@@ -1136,7 +1136,13 @@ public sealed record DebugEngineSourceReply(
     [property: JsonPropertyName("engineContent")] string? EngineContent,
     [property: JsonPropertyName("surfaceContent")] string? SurfaceContent,
     [property: JsonPropertyName("engineText")] string? EngineText,
-    [property: JsonPropertyName("surfaceText")] string? SurfaceText);
+    [property: JsonPropertyName("surfaceText")] string? SurfaceText,
+    /// <summary>True while a second engine process answers hover and completions (#219).</summary>
+    [property: JsonPropertyName("quickLane")] bool QuickLane = false,
+    /// <summary>Whether that process holds a live copy, and the copy reduced as the others are.
+    /// It is told what the first is told, so these match engineHolds and engineContent.</summary>
+    [property: JsonPropertyName("quickHolds")] bool QuickHolds = false,
+    [property: JsonPropertyName("quickContent")] string? QuickContent = null);
 
 /// <summary>One pane the host's own editor holds open.</summary>
 public sealed record DebugNativePaneRow(

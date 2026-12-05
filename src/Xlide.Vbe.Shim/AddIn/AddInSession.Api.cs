@@ -3749,6 +3749,15 @@ internal sealed partial class AddInSession
                         && sourceValue.ValueKind == System.Text.Json.JsonValueKind.String
                         ? sourceValue.GetString() : null;
 
+                    // The second engine process (#219) is told what the first is told. Its copy
+                    // is read here so a harness can see that it was.
+                    var quick = _analysis?.QuickLaneLiveSourceAsync(engineModule, deadline.Token)
+                        .GetAwaiter().GetResult();
+                    var quickHeld = quick?.TryGetProperty("held", out var quickHeldValue) == true && quickHeldValue.GetBoolean();
+                    var quickSource = quick?.TryGetProperty("source", out var quickSourceValue) == true
+                        && quickSourceValue.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? quickSourceValue.GetString() : null;
+
                     return System.Text.Json.JsonSerializer.Serialize(
                         new DebugEngineSourceReply(
                             engineModule,
@@ -3758,7 +3767,10 @@ internal sealed partial class AddInSession
                             ContentKey(engineSource),
                             ContentKey(surface),
                             wantEngineText ? engineSource : null,
-                            wantEngineText ? surface : null),
+                            wantEngineText ? surface : null,
+                            _analysis?.QuickLaneIsUp == true,
+                            quickHeld,
+                            ContentKey(quickSource)),
                         DebugJsonContext.Default.DebugEngineSourceReply);
                 }
                 catch (Exception ex)
