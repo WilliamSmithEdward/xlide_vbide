@@ -26,7 +26,7 @@ const compiled = path.join(scratch, "format.mjs");
 await build({
   stdin: {
     contents: [
-      `export { formatVba } from ${JSON.stringify(path.join(root, "src", "format.ts"))};`,
+      `export { formatVba, formatVbaLines } from ${JSON.stringify(path.join(root, "src", "format.ts"))};`,
       `export { vbaLanguageConfiguration } from ${JSON.stringify(path.join(root, "src", "vba.ts"))};`,
     ].join("\n"),
     resolveDir: root,
@@ -56,7 +56,7 @@ await build({
   }],
 });
 
-const { formatVba, vbaLanguageConfiguration } = await import(pathToFileURL(compiled).href);
+const { formatVba, formatVbaLines, vbaLanguageConfiguration } = await import(pathToFileURL(compiled).href);
 
 const checks = [];
 function check(name, fn) {
@@ -246,6 +246,32 @@ check("a no-break space is kept, and formatting twice changes nothing more", () 
   const once = format("Sub T()", " error", "End Sub");
   assert.deepEqual(once, ["Sub T()", "     error", "End Sub"]);
   assert.deepEqual(format(...once), once);
+});
+
+check("a selection is formatted at the depth of the block it sits in", () => {
+  const module = [
+    "Sub T(ByVal n As Long)",
+    "If n > 1 Then",
+    "            Debug.Print n",
+    "      n = n + 1",
+    "End If",
+    "End Sub",
+  ].join("\r\n");
+  // The two body lines alone: formatted by themselves they began at the margin.
+  assert.deepEqual(formatVbaLines(module, 3, 4), ["        Debug.Print n", "        n = n + 1"]);
+  // One line, the closer, and the whole module.
+  assert.deepEqual(formatVbaLines(module, 5, 5), ["    End If"]);
+  assert.deepEqual(formatVbaLines(module, 1, 6), formatVba(module).split("\r\n"));
+});
+
+check("a selection that starts inside a continued statement keeps the continuation's indent", () => {
+  const module = ["Sub T()", "Call Something(1, _", "2, _", "3)", "End Sub"].join("\n");
+  assert.deepEqual(formatVbaLines(module, 3, 4), ["        2, _", "        3)"]);
+});
+
+check("a selection past the module's lines is refused rather than guessed at", () => {
+  assert.equal(formatVbaLines("Sub T()\r\nEnd Sub", 2, 3), null);
+  assert.equal(formatVbaLines("Sub T()\r\nEnd Sub", 0, 1), null);
 });
 
 check("the editor outdents a line as it becomes EndIf, and End If as before", () => {

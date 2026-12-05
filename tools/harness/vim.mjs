@@ -226,8 +226,16 @@ try {
   await keys.press("u");
   await keys.press("u");
   check("and u undoes each as one step", (await line(6)) === "    alpha = 1", said(await line(6)));
+
+  // == formats the line where it stands. Formatted alone, a line in a procedure's body lost the
+  // procedure and went to the margin.
   await api.settings({ formatIndentSize: 4 });
   await waitFor("the indent size to go back", async () => (await ask(`${EDITOR}.getModel().getOptions().indentSize`)) === 4, { budgetMs: 5000 });
+  await placeCaret(6, 5);
+  await keys.type(">>");
+  await keys.type("==");
+  await waitFor("== to settle", async () => (await line(6)) !== "        alpha = 1", { budgetMs: 3000, pollMs: 100 }).catch(() => {});
+  check("== puts an over-indented line back at its block's depth", (await line(6)) === "    alpha = 1", said(await line(6)));
 
   // ---- a macro, whose "(recording)" note is the status bar's too ----
   await placeCaret(6, 5);
@@ -340,6 +348,30 @@ try {
   // ---- off again, through the dialog's own path ----
   await api.pane("open", { module: probe, project: project.projectId });
   await onScreen();
+
+  // ---- zt, zz and zb, which need more lines than the screen holds ----
+  // The library's own action handed a line number to a method that takes a word, and none of
+  // the three scrolled.
+  const filler = Array.from({ length: 200 }, (_, index) => `' filler ${index + 1}`);
+  await api.writeModule(probe, [MODULE, ...filler].join("\r\n"), project.projectId);
+  await waitFor("the long module to be on screen", async () => (await lineCount()) === 213, { budgetMs: 15000, pollMs: 250 });
+  const shown = () => ask(`(() => { const r = ${EDITOR}.getVisibleRanges()[0]; return [r.startLineNumber, r.endLineNumber]; })()`);
+  await placeCaret(100);
+  await keys.type("zt");
+  await wait(200);
+  check("zt puts the caret's line at the top", (await shown())[0] === 100, said(await shown()));
+  await keys.type("zb");
+  await wait(200);
+  const atBottom = await shown();
+  check("zb puts it at the bottom", atBottom[1] === 100 || atBottom[1] === 101, said(atBottom));
+  await keys.type("zz");
+  await wait(200);
+  const centred = await shown();
+  check("zz puts it in the middle", centred[0] < 100 && centred[1] > 100 && Math.abs((centred[0] + centred[1]) / 2 - 100) <= 1.5, said(centred));
+  check("and the caret stayed on its line through all three", (await caret())[0] === 100, said(await caret()));
+  await api.writeModule(probe, MODULE, project.projectId);
+  await waitFor("the module to be its thirteen lines again", async () => (await lineCount()) === 13, { budgetMs: 15000, pollMs: 250 });
+
   const viaPage = await api.act("settings", { key: "vimMode", value: "false" });
   const off = await waitFor("vim mode to go off", async () => {
     const now = await vim();

@@ -88,6 +88,13 @@ save and then close without asking.
 Escape closes it as well as leaving the mode. A selection made another way, such as Ctrl+A, is a
 selection the editor's own commands act on; the status bar goes on saying `-- NORMAL --`.
 
+**`>>` and `<<` move to an indent stop.** A line already on a stop moves by one indent, as in Vim.
+A line off the stops, such as a continuation aligned under an argument, moves to the next stop or
+the one before, which is what Tab and Shift+Tab do in the editor. An empty line is left alone.
+
+**`==` is Format Selection.** It formats the line, or the lines the motion covers, the way Format
+Module would leave them: at the depth of the block they are in, keywords respelled.
+
 ## What is not there
 
 - No vimrc. `:map`, `:nmap`, `:imap` and `:vmap` work for the session and are gone when the Office
@@ -130,7 +137,7 @@ repeat as it treated the original.
   the Ctrl keys, the `/` and `:` prompts, a macro, `:w`, `:q` and `:wq`, the status bar's
   contrast in both themes, and that turning the setting off restores plain typing. It is part of
   the release gate. The keys it presses: `j w $ gg G 3G`, `dd yy p u`, `ciw`, `o`, `.`, `x`,
-  `v e`, `V`, `>> <<`, `qa` `q` `@a`, Ctrl+Q, Ctrl+[, Ctrl+D, Ctrl+U, Ctrl+A, `/` with `n`,
+  `v e`, `V`, `>> <<`, `==`, `zt zb zz`, `qa` `q` `@a`, Ctrl+Q, Ctrl+[, Ctrl+D, Ctrl+U, Ctrl+A, `/` with `n`,
   `:4`, `:w`, `:q`, `:wq`. Replace mode, a mark and a put across a split were tried by hand
   once and are not in the suite.
 - The xlide api reports the mode as `ui.vim` and takes the setting as `settings?vimMode=true`.
