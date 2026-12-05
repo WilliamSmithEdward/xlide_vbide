@@ -138,6 +138,89 @@ try {
       surfaceLines: sync.surfaceLines,
     }));
 
+  // ---- patterns and matches that span lines (#259) ----
+  //
+  // The engine is the one matcher for Project and All: it answers where each match starts and
+  // ends and what it becomes, and the host writes those ranges. So what is checked here is the
+  // module's text afterwards, which is the only place a wrong range or a wrong group shows.
+
+  const moduleText = async () => ((await api.readModule(name, project.projectId)).text ?? "").replace(/\r\n/g, "\n");
+  const agree = async (what) => {
+    const seen = await waitFor(`the three copies to agree after ${what}`,
+      async () => {
+        const now = await api.inSync();
+        return now.agreed ? now : null;
+      },
+      { budgetMs: 12000 }).catch(async () => api.inSync());
+    check(`the three copies agree after ${what}`, seen.agreed,
+      JSON.stringify({ contentAgrees: seen.contentAgrees, nativeLines: seen.nativeLines, surfaceLines: seen.surfaceLines }));
+  };
+
+  await api.act("search", { query: `${TOKEN}Done(One)?`, scope: "module", regex: 1 });
+  await waitFor("the pattern to count its matches in the module", async () =>
+    (await searchState()).matches === 3);
+  const byPattern = await searchState();
+  check("a pattern is matched in the module on screen", byPattern.matches === 3 && byPattern.regex && !byPattern.invalid,
+    JSON.stringify(byPattern));
+
+  await api.act("search", { query: `${TOKEN}(`, scope: "module", regex: 1 });
+  await waitFor("the broken pattern to be read", async () => (await searchState()).invalid);
+  const broken = await searchState();
+  check("a pattern that does not parse is said to be invalid, in the module", broken.invalid && broken.matches === 0,
+    JSON.stringify(broken));
+
+  await api.act("search", { query: `${TOKEN}(`, scope: "project", regex: 1, replacement: "gone", run: "replaceAll" });
+  const refused = await searchState();
+  check("and across the project, where a Replace All with it changes nothing",
+    refused.invalid && refused.scopedReplaced === 0 && (await moduleText()).includes(`"${TOKEN}Done"`),
+    JSON.stringify(refused));
+
+  // One line becomes two, and each names what the pattern captured.
+  await api.act("search", {
+    query: `Debug\\.Print "(${TOKEN})Done"`,
+    scope: "project",
+    regex: 1,
+    replacement: `Debug.Print "$1"\\n    Debug.Print "$1 again"`,
+    run: "replaceAll",
+  });
+  await waitFor("the pattern's replacement to reach the module", async () =>
+    (await moduleText()).includes(`"${TOKEN} again"`));
+  check("a pattern's replacement names its groups and may add a line",
+    (await moduleText()).includes(`    Debug.Print "${TOKEN}"\n    Debug.Print "${TOKEN} again"\nEnd Sub`)
+    && (await searchState()).scopedReplaced === 1,
+    JSON.stringify({ text: await moduleText(), state: await searchState() }));
+  await agree("a replace that added a line");
+
+  // Two lines become one: a plain query typed over a line break, with no pattern at all.
+  await api.act("search", {
+    query: `    Debug.Print "${TOKEN} again"\nEnd Sub`,
+    scope: "project",
+    replacement: "End Sub",
+    run: "replaceAll",
+  });
+  await waitFor("the two-line match to be replaced", async () =>
+    !(await moduleText()).includes(`"${TOKEN} again"`));
+  check("a plain query over two lines is matched and replaced by one",
+    (await moduleText()).includes(`    Debug.Print "${TOKEN}"\nEnd Sub\n\nPublic Sub Caller()`)
+    && (await searchState()).scopedReplaced === 1,
+    JSON.stringify({ text: await moduleText(), state: await searchState() }));
+  await agree("a replace that removed a line");
+
+  // The same notation in the module on screen, where the page matches and one undo takes it back.
+  await api.act("search", {
+    query: `Public Sub Caller\\(\\)\\n\\s+(${TOKEN}\\w+)\\nEnd Sub`,
+    scope: "module",
+    regex: 1,
+    replacement: "Public Sub Caller()\\n    Call $1\\nEnd Sub",
+    run: "replaceAll",
+  });
+  await waitFor("the module replace to reach the module", async () =>
+    (await moduleText()).includes(`    Call ${TOKEN}DoneOne\nEnd Sub`), { budgetMs: 12000 });
+  check("a pattern over three lines is replaced in the module on screen, with its group",
+    (await moduleText()).includes(`Public Sub Caller()\n    Call ${TOKEN}DoneOne\nEnd Sub`),
+    await moduleText());
+  await agree("a replace made in the page");
+
   await api.act("search", { close: 1 });
   check("the find box closes", !(await searchState()).open);
 } finally {

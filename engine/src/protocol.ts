@@ -1066,21 +1066,43 @@ export interface SearchParams {
     query: string;
     matchCase?: boolean;
     wholeWord?: boolean;
+    /** The query is a regular expression (JavaScript's, with `m` and `u`). */
+    regex?: boolean;
+    /**
+     * What each match is to become. When given, every match carries its own `replacement`,
+     * with a pattern's `$1`, `$&`, `$$`, `\n` and `\t` already worked out, so whoever applies
+     * it needs no expression engine of its own.
+     */
+    replacement?: string;
 }
 
-/** One hit: where, and the line it sits on, trimmed for the results list. */
+/**
+ * One hit: where, and the line it starts on, trimmed for the results list.
+ *
+ * Positions are one-based lines and columns of the module's text. A match can span lines:
+ * `endLine` and `endColumn` say where it stops (the column after its last character), and
+ * `matched` is its text with `\n` for each line end, which is what an applier checks the
+ * module still says before it writes.
+ */
 export interface SearchMatchPayload {
     projectId: string;
     module: string;
     line: number;
     column: number;
+    /** The match's length on its first line: what a click on the row selects. */
     length: number;
     preview: string;
+    endLine: number;
+    endColumn: number;
+    matched: string;
+    replacement?: string;
 }
 
 export interface SearchResult {
     matches: SearchMatchPayload[];
     truncated: boolean;
+    /** The query was asked as a pattern and does not parse as one. */
+    invalid?: boolean;
 }
 
 /*
