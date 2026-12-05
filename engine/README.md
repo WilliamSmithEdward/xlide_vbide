@@ -31,7 +31,7 @@ The add-in converts between those and the editor's one-based line and column at 
 | Method | Purpose |
 | --- | --- |
 | `initialize` | Handshake. Required before analysis. |
-| `project/open` | Replaces everything known about a project: identity, generation, and every module's source. |
+| `project/open` | Replaces everything known about a project: identity, generation, and every module's source. In Access, `filePath` names the saved database, which the engine reads for each form's and report's controls. |
 | `project/close` | Forgets a project. |
 | `textDocument/diagnostics` | Analyses one module and returns its findings. |
 | `shutdown` | Ends the session. |

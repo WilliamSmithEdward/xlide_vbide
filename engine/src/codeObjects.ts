@@ -10,7 +10,7 @@
 
 import { parseModule } from '../../../xlide_vscode/src/analyzer';
 import { HOST_EVENT_SIGNATURES } from '../../../xlide_vscode/src/analyzer/host/eventSignaturesData';
-import { resolveHostAlias } from '../../../xlide_vscode/src/analyzer/host/hostModel';
+import { getHostEvents, resolveHostAlias } from '../../../xlide_vscode/src/analyzer/host/hostModel';
 import { hostApp } from './hostApp';
 import { assembleContext } from './moduleContext';
 import type { CodeObject, CodeObjectEvent, CodeObjectsParams, ModulePayload } from './protocol';
@@ -23,6 +23,18 @@ for (const [className, events] of Object.entries(HOST_EVENT_SIGNATURES)) {
         events: Object.entries(events).map(([name, params]) => ({ name, params })),
     });
 }
+
+/**
+ * The first event of an Access control's event interface where it is not Click, by the class's
+ * bare lowercased name: what the native object list writes when the control is picked.
+ */
+const ACCESS_FIRST_EVENTS = new Map<string, string>([
+    ...['textbox', 'combobox', 'listbox', 'optiongroup', 'attachment', 'navigationcontrol']
+        .map((name): [string, string] => [name, 'BeforeUpdate']),
+    ...['subform', 'subreport', 'chart'].map((name): [string, string] => [name, 'Enter']),
+    ...['boundobjectframe', 'objectframe', 'customcontrol', 'webbrowsercontrol', 'edgebrowsercontrol']
+        .map((name): [string, string] => [name, 'Updated']),
+]);
 
 /** What VBA's own UserForm adds to the MSForms one, which the type-library sweep cannot see. */
 const VBA_USERFORM_EVENTS: CodeObjectEvent[] = [
@@ -176,6 +188,48 @@ export function codeObjectsFor(
         add(documentObject, eventsOf(ctx.meType), defaultEventOf(ctx.meType));
     } else if (ctx.moduleKind === 'class') {
         add('Class', CLASS_EVENTS, 'Initialize');
+    } else if (ctx.designerClass?.toLowerCase().startsWith('access.')) {
+        // The code behind an Access form or report (#240). Its own object is named for what it
+        // is, and each section and control raises its class's events, or the class the design
+        // names for them where a report's section binds its handlers against another.
+        //
+        // Read from the host's object model, as the analyzer's handler completion reads them:
+        // the type-library sweep the other branches use holds no Access class.
+        const modelEvents = (className: string): CodeObjectEvent[] => {
+            const out: CodeObjectEvent[] = [];
+            for (const event of ctx.hostModel ? getHostEvents(className, ctx.hostModel) : []) {
+                const open = event.signature?.indexOf('(') ?? -1;
+                const close = event.signature?.lastIndexOf(')') ?? -1;
+                if (event.signature && open >= 0 && close >= open) {
+                    out.push({ name: event.name, params: event.signature.slice(open + 1, close) });
+                }
+            }
+            return out;
+        };
+        // The Access library flags no default event, so the native list writes the FIRST event of
+        // the class's interface, as it does for a sheet or a document. The model lists a class's
+        // events by name, not in the interface's order, so the first of each is kept here, read
+        // from MSACC.OLB: the data controls open on BeforeUpdate, a subform on Enter, an object
+        // frame on Updated, a report's section on Format, and everything else on Click.
+        const firstEvent = (className: string, events: CodeObjectEvent[]): string | undefined => {
+            const has = (name: string): boolean => events.some((event) => event.name === name);
+            const named = ACCESS_FIRST_EVENTS.get(bareType(className).replace(/^_+/, ''));
+            if (named && has(named)) {
+                return named;
+            }
+            return ['Click', 'Format', 'Enter', 'Updated'].find(has) ?? events[0]?.name;
+        };
+        const own = sorted(modelEvents(ctx.designerClass));
+        const isReport = bareType(ctx.designerClass) === 'report';
+        add(isReport ? 'Report' : 'Form', own, own.some((event) => event.name === (isReport ? 'Open' : 'Load'))
+            ? (isReport ? 'Open' : 'Load')
+            : own[0]?.name);
+        for (const member of [...(ctx.implicitMembers ?? [])]
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
+            const eventClass = member.eventClass ?? member.type;
+            const events = sorted(modelEvents(eventClass));
+            add(member.name, events, firstEvent(eventClass, events));
+        }
     } else if (ctx.moduleKind === 'userform') {
         const form = new Map(eventsOf('MSForms.UserForm').map((event) => [event.name.toLowerCase(), event]));
         for (const extra of VBA_USERFORM_EVENTS) {

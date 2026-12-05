@@ -25,6 +25,7 @@ import {
     projectProcedureSignatures,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor } from './analyzerInput.js';
+import { moduleTypeWithDesign, withAccessDesigns } from './accessDesigns.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
 import { referencedProjectFacts, type ReferencedProjectFacts } from './referencedProjects.js';
 import { codeActionsFor } from './codeActions';
@@ -276,6 +277,19 @@ function seededMembersOf(
 ): { name: string; type: string }[] | undefined {
     return seeded?.find(
         (module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.implicitMembers;
+}
+
+/**
+ * What a module was seeded as, for the two facts a request never carries: the type the seed
+ * settled on, which for the code behind an Access design is not the `document` the host says on
+ * every request, and the class that design makes it (#240).
+ */
+function seededDesignOf(
+    seeded: readonly ModulePayload[] | undefined,
+    moduleName: string,
+): { type?: string; designerClass?: string } {
+    const module = seeded?.find((one) => one.moduleName.toLowerCase() === moduleName.toLowerCase());
+    return { type: module?.type, designerClass: module?.designerClass };
 }
 
 /**
@@ -651,10 +665,14 @@ export class Dispatcher {
         // sees it. A seed re-parses each module to rebuild the project index, and the parser's
         // memo is found the same way the token memo is - so a project whose text has not changed
         // was re-parsed in full on every pass. See stableSources.
-        const modules = params.modules.map((module) => ({
+        const settled = params.modules.map((module) => ({
             ...module,
             source: this.stableSource(liveKey(params.projectId, module.moduleName), module.source),
         }));
+
+        // An Access form's module, told it is one. The VBE lists it as a document module and
+        // says no more, so the design's class and members come from the database (#240).
+        const modules = hostApp() === 'access' ? withAccessDesigns(settled, params.filePath) : settled;
 
         // Not on the quick lane, whose answers read none of it. See quickLane.
         if (!this.quickLane) this.analysis.handle({
@@ -1346,6 +1364,7 @@ export class Dispatcher {
             return memo.diagnostics;
         }
 
+        const design = seededDesignOf(this.seededModules.get(params.projectId), params.moduleName);
         const request: AnalyzeRequest = {
             kind: 'analyze',
             requestId: this.nextRequestId++,
@@ -1354,8 +1373,10 @@ export class Dispatcher {
             generation: this.generations.get(params.projectId),
             source,
             moduleName: params.moduleName,
-            moduleType: params.moduleType ?? memo?.request.moduleType,
-            moduleKind: moduleKindFromType(params.moduleType ?? memo?.request.moduleType),
+            moduleType: moduleTypeWithDesign(params.moduleType ?? memo?.request.moduleType, design.type),
+            moduleKind: moduleKindFromType(
+                moduleTypeWithDesign(params.moduleType ?? memo?.request.moduleType, design.type)),
+            designerClass: design.designerClass,
             documentType: params.documentType ?? memo?.request.documentType
                 ?? seededDocumentTypeOf(this.seededModules.get(params.projectId), params.moduleName),
             // The analyzer resolves the token to a host model itself (issue #24); for excel
@@ -1622,8 +1643,15 @@ export class Dispatcher {
 
         // The caret is NOT part of the shape. It gets its own comparison below, because the two
         // callers use it differently and one of them can accept the other's answer.
+        // What the seed made of the module where the request cannot say: the code behind an
+        // Access design, which the host calls a document on every request (#240).
+        const design: { type?: string; designerClass?: string } = params.projectId === undefined
+            ? {}
+            : seededDesignOf(seeded, params.moduleName);
+
         const shape = JSON.stringify([
-            params.moduleType ?? null,
+            moduleTypeWithDesign(params.moduleType, design.type) ?? null,
+            design.designerClass ?? null,
             params.documentType ?? seededDocumentTypeOf(seeded, params.moduleName) ?? null,
             params.severityOverrides ?? null,
             // THE PROJECT'S REFERENCED APPLICATIONS, for the same reason the overrides are here:
@@ -1705,11 +1733,12 @@ export class Dispatcher {
             generation: params.generation,
             source,
             moduleName: params.moduleName,
-            moduleType: params.moduleType,
+            moduleType: moduleTypeWithDesign(params.moduleType, design.type),
             // The semantic rules read the kind, not the type: without this, a class module is
             // analysed as a standard one and every Me, Friend, and event declaration in it is
             // reported as an error. The extension's own client always sends both.
-            moduleKind: moduleKindFromType(params.moduleType),
+            moduleKind: moduleKindFromType(moduleTypeWithDesign(params.moduleType, design.type)),
+            designerClass: design.designerClass,
             documentType: params.documentType
                 ?? (params.projectId === undefined
                     ? undefined

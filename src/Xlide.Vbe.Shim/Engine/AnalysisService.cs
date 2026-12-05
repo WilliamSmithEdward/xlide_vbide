@@ -1478,7 +1478,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                     snapshot.ProjectId, snapshot.Generation, snapshot.Modules,
                     snapshot.ConditionalConstants, snapshot.ReferenceGuids,
                     snapshot.ReferenceLibraries, snapshot.ReferenceNames, snapshot.ProjectName,
-                    snapshot.ReferenceProjects, _stopping.Token)
+                    snapshot.ReferenceProjects, snapshot.Designs?.Path, _stopping.Token)
                     .ConfigureAwait(false);
 
                 if (opened is not null)
@@ -1761,7 +1761,10 @@ internal sealed class AnalysisService : IAsyncDisposable
             ? string.Empty
             : string.Join('\u0000', snapshot.ReferenceProjects.Select(one =>
                 $"{one.Name}={one.ProjectId}@"
-                + (one.ProjectId is { } id && _seedEditions.TryGetValue(id, out var edition) ? edition.ToString() : "-"))));
+                + (one.ProjectId is { } id && _seedEditions.TryGetValue(id, out var edition) ? edition.ToString() : "-"))))
+        // And, in Access, the database the forms are read from, as it stood: a form's design
+        // saved with one more control is a new answer to `Me.` with no module's text moved (#240).
+        + '\u0001' + (snapshot.Designs is { } designs ? $"{designs.Path}@{designs.Stamp}" : string.Empty);
 
     /// <summary>
     /// The pass's projects with every referenced project ahead of the ones that reference it,

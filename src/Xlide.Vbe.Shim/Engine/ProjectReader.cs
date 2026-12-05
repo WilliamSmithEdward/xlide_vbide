@@ -39,7 +39,42 @@ internal sealed record ProjectSnapshot(
     EngineReferenceLibrary[]? ReferenceLibraries = null,
     string[]? ReferenceNames = null,
     string? ProjectName = null,
-    EngineReferenceProject[]? ReferenceProjects = null);
+    EngineReferenceProject[]? ReferenceProjects = null,
+    DesignsFile? Designs = null);
+
+/// <summary>
+/// The database an Access project's forms and reports are read from (#240).
+///
+/// A form there is an object in the database, not a component of the project: the VBE lists
+/// `Form_Orders` as a document module and says nothing about what it is or what controls it
+/// holds. The engine reads that from the file, so the file is named to it, and its size and last
+/// write ride along as the stamp: saving a form's design changes what its module can name
+/// without one character of any module moving, and the stamp is what makes that a reseed.
+/// </summary>
+/// <param name="Path">The database's full path.</param>
+/// <param name="Stamp">Its size and last write time, or "?" when the file would not say.</param>
+internal sealed record DesignsFile(string Path, string Stamp)
+{
+    /// <summary>The project's database, in Access, when it has a file. Null everywhere else.</summary>
+    public static DesignsFile? Of(DispatchObject project)
+    {
+        if (HostApp.Name is not "access" || ProjectReader.SavedPathOf(project) is not { Length: > 0 } path)
+        {
+            return null;
+        }
+
+        try
+        {
+            var file = new FileInfo(path);
+            return new DesignsFile(path, file.Exists ? $"{file.Length}@{file.LastWriteTimeUtc.Ticks}" : "?");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Named anyway: the engine asks the file itself and treats a refusal as "not known".
+            return new DesignsFile(path, "?");
+        }
+    }
+}
 
 /// <summary>
 /// One of a project's type library references, as the reference declares itself.
@@ -536,7 +571,8 @@ internal static class ProjectReader
                 identity.Id, identity.DisplayName, generation, [.. modules], constants,
                 ReferenceGuidsOf(references), ReferenceTypeLibraryModels.For(references),
                 ReferenceNamesOf(references, referencesComplete), name,
-                ReferenceProjectsOf(references, referencesComplete));
+                ReferenceProjectsOf(references, referencesComplete),
+                DesignsFile.Of(project));
         }
         catch (Exception ex)
         {

@@ -51,6 +51,7 @@ export function analyzerInputFor(module: ModulePayload): AnalyzerModuleInput {
         type: module.type ?? 'standard',
         documentType: module.documentType as EventHandlerDocumentType | undefined,
         implicitMembers: module.implicitMembers ?? undefined,
+        designerClass: module.designerClass ?? undefined,
         predeclaredId: module.predeclaredId ?? undefined,
     };
 }
