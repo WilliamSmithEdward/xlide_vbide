@@ -1928,9 +1928,14 @@ internal sealed partial class AddInSession : IDisposable
             _analysis.LiveMirrorMissing = module => _editorSurface?.RunOnHostThread(
                 () => _editorSurface?.RepushLiveText(module, DisplayFromProjectId(_shownProject)));
 
-            // The engine dying is not a crash and is not recoverable in this session: it is a
-            // separate process and it is not restarted. Everything else keeps working, which is
-            // precisely why it has to be said - the Problems panel reads "0 Errors" either way.
+            // The engine dying is not a crash: it is a separate process, and the service starts
+            // it again a few times (#257). Said either way, because everything else keeps
+            // working - the Problems panel reads "0 Errors" whether analysis is running or not.
+            _analysis.EngineRestarting = () => _editorSurface?.Notify(
+                "Analysis stopped and is starting again. The problems listed will catch up "
+                + "in a moment.");
+
+            // And when the restarts are spent, which is the end of analysis for this session.
             _analysis.EngineStopped = () => _editorSurface?.Notify(
                 "Analysis has stopped. The problems listed are from the last pass and will not "
                 + "change. Close and reopen the editor to start it again.");

@@ -147,6 +147,15 @@ jobs:
         working-directory: xlide_vbide/engine
         run: node test/pass-cost.mjs
 
+      # The first request after a project is seeded must not pay for every module in it. The
+      # fingerprint that guards the findings memo was each module's cross-module facts as JSON
+      # text, made for the whole project at once: quadratic in module count, 3.9 GB at 240
+      # modules, and the end of the engine on a reporter's Access database (#257). It is a
+      # digest made per module now, and this holds the first request to a ratio of a later one.
+      - name: Project size
+        working-directory: xlide_vbide/engine
+        run: node test/project-size.mjs
+
       # The host runs a second engine for hover, completion and the call tip, so they do not wait
       # behind a diagnostics pass (#219), and that engine skips the analysis worker's seed. Two
       # engines told the same things must answer those methods the same, or the second one is

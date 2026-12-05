@@ -25,6 +25,7 @@ import {
     projectProcedureSignatures,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor } from './analyzerInput.js';
+import { factsDigest } from './factsDigest.js';
 import { moduleTypeWithDesign, withAccessDesigns } from './accessDesigns.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
 import { referencedProjectFacts, type ReferencedProjectFacts } from './referencedProjects.js';
@@ -183,35 +184,17 @@ function liveKey(projectId: string, moduleName: string): string {
  * requests that agree on both have the same answer and the second need not be computed.
  *
  * Keyed on the seeded array's identity, which is replaced whole on every reseed, so a project
- * that reseeds gets a fresh set and one that does not keeps its own. Built lazily and for the
- * whole project at once, because the index it needs is a project-wide build and doing it per
- * module would be doing it once per module.
+ * that reseeds gets a fresh set and one that does not keeps its own. The index is built once a
+ * seed, on the first request, because it is a project-wide build; each module's fingerprint is
+ * made from it when that module is first asked about.
  */
-const crossModuleFacts = new WeakMap<readonly ModulePayload[], Map<string, string> | null>();
+const crossModuleFacts = new WeakMap<readonly ModulePayload[], SeedFacts | null>();
 
-/**
- * The options object as a string that actually reflects its contents.
- *
- * PLAIN `JSON.stringify` HAS A BLIND SPOT HERE. `projectAnalysisOptionsForModule` returns
- * `projectProcedures` as a `Map`, and `JSON.stringify(new Map([...]))` is `"{}"` - not an error,
- * not a warning, just an empty object where every procedure signature in the project should be.
- * A fingerprint that cannot see the signatures is a fingerprint that cannot notice the one thing
- * it exists to notice.
- *
- * Honest about what that did and did not cause: `test/freshness.mjs` passes with this handling
- * REMOVED, because the other fields of the options object happen to move when a signature does,
- * so the memo still invalidated. It was a blind spot rather than an active defect, and it is
- * closed here because relying on a neighbouring field to notice is not a design.
- *
- * Maps and Sets become their entries. Order is insertion order, which is deterministic for the
- * same project, so equal contents still produce equal strings.
- */
-function describe(value: unknown): string {
-    return JSON.stringify(value, (_key, held: unknown) => {
-        if (held instanceof Map) { return { '#map': [...held] }; }
-        if (held instanceof Set) { return { '#set': [...held] }; }
-        return held;
-    });
+/** What one seed's fingerprints are made from, and those made so far. */
+interface SeedFacts {
+    index: ReturnType<typeof buildVbaProjectIndex>;
+    procedures: ReturnType<typeof projectProcedureSignatures>;
+    byModule: Map<string, string>;
 }
 
 function crossModuleFingerprint(
@@ -236,23 +219,7 @@ function crossModuleFingerprint(
             // to `false` and the memo answers with the old silence. This line is what makes
             // that finding appear.
             const index = buildVbaProjectIndex(seeded.map(analyzerInputFor));
-            const procedures = projectProcedureSignatures(index);
-
-            held = new Map<string, string>();
-            for (const module of seeded) {
-                // KEPT WHOLE, not digested. A digest would hold 44 bytes instead of the few
-                // hundred kilobytes this is for a large project, and it would cost a hash over
-                // those bytes on every seed to save a comparison that is already cheap: about
-                // 2ms per pass spent to save about 60 microseconds of it. Memory is the cheaper
-                // side of that trade here (developer, 2026-08-08).
-                //
-                // And the instance is what makes the comparison fast. Every request under one
-                // seed is handed the SAME string out of this map, so the check against the last
-                // answer's copy is a pointer comparison until the project is seeded again.
-                held.set(
-                    module.moduleName.toLowerCase(),
-                    describe(projectAnalysisOptionsForModule(index, module.moduleName, procedures)));
-            }
+            held = { index, procedures: projectProcedureSignatures(index), byModule: new Map() };
         } catch {
             // Null rather than an empty map, deliberately. An empty map would answer "no facts"
             // for every module, and "no facts" compares equal to itself, so a project whose index
@@ -263,8 +230,26 @@ function crossModuleFingerprint(
 
         crossModuleFacts.set(seeded, held);
     }
+    if (held === null) {
+        return undefined;
+    }
 
-    return held?.get(moduleName.toLowerCase());
+    // A DIGEST, AND ONLY FOR THE MODULE ASKED ABOUT. This held the options' whole text for
+    // every module of the seed, made together on the first request: megabytes a module, so
+    // gigabytes for a project of a few hundred, which is what ended the engine in #257, and
+    // ten seconds of the one thread to make them. See factsDigest.ts for why a digest is cheap
+    // here and what it does not give up.
+    const key = moduleName.toLowerCase();
+    let digest = held.byModule.get(key);
+    if (digest === undefined) {
+        try {
+            digest = factsDigest(projectAnalysisOptionsForModule(held.index, moduleName, held.procedures));
+        } catch {
+            return undefined;
+        }
+        held.byModule.set(key, digest);
+    }
+    return digest;
 }
 
 /** The analyse request, narrowed: the only worker request this engine keeps hold of. */
