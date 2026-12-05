@@ -18,7 +18,7 @@
  *   node tools\harness\menu-bar.mjs
  */
 
-import { open, reporter } from "./xlide-api.mjs";
+import { open, reporter, wait } from "./xlide-api.mjs";
 
 const api = await open({});
 const { check, done } = reporter();
@@ -216,6 +216,39 @@ check("the row under the pointer is highlighted, and only it", /^010*$/.test(awa
 await api.ask(`document.querySelector('.toolbar-flyout[data-group="find"]')
   .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
 check("an arrow key moves the highlight to the next row", /^0010*$/.test(await painted()), await painted());
+
+// A pointer crossing a group takes nothing from the editor. It used to focus the row it crossed:
+// the keyboard left the editor, and the menu then stayed open after the pointer had gone,
+// because an open group stays while the focus is in it.
+await api.ask(`document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+await api.ask(`window.xlideBridge.workspace.activeEditor().focus()`);
+const inEditor = () => api.ask(`document.activeElement?.closest('.monaco-editor') !== null`);
+await api.ask(`document.querySelector('#toolbar [data-group="bookmarks"]')
+  .dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))`);
+await wait(400);
+const hovered = await api.ask(`(() => { const rows = [...document.querySelectorAll('.toolbar-flyout[data-group="bookmarks"] .menu-item')];
+  rows[1]?.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+  return { rows: rows.length, marked: rows[1]?.classList.contains('highlight') === true, titles: rows.filter((r) => r.title).length }; })()`);
+check("a hovered face opens its rows and the pointer marks one", hovered.rows === 4 && hovered.marked, JSON.stringify(hovered));
+check("the keyboard is still in the editor", await inEditor());
+check("a row carries no tooltip repeating itself", hovered.titles === 0, `${hovered.titles} row(s) with a title`);
+await api.ask(`document.querySelector('.toolbar-flyout')?.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))`);
+await wait(600);
+check("the rows close once the pointer has left", await api.ask(`document.querySelector('.toolbar-flyout') === null`));
+check("and the keyboard is in the editor still", await inEditor());
+
+// Chosen from the keyboard, the focus goes back to the face rather than falling to the page.
+const keyed = await api.ask(`(() => { const face = document.querySelector('#toolbar [data-group="folding"]');
+  face.focus(); face.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  const row = document.activeElement; const inRows = row?.closest('.toolbar-flyout') !== null;
+  row?.click();
+  const now = document.activeElement;
+  return { inRows, held: now === face || now?.closest('.monaco-editor') !== null, at: now?.tagName + '.' + String(now?.className).slice(0, 30),
+    open: document.querySelector('.toolbar-flyout') !== null }; })()`);
+check("Down from a face moves into its rows", keyed.inRows, JSON.stringify(keyed));
+// On the face, or in the editor when the command put it there itself (Fold does). Never the page.
+check("a row run from the keyboard leaves the focus on the face or in the editor, closed", keyed.held && !keyed.open, JSON.stringify(keyed));
+await api.ask(`window.xlideBridge.workspace.activeEditor().focus()`);
 
 // At a narrow window the whole strip still fits, where 40 buttons (1217px) slid behind the edge arrows.
 const fits = await api.ask(`(() => { const s = document.querySelector('#toolbar .toolbar-strip');

@@ -382,6 +382,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
     (2026-12-04). It was painted by `:focus`, which matches nothing while the keyboard is in the
     host, so a row hovered from there looked like every other. It is marked by class, as the
     menu bar's and the context menu's rows are.
+  - A pointer crossing a group's rows takes no focus (2026-12-04). It focused the row it
+    crossed, which took the keyboard out of the editor, and the rows then stayed open after the
+    pointer had gone, because an open group stays while the focus is in it. The pointer marks a
+    row; a press on one leaves the focus where it was; a row run from the keyboard hands the
+    focus back to the face. A row no longer carries a tooltip repeating its caption and key,
+    which opened over the row beneath.
 - **A dialog opened with `keep=1` is not claimed by the request before it** (2026-12-04). Every
   api request leaves a watch that owns what appears for the next two seconds. On a slow hosted
   runner the watch of the previous request saw a References dialog first, claimed it as raised,
