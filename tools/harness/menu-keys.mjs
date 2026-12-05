@@ -36,6 +36,7 @@ const claimedByHost = new Map([
   ["Ctrl+F9", null],
   ["Ctrl+Shift+F9", null],
   ["Ctrl+S", null],
+  ["Ctrl+Shift+C", null],
   ["Ctrl+W", null],
   ["Ctrl+F4", null],
   ["Ctrl+L", "Call Stack"],

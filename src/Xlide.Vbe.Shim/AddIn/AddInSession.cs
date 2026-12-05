@@ -2204,7 +2204,16 @@ internal sealed partial class AddInSession : IDisposable
             return false;
         }
 
-        ExecuteEditorCommand(command);
+        var outcome = ExecuteEditorCommand(command);
+
+        // Compile's key says what its button says. The other claimed keys keep the native
+        // editor's manners, where a key that does not apply is simply not answered.
+        if (!outcome.Ran && command == VbeCommands.Command.Compile
+            && RefusalWords("compile", command, outcome.Detail) is { } words)
+        {
+            _editorSurface?.Notify(words);
+        }
+
         return true;
     }
 
@@ -10532,8 +10541,70 @@ internal sealed partial class AddInSession : IDisposable
         if (!outcome.Ran)
         {
             Log.Info($"command: the strip's '{name}' was refused ({outcome.Detail})");
-            _editorSurface?.Notify($"{name} could not run: {outcome.Detail}.");
+            if (RefusalWords(name, command, outcome.Detail) is { } words)
+            {
+                _editorSurface?.Notify(words);
+            }
         }
+    }
+
+    /// <summary>
+    /// What a refused command says on screen, or null when the refusal has already said it.
+    ///
+    /// The detail is written for the api and the log: "currently disabled - all 1 control(s)
+    /// carrying it are greyed (Menu Bar)" names the mechanism, which is what a script needs
+    /// and what a person does not. It was being shown whole, under the command's internal
+    /// name (the owner, 2026-12-05). A person is told what did not happen, in the button's
+    /// own words, and the mechanism stays in the log.
+    ///
+    /// Compile has a sentence of its own, because its one common refusal is not a fault: the
+    /// editor greys Compile once the project is compiled, so a second press of the button or
+    /// the key read as the command being broken.
+    /// </summary>
+    private string? RefusalWords(string name, int command, string detail)
+    {
+        // Paths that explain themselves put their own sentence up before returning, and a
+        // second notice here would replace it with a worse one.
+        if (detail.Contains("DESIGN MODE", StringComparison.Ordinal)
+            || detail.StartsWith("Code changes have not reached VBA", StringComparison.Ordinal)
+            || detail.StartsWith("the cursor is not inside a procedure", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var label = CommandLabel(name);
+        if (!detail.StartsWith("currently disabled", StringComparison.Ordinal))
+        {
+            return $"{label} did not run: {detail}.";
+        }
+
+        if (command == VbeCommands.Command.Compile && !_inBreak)
+        {
+            return "Nothing to compile. The project is already compiled.";
+        }
+
+        return _inBreak
+            ? $"{label} is not available while code is stopped."
+            : $"{label} is not available right now.";
+    }
+
+    /// <summary>A command's name as a person reads it: `stepInto` is "Step into".</summary>
+    private static string CommandLabel(string name)
+    {
+        var words = new System.Text.StringBuilder(name.Length + 4);
+        foreach (var letter in name)
+        {
+            if (char.IsUpper(letter) && words.Length > 0)
+            {
+                words.Append(' ').Append(char.ToLowerInvariant(letter));
+            }
+            else
+            {
+                words.Append(words.Length == 0 ? char.ToUpperInvariant(letter) : letter);
+            }
+        }
+
+        return words.ToString();
     }
 
     /// <summary>

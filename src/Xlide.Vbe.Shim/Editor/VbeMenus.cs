@@ -45,6 +45,7 @@ internal static class VbeMenus
         [VbeCommands.Command.ClearAllBreakpoints] = "Ctrl+Shift+F9",
         [VbeCommands.Command.CallStack] = "Ctrl+L",
         [VbeCommands.Command.Save] = "Ctrl+S",
+        [VbeCommands.Command.Compile] = "Ctrl+Shift+C",
     };
 
     /// <summary>
