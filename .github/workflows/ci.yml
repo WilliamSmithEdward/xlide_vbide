@@ -156,6 +156,14 @@ jobs:
         working-directory: xlide_vbide/engine
         run: node test/project-size.mjs
 
+      # The engine is the one matcher for a search wider than the module on screen: it answers
+      # where each match starts and ends and what it becomes, and the host writes those ranges
+      # without matching anything again (#259). So a pattern, a match across lines and a
+      # replacement's groups are all decided here, and a wrong one rewrites a project.
+      - name: Search
+        working-directory: xlide_vbide/engine
+        run: node test/search.mjs
+
       # The host runs a second engine for hover, completion and the call tip, so they do not wait
       # behind a diagnostics pass (#219), and that engine skips the analysis worker's seed. Two
       # engines told the same things must answer those methods the same, or the second one is

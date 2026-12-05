@@ -207,6 +207,9 @@ export interface UiSnapshot {
     scope: string;
     matchCase: boolean;
     wholeWord: boolean;
+    /** Whether the query is read as a regular expression, and whether it fails to parse as one. */
+    regex: boolean;
+    invalid: boolean;
     matches: number;
     current: number;
     replaceShown: boolean;
@@ -322,7 +325,7 @@ export interface DevSurfaceParts {
   };
   search: {
     state(): UiSnapshot["search"];
-    find(query: string, options?: { scope?: string; matchCase?: boolean; wholeWord?: boolean }): void;
+    find(query: string, options?: { scope?: string; matchCase?: boolean; wholeWord?: boolean; regex?: boolean }): void;
     open(options?: { scope?: string; withReplace?: boolean }): void;
     close(): void;
     /**
@@ -2716,6 +2719,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         ...(args.scope ? { scope: String(args.scope) } : {}),
         matchCase: flag(args.matchCase, false),
         wholeWord: flag(args.wholeWord, false),
+        regex: flag(args.regex, false),
       });
 
       // TYPING IS NOT SEARCHING outside module scope, and this used to stop here and answer as

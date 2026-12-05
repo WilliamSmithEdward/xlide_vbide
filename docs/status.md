@@ -273,6 +273,19 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   failed in. The installer now ends the host and what it started and spares itself, what it
   stands on and its own console (`ProcessTree.KillSparing`). Tested with real processes in
   `ProcessTreeTests`; the keypress itself is not driven by any suite.
+- **Find and replace take a pattern, and text that spans lines** (#259, 2026-12-05). The find
+  box has a `.*` toggle that reads the query as a regular expression, and both boxes take
+  several lines: Ctrl+Enter is a new line, pasted lines stay lines, and the box grows to six
+  before it scrolls. A pattern's replacement can name what was captured, in the notation of
+  VS Code's find box: `$1` to `$99`, `$&`, `$$`, `\n` and `\t`. A pattern that does not parse
+  is said to be invalid in place of "No results", and a Replace All with one asks nothing of
+  the host. Module scope is matched by Monaco in the page and is one undo step; Project and
+  All are matched by the engine, which now answers each match's range, the text it matched
+  and what it becomes. The host writes those ranges from the last to the first and matches
+  nothing itself: it had its own plain-text matcher for the replace, which is why a second
+  kind of query could not be added to one side only. A range whose text is no longer what
+  the engine matched is left alone. Covered by `engine/test/search.mjs`,
+  `ui/editor/test/searchreplace.mjs` and `tools/harness/search-features.mjs`.
 - **A handler Access adds reaches the open tab** (#254, 2026-12-05). Choosing an event in a
   form's property sheet makes Access add the handler to the form's module and bring the
   editor forward. With that module already open here nothing followed: the pane was already

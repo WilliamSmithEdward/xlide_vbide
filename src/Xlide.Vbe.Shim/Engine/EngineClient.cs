@@ -974,6 +974,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string query,
         bool matchCase,
         bool wholeWord,
+        bool regex,
+        string? replacement,
         CancellationToken cancellation)
     {
         var payload = new Dictionary<string, object>
@@ -982,7 +984,15 @@ internal sealed class EngineClient : IAsyncDisposable
             ["query"] = query,
             ["matchCase"] = matchCase,
             ["wholeWord"] = wholeWord,
+            ["regex"] = regex,
         };
+
+        // With a replacement the engine answers what each match becomes, so a pattern's
+        // groups are worked out by the engine that matched them and by nothing else.
+        if (replacement is not null)
+        {
+            payload["replacement"] = replacement;
+        }
 
         if (projectId is not null)
         {

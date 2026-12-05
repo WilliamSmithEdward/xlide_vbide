@@ -18,6 +18,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { expandReplacement, isValidPattern } from "./searchreplace.js";
 
 /** One search hit as the widget draws it; structurally what the host sends. */
 export interface SearchMatch {
@@ -31,9 +32,9 @@ export interface SearchMatch {
 
 export interface SearchWidgetHandlers {
   /** Ask the host's engine to search the scope. Returns the request id. */
-  search(query: string, matchCase: boolean, wholeWord: boolean, scope: string): number;
+  search(query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string): number;
   /** Replace across the scope; answered like a search, plus the replaced count. */
-  replaceAll(query: string, matchCase: boolean, wholeWord: boolean, scope: string, replacement: string): number;
+  replaceAll(query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string, replacement: string): number;
   /** Jump to a result row's line. */
   navigate(module: string, line: number, column: number, selectLine: boolean, project?: string): void;
 }
@@ -50,10 +51,11 @@ export class SearchWidget {
   private readonly root: HTMLElement;
   private readonly expandButton: HTMLButtonElement;
   private readonly replaceRow: HTMLElement;
-  private readonly findInput: HTMLInputElement;
-  private readonly replaceInput: HTMLInputElement;
+  private readonly findInput: HTMLTextAreaElement;
+  private readonly replaceInput: HTMLTextAreaElement;
   private readonly caseButton: HTMLButtonElement;
   private readonly wordButton: HTMLButtonElement;
+  private readonly regexButton: HTMLButtonElement;
   private readonly scopeSelect: HTMLSelectElement;
   private readonly counter: HTMLElement;
   private readonly previousButton: HTMLButtonElement;
@@ -98,7 +100,10 @@ export class SearchWidget {
    * answered by the host and its result lived only in the rows this panel drew. So the two fields
    * a reader would naturally check were 0 and -1 for every scope but one.
    */
-  private scopedResult: { matches: number; truncated: boolean; replaced: number } | null = null;
+  private scopedResult: { matches: number; truncated: boolean; replaced: number; invalid: boolean } | null = null;
+
+  /** Whether the module-scope query is a pattern that does not parse; the counter says so. */
+  private invalidPattern = false;
 
   constructor(editorOf: () => monaco.editor.IStandaloneCodeEditor, handlers: SearchWidgetHandlers) {
     this.editorOf = editorOf;
@@ -110,9 +115,10 @@ export class SearchWidget {
 
     const findRow = document.createElement("div");
     findRow.className = "search-widget-row";
-    this.findInput = this.makeInput("Find", "Search text");
+    this.findInput = this.makeInput("Find", "Search text (Ctrl+Enter for a new line)");
     this.caseButton = this.makeToggle("Aa", "Match case");
     this.wordButton = this.makeToggle("ab", "Whole word");
+    this.regexButton = this.makeToggle(".*", "Use regular expression");
     this.scopeSelect = document.createElement("select");
     this.scopeSelect.setAttribute("aria-label", "Search scope");
     for (const [value, label] of [["module", "Module"], ["project", "Project"], ["all", "All projects"]] as const) {
@@ -128,12 +134,12 @@ export class SearchWidget {
     this.previousButton = this.makeIconButton("arrow-up", "Previous match (Shift+Enter)");
     this.nextButton = this.makeIconButton("arrow-down", "Next match (Enter)");
     const closeButton = this.makeIconButton("close", "Close (Escape)");
-    findRow.append(this.findInput, this.caseButton, this.wordButton, this.scopeSelect,
+    findRow.append(this.findInput, this.caseButton, this.wordButton, this.regexButton, this.scopeSelect,
       this.findAllButton, this.counter, this.previousButton, this.nextButton, closeButton);
 
     this.replaceRow = document.createElement("div");
     this.replaceRow.className = "search-widget-row";
-    this.replaceInput = this.makeInput("Replace", "Replacement text");
+    this.replaceInput = this.makeInput("Replace", "Replacement text (Ctrl+Enter for a new line)");
     this.replaceButton = this.makeTextButton("Replace");
     this.replaceAllButton = this.makeTextButton("Replace All");
     this.replaceRow.append(this.replaceInput, this.replaceButton, this.replaceAllButton);
@@ -204,7 +210,7 @@ export class SearchWidget {
   private askedScope: string | null = null;
 
   /** Routes the answer to a scoped search; the bridge calls this on searchResult. */
-  showSearchResults(id: number, matches: SearchMatch[], truncated: boolean, replaced: number): void {
+  showSearchResults(id: number, matches: SearchMatch[], truncated: boolean, replaced: number, invalid = false): void {
     // Ids are monotonic, so "not older than what we asked for last" is the acceptance test.
     // Equality was a race: a transport that answers synchronously - the demo does - delivered
     // the result before the id assignment landed, and the panel ignored its own answer.
@@ -219,10 +225,17 @@ export class SearchWidget {
     // search saw "no matches" whatever the panel had just rendered - and a driver that searched
     // nothing looked identical to one that found nothing. Taken from the arguments rather than
     // from the rows, so it is the answer the panel was given and not a re-reading of the DOM.
-    this.scopedResult = { matches: matches.length, truncated, replaced };
+    this.scopedResult = { matches: matches.length, truncated, replaced, invalid };
 
     this.results.replaceChildren();
     this.results.hidden = false;
+
+    // Said in its own words: "No matches" for a pattern that could not be run reads as an
+    // answer about the code.
+    if (invalid) {
+      this.results.appendChild(this.note(SearchWidget.INVALID_PATTERN));
+      return;
+    }
 
     if (replaced > 0) {
       this.results.appendChild(this.note(
@@ -274,14 +287,39 @@ export class SearchWidget {
     }
   }
 
-  private makeInput(placeholder: string, label: string): HTMLInputElement {
-    const input = document.createElement("input");
-    input.type = "text";
+  private static readonly INVALID_PATTERN = "Not a valid regular expression.";
+
+  /** The most lines a box grows to before it scrolls. */
+  private static readonly MOST_INPUT_LINES = 6;
+
+  /**
+   * A find or replace box. One line until it holds more: text to find or to put in its place
+   * can span lines (#259), typed with Ctrl+Enter or pasted, and the box grows with it. Enter
+   * alone keeps its job of stepping to the next match.
+   */
+  private makeInput(placeholder: string, label: string): HTMLTextAreaElement {
+    const input = document.createElement("textarea");
+    input.rows = 1;
+    input.wrap = "off";
     input.spellcheck = false;
     input.autocomplete = "off";
     input.placeholder = placeholder;
+    input.title = label;
     input.setAttribute("aria-label", label);
+    input.addEventListener("input", () => this.fitInput(input));
     return input;
+  }
+
+  /** As many rows as the box has lines, up to the most it grows to. */
+  private fitInput(input: HTMLTextAreaElement): void {
+    const lines = input.value.split("\n").length;
+    input.rows = Math.min(lines, SearchWidget.MOST_INPUT_LINES);
+  }
+
+  /** Puts a line break at the caret, as typing one would, and tells the listeners. */
+  private breakLine(input: HTMLTextAreaElement): void {
+    input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   private makeToggle(text: string, title: string): HTMLButtonElement {
@@ -319,10 +357,11 @@ export class SearchWidget {
     return this.scopeSelect.value;
   }
 
-  private options(): { matchCase: boolean; wholeWord: boolean } {
+  private options(): { matchCase: boolean; wholeWord: boolean; regex: boolean } {
     return {
       matchCase: this.caseButton.getAttribute("aria-pressed") === "true",
       wholeWord: this.wordButton.getAttribute("aria-pressed") === "true",
+      regex: this.regexButton.getAttribute("aria-pressed") === "true",
     };
   }
 
@@ -335,6 +374,7 @@ export class SearchWidget {
     };
     retoggle(this.caseButton);
     retoggle(this.wordButton);
+    retoggle(this.regexButton);
 
     this.findInput.addEventListener("input", () => this.queryChanged());
     this.scopeSelect.addEventListener("change", () => this.scopeChanged());
@@ -364,6 +404,14 @@ export class SearchWidget {
       if (event.key === "F3") {
         event.preventDefault();
         if (event.shiftKey) { this.previous(); } else { this.next(); }
+        return;
+      }
+
+      // Ctrl+Enter is a new line in either box, the way VS Code's find box takes one.
+      if (event.key === "Enter" && event.ctrlKey
+        && (event.target === this.findInput || event.target === this.replaceInput)) {
+        event.preventDefault();
+        this.breakLine(event.target as HTMLTextAreaElement);
         return;
       }
 
@@ -479,6 +527,8 @@ export class SearchWidget {
     scope: string;
     matchCase: boolean;
     wholeWord: boolean;
+    regex: boolean;
+    invalid: boolean;
     matches: number;
     current: number;
     replaceShown: boolean;
@@ -493,6 +543,9 @@ export class SearchWidget {
       scope: this.scopeSelect.value,
       matchCase: this.caseButton.getAttribute("aria-pressed") === "true",
       wholeWord: this.wordButton.getAttribute("aria-pressed") === "true",
+      regex: this.regexButton.getAttribute("aria-pressed") === "true",
+      // The query is a pattern that does not parse, in whichever scope was asked last.
+      invalid: this.scope() === "module" ? this.invalidPattern : this.scopedResult?.invalid ?? false,
       // MODULE SCOPE ONLY, and the names now say so by having siblings. These two come from the
       // live decorations in the current model, which is a different engine from the host search
       // the other scopes use - so they are 0 and -1 whenever the scope is not "module", however
@@ -509,7 +562,7 @@ export class SearchWidget {
   }
 
   /** Types a query and runs the search, the way the find box does when a developer types in it. */
-  find(query: string, options?: { scope?: string; matchCase?: boolean; wholeWord?: boolean }): void {
+  find(query: string, options?: { scope?: string; matchCase?: boolean; wholeWord?: boolean; regex?: boolean }): void {
     if (!this.isOpen) {
       this.open(options?.scope ? { scope: options.scope } : undefined);
     }
@@ -531,6 +584,7 @@ export class SearchWidget {
     for (const [wanted, button] of [
       [options?.matchCase, this.caseButton],
       [options?.wholeWord, this.wordButton],
+      [options?.regex, this.regexButton],
     ] as const) {
       if (wanted !== undefined && (button.getAttribute("aria-pressed") === "true") !== wanted) {
         button.click();
@@ -631,6 +685,7 @@ export class SearchWidget {
     if (model && selection && !selection.isEmpty()
       && selection.startLineNumber === selection.endLineNumber) {
       this.findInput.value = model.getValueInRange(selection);
+      this.fitInput(this.findInput);
     }
 
     if (options?.withReplace) {
@@ -707,8 +762,17 @@ export class SearchWidget {
       return;
     }
 
-    const { matchCase, wholeWord } = this.options();
+    const { matchCase, wholeWord, regex } = this.options();
     this.results.hidden = false;
+
+    // A pattern that does not parse is answered here. Nothing is asked of the host, so a
+    // Replace All with a broken pattern cannot reach a module.
+    if (regex && !isValidPattern(query)) {
+      this.scopedResult = { matches: 0, truncated: false, replaced: 0, invalid: true };
+      this.results.replaceChildren(this.note(SearchWidget.INVALID_PATTERN));
+      return;
+    }
+
     this.results.replaceChildren(this.note("Searching..."));
 
     // Cleared as the question goes out, so "asked and not yet answered" reads as -1 rather than
@@ -717,8 +781,8 @@ export class SearchWidget {
 
     this.askedScope = this.scope();
     this.pendingSearchId = replace
-      ? this.handlers.replaceAll(query, matchCase, wholeWord, this.scope(), this.replaceInput.value)
-      : this.handlers.search(query, matchCase, wholeWord, this.scope());
+      ? this.handlers.replaceAll(query, matchCase, wholeWord, regex, this.scope(), this.replaceInput.value)
+      : this.handlers.search(query, matchCase, wholeWord, regex, this.scope());
   }
 
   private note(text: string): HTMLElement {
@@ -733,6 +797,7 @@ export class SearchWidget {
   private findInModule(preserveCurrent: boolean): void {
     const model = this.editor.getModel();
     const query = this.findInput.value;
+    this.invalidPattern = false;
     if (!model || query.length === 0) {
       this.decorations.clear();
       this.matches = [];
@@ -750,13 +815,21 @@ export class SearchWidget {
       return;
     }
 
-    const { matchCase, wholeWord } = this.options();
+    const { matchCase, wholeWord, regex } = this.options();
     const separators = wholeWord
       ? this.editor.getOption(monaco.editor.EditorOption.wordSeparators)
       : null;
     const previous = preserveCurrent && this.current >= 0 ? this.matches[this.current]?.range : null;
 
-    this.matches = model.findMatches(query, false, false, matchCase, separators, false, 10000);
+    // Monaco answers no matches for a pattern it cannot parse, which reads as an answer about
+    // the code. Asked first, so the counter can say what is wrong instead.
+    this.invalidPattern = regex && !isValidPattern(query);
+
+    // With a pattern each match carries what it captured, which a replacement may name. A
+    // query typed over several lines is matched across them by Monaco itself.
+    this.matches = this.invalidPattern
+      ? []
+      : model.findMatches(query, false, regex, matchCase, separators, regex, 10000);
 
     if (this.matches.length === 0) {
       this.current = -1;
@@ -867,6 +940,8 @@ export class SearchWidget {
   private updateCounter(): void {
     if (this.findInput.value.length === 0) {
       this.counter.textContent = "";
+    } else if (this.invalidPattern) {
+      this.counter.textContent = "Invalid pattern";
     } else if (this.matches.length === 0) {
       this.counter.textContent = "No results";
     } else {
@@ -908,7 +983,7 @@ export class SearchWidget {
       return;
     }
     const start = range.getStartPosition();
-    this.editor.executeEdits("xlide-search", [{ range, text: this.replaceInput.value }]);
+    this.editor.executeEdits("xlide-search", [{ range, text: this.replacementFor(this.matches[this.current]) }]);
     this.findInModule(false);
     if (this.matches.length > 0) {
       this.current = this.nearestMatch(start);
@@ -928,11 +1003,22 @@ export class SearchWidget {
 
     // One executeEdits, so the whole replace is one undo step and flows the same
     // didChange path as typing; the host and engine learn of it the ordinary way.
-    const replacement = this.replaceInput.value;
     const count = this.matches.length;
     this.editor.executeEdits("xlide-search",
-      this.matches.map((match) => ({ range: match.range, text: replacement })));
+      this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })));
     this.findInModule(false);
     this.counter.textContent = `${count} replaced`;
+  }
+
+  /**
+   * What a match becomes: the replace box as written for a plain query, and for a pattern the
+   * same with `$1`, `$&`, `$$`, `\n` and `\t` worked out from what this match captured.
+   */
+  private replacementFor(match: monaco.editor.FindMatch | undefined): string {
+    const { regex } = this.options();
+    const model = this.editor.getModel();
+    const groups = match?.matches
+      ?? (match && model ? [model.getValueInRange(match.range, monaco.editor.EndOfLinePreference.LF)] : []);
+    return expandReplacement(this.replaceInput.value, groups, regex);
   }
 }

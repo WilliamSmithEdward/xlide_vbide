@@ -4610,9 +4610,14 @@ body.objbrowser-page #objbrowser-card {
   display: none;
 }
 
-.search-widget-row input[type="text"] {
+/* The find and replace boxes. One line until the text in them has more (#259); the script
+   sets the rows, so the box is as tall as its text up to six lines and scrolls past that. The
+   text is not wrapped, because a wrapped line would read as a line break in what is searched
+   for. */
+.search-widget-row textarea {
   flex: 1;
   min-width: 120px;
+  box-sizing: content-box;
   padding: 3px 8px;
   border: 1px solid transparent;
   border-radius: 3px;
@@ -4620,9 +4625,14 @@ body.objbrowser-page #objbrowser-card {
   color: inherit;
   font: inherit;
   font-size: 12px;
+  line-height: 16px;
+  resize: none;
+  white-space: pre;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
-.search-widget-row input[type="text"]:focus {
+.search-widget-row textarea:focus {
   outline: none;
   border-color: var(--vscode-focusBorder, #0078d4);
 }
