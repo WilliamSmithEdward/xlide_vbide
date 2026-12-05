@@ -7575,6 +7575,13 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.1));
 }
 
+/* A change's row is reached by Tab and opened by Enter; it says where the keyboard is. */
+.scm-entry:focus-visible,
+.scm-commit-head:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+
 /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
    to everybody. */
 .scm-entry-showing {

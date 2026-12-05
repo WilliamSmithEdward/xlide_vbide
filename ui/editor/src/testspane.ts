@@ -38,6 +38,17 @@ interface StatusShape {
   word: string;
 }
 
+/** What a control in the list is, in words that outlive a repaint: its test, its kind, its text. */
+function focusKeyOf(element: HTMLElement): string {
+  const test = element.closest<HTMLElement>("[data-test]")?.dataset.test ?? "";
+  const kind = element.classList.contains("tests-name") ? "name"
+    : element.classList.contains("tests-tag") ? `tag:${element.textContent ?? ""}`
+      : element.classList.contains("codicon-play") ? "run"
+        : element.classList.contains("codicon-debug-alt") ? "debug"
+          : `button:${element.textContent ?? ""}`;
+  return `${test}|${kind}`;
+}
+
 const UNKNOWN_STATUS: StatusShape = { icon: "circle-large-outline", className: "tests-none", word: "not run" };
 
 const STATUS_GLYPH: Record<string, StatusShape> = {
@@ -504,6 +515,25 @@ export class TestsPane {
       ].filter(Boolean).join("; ")}`
       : `No filter is narrowing the list, so this runs all ${showing} in view`;
 
+    // Every row is new after this, so the control the keyboard was on is gone: Run pressed by
+    // key on one test left the focus on the page, and the next Tab started from the top. It is
+    // given back to the same control of the same test once the rows are drawn.
+    const at = document.activeElement;
+    const focused = at instanceof HTMLElement && this.list.contains(at) ? focusKeyOf(at) : null;
+    if (focused !== null) {
+      queueMicrotask(() => {
+        if (this.list.contains(document.activeElement)) {
+          return;
+        }
+        for (const one of this.list.querySelectorAll<HTMLElement>("button")) {
+          if (focusKeyOf(one) === focused) {
+            one.focus({ preventScroll: true });
+            return;
+          }
+        }
+      });
+    }
+
     this.list.replaceChildren();
     if (state.rows.length === 0) {
       const empty = document.createElement("div");
@@ -604,6 +634,7 @@ export class TestsPane {
     const line = document.createElement("div");
     line.className = `tests-row ${shape.className}`;
     line.setAttribute("role", "treeitem");
+    line.dataset.test = `${row.file.toLowerCase()}!${row.id.toLowerCase()}`;
 
     const glyph = document.createElement("span");
     glyph.className = `codicon codicon-${shape.icon} tests-glyph`;

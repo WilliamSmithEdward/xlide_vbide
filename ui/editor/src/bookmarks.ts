@@ -107,6 +107,33 @@ export class Bookmarks {
     return entries;
   }
 
+  /**
+   * Lets go of the held marks of modules that are no longer there.
+   *
+   * A closed TAB keeps its marks, held here by the module's address until it is opened again.
+   * A closed FILE, a removed module and a renamed one leave the same held marks behind, and
+   * those have nothing to come back to: the pane went on listing them, under a project it could
+   * no longer name, and a row went to whichever open project had a module of that name. Asked
+   * of the caller, who knows what is open; a project it cannot see into (locked) answers true.
+   */
+  prune(exists: (projectKey: string, module: string) => boolean): void {
+    let dropped = false;
+    for (const key of [...this.held.keys()]) {
+      const uri = monaco.Uri.parse(key);
+      if (uri.scheme !== LIVE_SCHEME) {
+        continue;
+      }
+      const { module, projectKey } = nameOf(uri);
+      if (!exists(projectKey, module)) {
+        this.held.delete(key);
+        dropped = true;
+      }
+    }
+    if (dropped) {
+      this.changed();
+    }
+  }
+
   /** Takes one mark away, on a live module or a closed one. */
   remove(uri: string, line: number): void {
     const model = monaco.editor.getModels().find((one) => one.uri.toString() === uri);
