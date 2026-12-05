@@ -378,6 +378,10 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   pair, the Object Browser, sync, the agent and Panes. The strip spans 708px, so it no longer
   slides at an ordinary window width. `menu-bar.mjs` reads the strip and each face's rows,
   `debugger-features.mjs` presses a stopped row at a real break.
+  - The row under the pointer or the arrow keys is highlighted in the menu selection colour
+    (2026-12-04). It was painted by `:focus`, which matches nothing while the keyboard is in the
+    host, so a row hovered from there looked like every other. It is marked by class, as the
+    menu bar's and the context menu's rows are.
 - **A dialog opened with `keep=1` is not claimed by the request before it** (2026-12-04). Every
   api request leaves a watch that owns what appears for the next two seconds. On a slow hosted
   runner the watch of the previous request saw a References dialog first, claimed it as raised,

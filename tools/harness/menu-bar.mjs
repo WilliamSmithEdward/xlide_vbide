@@ -205,6 +205,18 @@ await api.ask(`document.querySelector('#toolbar [data-group="find"]').click()`);
 const rows = await api.ask(`[...document.querySelectorAll('.toolbar-flyout[data-group="find"] .menu-item')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')`);
 check("the find face's rows name their keys", /Find\s*Ctrl\+F/.test(rows) && /Go to line\s*Ctrl\+G/.test(rows), rows);
 
+// The row under the pointer is painted as the chosen one, and so is the row the arrow keys move
+// to. By class rather than :focus: with the keyboard in the host the document has no focus, a
+// focused row matches nothing, and every row was painted alike.
+const painted = () => api.ask(`[...document.querySelectorAll('.toolbar-flyout[data-group="find"] .menu-item')]
+  .map((r) => getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)' ? 1 : 0).join('')`);
+await api.ask(`document.querySelectorAll('.toolbar-flyout[data-group="find"] .menu-item')[1]
+  .dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))`);
+check("the row under the pointer is highlighted, and only it", /^010*$/.test(await painted()), await painted());
+await api.ask(`document.querySelector('.toolbar-flyout[data-group="find"]')
+  .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`);
+check("an arrow key moves the highlight to the next row", /^0010*$/.test(await painted()), await painted());
+
 // At a narrow window the whole strip still fits, where 40 buttons (1217px) slid behind the edge arrows.
 const fits = await api.ask(`(() => { const s = document.querySelector('#toolbar .toolbar-strip');
   const last = s.lastElementChild.getBoundingClientRect(), first = s.firstElementChild.getBoundingClientRect();
