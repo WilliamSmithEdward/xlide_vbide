@@ -558,7 +558,7 @@ ui.statusModule;                  // the bar's module name
 ui.currentLine;                   // the line the current-statement marker is on, null when none -
                                   // the one thing on screen claiming to say where execution is,
                                   // and read from the DECORATION rather than the number last sent
-ui.search;                        // open, query, scope, matches, current
+ui.search;                        // open, query, scope, regex, invalid, matches, current
 ui.sync;                          // the sync dialog while open, null otherwise: direction, folder,
                                   // mode, busy, status, and every row with its tick - the statuses
                                   // in the same vocabulary the sync route's plan speaks
@@ -952,6 +952,13 @@ await api.waitFor("the project search to answer", async () =>
 await api.act("search", { query: "Recalculate", scope: "project",
                           replacement: "Recalc", run: "replaceAll" });
 (await api.ui()).search.scopedReplaced;
+
+// `regex: 1` presses the `.*` toggle. A query or a replacement may hold line breaks; in a
+// pattern's replacement `$1`, `$&`, `$$`, `\n` and `\t` are worked out per match (#259).
+await api.act("search", { query: "Dim (\\w+) As Long\\n\\s+\\1 = 0", scope: "project", regex: 1,
+                          replacement: "Dim $1 As Long", run: "replaceAll" });
+(await api.ui()).search.invalid;   // true when the query is a pattern that does not parse;
+                                   // nothing was asked of the host and nothing was replaced
 ```
 
 **The Properties panel writes real component state**, and it is the shim's only property-write

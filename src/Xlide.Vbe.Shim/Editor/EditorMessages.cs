@@ -314,13 +314,17 @@ public sealed record SurfaceSearchMatch(
     [property: JsonPropertyName("length")] int Length,
     [property: JsonPropertyName("preview")] string Preview);
 
-/// <summary>A search's answer, echoing the id the page asked with.</summary>
+/// <summary>
+/// A search's answer, echoing the id the page asked with. Invalid says the query was asked as
+/// a pattern and is not one, which the widget says in place of "No matches".
+/// </summary>
 public sealed record SearchResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("matches")] SurfaceSearchMatch[] Matches,
     [property: JsonPropertyName("truncated")] bool Truncated,
-    [property: JsonPropertyName("replaced")] int Replaced = 0);
+    [property: JsonPropertyName("replaced")] int Replaced = 0,
+    [property: JsonPropertyName("invalid")] bool Invalid = false);
 
 /// <summary>One row of the Watch panel: a watch expression and where it stands.</summary>
 public sealed record SurfaceWatchRow(

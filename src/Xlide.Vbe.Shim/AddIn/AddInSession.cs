@@ -4373,40 +4373,45 @@ internal sealed partial class AddInSession : IDisposable
 
     private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
-    private void OnSearchRequested(int id, string query, bool matchCase, bool wholeWord, string scope)
+    private void OnSearchRequested(int id, string query, bool matchCase, bool wholeWord, bool regex, string scope)
     {
         _editorSurface?.FlushEdits();
 
         var projectId = scope is "module" or "project" ? _shownProject : null;
         var module = scope is "module" ? _editorSurface?.Module : null;
 
-        _ = RunSearchAsync(id, query, matchCase, wholeWord, scope, projectId, module, replacement: null);
+        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, scope, projectId, module, replacement: null);
     }
 
     /// <summary>
-    /// Replace across a scope: the same search, then every hit's line rewritten through the
-    /// module the hit lives in - ReplaceLine, surgical, no module reset. The shown module's
-    /// resync adopts the change the way it adopts any edit made outside the surface.
+    /// Replace across a scope: the same search, asked with the replacement, then every match
+    /// rewritten through the module it lives in. The engine is the one matcher: it answers
+    /// where each match starts and ends and what it becomes, and nothing here matches text
+    /// again (#259 - a second matcher in the host could do plain text and nothing else). The
+    /// shown module's resync adopts the change the way it adopts any edit made outside the
+    /// surface.
     /// </summary>
-    private void OnReplaceAllRequested(int id, string query, bool matchCase, bool wholeWord, string scope, string replacement)
+    private void OnReplaceAllRequested(
+        int id, string query, bool matchCase, bool wholeWord, bool regex, string scope, string replacement)
     {
         _editorSurface?.FlushEdits();
 
         var projectId = scope is "module" or "project" ? _shownProject : null;
         var module = scope is "module" ? _editorSurface?.Module : null;
 
-        _ = RunSearchAsync(id, query, matchCase, wholeWord, scope, projectId, module, replacement);
+        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, scope, projectId, module, replacement);
     }
 
     private async Task RunSearchAsync(
-        int id, string query, bool matchCase, bool wholeWord, string scope,
+        int id, string query, bool matchCase, bool wholeWord, bool regex, string scope,
         string? projectId, string? module, string? replacement)
     {
         try
         {
             var result = _analysis is null
                 ? null
-                : await _analysis.SearchAsync(scope, projectId, module, query, matchCase, wholeWord, CancellationToken.None)
+                : await _analysis.SearchAsync(
+                        scope, projectId, module, query, matchCase, wholeWord, regex, replacement, CancellationToken.None)
                     .ConfigureAwait(false);
 
             // Back to the host thread: replacement drives the object model, and even a plain
@@ -4418,7 +4423,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 if (replacement is not null && matches.Length > 0)
                 {
-                    replaced = ReplaceMatches(matches, query, matchCase, wholeWord, replacement);
+                    replaced = ReplaceMatches(matches);
 
                     // The modules changed under everything that mirrors them. The shown one is
                     // resynced NOW - waiting for a pane event left the editor showing the old
@@ -4438,9 +4443,11 @@ internal sealed partial class AddInSession : IDisposable
                         : [.. matches.Select(m => new SurfaceSearchMatch(
                             DisplayFromProjectId(m.ProjectId), m.Module, m.Line, m.Column, m.Length, m.Preview))],
                     result?.Truncated ?? false,
-                    replaced);
+                    replaced,
+                    result?.Invalid ?? false);
 
-                Log.Info($"search: '{query}' in {scope} -> {matches.Length} match(es)"
+                Log.Info($"search: '{query}'{(regex ? " (pattern)" : string.Empty)} in {scope} -> "
+                         + (result?.Invalid == true ? "not a pattern" : $"{matches.Length} match(es)")
                          + (replacement is null ? string.Empty : $", {replaced} replaced"));
             });
         }
@@ -4452,14 +4459,17 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Rewrites every matched line through its own module. Grouped per module and applied
-    /// bottom-up per line so earlier replacements cannot move later ones; each line is re-read
-    /// and re-matched at the moment of writing, so a stale hit rewrites nothing.
+    /// Rewrites every match through its own module, from the ranges the engine answered.
+    ///
+    /// Grouped per module and applied from the last match to the first, so a replacement that
+    /// adds or removes lines cannot move a match still to be written. Each match's lines are
+    /// read at the moment of writing and must still hold the text the engine matched; one that
+    /// does not is left alone, so a hit that went stale between the search and the write
+    /// rewrites nothing.
     /// </summary>
-    private int ReplaceMatches(EngineSearchMatch[] matches, string query, bool matchCase, bool wholeWord, string replacement)
+    private int ReplaceMatches(EngineSearchMatch[] matches)
     {
         var replaced = 0;
-        var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
         foreach (var group in matches.GroupBy(m => (m.ProjectId, m.Module)))
         {
@@ -4473,19 +4483,11 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 var inModule = 0;
-                foreach (var line in group.Select(m => m.Line).Distinct().OrderByDescending(l => l))
+                foreach (var match in group.OrderByDescending(m => m.Line).ThenByDescending(m => m.Column))
                 {
-                    var text = code.GetStringIndexed("Lines", line, 1);
-                    if (text is null)
+                    if (ReplaceRange(code, match))
                     {
-                        continue;
-                    }
-
-                    var rewritten = ReplaceInLine(text, query, replacement, comparison, wholeWord, out var count);
-                    if (count > 0)
-                    {
-                        code.Invoke("ReplaceLine", line, rewritten);
-                        inModule += count;
+                        inModule++;
                     }
                 }
 
@@ -4532,43 +4534,66 @@ internal sealed partial class AddInSession : IDisposable
         return replaced;
     }
 
-    /// <summary>Every occurrence in one line, with the same matching the engine searched by.</summary>
-    private static string ReplaceInLine(
-        string line, string query, string replacement, StringComparison comparison, bool wholeWord, out int count)
+    /// <summary>
+    /// Writes one match's replacement over the range the engine gave for it. False when the
+    /// module no longer holds the matched text there.
+    ///
+    /// A match inside one line whose replacement is one line goes through ReplaceLine, which
+    /// touches that line and nothing else. Anything that spans lines, or becomes several, has
+    /// its lines deleted and the new ones inserted in their place.
+    /// </summary>
+    private static bool ReplaceRange(DispatchObject code, EngineSearchMatch match)
     {
-        count = 0;
-        var result = new System.Text.StringBuilder(line.Length);
-        var from = 0;
+        var endLine = match.EndLine > 0 ? match.EndLine : match.Line;
+        var endColumn = match.EndLine > 0 ? match.EndColumn : match.Column + match.Length;
+        var matched = match.Matched;
+        var replacement = match.Replacement;
 
-        while (from < line.Length)
+        if (matched is null || replacement is null
+            || match.Line < 1 || endLine < match.Line || endLine > code.GetInt32("CountOfLines"))
         {
-            var at = line.IndexOf(query, from, comparison);
-            if (at < 0)
-            {
-                break;
-            }
-
-            var boundaryBefore = at == 0 || !IsWordCharacter(line[at - 1]);
-            var boundaryAfter = at + query.Length >= line.Length || !IsWordCharacter(line[at + query.Length]);
-
-            if (wholeWord && (!boundaryBefore || !boundaryAfter))
-            {
-                result.Append(line, from, at + 1 - from);
-                from = at + 1;
-                continue;
-            }
-
-            result.Append(line, from, at - from);
-            result.Append(replacement);
-            from = at + query.Length;
-            count++;
+            return false;
         }
 
-        result.Append(line, from, line.Length - from);
-        return result.ToString();
-    }
+        var count = endLine - match.Line + 1;
+        var lines = (code.GetStringIndexed("Lines", match.Line, count) ?? string.Empty)
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
+        if (lines.Length != count)
+        {
+            return false;
+        }
 
-    private static bool IsWordCharacter(char c) => char.IsLetterOrDigit(c) || c == '_';
+        var first = lines[0];
+        var last = lines[^1];
+        if (match.Column < 1 || match.Column - 1 > first.Length || endColumn < 1 || endColumn - 1 > last.Length)
+        {
+            return false;
+        }
+
+        var head = first[..(match.Column - 1)];
+        var tail = last[(endColumn - 1)..];
+
+        // What stands between the head and the tail is what is about to be replaced, and it
+        // has to be what the engine matched.
+        var whole = string.Join('\n', lines);
+        var standing = whole[head.Length..(whole.Length - tail.Length)];
+        if (!string.Equals(standing, matched, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var rewritten = head + replacement.Replace("\r\n", "\n", StringComparison.Ordinal) + tail;
+        if (count == 1 && !rewritten.Contains('\n', StringComparison.Ordinal))
+        {
+            code.Invoke("ReplaceLine", match.Line, rewritten);
+            return true;
+        }
+
+        code.Invoke("DeleteLines", match.Line, count);
+        code.Invoke("InsertLines", match.Line, rewritten.Replace("\n", "\r\n", StringComparison.Ordinal));
+        return true;
+    }
 
     /// <summary>
     /// Brings a module's breakpoints - the editor's and the record the margin draws from - to

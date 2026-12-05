@@ -3,6 +3,14 @@
 // The engine is the one place every open workbook's every module exists as text - seeded at
 // analysis, overlaid by the live keystroke stream - so scoped search belongs here rather than
 // in the host, which would have to read every module through the object model per search.
+//
+// ONE MATCHER FOR EVERY KIND OF QUERY (#259). A plain query is a pattern with its special
+// characters escaped, so plain text, a regular expression and a query that spans lines all go
+// through the same loop and report the same shape: where the match starts, where it ends, the
+// text it matched, and - when a replacement was asked for - what that match becomes. The host
+// applies those ranges and never matches anything itself. It used to: it re-ran the plain-text
+// match line by line in C#, which a pattern could not survive, because the two languages'
+// expression engines do not agree and a replace must change exactly what the search listed.
 
 import type { SearchMatchPayload, SearchParams, SearchResult } from './protocol';
 
@@ -14,56 +22,138 @@ const MATCH_LIMIT = 500;
 // accent in it (2026-08-09). The `u` flag is required or \p{L} matches nothing.
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u;
 
+const SPECIAL = /[.*+?^${}()|[\]\\]/g;
+
+/**
+ * The expression a query means, or null when it is a pattern that does not parse.
+ *
+ * Lines end in `\n` here whatever the module holds (see `searchModules`), so a line break in
+ * the query is normalised the same way and `\n` in a pattern matches a line end. `m` makes `^`
+ * and `$` mean the line's ends, which is what they mean in every editor's find box. No `s`:
+ * `.` stops at the line end, so `a.*b` cannot run away down the module.
+ */
+export function searchExpression(params: Pick<SearchParams, 'query' | 'regex' | 'matchCase'>): RegExp | null {
+    const query = params.query.replace(/\r\n?/g, '\n');
+    const source = params.regex ? query : query.replace(SPECIAL, '\\$&');
+    try {
+        return new RegExp(source, `gmu${params.matchCase ? '' : 'i'}`);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * What one match becomes. For a plain query the replacement is literal. For a pattern it may
+ * name what was captured: `$1` to `$99`, `$&` for the whole match, `$$` for a dollar sign, and
+ * `\n` and `\t` for a line break and a tab - the notation of the find box in VS Code, which is
+ * where the request came from.
+ */
+export function expandReplacement(replacement: string, match: RegExpExecArray, regex: boolean): string {
+    const text = replacement.replace(/\r\n?/g, '\n');
+    if (!regex) {
+        return text;
+    }
+
+    return text.replace(/\$(\$|&|\d{1,2})|\\([nt\\])/g, (whole, dollar: string | undefined, escaped: string | undefined) => {
+        if (escaped !== undefined) {
+            return escaped === 'n' ? '\n' : escaped === 't' ? '\t' : '\\';
+        }
+        if (dollar === '$') { return '$'; }
+        if (dollar === '&') { return match[0]; }
+
+        // Two digits when that group exists, else the first digit and the second kept as text:
+        // `$10` with nine groups is group 1 followed by a zero, as JavaScript's own replace reads it.
+        const digits = dollar ?? '';
+        const both = Number(digits);
+        if (both >= 1 && both < match.length) { return match[both] ?? ''; }
+        const first = Number(digits[0]);
+        if (digits.length === 2 && first >= 1 && first < match.length) { return (match[first] ?? '') + digits[1]; }
+        return whole;
+    });
+}
+
 export function searchModules(
     modules: Iterable<{ projectId: string; module: string; source: string }>,
     params: SearchParams,
 ): SearchResult {
     const matches: SearchMatchPayload[] = [];
-    const query = params.query;
 
-    if (query.length === 0) {
+    if (params.query.length === 0) {
         return { matches, truncated: false };
     }
 
-    const needle = params.matchCase ? query : query.toLowerCase();
+    const expression = searchExpression(params);
+    if (expression === null) {
+        return { matches, truncated: false, invalid: true };
+    }
+
+    const regex = params.regex === true;
 
     for (const entry of modules) {
-        const lines = entry.source.split(/\r\n|\n|\r/);
+        // One line ending, so an offset is a line and a column by counting `\n`, and `$` sits
+        // where a line ends. The host turns the positions back into lines of the module.
+        const text = entry.source.replace(/\r\n?/g, '\n');
+        const lineStarts = [0];
+        for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) {
+            lineStarts.push(at + 1);
+        }
 
-        for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-            const line = lines[lineIndex];
-            const haystack = params.matchCase ? line : line.toLowerCase();
+        // The last line start at or before the offset, by bisection: a module of 60,000 lines
+        // with a match on most of them would otherwise walk the list once a match.
+        const lineOf = (offset: number): number => {
+            let low = 0;
+            let high = lineStarts.length - 1;
+            while (low < high) {
+                const middle = (low + high + 1) >> 1;
+                if ((lineStarts[middle] ?? 0) <= offset) { low = middle; } else { high = middle - 1; }
+            }
+            return low;
+        };
 
-            let from = 0;
-            while (from <= haystack.length - needle.length) {
-                const at = haystack.indexOf(needle, from);
-                if (at < 0) {
-                    break;
+        expression.lastIndex = 0;
+        for (let found = expression.exec(text); found !== null; found = expression.exec(text)) {
+            const start = found.index;
+            const end = start + found[0].length;
+
+            // A pattern can match nothing at all (`x*`, `^`), and would match it at the same
+            // place for ever.
+            if (found[0].length === 0) {
+                expression.lastIndex = end + 1;
+            }
+
+            if (params.wholeWord) {
+                const before = start > 0 ? text[start - 1] : undefined;
+                const after = end < text.length ? text[end] : undefined;
+                if ((before !== undefined && WORD_CHARACTER.test(before))
+                    || (after !== undefined && WORD_CHARACTER.test(after))) {
+                    continue;
                 }
+            }
 
-                from = at + 1;
+            const line = lineOf(start);
+            const endLine = lineOf(end);
+            const lineStart = lineStarts[line] ?? 0;
+            const nextStart = lineStarts[line + 1];
+            const lineText = text.slice(lineStart, nextStart === undefined ? text.length : nextStart - 1);
 
-                if (params.wholeWord) {
-                    const before = at > 0 ? line[at - 1] : undefined;
-                    const after = at + needle.length < line.length ? line[at + needle.length] : undefined;
-                    if ((before !== undefined && WORD_CHARACTER.test(before))
-                        || (after !== undefined && WORD_CHARACTER.test(after))) {
-                        continue;
-                    }
-                }
+            matches.push({
+                projectId: entry.projectId,
+                module: entry.module,
+                line: line + 1,
+                column: start - lineStart + 1,
+                // What is selected when the row is clicked: the match as far as its first line goes.
+                length: Math.min(end, lineStart + lineText.length) - start,
+                preview: lineText.length > 200 ? lineText.slice(0, 200) : lineText,
+                endLine: endLine + 1,
+                endColumn: end - (lineStarts[endLine] ?? 0) + 1,
+                matched: found[0],
+                ...(params.replacement === undefined
+                    ? {}
+                    : { replacement: expandReplacement(params.replacement, found, regex) }),
+            });
 
-                matches.push({
-                    projectId: entry.projectId,
-                    module: entry.module,
-                    line: lineIndex + 1,
-                    column: at + 1,
-                    length: query.length,
-                    preview: line.length > 200 ? line.slice(0, 200) : line,
-                });
-
-                if (matches.length >= MATCH_LIMIT) {
-                    return { matches, truncated: true };
-                }
+            if (matches.length >= MATCH_LIMIT) {
+                return { matches, truncated: true };
             }
         }
     }

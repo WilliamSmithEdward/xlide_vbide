@@ -132,7 +132,7 @@ export type HostMessage =
   | { type: "setTheme"; light: boolean }
   | { type: "obTypesResult"; id: number; types: ObType[] }
   | { type: "obMembersResult"; id: number; members: ObMember[] }
-  | { type: "searchResult"; id: number; matches: HostSearchMatch[]; truncated: boolean; replaced?: number }
+  | { type: "searchResult"; id: number; matches: HostSearchMatch[]; truncated: boolean; replaced?: number; invalid?: boolean }
   /** Where the self-updater stands; `open` asks for its dialog now. */
   | { type: "setUpdate"; open: boolean; state: UpdateState }
   | ({ type: "setSettings" } & IncomingSettings);
@@ -659,8 +659,8 @@ export type ClientMessage =
   | { type: "obTypes"; id: number; library: string }
   | { type: "obMembers"; id: number; library: string; typeName: string }
   | { type: "close" }
-  | { type: "search"; id: number; query: string; matchCase: boolean; wholeWord: boolean; scope: string }
-  | { type: "replaceAll"; id: number; query: string; matchCase: boolean; wholeWord: boolean; scope: string; replacement: string }
+  | { type: "search"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; scope: string }
+  | { type: "replaceAll"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; scope: string; replacement: string }
   // Spread rather than restated, and that is the whole fix. Written out member by member, this
   // shape fell one member short of the inbound one - syncEngine - and the compiler had no way to
   // notice, because neither shape referred to the other or to EditorSettings. The effect was not a
@@ -2604,7 +2604,8 @@ export class EditorBridge {
         updateVbaLanguageFacts(message.types, message.procedures);
         return;
       case "searchResult":
-        this.searchWidget?.showSearchResults(message.id, message.matches, message.truncated, message.replaced ?? 0);
+        this.searchWidget?.showSearchResults(
+          message.id, message.matches, message.truncated, message.replaced ?? 0, message.invalid ?? false);
         return;
       case "setLocals":
         // Kept as well as shown. The panel draws them; the hover uses them for data tips, which
@@ -2689,16 +2690,18 @@ export class EditorBridge {
   private nextSearchId = 1;
 
   /** Sends a search to the host; the answer returns as a searchResult with the same id. */
-  requestSearch(query: string, matchCase: boolean, wholeWord: boolean, scope: string): number {
+  requestSearch(query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string): number {
     const id = this.nextSearchId++;
-    this.transport.post({ type: "search", id, query, matchCase, wholeWord, scope });
+    this.transport.post({ type: "search", id, query, matchCase, wholeWord, regex, scope });
     return id;
   }
 
   /** Sends a replace-all; the answer lists what remained matched, plus the replaced count. */
-  requestReplaceAll(query: string, matchCase: boolean, wholeWord: boolean, scope: string, replacement: string): number {
+  requestReplaceAll(
+    query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string, replacement: string,
+  ): number {
     const id = this.nextSearchId++;
-    this.transport.post({ type: "replaceAll", id, query, matchCase, wholeWord, scope, replacement });
+    this.transport.post({ type: "replaceAll", id, query, matchCase, wholeWord, regex, scope, replacement });
     return id;
   }
   trace(text: string): void {

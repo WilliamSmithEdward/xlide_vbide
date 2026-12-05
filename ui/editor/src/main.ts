@@ -787,9 +787,10 @@ function boot(): void {
   });
 
   searchWidget = new SearchWidget(() => workspace.activeEditor(), {
-    search: (query, matchCase, wholeWord, scope) => bridge.requestSearch(query, matchCase, wholeWord, scope),
-    replaceAll: (query, matchCase, wholeWord, scope, replacement) =>
-      bridge.requestReplaceAll(query, matchCase, wholeWord, scope, replacement),
+    search: (query, matchCase, wholeWord, regex, scope) =>
+      bridge.requestSearch(query, matchCase, wholeWord, regex, scope),
+    replaceAll: (query, matchCase, wholeWord, regex, scope, replacement) =>
+      bridge.requestReplaceAll(query, matchCase, wholeWord, regex, scope, replacement),
     navigate: (module, line, column, selectLine, project) =>
       bridge.navigate(module, line, column, selectLine, project),
   });
