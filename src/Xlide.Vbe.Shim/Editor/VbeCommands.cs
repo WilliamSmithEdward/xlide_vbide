@@ -506,6 +506,12 @@ internal static class VbeCommands
             // own, so its key goes to the editor's command (greyed outside break mode, which the
             // refusal says in words).
             VirtualKey.L when control && !shift => Command.CallStack,
+
+            // Compile has no key in the native editor at all, which is the request (#255).
+            // C for Compile, the owner's choice over the build key of other editors
+            // (2026-12-05); nothing in the native editor or the surface used it. Plain Ctrl+C
+            // is the arm that must never be taken, hence shift spelled out.
+            VirtualKey.C when control && shift => Command.Compile,
             _ => 0,
         };
     }
@@ -522,6 +528,7 @@ internal static class VirtualKey
     public const uint F9 = 0x78;
     public const uint PageUp = 0x21;
     public const uint PageDown = 0x22;
+    public const uint C = 0x43;
     public const uint G = 0x47;
     public const uint L = 0x4C;
     public const uint R = 0x52;

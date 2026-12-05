@@ -81,6 +81,7 @@ const SHORTCUTS: Shortcut[] = [
   { keys: "Ctrl+R", what: "Explorer pane" },
   { keys: "Ctrl+G", what: "Immediate pane" },
   { keys: "Ctrl+L", what: "Call stack" },
+  { keys: "Ctrl+Shift+C", what: "Compile the project" },
   { keys: "F5", what: "Run" },
   { keys: "F8", what: "Step into" },
   { keys: "Shift+F8", what: "Step over" },

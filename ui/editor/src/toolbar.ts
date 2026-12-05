@@ -78,7 +78,7 @@ export const COMMANDS: ToolbarCommand[] = [
 
   // Compile leads the run cluster the way it leads the editor's own Debug menu - the menu
   // that is gone as of 2026-08-05, its commands rehomed here.
-  { id: "compile", target: "host", icon: "check-all", label: "Compile project", separatorBefore: true },
+  { id: "compile", target: "host", icon: "check-all", label: "Compile project (Ctrl+Shift+C)", separatorBefore: true },
   { id: "run", target: "host", icon: "play", label: "Run (F5)" },
   { id: "break", target: "host", icon: "debug-pause", label: "Break (Ctrl+F5)" },
   { id: "reset", target: "host", icon: "debug-stop", label: "Reset (Shift+F5)" },
