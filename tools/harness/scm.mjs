@@ -394,6 +394,34 @@ try {
   const tickedOff = await api.act("scmPane", { tick: "Reports", on: false });
   check("rows tick and untick from the pane", [tickedOn.did, tickedOff.did], [true, true]);
 
+  // THE KEYBOARD, AND WHAT A REDRAW KEEPS (#227). The list is rebuilt whole on every status. A
+  // rebuild dropped the focus to the page and put an unsaved remote URL back to the repository's.
+  const changeRow = `#scm-list .scm-entry[data-module="Reports"]:not(.scm-commit-file)`;
+  check("a change's row is in the tab order", await api.ask(`document.querySelector('${changeRow}')?.tabIndex`), 0);
+  await api.ask(`(() => { document.getElementById('scm-remote-url').value = 'https://example.invalid/typed.git';
+    document.querySelector('${changeRow}').focus(); })()`);
+  await paneIdle();
+  await api.act("scmPane", { press: "refresh" });
+  await sleep(300);
+  await paneIdle();
+  check("a refresh leaves the focus on the row it was on",
+    await api.ask(`document.activeElement?.closest?.('#scm-list') ? document.activeElement.dataset.module : null`), "Reports");
+  check("and leaves an unsaved remote URL as typed",
+    await api.ask(`document.getElementById('scm-remote-url')?.value ?? null`), "https://example.invalid/typed.git");
+  check("and an unticked row unticked",
+    await api.ask(`document.querySelector('${changeRow} .scm-tick')?.checked`), false);
+  await api.ask(`document.getElementById('scm-remote-url').value = ''`);
+
+  await api.ask(`document.querySelector('${changeRow}').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`);
+  const byKey = await waitFor("Enter to open the comparison", async () => {
+    const said = await api.ask(`[...document.querySelectorAll('#scm-diff .sync-diff-row')].length`);
+    return Number(said) > 0 ? Number(said) : false;
+  }, { budgetMs: 15000 }).catch(() => 0);
+  check("Enter on a change's row opens its comparison", byKey > 0, true);
+  await paneIdle();
+  check("and the row it was pressed on still has the focus",
+    await api.ask(`document.activeElement?.closest?.('#scm-list') ? document.activeElement.dataset.module : null`), "Reports");
+
   const typed = await api.act("scmPane", { message: `just Ledger ${process.pid}` });
   check("the message types", typed.did, true);
   check("and reads back", (await paneShown())?.message, `just Ledger ${process.pid}`);

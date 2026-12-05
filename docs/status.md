@@ -378,6 +378,22 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   pair, the Object Browser, sync, the agent and Panes. The strip spans 708px, so it no longer
   slides at an ordinary window width. `menu-bar.mjs` reads the strip and each face's rows,
   `debugger-features.mjs` presses a stopped row at a real break.
+- **The rest of the pane read: what a redraw takes, and what was reachable only by pointer**
+  (2026-12-04, #227). Each failed on the old page first.
+  - Source Control rebuilt its list on every status and dropped the keyboard focus and any
+    remote URL or identity typed and not yet saved. Both are carried across by what the control
+    is. A change's row is in the tab order and Enter opens its comparison.
+  - Tests and Locals lost the focus the same way: Run pressed by key, or a row expanded by key,
+    left it on the page. It goes back to the same control of the same test or row.
+  - The Tests tag filter's Clear takes itself away, and the focus it held went to the page, where
+    Escape closed nothing. The focus goes to the first row, and Escape is heard on the button too.
+  - The Problems right-click menu asks the host for the row's fixes first. A press or a key in
+    that time now cancels it; it used to open at the old point regardless.
+  - Bookmarks went on listing the marks of a module removed or renamed, or of a file that closed,
+    under no project, and a row went to whichever open project had a module of that name. Held
+    marks are let go when their module is no longer there. A closed tab still keeps its marks.
+  - Not changed: the References list groups by module name alone, but its lookup answers inside
+    one project, so two files' modules cannot meet in one list.
 
 - **Work done on every caret move and every test result** (2026-12-04). Measured before and
   after:

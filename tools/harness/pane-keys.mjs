@@ -9,7 +9,7 @@
  * Run against the debug fixture:
  *   node tools\harness\pane-keys.mjs
  */
-import { open, wait } from "./xlide-api.mjs";
+import { open, wait, waitFor } from "./xlide-api.mjs";
 const api = await open();
 const project = await api.project();
 const id = project.projectId;
@@ -246,6 +246,147 @@ const stream = await ask(`(async () => {
 check("Tests: 200 results streamed in are not 200 rebuilds, and the finished picture is drawn at once",
   stream.during <= 2 && stream.atEnd === stream.during + 1 && stream.after === stream.atEnd && stream.rows === 200 && /^200 passed/.test(stream.summary),
   JSON.stringify(stream));
+
+/* ---- Tests: the tag filter's Clear leaves the keyboard in the list ---- */
+// Clear takes itself away, since with nothing chosen there is nothing to clear. The focus it
+// held fell to the page, where Escape closed nothing.
+const tagged = await ask(`(async () => {
+  const bridge = window.xlideBridge;
+  const row = (at, tags) => ({ id: "Tag" + at, file: "Stream.xlsm", module: "TagSuite", procedure: "Test" + at, line: 3 + at, status: "none",
+    message: null, durationMs: 0, output: [], tags, owner: null, requirement: null, timeoutMs: null, expectedError: null });
+  bridge.testsChanged({ support: "installed", running: false, currentTest: null, ranAt: null,
+    files: [{ file: "Stream.xlsm", support: "installed", tests: 3 }], rows: [row(0, ["fast"]), row(1, ["slow"]), row(2, [])] });
+  await new Promise((later) => setTimeout(later, 150));
+  const button = document.querySelector("#tests-tags");
+  const popup = button.parentElement.querySelector(".tag-select-popup");
+  button.click();
+  const box = popup.querySelector('input[data-tag="fast"]');
+  box.click();
+  await new Promise((later) => setTimeout(later, 150));
+  const clear = popup.querySelector(".tag-select-clear");
+  clear?.focus();
+  clear?.click();
+  await new Promise((later) => setTimeout(later, 150));
+  const inside = popup.contains(document.activeElement);
+  const cleared = popup.querySelector(".tag-select-clear") === null && !popup.querySelector("input:checked");
+  (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  return JSON.stringify({ hadClear: !!clear, cleared, inside, shut: popup.hidden, onButton: document.activeElement === button });
+})()`);
+check("Tests: the tag filter's Clear leaves the focus in the list, and Escape then closes it onto its button",
+  tagged.hadClear && tagged.cleared && tagged.inside && tagged.shut && tagged.onButton, JSON.stringify(tagged));
+
+/* ---- Tests and Locals: a redraw gives the focus back to the control it was on ---- */
+// Both lists are rebuilt whole on every picture. Run pressed by key on one test, or a row
+// expanded by key, left the focus on the page and the next Tab at the top.
+const refocused = await ask(`(async () => {
+  const bridge = window.xlideBridge;
+  const row = (at, status) => ({ id: "Keep" + at, file: "Stream.xlsm", module: "KeepSuite", procedure: "Test" + at, line: 3 + at, status,
+    message: null, durationMs: 0, output: [], tags: [], owner: null, requirement: null, timeoutMs: null, expectedError: null });
+  const picture = (status) => ({ support: "installed", running: false, currentTest: null, ranAt: null,
+    files: [{ file: "Stream.xlsm", support: "installed", tests: 3 }], rows: [row(0, "none"), row(1, status), row(2, "none")] });
+  bridge.testsChanged(picture("none"));
+  await new Promise((later) => setTimeout(later, 150));
+  const run = () => document.querySelector('#tests-list [data-test="stream.xlsm!keep1"] .codicon-play');
+  const first = run();
+  first?.focus();
+  bridge.testsChanged(picture("passed"));
+  await new Promise((later) => setTimeout(later, 150));
+  const tests = { had: !!first, redrawn: run() !== first, kept: document.activeElement === run() };
+
+  document.querySelector('.panel-tab[data-panel="locals"]')?.click();
+  await new Promise((later) => setTimeout(later, 300));
+  const shell = bridge.shell;
+  const locals = (expanded) => [{ expression: "book", value: "", kind: "Workbook", depth: 0, expandable: true, expanded },
+    { expression: "count", value: "3", kind: "Long", depth: 0 }];
+  shell.setLocals(true, "Keep.Proc", locals(false));
+  const twisty = () => document.querySelector(".locals-toggle");
+  const before = twisty();
+  before?.focus();
+  shell.setLocals(true, "Keep.Proc", locals(true));
+  const local = { had: !!before, redrawn: twisty() !== before, kept: document.activeElement === twisty(),
+    expanded: twisty()?.getAttribute("aria-expanded") };
+  shell.setLocals(false, null, []);
+  document.querySelector('.panel-tab[data-panel="tests"]')?.click();
+  return JSON.stringify({ tests, local });
+})()`);
+check("Tests: a repaint leaves the focus on the Run button of the test it was on",
+  refocused.tests.had && refocused.tests.redrawn && refocused.tests.kept, JSON.stringify(refocused.tests));
+check("Locals: a redraw leaves the focus on the twisty of the row it was on",
+  refocused.local.had && refocused.local.redrawn && refocused.local.kept && refocused.local.expanded === "true", JSON.stringify(refocused.local));
+
+/* ---- Problems: a menu that waited on the host does not open on a pointer that moved on ---- */
+// The row's fixes are asked of the host before the menu opens. A press in that time means the
+// developer went on to something else, and the menu arrived at the old point all the same.
+const flawed = `Flawed${process.pid}`;
+await api.component("add", { kind: "module", name: flawed, project: id });
+await wait(1200);
+await api.writeModule(flawed, "Option Explicit\r\n\r\nPublic Sub Unused()\r\n    Dim never As Long\r\nEnd Sub\r\n", id);
+await show("problems");
+try {
+  await waitFor("a finding in the new module", async () =>
+    (await ask(`document.querySelectorAll('[data-line][data-code][data-module-name="${flawed}"]').length`)) > 0, { budgetMs: 20000 });
+  const late = await ask(`(async () => {
+    const handlers = window.xlideBridge.shell.handlers;
+    const real = handlers.quickFixesFor;
+    let answer = null;
+    handlers.quickFixesFor = () => new Promise((resolve) => { answer = () => resolve([]); });
+    const row = document.querySelector('[data-line][data-code][data-module-name="${flawed}"]');
+    const menus = () => document.querySelectorAll(".menu-dropdown").length;
+    const rightClick = () => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 320, clientY: 520 }));
+    const settle = () => new Promise((later) => setTimeout(later, 120));
+    try {
+      rightClick();
+      await settle();
+      const waiting = menus();
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      answer?.();
+      await settle();
+      const afterPress = menus();
+      rightClick();
+      await settle();
+      answer?.();
+      await settle();
+      const undisturbed = menus();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await settle();
+      return JSON.stringify({ waiting, afterPress, undisturbed, left: menus() });
+    } finally {
+      handlers.quickFixesFor = real;
+    }
+  })()`);
+  check("Problems: a menu whose fixes answered after a press elsewhere does not open, and an undisturbed one does",
+    late.waiting === 0 && late.afterPress === 0 && late.undisturbed === 1 && late.left === 0, JSON.stringify(late));
+} finally {
+  await api.component("remove", { name: flawed, project: id }).catch(() => {});
+  await wait(800);
+}
+
+/* ---- Bookmarks: a removed module takes its marks with it ---- */
+// A closed TAB keeps its marks, held until it is opened again. A module removed, renamed, or
+// closed with its file left the same held marks listed, under no project, and a row went to
+// whichever open project had a module of that name.
+const marked = `Marked${process.pid}`;
+await api.component("add", { kind: "module", name: marked, project: id });
+await wait(1200);
+await api.writeModule(marked, "Option Explicit\r\n\r\nPublic Sub Kept()\r\nEnd Sub\r\n", id);
+await api.pane("open", { module: marked, project: id });
+await wait(800);
+await api.caret(3, { module: marked, project: id });
+await wait(300);
+await api.act("toolbar", { command: "xlide.bookmark.toggle" });
+await wait(400);
+const marksOf = async () => ((await api.ui()).bookmarksPane?.rows ?? []).filter((one) => one.module === marked).length;
+const whileOpen = await marksOf();
+await api.pane("close", { module: marked, project: id, answer: "discard" }).catch(() => {});
+await wait(800);
+const tabClosed = await marksOf();
+await api.component("remove", { name: marked, project: id });
+await wait(1500);
+const removed = await marksOf();
+check("Bookmarks: a closed tab keeps its mark, and a removed module takes it away",
+  whileOpen === 1 && tabClosed === 1 && removed === 0, JSON.stringify({ whileOpen, tabClosed, removed }));
+
 // The host's own picture back: showing the pane asks for it.
 await show("bookmarks");
 await show("tests");
