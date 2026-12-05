@@ -106,16 +106,61 @@ try {
   const face = await centre('#toolbar [data-group="bookmarks"]');
   check("the strip draws a Bookmarks group button", face !== null);
   await wait(300);
-  const at = await centre('#toolbar [data-group="bookmarks"]');
+  let at = await centre('#toolbar [data-group="bookmarks"]');
   const flyout = () => js(`(() => { const f = document.querySelector('.toolbar-flyout[data-group="bookmarks"]');
     return f ? [...f.querySelectorAll('.menu-item')].map((r) => r.dataset.command) : null; })()`);
+
+  /*
+   * WHAT CLOSES A GROUP WITHOUT A PRESS is the window being resized or losing the focus, the
+   * strip sliding, and the strip being rebuilt. All four are right, and all four can come from
+   * outside this suite: the display changes size when a remote session connects, and the host's
+   * frame is resized with it. One arriving while the pointer rests leaves the rows shut, and this
+   * check went red twice in thirty runs with nothing to say why. So the page notes each one, a
+   * rest that was disturbed is taken again, and a rest that fails undisturbed says what was under
+   * the pointer.
+   */
+  await js(`(() => {
+    if (window.__groupClosers) { return true; }
+    const seen = window.__groupClosers = [];
+    window.addEventListener("resize", () => seen.push("the window was resized"));
+    window.addEventListener("blur", () => seen.push("the window lost the focus"));
+    document.addEventListener("scroll", (event) => {
+      if (event.target instanceof Element && event.target.classList.contains("toolbar-strip")) { seen.push("the strip slid"); }
+    }, true);
+    new MutationObserver(() => seen.push("the strip was rebuilt")).observe(document.querySelector("#toolbar"), { childList: true });
+    return true;
+  })()`);
+  const closers = () => js("window.__groupClosers.splice(0)");
+  const under = async () => (await cdp("Runtime.callFunctionOn", {
+    objectId: pageGlobal,
+    functionDeclaration: `function (x, y) {
+      const e = document.elementFromPoint(x, y);
+      const button = e ? e.closest("button") : null;
+      return { under: button ? (button.dataset.group || button.dataset.command || button.id) : (e ? e.nodeName : null),
+        disabled: button ? button.disabled : null, focus: document.hasFocus() };
+    }`,
+    arguments: [{ value: at.x }, { value: at.y }],
+    returnByValue: true,
+  })).result.value;
+  const rest = async () => {
+    await closers();
+    await move(at.x, at.y); await wait(400);
+    return { rows: await flyout(), disturbed: await closers() };
+  };
 
   await away(); await wait(400);
   await move(at.x, at.y); await wait(50); await away(); await wait(400);
   check("a pointer crossing the button does not open the group", (await flyout()) === null);
 
-  await move(at.x, at.y); await wait(400);
-  check("resting on it opens its four rows", (await flyout())?.length === 4, JSON.stringify(await flyout()));
+  let rested = await rest();
+  if (rested.rows === null && rested.disturbed.length > 0) {
+    console.log(`  (${rested.disturbed.join(", ")} while the pointer rested; resting again)`);
+    await away(); await wait(600);
+    at = await centre('#toolbar [data-group="bookmarks"]');
+    rested = await rest();
+  }
+  check("resting on it opens its four rows", rested.rows?.length === 4,
+    JSON.stringify({ rows: rested.rows, disturbed: rested.disturbed, ...(await under()) }));
 
   await api.caret(3, { module: "Helper", project: DEBUG }); await wait(300);
   await away(); await wait(500);
