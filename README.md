@@ -26,11 +26,18 @@ Thank you to our beta testers for trying xlide, reporting issues, and helping im
 The Visual Basic Editor has looked the same since 1998. One module on screen at a time, a find
 dialog that covers the code you are searching, less than helpful (or missing) completions, and no idea that
 anything is wrong until you press F5 and it stops. xlide replaces that surface with Monaco, the
-editor behind VS Code, running inside the VBE itself. Your workbooks stay where they are, your
+editor behind VS Code, running inside the VBE itself. Your files stay where they are, your
 macros run the way they always did, and F5, F8, and break mode behave exactly as before.
 
 It installs in one double click, for your account only, with no administrator rights and nothing to
 install first.
+
+## Where it runs
+
+Excel, Word, PowerPoint and Access, in Microsoft 365 on 64-bit Windows, with 64-bit or 32-bit
+Office. The four share one VBA editor, so one install covers all of them, and your settings and
+layout carry from one to the next. The pictures on this page were taken in Excel; press Alt+F11 in
+Word, PowerPoint or Access and the same editor opens there.
 
 ## What it is
 
@@ -45,7 +52,7 @@ The analysis comes from a VBA analyzer validated against the real compiler over 
 thousands of modules, and it runs in its own process. That matters because the VBE is single
 threaded and owns the thread you type on: a project large enough to take seconds to analyse cannot
 stall your typing if the analysis is not happening there. The add-in is compiled ahead of time to
-native code, so Excel never loads a .NET runtime on its account.
+native code, so Office never loads a .NET runtime on its account.
 
 ## What you get
 
@@ -65,7 +72,7 @@ native code, so Excel never loads a .NET runtime on its account.
   appears over the region under the pointer. Pane activation, placement, sizes, editor splits,
   and window bounds persist across Office restarts and are shared across hosts through the
   [per-user preference store](docs/user-preferences.md).
-- Search as one floating widget, scoped to the module, the workbook, or every open workbook. Find
+- Search as one floating widget, scoped to the module, the project, or every open project. Find
   All lists every match with a preview, and Replace All applies as a single edit that one undo
   reverts.
 - Locals and Watch track the debugger through every step, with breakpoints, Run to Cursor, Set Next
@@ -77,8 +84,8 @@ native code, so Excel never loads a .NET runtime on its account.
   `'@DefaultMember`, `'@Enumerator`, `'@ExcelHotkey("D")` and the rest of the Rubberduck set are
   read from the code, the drift from what the saved module carries is filed in the Problems pane,
   and saving the workbook writes them - the one thing in the VBE nothing else can set.
-- A project explorer rooted at each open workbook, with project-qualified addressing, so two
-  workbooks can both hold a Module1 and xlide knows which one you mean. A second layout groups
+- A project explorer rooted at each open file, with project-qualified addressing, so two
+  files can both hold a Module1 and xlide knows which one you mean. A second layout groups
   modules into folders by the `'@Folder("Parent.Child")` comment at the top of each one, the
   Rubberduck convention, so a project organised there is organised here without editing a line.
 - The procedure the caret is in, on the status bar beside the module name and marked in the
@@ -134,10 +141,10 @@ it, because it carries no code signature.
 The one installer serves 64-bit and 32-bit Office on 64-bit Windows. You do not need to know which
 you have.
 
-Close Excel first. If it is open, the installer says so and waits; it continues on its own when
-Excel closes, or force closes it if you ask.
+Close Excel, Word, PowerPoint and Access first. If one is open, the installer says so and waits;
+it continues on its own when they have closed, or force closes them if you ask.
 
-Then start Excel and press Alt+F11.
+Then start any of the four and press Alt+F11.
 
 ## Updating
 
@@ -145,7 +152,7 @@ The editor checks for a newer release once per Office session, a few seconds aft
 offers it in a dialog: what changed, Install now, Release notes, Skip this version, Not now.
 Install downloads `xlide-setup.exe` from this repository's releases, checks its length and SHA-256
 against the digest GitHub published for that file, and starts it. The installer then waits in its
-own window; save your work and close Excel, and it installs. The next time you open the editor it
+own window; save your work and close Office, and it installs. The next time you open the editor it
 is the new build.
 
 Check for updates is also on the wrench menu and in About xlide. The check on open can be turned
@@ -158,7 +165,7 @@ Settings, then Apps, then Installed apps. Find xlide and choose Uninstall. You c
 kept so that removing xlide never depends on still having the download.
 
 Removal takes out the program files, the per-user registration, and xlide's own logs and cache.
-Your VBA is untouched throughout: it lives in your workbooks and xlide never writes to them.
+Your VBA is untouched throughout: it lives in your Office files and xlide never writes to them.
 
 One thing to expect afterwards. xlide hides the VBE's own tool windows while it is covering the
 screen, and the editor remembers the window layout it was last left with. So the first time you open
@@ -170,7 +177,8 @@ Project Explorer, Properties Window, Immediate Window, Locals Window, and Watch 
 # For developers
 
 Everything below this line is about working on xlide. None of it is needed to use it. If you
-installed from the release, you are done: start Excel and press Alt+F11.
+installed from the release, you are done: start Excel, Word, PowerPoint or Access and press
+Alt+F11.
 
 ## Building from source
 
