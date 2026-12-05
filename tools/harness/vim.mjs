@@ -261,6 +261,17 @@ try {
   check("Ctrl+D scrolls down, caret with it", (await caret())[0] > 1, said(await caret()));
   await keys.press("u", { ctrl: true });
   check("Ctrl+U scrolls back", (await caret())[0] === 1, said(await caret()));
+
+  // An editor one line high, which a small window with its panes open leaves. Half of one line
+  // was no line, and this suite's own Ctrl+D check went red on the first run in such a window.
+  await ask(`(() => { const e = ${EDITOR}; e.layout({ width: e.getLayoutInfo().width, height: 24 }); e.setScrollTop(0); return true; })()`);
+  await placeCaret(1);
+  const oneLine = await ask(`(() => { const r = ${EDITOR}.getVisibleRanges()[0]; return r.endLineNumber - r.startLineNumber + 1; })()`);
+  await keys.press("d", { ctrl: true });
+  check("Ctrl+D moves a line when one line is all the editor shows", oneLine === 1 && (await caret())[0] === 2, `${oneLine} line(s) on screen, caret ${said(await caret())}`);
+  await keys.press("u", { ctrl: true });
+  check("and Ctrl+U moves it back", (await caret())[0] === 1, said(await caret()));
+  await ask(`(() => { ${EDITOR}.layout(); return true; })()`);
   await placeCaret(6, 5);
   await keys.press("a", { ctrl: true });
   const all = await ask(`(() => { const s = ${EDITOR}.getSelection(); return [s.startLineNumber, s.endLineNumber]; })()`);

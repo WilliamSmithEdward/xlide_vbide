@@ -92,6 +92,8 @@ interface VimAdapter {
   attach(): void;
   dispose(): void;
   dispatch(signal: string, ...args: unknown[]): void;
+  /** Where the editor is scrolled to, in lines: `clientHeight` is the number on screen. */
+  getScrollInfo(): { left: number; top: number; height: number; clientHeight: number };
   /** `>>` and `<<`, one line at a time; `line` counts from zero. */
   indentLine(line: number, indentRight?: boolean): void;
   on(event: "vim-mode-change", handler: (event: { mode: string; subMode?: string }) => void): void;
@@ -369,6 +371,16 @@ export class VimModeController {
         return;
       }
       dispatch(signal, ...args);
+    };
+
+    // Ctrl+D and Ctrl+U move half the lines on screen, and the library counts whole lines: an
+    // editor one line high, as a small window with its panes open leaves it, made that half a
+    // line and the caret stayed put. Vim's own floor is one line, so two lines is the least the
+    // keymap is told.
+    const scrollInfo = adapter.getScrollInfo.bind(adapter);
+    adapter.getScrollInfo = () => {
+      const info = scrollInfo();
+      return { ...info, clientHeight: Math.max(2, info.clientHeight) };
     };
 
     // The library's own indent throws on a line that is off the indent stops, and the keys then
