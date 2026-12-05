@@ -540,8 +540,19 @@ Check 'keep=1 protects a dialog the caller meant to open' {
     # the point - and the first cut checked for it synchronously, which is too early to see a
     # dialog that has not appeared yet, so it protected nothing (2026-08-06).
     try { Invoke-RestMethod "$api/command?name=references&keep=1" -Method Post -TimeoutSec 12 | Out-Null } catch { }
-    Start-Sleep -Seconds 3
-    $opened = @((Invoke-RestMethod "$api/dialogs" -TimeoutSec 8).dialogs).Count -ge 1
+
+    # Waited for, not slept for. The command is posted, and on a hosted runner the dialog has
+    # taken three seconds to stand: a single read after a fixed three-second sleep met it a
+    # moment early and called a kept dialog unopened (2026-12-05, the 32-bit Office job).
+    $opened = $false
+    $deadline = (Get-Date).AddSeconds(15)
+    do {
+        Start-Sleep -Milliseconds 500
+        $opened = @((Invoke-RestMethod "$api/dialogs" -TimeoutSec 8).dialogs).Count -ge 1
+    } while (-not $opened -and (Get-Date) -lt $deadline)
+
+    # Long enough standing for a guard that was going to clear it to have done so.
+    Start-Sleep -Seconds 2
 
     1..4 | ForEach-Object { try { Invoke-RestMethod "$api/state" -TimeoutSec 8 | Out-Null } catch { } }
     Start-Sleep -Milliseconds 1500
