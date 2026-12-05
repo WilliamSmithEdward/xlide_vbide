@@ -388,6 +388,8 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
     row; a press on one leaves the focus where it was; a row run from the keyboard hands the
     focus back to the face. A row no longer carries a tooltip repeating its caption and key,
     which opened over the row beneath.
+  - The stopped set's rows close when the break ends (2026-12-04). Opened at a break, they
+    stayed under the greyed face after the run was over, each one a press into silence.
 - **A dialog opened with `keep=1` is not claimed by the request before it** (2026-12-04). Every
   api request leaves a watch that owns what appears for the next two seconds. On a slow hosted
   runner the watch of the previous request saw a References dialog first, claimed it as raised,
