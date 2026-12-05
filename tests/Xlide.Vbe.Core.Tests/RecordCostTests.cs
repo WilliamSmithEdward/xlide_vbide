@@ -95,20 +95,31 @@ public sealed class RecordCostTests
             log.Close(null, Noon.AddMinutes(round).AddSeconds(1));
         }
 
-        var late = Stopwatch.StartNew();
-        for (var at = 0; at < 20; at++)
+        // THE BEST OF THREE, because the late figure is one stopwatch window on a shared machine
+        // and a pause inside it is not the code: a hosted runner answered 2.8 ms at the start and
+        // 59.2 ms late, once, on a commit that had not touched the log (2026-12-04), and twelve
+        // runs here never came near. A pause only ever adds, so the least of three windows is the
+        // work. A cost that really grows with the history is in all three.
+        var late = double.MaxValue;
+        for (var sample = 0; sample < 3; sample++)
         {
-            log.Record("M", ChangeKind.Written, text, $"{text}late{at}", "claude", Noon.AddHours(9).AddSeconds(at));
-        }
+            var window = Stopwatch.StartNew();
+            for (var at = 0; at < 20; at++)
+            {
+                log.Record("M", ChangeKind.Written, text, $"{text}late{sample}x{at}", "claude",
+                    Noon.AddHours(9 + sample).AddSeconds(at));
+            }
 
-        late.Stop();
+            window.Stop();
+            late = Math.Min(late, window.Elapsed.TotalMilliseconds);
+        }
 
         // Generous, because these are milliseconds on a shared machine. What it refuses is the
         // late writes costing several times the early ones, which is what growth with history
         // would look like.
         Assert.True(
-            late.Elapsed.TotalMilliseconds < Math.Max(50, early.Elapsed.TotalMilliseconds * 6),
+            late < Math.Max(50, early.Elapsed.TotalMilliseconds * 6),
             $"twenty writes cost {early.Elapsed.TotalMilliseconds:F1} ms at the start and "
-            + $"{late.Elapsed.TotalMilliseconds:F1} ms after 200 rounds");
+            + $"{late:F1} ms after 200 rounds, the best of three");
     }
 }
