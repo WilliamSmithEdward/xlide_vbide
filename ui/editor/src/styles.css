@@ -1169,6 +1169,15 @@ span.prop-value.readonly {
   background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.15));
 }
 
+/* A procedure's row is laid out when it comes near the screen, not when it is drawn. A module of
+   7,200 procedures is 7,200 rows, a handful of them visible, and laying every one out was half
+   of what a switch to that module's tab cost. The size is the row's own until it has been seen
+   once: one line of text, which is what the row holds inside its padding. */
+.tree-proc {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1lh;
+}
+
 /* Two states, deliberately distinct: selected is what a click chose and the properties panel
    follows; active is the module whose code the editor is showing. */
 

@@ -904,9 +904,54 @@ export class Explorer {
         && this.currentProcedure.name === next.name
         && this.markedRow(this.currentProcedure) === this.markedRow(next));
     this.currentProcedure = next;
-    if (!same) {
+    if (!same && !this.moveMark(next)) {
       this.render();
     }
+  }
+
+  /**
+   * Moves the caret's mark from one drawn row to another, and says whether the rows on screen
+   * could carry it.
+   *
+   * THE MARK IS TWO ATTRIBUTES ON ONE ROW, and redrawing the tree to move it rebuilt every row
+   * there is. In a module of 7,200 procedures that was 130 to 175 ms inside every caret move
+   * that crossed into another procedure, on the thread the typing is on. Nothing else about the
+   * tree changes with the caret, so the old row gives the mark up and the new one takes it.
+   *
+   * False when the module's rows are drawn and none of them is the one, which the render that
+   * follows settles the way it always did.
+   */
+  private moveMark(next: { module: string; project: string | null; name: string; line: number } | null): boolean {
+    const line = next === null ? null : this.markedRow(next);
+    let target: HTMLElement | null = null;
+    if (next !== null && line !== null) {
+      for (const row of this.root.querySelectorAll<HTMLElement>(`.tree-proc[data-proc-line="${line}"]`)) {
+        if (row.dataset.procModule === next.module
+          && (next.project === null || row.dataset.procProject === next.project)) {
+          target = row;
+          break;
+        }
+      }
+
+      // The module's rows are on screen and this one is not among them: not ours to guess at.
+      if (target === null && this.expandedModule === next.module) {
+        return false;
+      }
+    }
+
+    for (const row of this.root.querySelectorAll<HTMLElement>(".tree-proc.current")) {
+      if (row !== target) {
+        row.classList.remove("current");
+        row.removeAttribute("aria-current");
+      }
+    }
+
+    if (target !== null) {
+      target.classList.add("current");
+      // The mark is a colour, and a colour alone says nothing to a reader without one.
+      target.setAttribute("aria-current", "location");
+    }
+    return true;
   }
 
   /** The line of the outline row the mark sits on, resolved the same way the render resolves it. */
@@ -1076,14 +1121,17 @@ export class Explorer {
   private render(): void {
     // Rebuilding the rows resets the scroll; a redraw must not read as a jump.
     const scrollTop = this.root.scrollTop;
-    this.root.replaceChildren();
+
+    // Built off the page and put in at once: a row appended to the live tree is a row the
+    // browser has to account for before the next one is made.
+    this.rows = document.createDocumentFragment();
 
     const view = currentSettings().explorerView;
     this.drawnView = view;
 
     for (const project of this.projects) {
       const isOpen = !project.locked && (this.expandedProjects.get(project.name) ?? false);
-      this.root.appendChild(this.projectRow(project, isOpen));
+      this.rows.appendChild(this.projectRow(project, isOpen));
 
       if (!isOpen) {
         continue;
@@ -1099,14 +1147,21 @@ export class Explorer {
       }
     }
 
-    this.root.scrollTop = scrollTop;
+    this.root.replaceChildren(this.rows);
+    this.rows = document.createDocumentFragment();
+    if (scrollTop !== 0) {
+      this.root.scrollTop = scrollTop;
+    }
   }
+
+  /** Where a render's rows are gathered before they go into the tree. */
+  private rows: DocumentFragment = document.createDocumentFragment();
 
   /** A folder's contents: its folders first, then its modules, each one level deeper. */
   private renderFolder(node: FolderNode<ExplorerComponent>, project: string, depth: number): void {
     for (const folder of node.folders) {
       const isOpen = this.isFolderExpanded(project, folder.path);
-      this.root.appendChild(this.folderRow(folder, project, depth, isOpen));
+      this.rows.appendChild(this.folderRow(folder, project, depth, isOpen));
       if (isOpen) {
         this.renderFolder(folder, project, depth + 1);
       }
@@ -1119,7 +1174,7 @@ export class Explorer {
 
   /** A module's row, and the rows under it when it is the unfolded one. */
   private renderModule(component: ExplorerComponent, project: string, depth: number): void {
-    this.root.appendChild(this.item(component, project, depth));
+    this.rows.appendChild(this.item(component, project, depth));
 
     // The unfolded module is one (name, project) pair, so a shared name unfolds only in
     // the project whose row was opened.
@@ -1134,7 +1189,7 @@ export class Explorer {
     // so it sits above them: the design comes before the code that answers it, and a fixed
     // position means the row never moves as procedures are added and renamed.
     if (component.kind === ComponentKind.Form) {
-      this.root.appendChild(this.designerRow(component.name, project, depth));
+      this.rows.appendChild(this.designerRow(component.name, project, depth));
     }
 
     // The caret's mark, on one row: the one markedRow resolves for the module the caret is in.
@@ -1146,7 +1201,7 @@ export class Explorer {
 
     for (const procedure of orderMembers(this.outlines.get(problemCountKey(project, component.name)) ?? [], currentSettings().explorerSort)) {
       const isCurrent = marked !== null && procedure.line === marked && procedure.name === current!.name;
-      this.root.appendChild(this.procedureRow(component.name, procedure, project, depth, isCurrent));
+      this.rows.appendChild(this.procedureRow(component.name, procedure, project, depth, isCurrent));
     }
   }
 

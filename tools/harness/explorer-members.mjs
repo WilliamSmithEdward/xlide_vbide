@@ -86,6 +86,36 @@ try {
       "codicon-symbol-method", "codicon-symbol-property", "codicon-symbol-property"]),
     JSON.stringify(glyphs));
 
+  // ---- the caret's mark moves; the rows stay -----------------------------------------------
+  // A caret that crosses into another procedure moves one mark. It used to redraw every row of
+  // the tree, which in a module of thousands of procedures stalled each such move. The rows are
+  // stamped, the caret is walked through three procedures, and the stamps must still be there.
+  const walk = await api.ask(`(async () => {
+    const editor = window.xlideBridge.workspace.activeEditor();
+    const mine = () => [...document.querySelectorAll('.tree-proc')]
+      .filter((row) => row.dataset.procModule === ${JSON.stringify(NAME)});
+    for (const row of mine()) { row.dataset.witness = "kept"; }
+    const seen = [];
+    for (const name of ["Sub Apply", "Function Area", "Sub run"]) {
+      const row = mine().find((one) => one.textContent.trim() === name);
+      editor.setPosition({ lineNumber: Number(row.dataset.procLine) + 1, column: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const marked = [...document.querySelectorAll('.tree-proc.current')];
+      seen.push({
+        name, marked: marked.map((one) => one.textContent.trim()),
+        current: [...document.querySelectorAll('.tree-proc[aria-current]')].map((one) => one.textContent.trim()),
+        kept: mine().filter((one) => one.dataset.witness === "kept").length, rows: mine().length,
+      });
+    }
+    return JSON.stringify(seen);
+  })()`);
+  const steps = typeof walk === "string" ? JSON.parse(walk) : walk ?? [];
+  check("the caret's procedure is the one row marked, and the one a reader is told is current",
+    steps.length === 3 && steps.every((step) => step.marked.join() === step.name && step.current.join() === step.name),
+    JSON.stringify(steps));
+  check("moving the mark keeps the rows that were drawn",
+    steps.length === 3 && steps.every((step) => step.rows === 7 && step.kept === 7), JSON.stringify(steps));
+
   // ---- a sheet's tab name beside its code name (#98) --------------------------------------
   // Renamed through Excel, the way a developer renames a tab, and read after a return to the
   // editor, which is the only moment the tree re-reads the names.
