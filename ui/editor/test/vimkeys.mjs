@@ -23,7 +23,7 @@ await build({
   platform: "node",
   logLevel: "silent",
 });
-const { routeVimKey } = await import(pathToFileURL(outfile).href);
+const { routeVimKey, shiftedIndentation } = await import(pathToFileURL(outfile).href);
 
 const normal = { insertMode: false, altGraphCharacter: null };
 const insert = { insertMode: true, altGraphCharacter: null };
@@ -82,6 +82,44 @@ check("AltGr held over a key that types nothing is judged as the chord it is", (
   const held = { insertMode: false, altGraphCharacter: "ArrowLeft" };
   assert.equal(routeVimKey("Ctrl-Alt-Left", held), null);
   assert.equal(routeVimKey("Ctrl-d", { insertMode: false, altGraphCharacter: "Dead" }), "Ctrl-d");
+});
+
+// ---- what >> and << leave a line's indentation as ----
+const four = { tabSize: 4, indentSize: 4, insertSpaces: true };
+const three = { tabSize: 3, indentSize: 3, insertSpaces: true };
+const tabs = { tabSize: 4, indentSize: 4, insertSpaces: false };
+
+check("a line on an indent stop moves by one indent", () => {
+  assert.equal(shiftedIndentation("    alpha = 1", true, four), "        ");
+  assert.equal(shiftedIndentation("        alpha = 1", false, four), "    ");
+  assert.equal(shiftedIndentation("alpha = 1", true, four), "    ");
+});
+
+check("a line off the stops moves to the next one, or the one before", () => {
+  // Four spaces under an indent size of three: the case the editor's own command threw on.
+  assert.equal(shiftedIndentation("    alpha = 1", true, three), "      ");
+  assert.equal(shiftedIndentation("    alpha = 1", false, three), "   ");
+  // A continuation line aligned under an argument.
+  assert.equal(shiftedIndentation("         second, _", true, four), "            ");
+  assert.equal(shiftedIndentation("         second, _", false, four), "        ");
+});
+
+check("a line with nothing to give up, and an empty one, stay as they are", () => {
+  assert.equal(shiftedIndentation("alpha = 1", false, four), null);
+  assert.equal(shiftedIndentation("", true, four), null);
+  assert.equal(shiftedIndentation("", false, four), null);
+});
+
+check("a line of whitespace alone is still indentation", () => {
+  assert.equal(shiftedIndentation("  ", true, four), "    ");
+  assert.equal(shiftedIndentation("  ", false, four), "");
+});
+
+check("tabs count to their stop, and are written when the editor writes tabs", () => {
+  assert.equal(shiftedIndentation("\talpha", true, tabs), "\t\t");
+  assert.equal(shiftedIndentation("\t  alpha", false, tabs), "\t");
+  assert.equal(shiftedIndentation("\t  alpha", true, four), "        ");
+  assert.equal(shiftedIndentation("  \talpha", false, four), "");
 });
 
 let failed = 0;
