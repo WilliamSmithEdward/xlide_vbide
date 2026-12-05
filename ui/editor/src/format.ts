@@ -425,6 +425,31 @@ function marked(
 }
 
 /**
+ * Lines `first` to `last` of a module (counted from 1, both included) as Format Module would
+ * leave them, or null when there is nothing to take them from.
+ *
+ * FORMATTED IN THE MODULE, NOT ALONE. A selection's depth is decided above it: the Sub it is in,
+ * the If around it, the statement its first line continues. Formatted by themselves the lines
+ * began at the margin, so Format Selection on the body of a procedure pulled it out to column
+ * one. The whole module is formatted and the selection's lines are read out of the result, which
+ * works because the formatter answers one line for each line it is given.
+ */
+export function formatVbaLines(
+  text: string,
+  first: number,
+  last: number,
+  options: FormatOptions = DEFAULT_FORMAT_OPTIONS,
+): string[] | null {
+  const count = text.split(/\r?\n/).length;
+  const formatted = formatVba(text, options).split(/\r?\n/);
+  if (formatted.length !== count || first < 1 || last < first || last > count) {
+    return null;
+  }
+
+  return formatted.slice(first - 1, last);
+}
+
+/**
  * Registers formatting for VBA.
  *
  * Both a whole-document and a range provider, because the editor uses different ones for "format
@@ -454,7 +479,8 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
         model.getLineMaxColumn(range.endLineNumber));
 
       const text = model.getValueInRange(whole);
-      const formatted = formatVba(text, getOptions());
+      const lines = formatVbaLines(model.getValue(), range.startLineNumber, range.endLineNumber, getOptions());
+      const formatted = lines === null ? text : lines.join(model.getEOL());
 
       return marked(model, formatted === text ? [] : [{ range: whole, text: formatted }]);
     },

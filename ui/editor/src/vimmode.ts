@@ -108,7 +108,10 @@ interface VimLibrary {
   new (editor: Editor): VimAdapter;
   keyMap: Record<string, VimKeyMap | undefined>;
   commands: Record<string, ((cm: VimAdapter) => void) | undefined>;
-  Vim: { defineEx(name: string, prefix: string, run: (cm: VimAdapter) => void): void };
+  Vim: {
+    defineEx(name: string, prefix: string, run: (cm: VimAdapter) => void): void;
+    defineAction(name: string, run: (cm: VimAdapter, args: { position?: string }) => void): void;
+  };
 }
 
 const Vim = VimMode as unknown as VimLibrary;
@@ -174,6 +177,27 @@ function prepareLibrary(hooks: VimModeHooks): void {
   Vim.Vim.defineEx("quit", "q", () => hooks.closeTab(false));
   Vim.Vim.defineEx("wq", "wq", () => hooks.closeTab(true));
   Vim.Vim.defineEx("xit", "x", () => hooks.closeTab(true));
+
+  // `zt`, `zz` and `zb`. The keymap works a line number out and hands it to an adapter method
+  // that takes the words "top", "center" and "bottom", so none of the three moved anything.
+  Vim.Vim.defineAction("scrollToCursor", (cm, args) => scrollCaretLineTo(cm.editor, args.position));
+}
+
+/** Scrolls so the caret's line is the first on screen, the middle one or the last. */
+function scrollCaretLineTo(editor: Editor, position: string | undefined): void {
+  const line = editor.getPosition()?.lineNumber;
+  if (line === undefined) {
+    return;
+  }
+
+  const layout = editor.getLayoutInfo();
+  const height = layout.height - layout.horizontalScrollbarHeight;
+  const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
+  const top = editor.getTopForLineNumber(line);
+  const target = position === "top"
+    ? top
+    : position === "bottom" ? top + lineHeight - height : top + (lineHeight - height) / 2;
+  editor.setScrollTop(Math.max(0, target));
 }
 
 /**
