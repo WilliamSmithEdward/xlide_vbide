@@ -186,6 +186,11 @@ try {
   check("the caption is ours while stopped or just after",
     (await captionNow()).startsWith("XLIDE"), await captionNow());
 
+  // The stopped set's rows, opened at the break, go when the break does. They used to stay under
+  // a greyed face, where each was a press into silence.
+  const openedAtBreak = await api.ask(`(() => { const b = document.querySelector('#toolbar [data-group="stopped"]');
+    b.click(); return { live: b.disabled === false, open: document.querySelector('.toolbar-flyout[data-group="stopped"]') !== null }; })()`);
+
   for (let press = 1; press <= 3; press += 1) {
     await api.command("reset");
     await wait(900);
@@ -195,6 +200,10 @@ try {
 
   check("and it says design once the run is over",
     (await captionNow()).includes("[design]"), await captionNow());
+  if (openedAtBreak.live) {
+    check("the stopped rows opened at the break", openedAtBreak.open, JSON.stringify(openedAtBreak));
+    check("and they closed when the run ended", await api.ask(`document.querySelector('.toolbar-flyout') === null`));
+  }
   /* ---- Run runs the procedure the cursor is in ------------------------------------------- */
 
   /*

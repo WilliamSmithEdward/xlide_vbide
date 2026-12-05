@@ -20,7 +20,7 @@ import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
 import {
-  buildToolbar, openToolbarGroup, pressGroupedCommand, toolbarEntries, type ToolbarCommand,
+  buildToolbar, closeGroupIfDisabled, openToolbarGroup, pressGroupedCommand, toolbarEntries, type ToolbarCommand,
 } from "./toolbar.js";
 
 export type FindingSeverity = "error" | "warning" | "info" | "hint";
@@ -1342,6 +1342,9 @@ export class Shell {
     for (const button of this.toolbarRoot.querySelectorAll<HTMLButtonElement>("[data-needs-break]")) {
       button.disabled = !stopped;
     }
+
+    // Rows opened at a break do not outlive it.
+    closeGroupIfDisabled();
   }
 
   /**
