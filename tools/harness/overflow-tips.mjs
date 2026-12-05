@@ -121,6 +121,27 @@ try {
     squeezedBar.rows === 1 && squeezedBar.height === roomy.height,
     `${squeezedBar.rows} row(s), ${squeezedBar.height}px against ${roomy.height}px with room`);
 
+  // A long notice on the bar. Its text is one line and is cut, but a cut box still asks for
+  // its whole width when the page's one column is sized, and the column was `1fr`, which is
+  // never narrower than what is in it: the toolbar, the editor and the bar all grew past the
+  // window's edge for as long as the notice stood (seen at 624px, after a failed compile).
+  const noticed = await api.ask(`(() => {
+    const notice = document.getElementById("status-notice");
+    const was = { text: notice.textContent, shown: notice.classList.contains("visible") };
+    notice.textContent = "Compile error in Module1: " + "Expected: end of statement, and more of the same. ".repeat(6);
+    notice.classList.add("visible");
+    const shell = document.getElementById("shell").getBoundingClientRect();
+    const past = ["toolbar", "main", "status"].map((id) => [id, document.getElementById(id).getBoundingClientRect().right - shell.right])
+      .filter(([, by]) => by > 1).map(([id, by]) => id + " by " + Math.round(by) + "px");
+    const cut = notice.scrollWidth > notice.clientWidth;
+    notice.textContent = was.text;
+    notice.classList.toggle("visible", was.shown);
+    return { past, cut };
+  })()`);
+  check("a long notice is cut on the bar and pushes nothing past the window's edge",
+    noticed.past.length === 0 && noticed.cut === true,
+    noticed.past.length ? `past the edge: ${noticed.past.join(", ")}` : `cut=${noticed.cut}`);
+
   const other = await api.ask(foreign);
   check("a title somebody else wrote is left alone",
     other.title === "said by somebody else" && other.ours === false, JSON.stringify(other));
