@@ -25,8 +25,15 @@ const { check, done } = reporter();
 
 const squeeze = `(() => {
   document.getElementById("shell").style.right = Math.max(0, innerWidth - 620) + "px";
+  // The page keeps each dock's size inline, so what was there is kept to be put back: taking
+  // the property away left both docks at the stylesheet's default for the rest of the session.
+  window.__overflowTipsDocks = {};
   for (const id of ["dock-left", "dock-right"]) {
-    document.getElementById(id)?.style.setProperty("--dock-size", "150px");
+    const dock = document.getElementById(id);
+    if (dock) {
+      window.__overflowTipsDocks[id] = dock.style.getPropertyValue("--dock-size");
+      dock.style.setProperty("--dock-size", "150px");
+    }
   }
   window.dispatchEvent(new Event("resize"));
   return true;
@@ -34,9 +41,15 @@ const squeeze = `(() => {
 
 const release = `(() => {
   document.getElementById("shell").style.right = "";
-  for (const id of ["dock-left", "dock-right"]) {
-    document.getElementById(id)?.style.removeProperty("--dock-size");
+  for (const [id, was] of Object.entries(window.__overflowTipsDocks ?? {})) {
+    const dock = document.getElementById(id);
+    if (was) {
+      dock?.style.setProperty("--dock-size", was);
+    } else {
+      dock?.style.removeProperty("--dock-size");
+    }
   }
+  delete window.__overflowTipsDocks;
   window.dispatchEvent(new Event("resize"));
   return true;
 })()`;
