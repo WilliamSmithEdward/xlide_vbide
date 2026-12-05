@@ -15,10 +15,12 @@ namespace Xlide.Vbe.Shim.AddIn;
 /// api's `update` route; the network and file work runs off the host thread in
 /// <see cref="UpdateService"/> and every outcome crosses back here before anything is shown.
 ///
-/// The installer is the same executable a first install uses, started by hand or by this. It
-/// finds the Office host open, says so in its own window, and installs the moment the host
-/// closes - so the session's last act is to tell the developer that, and nothing here ever
-/// replaces a file the running library is loaded from.
+/// The installer is the same executable a first install uses, started by hand or by this.
+/// Started by hand it finds the Office host open, says so, and waits. Started by this it is
+/// told to close the Office applications itself and to open this one again when it is done:
+/// the download ends in a question, "any unsaved work may be lost, proceed?", and the
+/// installer runs only on a yes (#262). Nothing here ever replaces a file the running library
+/// is loaded from.
 /// </summary>
 internal sealed partial class AddInSession
 {
@@ -123,6 +125,9 @@ internal sealed partial class AddInSession
             case "install":
                 return BeginUpdateInstall();
 
+            case "proceed":
+                return ProceedWithUpdateInstall();
+
             case "skip":
                 return SkipOfferedUpdate();
 
@@ -147,15 +152,17 @@ internal sealed partial class AddInSession
 #endif
 
             default:
-                return $"'{action}' is not an update action; try check, install, skip, notes or cancel";
+                return $"'{action}' is not an update action; try check, install, proceed, skip, notes or cancel";
         }
     }
 
     private void BeginUpdateCheck(bool manual)
     {
-        if (_update.Phase is "checking" or "downloading")
+        if (_update.Phase is "checking" or "downloading" or "ready" or "launched")
         {
-            // One thing at a time. A check asked for by hand while one runs just shows it.
+            // One thing at a time. A check asked for by hand while one runs just shows it, and
+            // so does one asked for while a download waits on its question: Not now puts the
+            // question off, and Check for updates is how it is found again.
             if (manual)
             {
                 ShowUpdate(open: true);
@@ -248,9 +255,14 @@ internal sealed partial class AddInSession
             return "no release has been offered; check for updates first";
         }
 
-        if (_update.Phase is "checking" or "downloading" or "verified" or "launched")
+        if (_update.Phase is "checking" or "downloading" or "launched")
         {
             return $"an update is already {_update.Phase}";
+        }
+
+        if (_update.Phase == "ready")
+        {
+            return "the update is downloaded and waiting for an answer; proceed installs it";
         }
 
         if (_update.Phase == "upToDate")
@@ -321,10 +333,59 @@ internal sealed partial class AddInSession
                 return;
             }
 
-            surface?.RunOnHostThread(() => LaunchDownloadedInstaller(round, release, path));
+            surface?.RunOnHostThread(() => OfferDownloadedInstaller(round, release, path));
         });
 
         return null;
+    }
+
+    /// <summary>
+    /// The download is whole and verified, and nothing has been started. Installing closes
+    /// every Office application, so it waits here for the developer to say so: the dialog asks,
+    /// and <c>proceed</c> is the yes.
+    /// </summary>
+    private void OfferDownloadedInstaller(int round, Release release, string path)
+    {
+        if (round != _updateRound || _stopped)
+        {
+            return;
+        }
+
+        _update.Phase = "ready";
+        _update.Received = release.Installer.Size;
+        _update.Path = path;
+        Log.Info($"update: {path} verifies against the release's digest; waiting to be told to install");
+        ShowUpdate(open: true);
+    }
+
+    private string? ProceedWithUpdateInstall()
+    {
+        if (_update.Phase != "ready" || _update.Release is not { } release || _update.Path is not { } path)
+        {
+            return "no update is downloaded and waiting; install downloads one";
+        }
+
+        LaunchDownloadedInstaller(_updateRound, release, path);
+        return null;
+    }
+
+    /// <summary>
+    /// The file the application is opened on again after the install: the project on screen,
+    /// when it is a file on disk. A project never saved has none, and the application then
+    /// opens empty.
+    /// </summary>
+    private string? FileToReopen()
+    {
+        try
+        {
+            return _shownProject is { Length: > 0 } shown && Path.IsPathFullyQualified(shown) && File.Exists(shown)
+                ? shown
+                : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private void LaunchDownloadedInstaller(int round, Release release, string path)
@@ -334,16 +395,13 @@ internal sealed partial class AddInSession
             return;
         }
 
-        _update.Phase = "verified";
-        _update.Received = release.Installer.Size;
-        _update.Path = path;
-        ShowUpdate(open: false);
-        Log.Info($"update: {path} verifies against the release's digest");
+        var reopen = Environment.ProcessPath;
+        var reopenFile = FileToReopen();
 
         Process installer;
         try
         {
-            installer = UpdateService.Launch(path);
+            installer = UpdateService.Launch(path, reopen, reopenFile);
         }
         catch (Exception ex) when (ex is UpdateException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -353,10 +411,10 @@ internal sealed partial class AddInSession
 
         _update.Phase = "launched";
         _update.Pid = installer.Id;
-        Log.Info($"update: started the installer as process {installer.Id}; it installs when {HostDisplayName()} closes");
+        Log.Info($"update: started the installer as process {installer.Id}; it closes {HostDisplayName()}, installs, "
+                 + $"and opens {reopen ?? "nothing"} again" + (reopenFile is null ? string.Empty : $" on {reopenFile}"));
         ShowUpdate(open: true);
-        _editorSurface?.Hold($"xlide {release.Version} is ready to install. Save your work and close "
-            + $"{HostDisplayName()}; the installer finishes on its own.");
+        _editorSurface?.Hold($"Installing xlide {release.Version}. {HostDisplayName()} is about to close.");
 
         var surface = _editorSurface;
         _ = Task.Run(async () =>
@@ -377,7 +435,7 @@ internal sealed partial class AddInSession
             }
 
             // The installer ending while this session still runs means it did NOT install: an
-            // install ends with the host closed and this code never reached. So say so.
+            // install starts by closing the host, and this code is then never reached. So say so.
             surface?.RunOnHostThread(() =>
             {
                 if (round != _updateRound || _stopped)
