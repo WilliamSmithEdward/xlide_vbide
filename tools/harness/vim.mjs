@@ -52,7 +52,7 @@ const MODULE = [
   "End Sub",                            // 13
 ].join("\r\n");
 
-const switchWas = (await api.settings()).vimMode;
+const { vimMode: switchWas, formatIndentSize: indentWas } = await api.settings();
 const probeModule = scratchModule(api, project.projectId, probe);
 const page = await connectToEditorPage(devtoolsPort(api));
 const keys = pageKeyboard(page);
@@ -102,7 +102,9 @@ const projectFollows = (what) => waitFor(what, async () =>
 try {
   console.log("vim mode\n");
 
-  await api.settings({ vimMode: false });
+  // The indent checks below count columns, so the indent size is this suite's and not whatever
+  // the preferences happen to hold.
+  await api.settings({ vimMode: false, formatIndentSize: 4 });
   await api.component("add", { kind: "module", name: probe, project: project.projectId });
   await api.writeModule(probe, MODULE, project.projectId);
   await api.pane("open", { module: probe, project: project.projectId });
@@ -211,6 +213,21 @@ try {
   check(">> indents the line by the indent size", (await line(6)) === "        alpha = 1", said(await line(6)));
   await keys.type("<<");
   check("<< takes it back", (await line(6)) === "    alpha = 1", said(await line(6)));
+
+  // A line off the indent stops: four spaces under an indent size of three. The library's indent
+  // threw on such a line and the keys did nothing.
+  await api.settings({ formatIndentSize: 3 });
+  await waitFor("the editor to take the indent size", async () => (await ask(`${EDITOR}.getModel().getOptions().indentSize`)) === 3, { budgetMs: 5000 });
+  await placeCaret(6, 5);
+  await keys.type(">>");
+  check(">> moves a line that is off the stops to the next stop", (await line(6)) === "      alpha = 1", said(await line(6)));
+  await keys.type("<<");
+  check("<< moves it back by one stop", (await line(6)) === "   alpha = 1", said(await line(6)));
+  await keys.press("u");
+  await keys.press("u");
+  check("and u undoes each as one step", (await line(6)) === "    alpha = 1", said(await line(6)));
+  await api.settings({ formatIndentSize: 4 });
+  await waitFor("the indent size to go back", async () => (await ask(`${EDITOR}.getModel().getOptions().indentSize`)) === 4, { budgetMs: 5000 });
 
   // ---- a macro, whose "(recording)" note is the status bar's too ----
   await placeCaret(6, 5);
@@ -337,7 +354,7 @@ try {
 } finally {
   page.socket.close();
   await api.act("closeDialogs").catch(() => {});
-  await api.settings({ vimMode: switchWas }).catch((error) => console.log(`  (the switch was left as it was: ${error.message})`));
+  await api.settings({ vimMode: switchWas, formatIndentSize: indentWas }).catch((error) => console.log(`  (the switch was left as it was: ${error.message})`));
   await probeModule.dispose();
 }
 

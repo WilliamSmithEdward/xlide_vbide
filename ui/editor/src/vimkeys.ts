@@ -49,3 +49,44 @@ export function routeVimKey(key: string, context: VimKeyContext): string | null 
 
   return !context.insertMode && VIM_CTRL_KEYS.has(key) ? key : null;
 }
+
+/** How the editor indents, as its model says it. */
+export interface IndentOptions {
+  tabSize: number;
+  indentSize: number;
+  insertSpaces: boolean;
+}
+
+/**
+ * The leading whitespace `>>` or `<<` leaves a line with, or null when the line stays as it is.
+ *
+ * The library hands this to the editor's own shift command, built without the service that
+ * command asks for when a line does not sit on an indent stop. On such a line the command threw
+ * and the keys did nothing: a continuation line aligned under an argument, or any line once the
+ * indent size is not the one the text was written with. So the arithmetic is here. It is the
+ * editor's: a line moves to the next stop, or the one before, which for a line already on a stop
+ * is one indent.
+ *
+ * An empty line is left alone, as Vim leaves it; indenting one only writes trailing spaces.
+ */
+export function shiftedIndentation(lineText: string, right: boolean, options: IndentOptions): string | null {
+  const indentSize = Math.max(1, options.indentSize);
+  const tabSize = Math.max(1, options.tabSize);
+  const lead = /^[ \t]*/.exec(lineText)?.[0] ?? "";
+  if (lineText.length === 0 || (!right && lead.length === 0)) {
+    return null;
+  }
+
+  let column = 0;
+  for (const character of lead) {
+    column = character === "\t" ? column + tabSize - (column % tabSize) : column + 1;
+  }
+
+  const target = right
+    ? column + indentSize - (column % indentSize)
+    : Math.max(0, column - 1 - ((column - 1) % indentSize));
+  const text = options.insertSpaces
+    ? " ".repeat(target)
+    : "\t".repeat(Math.floor(target / tabSize)) + " ".repeat(target % tabSize);
+  return text === lead ? null : text;
+}

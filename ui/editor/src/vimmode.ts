@@ -16,7 +16,7 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { VimMode } from "monaco-vim";
-import { routeVimKey } from "./vimkeys.js";
+import { routeVimKey, shiftedIndentation } from "./vimkeys.js";
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
 
@@ -92,6 +92,8 @@ interface VimAdapter {
   attach(): void;
   dispose(): void;
   dispatch(signal: string, ...args: unknown[]): void;
+  /** `>>` and `<<`, one line at a time; `line` counts from zero. */
+  indentLine(line: number, indentRight?: boolean): void;
   on(event: "vim-mode-change", handler: (event: { mode: string; subMode?: string }) => void): void;
   on(event: "vim-keypress", handler: (key: string) => void): void;
   on(event: "vim-command-done", handler: () => void): void;
@@ -343,6 +345,23 @@ export class VimModeController {
         return;
       }
       dispatch(signal, ...args);
+    };
+
+    // The library's own indent throws on a line that is off the indent stops, and the keys then
+    // do nothing. See shiftedIndentation. The keymap puts the undo stops around the whole command.
+    adapter.indentLine = (line, indentRight = true) => {
+      const model = editor.getModel();
+      if (!model || line < 0 || line >= model.getLineCount()) {
+        return;
+      }
+      const lineNumber = line + 1;
+      const text = model.getLineContent(lineNumber);
+      const indentation = shiftedIndentation(text, indentRight, model.getOptions());
+      if (indentation === null) {
+        return;
+      }
+      const lead = /^[ \t]*/.exec(text)?.[0].length ?? 0;
+      editor.executeEdits("vim", [{ range: new monaco.Range(lineNumber, 1, lineNumber, lead + 1), text: indentation }]);
     };
 
     adapter.on("vim-mode-change", (event) => {
