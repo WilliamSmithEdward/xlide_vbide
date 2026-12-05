@@ -266,6 +266,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   460px minimum put it outside a split group narrower than about 510px, with the replace
   chevron and the start of the Find box cut off: it takes the group's width there and its rows
   wrap.
+- **Analyzer v11.2.15** (2026-12-05), shipped in 1.0.1. An Access module knows the names
+  Access gives it: Application's 156 members by their bare names (`DLookup`, `Nz`,
+  `CurrentDb`), and the constants of the library's Constants and OldConstants modules
+  (`acDataErrContinue`, `A_FORM`). In every host a bare method of the application written
+  without parentheses has its arguments counted. Across 176 fixture sources no finding
+  arrived or went.
 - **Analyzer v11.2.14** (2026-12-04). An expression with a part missing is reported wherever
   the VBE refuses it: `n = 1 +`, `If n > Then`, `n = Abs(1 +)`, `For i = 1 + To 3`. That is
   the gap found here while choosing the dry run's test marker (xlide_vscode#1732). No longer
