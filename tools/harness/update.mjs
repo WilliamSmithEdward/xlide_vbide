@@ -143,9 +143,30 @@ try {
   // ---- install, pressed in the dialog ----
   const pressed = await api.act("update", { button: "install" });
   check("the dialog's Install button is pressed", pressed.did === true, pressed.detail);
-  state = await settle(["available", "downloading", "verified", "launched"], 30000);
+  state = await settle(["available", "downloading"], 30000);
+  check("the download ends in a question, and nothing is started", state.phase === "ready" && state.pid === 0, `${state.phase} ${state.pid} ${state.failure ?? ""}`);
+  check("the dialog is up to ask it", await untilDialog(true), (await dialogs()).join(", "));
+  const asked = await api.ask("document.getElementById('update-card')?.textContent ?? ''");
+  check("it says what may be lost", /Any unsaved work may be lost\. Proceed\?/.test(String(asked)), String(asked).slice(0, 200));
+  refused = null;
+  try { await api.update({ action: "install" }); } catch (error) { refused = error.message; }
+  check("a second install is refused while the question stands", /waiting for an answer/.test(refused ?? ""), refused);
+
+  // Not now leaves the download where it is, and the question is there again on reopening.
+  const later = await api.act("update", { button: "close" });
+  check("Not now takes the dialog down", later.did === true && (await untilDialog(false)), later.detail);
+  state = await api.update();
+  check("and starts nothing", state.phase === "ready" && state.pid === 0, `${state.phase} ${state.pid}`);
+  await api.act("update");
+  check("the question is there again", await untilDialog(true), (await dialogs()).join(", "));
+
+  const proceeded = await api.act("update", { button: "proceed" });
+  check("Close and install is pressed", proceeded.did === true, proceeded.detail);
+  state = await settle(["ready", "launched"], 30000);
   check("the installer was started and, Excel still being up, ended", state.phase === "exited", `${state.phase} ${state.failure ?? ""}`);
-  check("it exited 0", state.exitCode === 0, String(state.exitCode));
+  // The stand-in is whoami.exe, which takes no --close-hosts: its refusal, exit 1, is the
+  // proof that the flags were handed over. Bare, it exits 0.
+  check("it was handed the flags, which the stand-in refuses", state.exitCode === 1, String(state.exitCode));
   check("it had a pid", state.pid > 0, String(state.pid));
   check("the download is whole", state.received === installerBytes.length && state.size === installerBytes.length, `${state.received} of ${state.size}`);
   check("the verified installer is on disk", state.path !== null && existsSync(state.path), state.path);
@@ -162,8 +183,14 @@ try {
 
   // A second install finds the verified file and skips the download.
   state = await api.update({ action: "install" });
-  state = await settle(["downloading", "verified", "launched"], 30000);
-  check("a verified file already there is reused", state.phase === "exited" && state.received === installerBytes.length, `${state.phase} ${state.received}`);
+  state = await settle(["downloading"], 30000);
+  check("a verified file already there is reused", state.phase === "ready" && state.received === installerBytes.length, `${state.phase} ${state.received}`);
+  state = await api.update({ action: "proceed" });
+  state = await settle(["ready", "launched"], 30000);
+  check("proceed through the api starts it as the button does", state.phase === "exited" && state.pid > 0, `${state.phase} ${state.pid}`);
+  refused = null;
+  try { await api.update({ action: "proceed" }); } catch (error) { refused = error.message; }
+  check("proceed with nothing waiting is refused", /no update is downloaded and waiting/.test(refused ?? ""), refused);
   await api.act("update", { button: "close" });
 
   // ---- a download whose hash disagrees is refused and deleted ----
@@ -172,7 +199,7 @@ try {
   state = await settle(["checking"]);
   check("the bad-digest release is offered like any other", state.phase === "available", state.phase);
   await api.update({ action: "install" });
-  state = await settle(["available", "downloading", "verified"], 30000);
+  state = await settle(["available", "downloading"], 30000);
   check("the download whose SHA-256 disagrees fails", state.phase === "failed" && /SHA-256/.test(state.failure ?? ""), `${state.phase} ${state.failure ?? ""}`);
   check("nothing runs and nothing is left", state.pid === 0 && !readdirSync(updatesFolder).some((name) => name.endsWith(".partial")), readdirSync(updatesFolder).join(", "));
   check("the dialog says so", await untilDialog(true), (await dialogs()).join(", "));
@@ -183,7 +210,7 @@ try {
   await api.update({ feed: `${origin}/short`, action: "check" });
   await settle(["checking"]);
   await api.update({ action: "install" });
-  state = await settle(["available", "downloading", "verified"], 30000);
+  state = await settle(["available", "downloading"], 30000);
   check("a download shorter than the release says fails", state.phase === "failed" && /bytes/.test(state.failure ?? ""), `${state.phase} ${state.failure ?? ""}`);
   await api.act("update", { button: "close" });
 
