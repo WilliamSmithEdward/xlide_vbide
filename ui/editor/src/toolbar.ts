@@ -402,7 +402,8 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
     row.dataset.command = command.id;
     row.setAttribute("role", "menuitem");
     row.tabIndex = -1;
-    row.title = command.label;
+    // No title: the row already shows the caption and the key, and a tooltip saying both again
+    // opened over the row beneath. One that is cut gets its whole text from overflowtips.
 
     const icon = document.createElement("span");
     icon.className = `toolbar-flyout-icon codicon codicon-${command.icon}`;
@@ -420,11 +421,33 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
       row.appendChild(shortcut);
     }
 
-    row.addEventListener("pointerenter", () => chooseRow(row));
+    // THE POINTER MARKS A ROW AND TAKES NO FOCUS. It used to focus the row it crossed, which
+    // took the keyboard out of the editor for a menu nobody had chosen from, and then kept the
+    // menu open after the pointer left: an open group stays while the focus is in it, and the
+    // pointer had just put it there. Only when the keyboard is already in the rows does the
+    // pointer move the focus too, so Enter runs the row that is marked.
+    row.addEventListener("pointerenter", () => {
+      if (flyout.contains(document.activeElement)) {
+        chooseRow(row);
+      } else {
+        markRow(row);
+      }
+    });
+    // A press on a row leaves the focus where it was, so a command about the caret (a bookmark,
+    // a comment, a fold) runs with the caret still in the editor.
+    row.addEventListener("mousedown", (event) => event.preventDefault());
     // Tab moves the focus without asking anything here; the mark follows it.
     row.addEventListener("focus", () => markRow(row));
     row.addEventListener("click", () => {
+      // Chosen from the keyboard, the focus goes back to the face before the rows are removed
+      // from under it. Otherwise it would fall to the page, where no key does anything.
+      const keyboardWasInside = flyout.contains(document.activeElement);
       closeGroup();
+      if (keyboardWasInside) {
+        returningFocus = true;
+        button.focus();
+        returningFocus = false;
+      }
       group.run(command);
     });
     flyout.appendChild(row);
@@ -435,7 +458,8 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   flyout.addEventListener("focusout", (event) => closeIfFocusLeft(button, event.relatedTarget));
   flyout.addEventListener("keydown", (event) => {
     const rows = [...flyout.querySelectorAll<HTMLButtonElement>(".menu-item")];
-    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    // From the marked row, which is the focused one whenever the keyboard is in here.
+    const at = rows.findIndex((row) => row.classList.contains("highlight"));
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const delta = event.key === "ArrowDown" ? 1 : -1;
