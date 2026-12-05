@@ -82,6 +82,10 @@ const titleBarAskedFor = () => {
   return /asked for a (dark|light)/.exec(asks.at(-1) ?? "")?.[1] ?? null;
 };
 const pageShows = () => editor.js(`({ theme: document.documentElement.dataset.theme ?? null,
+  palette: document.documentElement.dataset.palette ?? null,
+  variables: [...document.documentElement.style].filter((name) => name.startsWith('--')).length,
+  editorGround: (() => { const e = document.querySelector('.monaco-editor .monaco-editor-background');
+    return e ? getComputedStyle(e).backgroundColor : null; })(),
   editor: [...(document.querySelector('.monaco-editor')?.classList ?? [])].find((c) => c === 'vs' || c === 'vs-dark') ?? null,
   ground: getComputedStyle(document.body).backgroundColor })`);
 const emulate = (scheme) => editor.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
@@ -97,6 +101,26 @@ const paletteShows = async () => {
   palette.socket.close();
   return theme;
 };
+// The same window's color theme, and the ground it draws: null, or the id the editor shows.
+const paletteNamed = async () => {
+  const target = await targetOf((row) => /view=objbrowser/.test(row.url));
+  if (!target) return null;
+  const palette = await connect(target);
+  const shows = await palette.js(`({ palette: document.documentElement.dataset.palette ?? null,
+    ground: getComputedStyle(document.body).backgroundColor })`);
+  palette.socket.close();
+  return shows;
+};
+
+// The color themes (#265), read out of the page's own list: the id the setting holds and the
+// ground it is written with.
+const colorThemes = [...readFileSync(join(import.meta.dirname, "..", "..", "ui", "editor", "src", "palettes.ts"), "utf8")
+  .matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)",[^}]*ground: "#([0-9a-f]{6})"/g)]
+  .map(([, id, label, ground]) => ({
+    id,
+    label,
+    ground: `rgb(${Number.parseInt(ground.slice(0, 2), 16)}, ${Number.parseInt(ground.slice(2, 4), 16)}, ${Number.parseInt(ground.slice(4, 6), 16)})`,
+  }));
 
 const kept = (await api.settings()).theme;
 const project = await api.project();
@@ -184,6 +208,68 @@ try {
     }
   }
   check("the setting reads back as the last choice", (await api.settings()).theme === "dark");
+
+  console.log("\nthe color themes\n");
+
+  check("the page lists color themes to drive", colorThemes.length >= 10, String(colorThemes.length));
+  // Under a light Windows, which is where a slip back to "system" would show as a white page.
+  for (const { id, label, ground } of colorThemes) {
+    await api.settings({ theme: id });
+    await wait(700);
+    const shows = await pageShows();
+    check(`${label}: the page is dark, in this theme, on its own ground`,
+      shows.theme === "dark" && shows.palette === id && shows.ground === ground && shows.editor === "vs-dark", JSON.stringify(shows));
+    check(`${label}: the code editor draws the same ground`, shows.editorGround === ground, String(shows.editorGround));
+    check(`${label}: the title bar is asked for dark`, titleBarAskedFor() === "dark", String(titleBarAskedFor()));
+    const browser = await paletteNamed();
+    check(`${label}: the Object Browser shows it too`, browser?.palette === id && browser?.ground === ground, JSON.stringify(browser));
+    check(`${label}: the setting reads back`, (await api.settings()).theme === id);
+  }
+
+  // The list as a person meets it: one section for the choice that follows Windows.
+  await api.act("settings");
+  await wait(500);
+  const sections = await editor.js(`[...document.querySelectorAll('#setting-theme optgroup')]
+    .map((group) => group.label + ': ' + [...group.querySelectorAll('option')].map((o) => o.textContent).join(', '))`);
+  check("Use system stands in a section of its own", sections[0] === "Follows Windows: Use system", sections[0]);
+  check("Light and Dark share the next", sections[1] === "Standard: Light, Dark", sections[1]);
+  check("every color theme is offered, in two sections after them",
+    sections.length === 4 && colorThemes.every(({ label }) => sections.slice(2).some((line) => line.split(": ")[1].split(", ").includes(label))),
+    sections.slice(2).join(" | "));
+  const selected = await editor.js("document.getElementById('setting-theme')?.value ?? null");
+  check("the list shows the theme in use", selected === colorThemes.at(-1).id, String(selected));
+  await api.act("closeDialogs");
+
+  // A color theme read for contrast where its colours are: the workspace, a pane, two dialogs
+  // and the menu. One theme from each section; palettes.mjs measures every pair of every theme.
+  for (const { id, label } of [colorThemes[0], colorThemes.at(-1)]) {
+    await api.settings({ theme: id });
+    await wait(700);
+    const reads = [
+      ["the Settings dialog", () => api.act("settings"), "#settings-card"],
+      ["the menu", async () => { await api.act("closeDialogs"); await api.act("menuBar"); }, ".menu-dropdown"],
+    ];
+    for (const [name, show, root] of reads) {
+      await show();
+      await wait(600);
+      const reading = await editor.js(contrastScan(root));
+      check(`${label}: ${name} holds AA contrast`, reading.read > 0 && reading.fails.length === 0,
+        `${reading.read} runs; ${reading.fails.slice(0, 4).join("; ")}`);
+    }
+    await api.act("closeDialogs");
+    await editor.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), true`);
+  }
+
+  // And off again: dark is the dark it was, with nothing of the theme left on the root.
+  await api.settings({ theme: "dark" });
+  await wait(700);
+  const after = await pageShows();
+  check("Dark after a color theme is plain dark again",
+    after.theme === "dark" && after.palette === null && after.variables === 0 && after.ground === "rgb(30, 30, 30)", JSON.stringify(after));
+  await api.settings({ theme: "sepia" });
+  check("a name that is no theme reads back as system", (await api.settings()).theme === "system");
+  await api.settings({ theme: "dark" });
+  await wait(500);
 
   console.log("\nthe light surface's contrast\n");
 

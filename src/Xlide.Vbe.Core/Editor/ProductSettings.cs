@@ -209,11 +209,29 @@ public sealed record ProductSettings
 
     /// <summary>
     /// The editor's colours: "system" follows Windows' app mode (Settings, Personalization,
-    /// Colors), "light" and "dark" hold one whatever Windows says (#114). The title bar follows
-    /// the same choice as the page.
+    /// Colors), "light" and "dark" hold one whatever Windows says (#114), and so does each of
+    /// <see cref="ColorThemes"/> (#265). The title bar follows the same choice as the page.
     /// </summary>
     [JsonPropertyName("appearance.theme")]
     public string Theme { get; set; } = "system";
+
+    /// <summary>
+    /// The color themes by the name the setting holds. All of them are dark. The colours
+    /// themselves are the page's (ui/editor/src/palettes.ts); this is only which names are
+    /// kept, and the page's test reads this list and refuses a difference between the two.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ColorThemes =
+    [
+        "midnight", "forest", "ember", "orchid", "harbor",
+        "navy-silver", "green-gold", "red-gold", "black-gold", "teal-silver",
+        "purple-gold", "aqua-orange", "navy-lime", "blue-red", "royal-blue",
+    ];
+
+    private static string NormalizeTheme(string? theme)
+    {
+        var name = theme?.Trim().ToLowerInvariant();
+        return name is "light" or "dark" || (name is not null && ColorThemes.Contains(name)) ? name : "system";
+    }
 
     /// <summary>
     /// Whether the editor asks GitHub for the newest release when it opens, once per Office
@@ -309,12 +327,7 @@ public sealed record ProductSettings
             "off" => "off",
             _ => "grid",
         },
-        Theme = Theme?.ToLowerInvariant() switch
-        {
-            "light" => "light",
-            "dark" => "dark",
-            _ => "system",
-        },
+        Theme = NormalizeTheme(Theme),
         SyncEngine = string.Equals(SyncEngine, "builtIn", StringComparison.OrdinalIgnoreCase)
             ? "builtIn"
             : "xlide",

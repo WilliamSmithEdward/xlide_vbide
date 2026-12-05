@@ -45,7 +45,10 @@ public class ProductSettingsTests
     [InlineData("DARK", "dark")]
     [InlineData("system", "system")]
     [InlineData("sepia", "system")]
-    public void TheThemeIsOneOfThreeAndAnythingElseFollowsWindows(string asked, string kept)
+    [InlineData("midnight", "midnight")]
+    [InlineData("Royal-Blue", "royal-blue")]
+    [InlineData("royal blue", "system")]
+    public void TheThemeIsOneItKnowsAndAnythingElseFollowsWindows(string asked, string kept)
     {
         var settings = ProductSettings.Parse($"{{ \"appearance.theme\": \"{asked}\" }}");
 

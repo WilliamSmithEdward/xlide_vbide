@@ -262,7 +262,7 @@ internal sealed class EditorSurface : IDisposable
     /// Raised when the page starts showing a theme: at load, when the setting changes, and when
     /// Windows changes mode under "system". True is light. The frames follow it (#114).
     /// </summary>
-    public Action<bool>? ThemeShown { get; set; }
+    public Action<bool, string?, string?>? ThemeShown { get; set; }
 
     /// <summary>
     /// Raised when the developer asks for a new component: (kind, workbook). Kind is 1 module,
@@ -2342,7 +2342,16 @@ internal sealed class EditorSurface : IDisposable
                     if (document.RootElement.TryGetProperty("light", out var lightValue)
                         && lightValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     {
-                        ThemeShown?.Invoke(lightValue.GetBoolean());
+                        // The name too, since #265: "light", "dark" or a color theme's id.
+                        var named = document.RootElement.TryGetProperty("theme", out var nameValue)
+                            && nameValue.ValueKind == JsonValueKind.String
+                                ? nameValue.GetString()
+                                : null;
+                        var ground = document.RootElement.TryGetProperty("ground", out var groundValue)
+                            && groundValue.ValueKind == JsonValueKind.String
+                                ? groundValue.GetString()
+                                : null;
+                        ThemeShown?.Invoke(lightValue.GetBoolean(), named, ground);
                     }
                     break;
                 case "ready":

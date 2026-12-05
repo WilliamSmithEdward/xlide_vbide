@@ -296,6 +296,18 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   kind of query could not be added to one side only. A range whose text is no longer what
   the engine matched is left alone. Covered by `engine/test/search.mjs`,
   `ui/editor/test/searchreplace.mjs` and `tools/harness/search-features.mjs`.
+- **Color themes, and a Theme list in sections** (#265, 2026-12-05). The Theme setting takes
+  fifteen more names, all dark: Midnight, Forest, Ember, Orchid and Harbor, and ten two-color
+  themes from Navy and Silver to Royal Blue. In Settings the list has four sections: Follows
+  Windows (Use system, the one choice that moves), Standard (Light, Dark), Color themes and
+  Two-color themes. A theme is written as a ground and three colours in
+  `ui/editor/src/palettes.ts`, and the panes, edges, selection, buttons and the code's colours
+  are worked out from those, each lightened until it holds its ratio on the lightest ground it
+  lands on. `test/palettes.mjs` measures every pair of every theme with its own arithmetic
+  (4.5:1 for text, 3:1 for an edge that is the control) and refuses a theme list that differs
+  from the host's. The title bar and the Object Browser take the theme's ground too.
+  `theme.mjs` drives each one live. Not themed: the loading screen before the page draws,
+  which is the dark surface's.
 - **Code snippets** (#256, 2026-12-05). A developer gives a keyword to a block of code, and
   typing the keyword offers it in the completion list; accepting it puts the code in,
   indented where it was typed. The code uses the editor's snippet notation: `$1` and `$2`
