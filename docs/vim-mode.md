@@ -66,7 +66,7 @@ things, and here it does not get them. There are four exceptions:
 Ctrl+Q is Vim's own stand-in for Ctrl+V on systems where Ctrl+V pastes.
 
 **The VBE's keys stay the VBE's.** F5 runs, F8 steps, F9 toggles a breakpoint, F2 opens the
-Object Browser, Ctrl+S saves, Ctrl+G opens Immediate, Ctrl+W closes the tab. Excel's host takes
+Object Browser, Ctrl+S saves, Ctrl+G opens Immediate, Ctrl+W closes the tab. The host takes
 these before the editor sees them, in either mode.
 
 **Redo is not Ctrl+R.** Ctrl+R opens the Project Explorer, as it does in the native editor. Use
@@ -90,8 +90,8 @@ selection the editor's own commands act on; the status bar goes on saying `-- NO
 
 ## What is not there
 
-- No vimrc. `:map`, `:nmap`, `:imap` and `:vmap` work for the session and are gone when Excel
-  closes.
+- No vimrc. `:map`, `:nmap`, `:imap` and `:vmap` work for the session and are gone when the Office
+  application closes.
 - No `:e`, buffers, windows or tabs commands. Tabs and splits are the editor's own.
 - No Ctrl+O and Ctrl+I jump list, no Ctrl+A and Ctrl+X on numbers, no Ctrl+W in insert mode. The
   editor or the host has those keys.
