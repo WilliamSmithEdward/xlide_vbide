@@ -193,6 +193,32 @@ const STATUS_WORD: Record<string, string> = {
 };
 
 /** "2:04 PM" today, "Sep 8" this year, "Sep 8, 2025" before that. */
+/** What a control in the list is, in words that outlive the element: its id, or its kind and row. */
+function focusKeyOf(element: HTMLElement): string {
+  if (element.id) {
+    return `#${element.id}`;
+  }
+
+  const kind = element.classList.contains("scm-tick") ? "tick"
+    : element.classList.contains("scm-commit-head") ? "head"
+      : element.classList.contains("scm-commit-file") ? "file"
+        : element.classList.contains("scm-entry") ? "row"
+          : element.tagName.toLowerCase();
+  const module = element.closest<HTMLElement>("[data-module]")?.dataset.module ?? "";
+  const short = element.closest<HTMLElement>("[data-short]")?.dataset.short ?? "";
+  // A button with neither id nor row (Retry, Read it now) is known by what it says.
+  const said = kind === "button" ? element.textContent ?? "" : "";
+  return `${kind}|${module.toLowerCase()}|${short}|${said}`;
+}
+
+function selectionOf(input: HTMLInputElement): { start: number | null; end: number | null } {
+  try {
+    return { start: input.selectionStart, end: input.selectionEnd };
+  } catch {
+    return { start: null, end: null };
+  }
+}
+
 function whenOf(iso: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) {
@@ -930,7 +956,53 @@ export class ScmPane {
     }
   }
 
+  /**
+   * Draws the pane, and puts back what a redraw has no business taking.
+   *
+   * The list is rebuilt whole on every status, every busy flip and every commit opened, and a
+   * rebuild made of new elements drops two things the user was holding: the keyboard focus, which
+   * fell to the page so the next Tab started from the top, and whatever was typed into the remote
+   * URL or the identity boxes and not yet saved, which went back to what the repository says.
+   * Both are carried across by what the element IS (its id, or its row), not by the element.
+   */
   private draw(): void {
+    const at = document.activeElement;
+    const focused = at instanceof HTMLElement && this.list.contains(at) ? focusKeyOf(at) : null;
+    const typed = new Map<string, { value: string; start: number | null; end: number | null }>();
+    for (const input of this.list.querySelectorAll<HTMLInputElement>("input[id]:not([type=checkbox])")) {
+      if (input.value !== input.dataset.drawn) {
+        typed.set(input.id, { value: input.value, ...selectionOf(input) });
+      }
+    }
+
+    this.drawNow();
+
+    for (const input of this.list.querySelectorAll<HTMLInputElement>("input[id]:not([type=checkbox])")) {
+      input.dataset.drawn = input.value;
+      const held = typed.get(input.id);
+      if (held) {
+        input.value = held.value;
+        if (held.start !== null) {
+          try {
+            input.setSelectionRange(held.start, held.end ?? held.start);
+          } catch {
+            // An input type that has no selection to set: the text is back, which is the point.
+          }
+        }
+      }
+    }
+
+    if (focused !== null && !this.list.contains(document.activeElement)) {
+      for (const one of this.list.querySelectorAll<HTMLElement>("button, input, [tabindex]")) {
+        if (focusKeyOf(one) === focused) {
+          one.focus({ preventScroll: true });
+          break;
+        }
+      }
+    }
+  }
+
+  private drawNow(): void {
     const state = this.state;
     this.title.textContent = state?.project ?? "";
     this.drawBranches();
@@ -1133,8 +1205,19 @@ export class ScmPane {
     status.textContent = row.from ? `renamed from ${row.from}` : STATUS_WORD[row.status] ?? row.status;
 
     entry.append(tick, name, status);
-    entry.title = `${row.module} (${row.kind}), ${row.file}. Click to compare with the branch head`;
+    entry.title = `${row.module} (${row.kind}), ${row.file}. Click or press Enter to compare with the branch head`;
     entry.addEventListener("click", () => void this.openRow(row.module));
+
+    // Reachable and openable by key, as a commit's files below already are (they are buttons;
+    // this row holds a checkbox, which a button cannot). Space is the tick's own key, so only
+    // Enter opens, and only from the row itself.
+    entry.tabIndex = 0;
+    entry.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target === entry) {
+        event.preventDefault();
+        void this.openRow(row.module);
+      }
+    });
     return entry;
   }
 

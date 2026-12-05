@@ -1609,6 +1609,14 @@ function boot(): void {
   shell.projectsChanged = () => {
     changesPane?.filesChanged();
     scmPane?.filesChanged();
+    // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
+    const open = shell?.currentProjects() ?? [];
+    bookmarks.prune((projectKey, module) => {
+      const project = open.find((one) => namesTheSameProject(one.name, projectKey));
+      return project !== undefined
+        && (project.locked === true
+          || project.components.some((one) => one.name.toLowerCase() === module.toLowerCase()));
+    });
     bookmarksPane.render();
   };
 

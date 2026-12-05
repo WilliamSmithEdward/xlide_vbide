@@ -66,8 +66,9 @@ export class TagSelect {
     this.popup.setAttribute("role", "group");
     this.popup.setAttribute("aria-label", "Filter tests by tag");
     this.popup.hidden = true;
-    this.popup.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
+    // Heard on the button as well as the rows: the popup is open while the focus is on either.
+    this.element.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !this.popup.hidden) {
         event.stopPropagation();
         this.setOpen(false);
         this.button.focus();
@@ -198,6 +199,7 @@ export class TagSelect {
 
   private buildPopup(): void {
     // A toggle rebuilds this list under the keyboard, so whichever row held focus gets it back.
+    const within = this.popup.contains(document.activeElement);
     const focused = document.activeElement instanceof HTMLInputElement
       ? document.activeElement.dataset.tag ?? null
       : null;
@@ -229,6 +231,13 @@ export class TagSelect {
 
     if (focused !== null && !this.popup.hidden) {
       this.popup.querySelector<HTMLInputElement>(`input[data-tag="${CSS.escape(focused)}"]`)?.focus();
+    }
+
+    // Clear takes itself away: with nothing chosen there is nothing to clear. The focus it held
+    // went to the page, where Escape closed nothing and Tab started from the top. It goes to the
+    // first row, or to the button when the list is empty.
+    if (within && !this.popup.hidden && !this.popup.contains(document.activeElement)) {
+      (this.popup.querySelector<HTMLElement>("input") ?? this.button).focus();
     }
   }
 

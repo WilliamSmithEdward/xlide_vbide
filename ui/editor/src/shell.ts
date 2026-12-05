@@ -211,6 +211,9 @@ export class Shell {
   private readonly handlers: ShellHandlers;
   private readonly shell: HTMLElement;
   private readonly panelList: HTMLElement;
+
+  /** Counts the Problems menus asked for and the presses since, so a late one knows it is late. */
+  private problemMenuAsked = 0;
   private readonly problemsFilters: HTMLElement;
 
   /** Which module's problems the list shows: everything, the active tab's, or one named. */
@@ -494,6 +497,14 @@ export class Shell {
       const project = row.dataset.project || null;
       const at = { x: event.clientX, y: event.clientY };
 
+      // The fixes are asked of the host, so the menu opens an answer later. A press or a key in
+      // that time means the developer has gone on to something else, and a menu arriving at the
+      // old point would land under whatever they pressed next.
+      const asked = ++this.problemMenuAsked;
+      const movedOn = (): void => { this.problemMenuAsked++; };
+      document.addEventListener("pointerdown", movedOn, { capture: true, once: true });
+      document.addEventListener("keydown", movedOn, { capture: true, once: true });
+
       void (async () => {
         const items: ContextMenuItem[] = [
           { label: "Go To", run: () => this.goTo(row) },
@@ -538,6 +549,12 @@ export class Shell {
           }
 
           items.push({ label: "Analyzer Rules...", run: () => this.handlers.openAnalysisRules(code) });
+        }
+
+        document.removeEventListener("pointerdown", movedOn, { capture: true });
+        document.removeEventListener("keydown", movedOn, { capture: true });
+        if (asked !== this.problemMenuAsked) {
+          return;
         }
 
         showContextMenu(at.x, at.y, items);
@@ -1236,6 +1253,11 @@ export class Shell {
   setLocals(stopped: boolean, context: string | null, rows: { expression: string; value: string; kind: string; depth?: number; expandable?: boolean; expanded?: boolean; nativeIndex?: number }[]): void {
     this.localsContext.textContent = context ?? "";
     this.localsContext.hidden = context === null;
+
+    // Expanding a row by key redraws every row, and the twisty that was pressed is a new element:
+    // the focus went to the page. It goes back to the twisty of the same row.
+    const at = document.activeElement;
+    const focused = at instanceof HTMLElement && this.localsTable.contains(at) ? at.dataset.local ?? null : null;
     this.localsTable.replaceChildren();
 
     if (rows.length === 0) {
@@ -1276,6 +1298,7 @@ export class Shell {
         toggle.setAttribute("aria-label", `${row.expanded ? "Collapse" : "Expand"} ${row.expression}`);
         toggle.setAttribute("aria-expanded", String(!!row.expanded));
         toggle.addEventListener("click", () => this.handlers.toggleLocal(row.nativeIndex ?? index, row.expression, row.depth ?? 0, context));
+        toggle.dataset.local = `${row.depth ?? 0}|${index}|${row.expression}`;
         nameCell.appendChild(toggle);
       } else {
         const spacer = document.createElement("span");
@@ -1297,6 +1320,15 @@ export class Shell {
       }
 
       this.localsTable.appendChild(line);
+    }
+
+    if (focused !== null) {
+      for (const toggle of this.localsTable.querySelectorAll<HTMLElement>(".locals-toggle")) {
+        if (toggle.dataset.local === focused) {
+          toggle.focus({ preventScroll: true });
+          break;
+        }
+      }
     }
   }
 
