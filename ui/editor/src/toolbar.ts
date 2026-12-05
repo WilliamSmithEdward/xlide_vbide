@@ -507,6 +507,17 @@ export function closeGroup(): void {
   state?.dispose();
 }
 
+/**
+ * Closes the open group when its face has been greyed under it. The stopped set's rows are drawn
+ * while the face is live; a run that ends with them open left them standing under a greyed
+ * face, each one a press into silence.
+ */
+export function closeGroupIfDisabled(): void {
+  if (openGroupState?.button.disabled) {
+    closeGroup();
+  }
+}
+
 function scheduleClose(button: HTMLButtonElement): void {
   window.clearTimeout(closeTimer);
   closeTimer = window.setTimeout(() => {
