@@ -1143,7 +1143,8 @@ if ($Live) {
                Suites  = @(
                                      'format-positions.mjs', 'three-copies.mjs', 'colouring.mjs',
                                      'settings-bite.mjs', 'rename-features.mjs', 'sync-scope.mjs',
-                                     'search-features.mjs', 'overflow-tips.mjs', 'rename-boundary.mjs') }
+                                     'search-features.mjs', 'snippets.mjs', 'overflow-tips.mjs',
+                                     'rename-boundary.mjs') }
             # TWO FILES OF TESTS, which is the only state the runner's file dimension exists in.
             # The runner reads every open project, XlideAssert lives per file, and both fixtures
             # hold a module called InvoiceTests on purpose - so a result filed by module name

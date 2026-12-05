@@ -279,6 +279,18 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   kind of query could not be added to one side only. A range whose text is no longer what
   the engine matched is left alone. Covered by `engine/test/search.mjs`,
   `ui/editor/test/searchreplace.mjs` and `tools/harness/search-features.mjs`.
+- **Code snippets** (#256, 2026-12-05). A developer gives a keyword to a block of code, and
+  typing the keyword offers it in the completion list; accepting it puts the code in,
+  indented where it was typed. The code uses the editor's snippet notation: `$1` and `$2`
+  are places Tab moves to, `${1:name}` one with text in it, `$0` where the cursor ends.
+  The list is edited under the gear, in Code snippets, and saved as each change makes a
+  snippet that can be saved. Nothing ships in it. It is kept per user in `ui-state.json`,
+  so it is one list for every Office application, and Restore default pane layout leaves
+  it alone. A snippet is not offered in a comment, in a string, after a dot or a bang, or
+  on the Immediate window's entry line. Known limit: two Office applications open at once
+  each hold the list they started with, so a snippet added in one is missing from the
+  other until it restarts, and the last to save wins. Covered by
+  `ui/editor/test/snippets.mjs` and `tools/harness/snippets.mjs`.
 - **A handler Access adds reaches the open tab** (#254, 2026-12-05). Choosing an event in a
   form's property sheet makes Access add the handler to the form's module and bring the
   editor forward. With that module already open here nothing followed: the pane was already
@@ -608,7 +620,7 @@ project after every save (finding 81). Both close the session they opened, so th
 after them find only Excel.
 
 Counts move, so they are given as of this line rather than as standing facts: 664 unit tests,
-69 api routes of which 67 are driven by one of the 77 suites the gate runs, 2 left out on
+69 api routes of which 67 are driven by one of the 78 suites the gate runs, 2 left out on
 purpose, and 134 analyzer rules in the bundled engine.
 
 `tools\page.ps1` is the page loop: typecheck, build, deploy into the running shim, reload, and

@@ -623,6 +623,11 @@ await api.act("toolbar", { command: "openSettings" });  // most commands are row
                                                 //   did: false outside a break, as its greyed face
                                                 //   would. Never click a row by selector: it is
                                                 //   only in the page while its group is open
+await api.act("snippets");                       // the developer's code snippets (#256), as a list
+await api.act("snippets", { set: JSON.stringify([{ keyword: "rst", description: "", body: "Dim $1" }]) });
+await api.act("snippets", { accept: "rst" });    // types the keyword, opens the completion list,
+                                                //   accepts its row; did:false when it is not offered.
+                                                //   The list is per user: put back what you found
 await api.act("toolbar", { command: "openAgent" });  // the agent card: the api's own switch
 await api.act("agentCard", { press: "toggle" }); // OPENS OR SHUTS THE API DOOR, for real, and
                                                 //   writes the choice to the settings file. The

@@ -139,6 +139,7 @@ export const COMMANDS: ToolbarCommand[] = [
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
   { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings", group: "more" },
   { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules", group: "more" },
+  { id: "openSnippets", target: "editor", icon: "symbol-snippet", label: "Code snippets", group: "more" },
   { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout", group: "more" },
   { id: "checkUpdates", target: "editor", icon: "cloud-download", label: "Check for updates", group: "more" },
   { id: "openHelp", target: "editor", icon: "question", label: "About xlide", group: "more" },

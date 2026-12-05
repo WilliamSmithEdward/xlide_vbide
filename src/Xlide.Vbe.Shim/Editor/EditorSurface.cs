@@ -2328,7 +2328,7 @@ internal sealed class EditorSurface : IDisposable
                 case "uiStateChanged":
                     if (document.RootElement.TryGetProperty("key", out var stateKey)
                         && stateKey.ValueKind == JsonValueKind.String
-                        && stateKey.GetString() is "paneLayout" or "sourceControl" or "editorGroups"
+                        && stateKey.GetString() is "paneLayout" or "sourceControl" or "editorGroups" or "snippets"
                         && document.RootElement.TryGetProperty("value", out var stateValue)
                         && stateValue.ValueKind == JsonValueKind.String
                         && stateValue.GetString() is { Length: <= 65536 } jsonState)
