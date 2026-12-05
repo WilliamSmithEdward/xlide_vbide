@@ -1,0 +1,129 @@
+// A digest of the analyzer's cross-module input for one module, in place of its whole text.
+//
+// The dispatcher reuses a module's last findings when nothing that reaches its analysis has
+// moved: the module's own text, the request's shape, and what the REST of the project lends it -
+// every procedure signature, type, class member and constant another module makes visible. That
+// last part was compared as text, `JSON.stringify` of the whole options object, one string a
+// module, built for every module the first time any was asked for after a seed.
+//
+// The text is the size of the project, and there is one a module, so it grew with the SQUARE of
+// the project: 3 MB a module at 60 modules, 12 MB at 240. A database of a few hundred modules
+// held gigabytes of it, reached Node's heap limit inside its first pass, and the engine died
+// ("Analysis has stopped", #257). Building them cost the same square in time: ten seconds on
+// the engine's one thread at 240 modules, again after every save.
+//
+// A digest holds sixteen characters where the text held megabytes. What makes it cheap to BUILD
+// is that the options of two modules are made of the same objects: the analyzer hands every
+// module the same symbol records out of one project index, in freshly made arrays. Each record
+// is described and hashed once and remembered by identity, so a module's digest is a walk over
+// references, not over text.
+//
+// Sixty-four bits, as two independent 32-bit sums. A collision would replay one stale answer
+// until the next edit of that module, and needs two different projects to agree on both sums.
+
+/** One value's digest, remembered for as long as the value itself lives. */
+const remembered = new WeakMap<object, string>();
+
+const FNV_PRIME = 0x01000193;
+
+/** Two 32-bit FNV-1a sums over a string, from different offsets, as sixteen hex digits. */
+function hashText(text: string, seedA = 0x811c9dc5, seedB = 0x9747b28c): string {
+    let a = seedA;
+    let b = seedB;
+    for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        a = Math.imul(a ^ code, FNV_PRIME);
+        b = Math.imul(b ^ (code + i), 0x5bd1e995);
+        b ^= b >>> 15;
+    }
+    return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * The options object as a string that actually reflects its contents.
+ *
+ * PLAIN `JSON.stringify` HAS A BLIND SPOT HERE. `projectAnalysisOptionsForModule` returns
+ * `projectProcedures` as a `Map`, and `JSON.stringify(new Map([...]))` is `"{}"` - not an error,
+ * not a warning, just an empty object where every procedure signature in the project should be.
+ * A fingerprint that cannot see the signatures is a fingerprint that cannot notice the one thing
+ * it exists to notice.
+ *
+ * Honest about what that did and did not cause: `test/freshness.mjs` passes with this handling
+ * REMOVED, because the other fields of the options object happen to move when a signature does,
+ * so the memo still invalidated. It was a blind spot rather than an active defect, and it is
+ * closed here because relying on a neighbouring field to notice is not a design.
+ *
+ * Maps and Sets become their entries. Order is insertion order, which is deterministic for the
+ * same project, so equal contents still produce equal strings.
+ */
+function describe(value: unknown): string {
+    return JSON.stringify(value, (_key, held: unknown) => {
+        if (held instanceof Map) { return { '#map': [...held] }; }
+        if (held instanceof Set) { return { '#set': [...held] }; }
+        return held;
+    }) ?? 'undefined';
+}
+
+/**
+ * The digest of one member of a collection: a record of the project index, usually, shared by
+ * every module that sees it. Described whole once, then answered by identity.
+ */
+function memberDigest(value: unknown): string {
+    if (value === null || typeof value !== 'object') {
+        // The type rides along so that the string "1" and the number 1 stay apart.
+        return `${typeof value}:${String(value)}`;
+    }
+    let digest = remembered.get(value);
+    if (digest === undefined) {
+        digest = hashText(describe(value));
+        remembered.set(value, digest);
+    }
+    return digest;
+}
+
+/**
+ * The digest of one field of the options. A collection is the ordered digests of its members,
+ * so two modules handed different arrays of the same records agree without either array being
+ * described; anything else is described whole.
+ */
+function fieldDigest(value: unknown): string {
+    if (value === null || typeof value !== 'object') {
+        return memberDigest(value);
+    }
+    const known = remembered.get(value);
+    if (known !== undefined) {
+        return known;
+    }
+
+    let digest: string;
+    if (Array.isArray(value) || value instanceof Set) {
+        const parts: string[] = [];
+        for (const member of value) {
+            parts.push(memberDigest(member));
+        }
+        digest = hashText(`${Array.isArray(value) ? 'a' : 's'}[${parts.join(',')}]`);
+    } else if (value instanceof Map) {
+        const parts: string[] = [];
+        for (const [key, member] of value) {
+            parts.push(`${memberDigest(key)}=${memberDigest(member)}`);
+        }
+        digest = hashText(`m[${parts.join(',')}]`);
+    } else {
+        digest = hashText(describe(value));
+    }
+    remembered.set(value, digest);
+    return digest;
+}
+
+/**
+ * The digest of a module's cross-module options: equal for equal contents, and for all
+ * practical purposes different when anything in them differs. Field order is the analyzer's
+ * own, which is the same for every module of every project.
+ */
+export function factsDigest(options: object): string {
+    const parts: string[] = [];
+    for (const [name, value] of Object.entries(options)) {
+        parts.push(`${name}:${fieldDigest(value)}`);
+    }
+    return hashText(parts.join('|'));
+}

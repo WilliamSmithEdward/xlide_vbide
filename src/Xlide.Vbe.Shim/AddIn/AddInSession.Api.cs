@@ -3677,10 +3677,11 @@ internal sealed partial class AddInSession
                 {
                     // Distinct from the case above, and the more dangerous one: the service is
                     // there, the last pass's findings are still drawn, and nothing new will ever
-                    // be analysed because the engine is started once and never restarted. The
-                    // doctor called that healthy until 2026-08-08.
+                    // be analysed unless the engine comes back. The doctor called that healthy
+                    // until 2026-08-08. Since #257 the service starts a dead engine again a few
+                    // times, so this is either the moment in between or the restarts being spent.
                     findings.Add("the analysis engine is not answering, so the findings on screen "
-                        + "are from the last pass that ran and will not change (the engine is not restarted)");
+                        + "are from the last pass that ran (it is started again at the next pass, up to three times)");
                 }
 
                 if (_ghostReaders is null)

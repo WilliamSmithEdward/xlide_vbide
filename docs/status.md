@@ -266,6 +266,19 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   460px minimum put it outside a split group narrower than about 510px, with the replace
   chevron and the start of the Find box cut off: it takes the group's width there and its rows
   wrap.
+- **A large project no longer ends analysis** (#257, 2026-12-05). The engine kept, for every
+  module, the whole text of the cross-module facts that module was analysed with, and made
+  them all on the first request after a seed. Each text names every procedure in the project,
+  so memory and time grew with the square of the module count: 3.9 GB and an out-of-memory
+  exit at 240 generated modules, which is what a reporter's Access database reached. The
+  engine keeps a 16-digit digest a module now, made when the module is first asked about
+  (`engine/src/factsDigest.ts`); 240 modules run inside a 500 MB heap and 600 inside the
+  default one, and the first request after a seed went from 6.7s to 0.45s at 160 modules
+  (`engine/test/project-size.mjs`). And an engine that dies is started again, up to three
+  times in a row, with the projects seeded into the new one; "Analysis has stopped" is said
+  only when those are spent. Proven by killing the engine process under a live Excel: findings
+  followed the next edit 180ms later, three times, and the fourth death gave the notice.
+  What is left is the analyzer's own per-module name sets, which still grow with the square.
 - **Analyzer v11.2.15** (2026-12-05), shipped in 1.0.1. An Access module knows the names
   Access gives it: Application's 156 members by their bare names (`DLookup`, `Nz`,
   `CurrentDb`), and the constants of the library's Constants and OldConstants modules

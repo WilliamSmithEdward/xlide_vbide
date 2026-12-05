@@ -335,7 +335,9 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// Started rather than awaited: this is called while the host is still bringing itself up, and
     /// nothing here is worth delaying that for.
     /// </summary>
-    public void Start()
+    public void Start() => Start(restarting: false);
+
+    private void Start(bool restarting)
     {
         var enginePath = EnginePath();
         Log.Info($"engine: looking for {enginePath}");
@@ -344,8 +346,24 @@ internal sealed class AnalysisService : IAsyncDisposable
         {
             try
             {
-                _engine = await EngineClient.StartAsync(enginePath, _stopping.Token).ConfigureAwait(false);
-                if (_engine is null)
+                EngineClient? started;
+                try
+                {
+                    started = await EngineClient.StartAsync(enginePath, _stopping.Token).ConfigureAwait(false);
+                    _engine = started;
+                }
+                finally
+                {
+                    // Open for the next death only once this start has settled, whichever way,
+                    // so a pass asked for while it was coming up cannot start a second engine,
+                    // and a start that threw does not leave every later pass waiting on it.
+                    if (restarting)
+                    {
+                        Volatile.Write(ref _engineRestarting, 0);
+                    }
+                }
+
+                if (started is null)
                 {
                     return;
                 }
@@ -356,6 +374,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // it has died - which would greet a developer with "analysis has stopped" as the
                 // editor opened.
                 _engineHasBeenUp = true;
+                Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
                 EngineReady?.Invoke();
 
                 // Through the gate, but NOT through Reanalyse: that returns early unless the
@@ -394,10 +413,17 @@ internal sealed class AnalysisService : IAsyncDisposable
     {
         if (_engine is not { IsRunning: true })
         {
+            // Started again first, a bounded number of times (see TryRestartEngine). The first
+            // pass of the new engine is the pass this call was asking for.
+            if (TryRestartEngine())
+            {
+                return;
+            }
+
             // Said out loud. This is the path a session takes for the rest of its life once the
-            // engine has died - there is no restart - and it used to take it in silence, so the
-            // symptom was squiggles that stopped following the code with nothing anywhere saying
-            // why (2026-08-08, found by killing the engine process on purpose).
+            // engine has died and its restarts are spent, and it used to take it in silence, so
+            // the symptom was squiggles that stopped following the code with nothing anywhere
+            // saying why (2026-08-08, found by killing the engine process on purpose).
             Log.Warn("engine: a pass was asked for, but the engine is not running; nothing was analysed");
 
             // AND SAID ON SCREEN, once.
@@ -424,6 +450,89 @@ internal sealed class AnalysisService : IAsyncDisposable
         // never lost: whoever holds the gate re-reads this before letting go.
         Interlocked.Exchange(ref _passWanted, 1);
         _ = Task.Run(RunPassesAsync);
+    }
+
+    /// <summary>How many times one session starts an engine that has died.</summary>
+    private const int MostEngineRestarts = 3;
+
+    /// <summary>How long an engine runs before its death stops counting against the limit.</summary>
+    private const long HealthyEngineLifeMs = 10 * 60 * 1000;
+
+    private int _engineRestarts;
+    private int _engineRestarting;
+    private long _engineStartedAt;
+
+    /// <summary>Raised when a dead engine is being started again, so the surface can say so.</summary>
+    public Action? EngineRestarting { get; set; }
+
+    /// <summary>
+    /// Starts the engine again after it has died, and answers whether it did (or already is).
+    ///
+    /// An engine that died used to stay dead for the session: "Analysis has stopped ... close and
+    /// reopen the editor" (#257, where a large database ran it out of memory). It is a separate
+    /// process holding nothing that cannot be sent again, so it is started again, and everything
+    /// this service believes the old one knew is forgotten first: the seeds, so every project is
+    /// seeded into the new one, and the open set, so nothing is asked about a project it has not
+    /// been told of. Live text follows through LiveMirrorMissing, as it does for any engine that
+    /// has no mirror of a module.
+    ///
+    /// BOUNDED, because whatever killed it may kill the next one: a project that runs the engine
+    /// out of memory would otherwise start one a pass for ever. After the last restart the
+    /// session says analysis has stopped, as before.
+    /// </summary>
+    private bool TryRestartEngine()
+    {
+        if (!_engineHasBeenUp || _stopping.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        if (Volatile.Read(ref _engineRestarting) == 1)
+        {
+            // One is already coming up; its first pass covers this request.
+            return true;
+        }
+
+        if (Volatile.Read(ref _engineRestarts) >= MostEngineRestarts
+            || Interlocked.CompareExchange(ref _engineRestarting, 1, 0) != 0)
+        {
+            return Volatile.Read(ref _engineRestarting) == 1;
+        }
+
+        // An engine that ran for a good while before dying did not die of what it was started
+        // with, so its death does not count against the ones before it: a long session over a
+        // large project may lose one every few hours and should get it back each time.
+        if (Environment.TickCount64 - Volatile.Read(ref _engineStartedAt) > HealthyEngineLifeMs)
+        {
+            Volatile.Write(ref _engineRestarts, 0);
+        }
+
+        var attempt = Interlocked.Increment(ref _engineRestarts);
+        Log.Warn($"engine: not running; starting it again (restart {attempt} of {MostEngineRestarts})");
+
+        var dead = _engine;
+        _engine = null;
+        _seeded.Clear();
+        _openProjects.Clear();
+        EngineRestarting?.Invoke();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (dead is not null)
+                {
+                    await dead.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Info($"engine: the dead engine did not dispose cleanly ({ex.GetType().Name})");
+            }
+
+            Start(restarting: true);
+        });
+        return true;
     }
 
     /// <summary>
@@ -465,6 +574,15 @@ internal sealed class AnalysisService : IAsyncDisposable
                 {
                     // Per pass, so one failure does not swallow the pass queued behind it.
                     Log.Error("engine: re-analysis failed", ex);
+                }
+
+                // A pass is where an engine usually dies (#257: out of memory part-way through
+                // one), and the developer may not write anything for a while afterwards. So the
+                // death is acted on here, as it is found, rather than at their next edit. The new
+                // engine's own start runs the pass this one could not finish.
+                if (_engineHasBeenUp && _engine is { IsRunning: false } && TryRestartEngine())
+                {
+                    break;
                 }
             }
         }
