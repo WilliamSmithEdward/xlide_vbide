@@ -1,0 +1,270 @@
+/*
+ * The snippets dialog: the developer's list of keywords and the code each one stands for (#256).
+ *
+ * The list on the left, the one being edited on the right. A change is saved the moment it
+ * makes a snippet that can be saved, the way the analyzer rules dialog saves a tick: there is
+ * no Save button to forget. A snippet that cannot be saved yet - no keyword, a keyword another
+ * one has, no code - says why under the fields, and what was last saved stays as it was.
+ */
+
+import { openModal } from "./modal.js";
+import { saveSnippets, snippetProblem, snippets, type Snippet } from "./snippets.js";
+
+const EMPTY: Snippet = { keyword: "", description: "", body: "" };
+
+/** Opens the dialog. One at a time: opening while open focuses the one that exists. */
+export function openSnippetsDialog(closed: () => void): void {
+  if (document.getElementById("snippets-backdrop")) {
+    document.querySelector<HTMLElement>("#snippets-card #snippet-keyword")?.focus();
+    return;
+  }
+
+  const { card, dismiss } = openModal({
+    backdropId: "snippets-backdrop",
+    cardId: "snippets-card",
+    label: "Code snippets",
+    closed,
+  });
+
+  const head = document.createElement("div");
+  head.id = "settings-head";
+  head.className = "modal-head";
+  const title = document.createElement("span");
+  title.textContent = "Code snippets";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.id = "settings-close";
+  close.title = "Close (Esc)";
+  close.setAttribute("aria-label", "Close code snippets");
+  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  close.addEventListener("click", dismiss);
+  head.append(title, close);
+
+  const about = document.createElement("div");
+  about.className = "snippets-about";
+  about.textContent = "Type a snippet's keyword in a module and pick it from the completion "
+    + "list to put its code in. In the code, $1 and $2 are places Tab moves to, ${1:name} is "
+    + "one that starts with text in it, and $0 is where the cursor ends. Write \\$ for a "
+    + "dollar sign. Saved for you on this machine, for every Office application.";
+
+  const body = document.createElement("div");
+  body.className = "snippets-body";
+
+  // ---- the list ----
+  const side = document.createElement("div");
+  side.className = "snippets-side";
+  const list = document.createElement("div");
+  list.id = "snippets-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Snippets");
+  const add = document.createElement("button");
+  add.type = "button";
+  add.id = "snippet-new";
+  add.className = "modal-button";
+  add.textContent = "New snippet";
+  side.append(list, add);
+
+  // ---- the one being edited ----
+  const form = document.createElement("div");
+  form.className = "snippets-form";
+
+  const field = <T extends HTMLInputElement | HTMLTextAreaElement>(control: T, id: string, text: string): T => {
+    const label = document.createElement("label");
+    label.htmlFor = id;
+    label.textContent = text;
+    control.id = id;
+    control.spellcheck = false;
+    control.autocomplete = "off";
+    form.append(label, control);
+    return control;
+  };
+
+  const keyword = field(document.createElement("input"), "snippet-keyword", "Keyword");
+  keyword.type = "text";
+  keyword.maxLength = 60;
+  const description = field(document.createElement("input"), "snippet-description", "Description (optional)");
+  description.type = "text";
+  description.maxLength = 120;
+  const code = field(document.createElement("textarea"), "snippet-body", "Code");
+  code.rows = 10;
+  code.wrap = "off";
+  code.title = "Tab indents. Shift+Tab leaves the box.";
+
+  const problem = document.createElement("div");
+  problem.id = "snippet-problem";
+  problem.setAttribute("role", "status");
+  keyword.setAttribute("aria-describedby", problem.id);
+  code.setAttribute("aria-describedby", problem.id);
+
+  const buttons = document.createElement("div");
+  buttons.className = "modal-buttons";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.id = "snippet-delete";
+  remove.className = "modal-button";
+  remove.textContent = "Delete snippet";
+  const done = document.createElement("button");
+  done.type = "button";
+  done.className = "modal-button primary";
+  done.textContent = "Done";
+  done.addEventListener("click", dismiss);
+  buttons.append(remove, done);
+
+  form.append(problem, buttons);
+  body.append(side, form);
+  card.append(head, about, body);
+
+  // The saved list, and which of its entries the fields are showing. -1 is a snippet that has
+  // not been saved yet: it joins the list the first time its fields make one that can be.
+  let items: Snippet[] = snippets().map((snippet) => ({ ...snippet }));
+  let editing = items.length > 0 ? 0 : -1;
+
+  const draft = (): Snippet => ({
+    keyword: keyword.value.trim(),
+    description: description.value.trim(),
+    body: code.value.replace(/\r\n?/g, "\n"),
+  });
+
+  const renderList = (): void => {
+    list.replaceChildren();
+
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "snippets-empty";
+      empty.textContent = "No snippets yet. Give one a keyword and some code.";
+      list.appendChild(empty);
+    }
+
+    items.forEach((snippet, index) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "snippets-row";
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(index === editing));
+      const name = document.createElement("span");
+      name.className = "snippets-row-keyword";
+      name.textContent = snippet.keyword;
+      const what = document.createElement("span");
+      what.className = "snippets-row-description";
+      what.textContent = snippet.description;
+      row.append(name, what);
+      row.addEventListener("click", () => show(index));
+      list.appendChild(row);
+    });
+
+    remove.disabled = editing < 0;
+  };
+
+  /** Puts a saved snippet, or an empty one, in the fields. */
+  const show = (index: number): void => {
+    editing = index;
+    const snippet = items[index] ?? EMPTY;
+    keyword.value = snippet.keyword;
+    description.value = snippet.description;
+    code.value = snippet.body;
+    problem.textContent = "";
+    keyword.removeAttribute("aria-invalid");
+    renderList();
+  };
+
+  /** A field changed: save what the fields make, or say why it cannot be saved yet. */
+  const changed = (): void => {
+    const next = draft();
+    const others = items.filter((_, index) => index !== editing);
+
+    // An untouched new snippet is not a mistake to report.
+    if (editing < 0 && next.keyword.length === 0 && next.body.trim().length === 0) {
+      problem.textContent = "";
+      return;
+    }
+
+    const wrong = snippetProblem(next, others);
+    problem.textContent = wrong ?? "";
+    keyword.toggleAttribute("aria-invalid", wrong !== null && /keyword/i.test(wrong));
+    if (wrong !== null) {
+      return;
+    }
+
+    if (editing < 0) {
+      items.push(next);
+      editing = items.length - 1;
+    } else {
+      items[editing] = next;
+    }
+
+    saveSnippets(items);
+    renderList();
+  };
+
+  for (const control of [keyword, description, code]) {
+    control.addEventListener("input", changed);
+  }
+
+  // Tab in the code box is a tab in the code. The way out by keyboard is Escape, or
+  // Shift+Tab back to the fields above.
+  code.addEventListener("keydown", (event) => {
+    if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      code.setRangeText("    ", code.selectionStart, code.selectionEnd, "end");
+      changed();
+    }
+  });
+
+  add.addEventListener("click", () => {
+    show(-1);
+    keyword.focus();
+  });
+
+  // Asked first: a snippet can be a good deal of typing, and nothing here brings one back.
+  remove.addEventListener("click", () => {
+    const leaving = items[editing];
+    if (!leaving || document.getElementById("snippet-delete-backdrop")) {
+      return;
+    }
+
+    let confirmed = false;
+    const asked = openModal({
+      backdropId: "snippet-delete-backdrop",
+      cardId: "snippet-delete-card",
+      label: "Delete snippet",
+      role: "alertdialog",
+      closed: () => {
+        if (!confirmed) {
+          return;
+        }
+
+        items = items.filter((_, index) => index !== editing);
+        saveSnippets(items);
+        show(Math.min(editing, items.length - 1));
+        keyword.focus();
+      },
+    });
+
+    const question = document.createElement("div");
+    question.className = "modal-title";
+    question.textContent = `Delete the snippet ${leaving.keyword}?`;
+    const detail = document.createElement("div");
+    detail.className = "modal-detail";
+    detail.textContent = "Its code is removed from your snippets. This cannot be undone.";
+    const answers = document.createElement("div");
+    answers.className = "modal-buttons";
+    const keep = document.createElement("button");
+    keep.type = "button";
+    keep.className = "modal-button";
+    keep.textContent = "Cancel";
+    keep.addEventListener("click", asked.dismiss);
+    const go = document.createElement("button");
+    go.type = "button";
+    go.id = "snippet-delete-confirm";
+    go.className = "modal-button danger";
+    go.textContent = "Delete";
+    go.addEventListener("click", () => { confirmed = true; asked.dismiss(); });
+    answers.append(keep, go);
+    asked.card.append(question, detail, answers);
+    keep.focus();
+  });
+
+  show(editing);
+  keyword.focus();
+}

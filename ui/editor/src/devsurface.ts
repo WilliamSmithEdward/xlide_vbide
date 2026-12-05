@@ -36,6 +36,7 @@ import { scmPaneProbe, type ScmPaneProbe } from "./scmpane.js";
 import { agentDialogProbe } from "./agentdialog.js";
 import { extractDialogProbe } from "./extractdialog.js";
 import { syncDialogProbe } from "./syncdialog.js";
+import { saveSnippets, snippetProblem, snippets, type Snippet } from "./snippets.js";
 import type { BookmarkRow, BookmarksPaneState } from "./bookmarkspane.js";
 import type { LensDrawn, LensReading } from "./lenses.js";
 import type { VimModeState } from "./vimmode.js";
@@ -2818,6 +2819,85 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         detail: answer ? "signature help answered" : "the editor would show nothing here",
         data: answer?.value ?? null,
       };
+    },
+
+    /**
+     * The developer's code snippets (#256): the list, a new list, or one accepted in the editor.
+     *
+     * With nothing it answers the list. `set` takes a JSON array of `{keyword, description,
+     * body}` and saves it under the rules the dialog saves by, refusing the whole list when one
+     * entry breaks them. `accept` types a keyword at the caret, asks for the completion list,
+     * and accepts the keyword's row, which is what a developer does: it answers `did: false`
+     * when the list never offers that keyword, so a snippet that is stored and not offered
+     * cannot pass. The dialog itself opens with `act("toolbar", {command: "openSnippets"})`.
+     */
+    snippets: async (args) => {
+      if (args.set !== undefined) {
+        let wanted: unknown;
+        try {
+          wanted = JSON.parse(String(args.set));
+        } catch {
+          return { did: false, detail: "set is not JSON" };
+        }
+
+        if (!Array.isArray(wanted)) {
+          return { did: false, detail: "set is a JSON array of {keyword, description, body}" };
+        }
+
+        const next: Snippet[] = [];
+        for (const one of wanted as Record<string, unknown>[]) {
+          const snippet: Snippet = {
+            keyword: String(one?.keyword ?? "").trim(),
+            description: String(one?.description ?? "").trim(),
+            body: String(one?.body ?? "").replace(/\r\n?/g, "\n"),
+          };
+          const wrong = snippetProblem(snippet, next);
+          if (wrong) {
+            return { did: false, detail: `${snippet.keyword || "(no keyword)"}: ${wrong}` };
+          }
+          next.push(snippet);
+        }
+
+        saveSnippets(next);
+        return { did: true, detail: `${next.length} snippet(s) saved`, data: { snippets: next } };
+      }
+
+      if (args.accept !== undefined) {
+        const keyword = String(args.accept);
+        const editor = workspace.activeEditor();
+        editor.focus();
+        editor.trigger("keyboard", "type", { text: keyword });
+        editor.trigger("api", "editor.action.triggerSuggest", {});
+
+        // The list as it is drawn, because that is what a developer picks from.
+        const focusedRow = (): string | null => {
+          const row = editor.getContainerDomNode()
+            .querySelector(".suggest-widget.visible .monaco-list-row.focused .label-name");
+          return row?.textContent ?? null;
+        };
+
+        let focused: string | null = null;
+        for (let waited = 0; waited < 3000 && focused !== keyword; waited += 50) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          focused = focusedRow();
+        }
+
+        if (focused !== keyword) {
+          editor.trigger("api", "hideSuggestWidget", {});
+          return {
+            did: false,
+            detail: focused === null
+              ? `the completion list did not open for ${keyword}`
+              : `the completion list put ${focused} first, not ${keyword}`,
+          };
+        }
+
+        editor.trigger("api", "acceptSelectedSuggestion", {});
+        return { did: true, detail: `accepted the snippet ${keyword}` };
+      }
+
+      const list = snippets();
+      return { did: true, detail: `${list.length} snippet(s)`, data: { snippets: list } };
     },
 
     /** The analyzer rule catalog as the RULES MODAL fetches it, through the same bridge call. */

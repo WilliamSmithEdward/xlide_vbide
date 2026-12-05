@@ -27,7 +27,10 @@ internal sealed partial class AddInSession
     private static Dictionary<string, string> LoadUiState()
     {
         var values = new Dictionary<string, string>();
-        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups" })
+
+        // The three layout keys, and the developer's code snippets (#256). The snippets ride
+        // the same store and are not layout: ResetUiLayout above leaves them alone.
+        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "snippets" })
         {
             try
             {
@@ -45,7 +48,9 @@ internal sealed partial class AddInSession
         catch (Exception ex)
         {
             Log.Error($"preferences: {key} could not be saved", ex);
-            _editorSurface?.Notify("The layout could not be saved. Your arrangement holds for this session only.");
+            _editorSurface?.Notify(key == "snippets"
+                ? "Your snippets could not be saved. They hold for this session only."
+                : "The layout could not be saved. Your arrangement holds for this session only.");
         }
     }
 }

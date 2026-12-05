@@ -7341,6 +7341,160 @@ body.objbrowser-page #objbrowser-card {
   width: min(560px, calc(100vw - 48px));
 }
 
+/* The snippets dialog (#256): the list on the left, the snippet being edited on the right.
+   Under about 620px the two stack, list first. */
+#snippets-card {
+  width: min(760px, calc(100vw - 48px));
+}
+
+/* An explanation, so it wraps: cut off, it would not say how a snippet is written. */
+.snippets-about {
+  padding: 8px 16px 4px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
+
+.snippets-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 8px 16px 16px;
+}
+
+.snippets-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+#snippets-list {
+  flex: 1;
+  min-height: 96px;
+  max-height: min(320px, calc(100vh - 320px));
+  overflow-y: auto;
+  border: 1px solid var(--vscode-editorWidget-border, #454545);
+  border-radius: 3px;
+}
+
+/* Also an explanation: the empty list says what to do about being empty. */
+.snippets-empty {
+  padding: 8px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
+
+.snippets-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.snippets-row:hover {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.14));
+}
+
+/* The row being edited: a bar at its start as well as a fill, so it is not colour alone. */
+.snippets-row[aria-selected="true"] {
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.24));
+  box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
+}
+
+.snippets-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
+.snippets-row-keyword {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.snippets-row-description {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.snippets-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 2 1 320px;
+  min-width: 0;
+}
+
+.snippets-form label {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
+
+.snippets-form input,
+.snippets-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  background: var(--vscode-input-background, #3c3c3c);
+  color: var(--vscode-input-foreground, #cccccc);
+  border: 1px solid var(--vscode-input-border, #3c3c3c);
+  border-radius: 3px;
+  font: inherit;
+}
+
+/* Code, so it is not wrapped and is set in the code font. */
+.snippets-form textarea,
+#snippet-keyword {
+  font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+}
+
+.snippets-form textarea {
+  resize: vertical;
+  min-height: 96px;
+  white-space: pre;
+  overflow: auto;
+}
+
+.snippets-form input:focus,
+.snippets-form textarea:focus {
+  outline: none;
+  border-color: var(--vscode-focusBorder, #0078d4);
+}
+
+.snippets-form input[aria-invalid="true"] {
+  border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+}
+
+/* Says why a snippet cannot be saved yet. An explanation, so it wraps; it keeps its line when
+   empty so the buttons under it do not jump as it comes and goes. */
+#snippet-problem {
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
+#snippet-delete-card {
+  width: min(420px, calc(100vw - 48px));
+}
+
 .analysis-rules-scope {
   padding: 8px 16px 4px;
   font-size: 12px;

@@ -84,6 +84,8 @@ import { currentSettings, editorFontPixels, onSettingsApplied, type EditorSettin
 import { Lenses } from "./lenses.js";
 import { openPanesMenu, openSettingsDialog } from "./settingsdialog.js";
 import { openAnalysisRulesDialog } from "./analysisrulesdialog.js";
+import { registerSnippetCompletion } from "./snippetcompletion.js";
+import { openSnippetsDialog } from "./snippetsdialog.js";
 
 /**
  * The rule codes the analyzer permits turning off machine-wide, once the catalog has answered;
@@ -1185,6 +1187,11 @@ function boot(): void {
         return;
       }
 
+      if (command.id === "openSnippets") {
+        openSnippetsDialog(() => workspace.activeEditor().focus());
+        return;
+      }
+
       if (command.id === "openAgent") {
         openAgentDialog(
           (args) => bridge.requestApi(args),
@@ -1270,7 +1277,7 @@ function boot(): void {
       || command.id === "openSettings" || command.id === "openPanes" || command.id === "openHelp"
       || command.id === "openSponsor" || command.id === "openSync" || command.id === "openAgent"
       || command.id === "restorePaneDefaults" || command.id === "checkUpdates"
-      || command.id === "openAnalysisRules"
+      || command.id === "openAnalysisRules" || command.id === "openSnippets"
       || workspace.activeEditor().getAction(command.id) !== null,
     evaluate: (text) => bridge.evaluate(text),
     toggleLocal: (index, expression, depth, context) =>
@@ -1773,6 +1780,8 @@ function boot(): void {
 
   monaco.languages.registerCompletionItemProvider(VBA_LANGUAGE_ID, completionProvider);
   registerTestDirectiveCompletion(VBA_LANGUAGE_ID);
+  // The developer's own snippets (#256), offered beside whatever the engine answers.
+  registerSnippetCompletion(VBA_LANGUAGE_ID, isImmediateModel);
 
   // Hovers come from the same engine: the identifier under the cursor described by its
   // declaration line, its origin, and its documentation. The signature renders as VBA code, the
