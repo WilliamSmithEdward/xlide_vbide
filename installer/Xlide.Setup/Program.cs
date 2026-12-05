@@ -671,6 +671,11 @@ internal static class Program
     /// Ends every Office host, without asking it to close first. The prompt that offers this says
     /// unsaved work is lost, so someone pressing F has said what they want; a polite close that
     /// then sits behind an unanswered save prompt would not be doing it.
+    ///
+    /// An update starts this program from inside the host, so the host being closed is often
+    /// this program's own parent. The runtime's tree kill refuses a tree that contains its
+    /// caller, which made F fail in exactly the case it was offered for (#262). This ends the
+    /// host and what it started and leaves this process, and what it stands on, alone.
     /// </summary>
     private static void ForceCloseHosts()
     {
@@ -683,7 +688,10 @@ internal static class Program
                 {
                     // The tree, because Office starts helpers, and one surviving child can keep a
                     // file locked after the window everyone was looking at has gone.
-                    process.Kill(entireProcessTree: true);
+                    ProcessTree.KillSparing(
+                        process,
+                        Environment.ProcessId,
+                        (id, ex) => Console.Error.WriteLine($"Could not end process {id}: {ex.Message}"));
                     process.WaitForExit(10_000);
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)

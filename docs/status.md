@@ -266,6 +266,13 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   460px minimum put it outside a split group narrower than about 510px, with the replace
   chevron and the start of the Find box cut off: it takes the group's width there and its rows
   wrap.
+- **The installer's force close works when an update started it** (#262, 2026-12-05). An
+  update runs the installer from inside the Office host, so the installer is the host's
+  child. Pressing F asked the runtime to end the host's process tree, and the runtime refuses
+  a tree that holds its caller, so the one case the key was offered for was the case it
+  failed in. The installer now ends the host and what it started and spares itself, what it
+  stands on and its own console (`ProcessTree.KillSparing`). Tested with real processes in
+  `ProcessTreeTests`; the keypress itself is not driven by any suite.
 - **A handler Access adds reaches the open tab** (#254, 2026-12-05). Choosing an event in a
   form's property sheet makes Access add the handler to the form's module and bring the
   editor forward. With that module already open here nothing followed: the pane was already
