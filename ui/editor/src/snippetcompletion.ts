@@ -8,10 +8,14 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { snippets, snippetWordAt, type Snippet } from "./snippets.js";
+import { snippets, snippetWordAt, startsStatement, type Snippet } from "./snippets.js";
 
 /** What the list shows for one snippet. Exported for the api's `act snippets`, which lists them. */
-export function snippetSuggestion(snippet: Snippet, range: monaco.IRange): monaco.languages.CompletionItem {
+export function snippetSuggestion(
+  snippet: Snippet,
+  range: monaco.IRange,
+  leads = true,
+): monaco.languages.CompletionItem {
   return {
     label: { label: snippet.keyword, description: snippet.description || "Snippet" },
     kind: monaco.languages.CompletionItemKind.Snippet,
@@ -20,8 +24,9 @@ export function snippetSuggestion(snippet: Snippet, range: monaco.IRange): monac
     insertText: snippet.body,
     insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
     filterText: snippet.keyword,
-    // Ahead of a name spelled the same way: the developer chose this keyword to mean this.
-    sortText: `!${snippet.keyword.toLowerCase()}`,
+    // Where a statement starts, ahead of a name spelled the same way: the developer chose
+    // this keyword to mean this. Inside a statement it takes its place among the names.
+    sortText: leads ? `!${snippet.keyword.toLowerCase()}` : snippet.keyword.toLowerCase(),
     range,
   };
 }
@@ -47,9 +52,17 @@ export function registerSnippetCompletion(
         return { suggestions: [] };
       }
 
+      // Inside a statement with nothing typed, the list was asked for a name: a type after
+      // `As`, a value after `=`. The whole snippet list at the head of that answers a question
+      // nobody asked. A keyword typed there is still offered, among the names it sits beside.
+      const leads = startsStatement(before);
+      if (!leads && word.length === 0) {
+        return { suggestions: [] };
+      }
+
       const range = new monaco.Range(
         position.lineNumber, position.column - word.length, position.lineNumber, position.column);
-      return { suggestions: all.map((snippet) => snippetSuggestion(snippet, range)) };
+      return { suggestions: all.map((snippet) => snippetSuggestion(snippet, range, leads)) };
     },
   });
 }

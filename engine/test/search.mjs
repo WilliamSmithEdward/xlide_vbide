@@ -113,5 +113,54 @@ const tab = await search({ query: '(total) =', regex: true, matchCase: true, rep
 check('\\t and \\n are a tab and a line break; a group that does not exist stays as typed', () =>
     assert.equal(tab.matches[0].replacement, 'total\t=\n$2total0'));
 
+// A list stops at 500 rows; a replace must reach every match. It stopped at 500 too, and the
+// panel then said no matches remained over a project that still held the rest.
+const MANY = 'many.xlsm';
+await call('project/open', {
+    projectId: MANY,
+    generation: 1,
+    host: 'excel',
+    modules: [{
+        moduleName: 'Rows',
+        source: Array.from({ length: 1200 }, (_, row) => `    cell = cell + ${row}`).join('\r\n'),
+        type: 'standard',
+    }],
+});
+const listed = await call('workspace/search', { scope: 'project', projectId: MANY, query: 'cell =' });
+const replaced = await call('workspace/search', { scope: 'project', projectId: MANY, query: 'cell =', replacement: 'value =' });
+check('a list of matches stops at 500 and says it was cut short', () => {
+    assert.equal(listed.matches.length, 500);
+    assert.equal(listed.truncated, true);
+});
+check('a replace is given every match, past the list\'s 500', () => {
+    assert.equal(replaced.matches.length, 1200);
+    assert.equal(replaced.truncated, false);
+    assert.equal(replaced.matches.at(-1).line, 1200);
+});
+
+// A pattern that backtracks without end. Unstopped it never answers, and this thread is the
+// one that analyses, so it took analysis with it until the editor was reopened.
+const LONG = 'long.xlsm';
+await call('project/open', {
+    projectId: LONG,
+    generation: 1,
+    host: 'excel',
+    modules: [{
+        moduleName: 'Wide',
+        source: Array.from({ length: 400 }, () => `    total = total + amount * 3 ' ${'the running value of the ledger '.repeat(4)}`).join('\r\n'),
+        type: 'standard',
+    }],
+});
+const started = Date.now();
+const runaway = await call('workspace/search', { scope: 'project', projectId: LONG, query: '(.*)*zebra', regex: true });
+const took = Date.now() - started;
+check('a pattern that backtracks without end is stopped and said to be unusable', () => {
+    assert.equal(runaway.invalid, true);
+    assert.equal(runaway.matches.length, 0);
+    assert.ok(took >= 1500 && took < 8000, `it took ${took} ms`);
+});
+const afterwards = await call('workspace/search', { scope: 'project', projectId: LONG, query: 'ledger\\s+$', regex: true });
+check('and the engine answers the next search', () => assert.equal(afterwards.matches.length, 400));
+
 stop();
 process.exit(done());

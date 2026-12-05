@@ -289,6 +289,14 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--vscode-menu-separatorBackground": role.border,
     "--vscode-menu-selectionBackground": role.selection,
     "--vscode-menu-selectionForeground": role.selectionText,
+    // The same again under names of the theme's own. The stylesheet's menu rules set the
+    // --vscode-menu-* names on the menu elements, where a value on the root does not reach.
+    "--xl-menu-ground": role.widget,
+    "--xl-menu-text": role.text,
+    "--xl-menu-edge": role.border,
+    "--xl-menu-selection": role.selection,
+    "--xl-menu-selection-text": role.selectionText,
+    "--xl-menu-ring": role.focus,
 
     "--vscode-editorError-foreground": role.error,
     "--vscode-editorWarning-foreground": role.warning,

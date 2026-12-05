@@ -221,6 +221,41 @@ try {
     await moduleText());
   await agree("a replace made in the page");
 
+  // ---- a pattern that never comes back, and a replace past what the list shows ----
+
+  const WIDE = 700;
+  await api.writeModule(name, ["Option Explicit", "", "Public Sub Wide()",
+    ...Array.from({ length: WIDE }, (_, row) =>
+      `    Debug.Print "${TOKEN}Wide${row} of the running value of the ledger, carried forward and checked"`),
+    "End Sub", ""].join("\r\n"), project.projectId);
+  await agree("a write of seven hundred lines");
+
+  await api.act("search", { query: `(.*)*${TOKEN}Never`, scope: "module", regex: 1 });
+  await waitFor("the runaway pattern to be refused in the module", async () => (await searchState()).invalid, { budgetMs: 8000 });
+  check("a pattern that never comes back is refused in the module, and the page still answers",
+    (await searchState()).matches === 0, JSON.stringify(await searchState()));
+
+  await api.act("search", { query: `${TOKEN}Wide\\d+`, scope: "module", regex: 1 });
+  await waitFor("an ordinary pattern to match after it", async () => (await searchState()).matches === WIDE, { budgetMs: 8000 });
+  check("and an ordinary pattern after it finds every match", !(await searchState()).invalid, JSON.stringify(await searchState()));
+
+  await api.act("search", { query: `(.*)*${TOKEN}Never`, scope: "project", regex: 1, run: "findAll" });
+  await waitFor("the runaway pattern to be refused across the project", async () => (await searchState()).invalid, { budgetMs: 20000 });
+  check("across the project the engine stops it", (await searchState()).scopedMatches === 0, JSON.stringify(await searchState()));
+
+  await api.act("search", { query: `${TOKEN}Wide`, scope: "project", run: "findAll" });
+  await waitFor("the engine to answer the next search", async () => (await searchState()).scopedMatches > 0, { budgetMs: 20000 });
+  const listed = await searchState();
+  check("and answers the next search, whose list stops at its limit and says so",
+    listed.scopedMatches === 500 && listed.scopedTruncated === true, JSON.stringify(listed));
+
+  await api.act("search", { query: `${TOKEN}Wide`, scope: "project", replacement: `${TOKEN}Narrow`, run: "replaceAll" });
+  await waitFor("the wide replace to be counted", async () => (await searchState()).scopedReplaced > 0, { budgetMs: 60000 });
+  const wide = await moduleText();
+  check("Replace All replaces past what the list shows",
+    (await searchState()).scopedReplaced === WIDE && !wide.includes(`${TOKEN}Wide`) && wide.split(`${TOKEN}Narrow`).length - 1 === WIDE,
+    `${(await searchState()).scopedReplaced} replaced, ${wide.split(`${TOKEN}Wide`).length - 1} left`);
+
   await api.act("search", { close: 1 });
   check("the find box closes", !(await searchState()).open);
 } finally {

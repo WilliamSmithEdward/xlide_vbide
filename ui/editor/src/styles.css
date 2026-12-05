@@ -1593,6 +1593,27 @@ body.live-resize .minimap {
   --vscode-list-hoverForeground: #ffffff;
 }
 
+/* A color theme (#265). The two rules above name their colours on the menu itself, which a
+   variable on the root cannot reach past, so the theme hands the same colours over under names
+   of its own and they are taken up here. Without this a themed editor opened the dark
+   surface's grey menu with its blue row. */
+:root[data-palette] .menu-dropdown {
+  --vscode-menu-selectionBackground: var(--xl-menu-selection);
+  --vscode-menu-selectionForeground: var(--xl-menu-selection-text);
+}
+
+:root[data-palette] .shadow-root-host {
+  --vscode-menu-background: var(--xl-menu-ground);
+  --vscode-menu-foreground: var(--xl-menu-text);
+  --vscode-menu-border: var(--xl-menu-edge);
+  --vscode-menu-selectionBackground: var(--xl-menu-selection);
+  --vscode-menu-selectionForeground: var(--xl-menu-selection-text);
+  --vscode-menu-selectionBorder: var(--xl-menu-ring);
+  --vscode-menu-separatorBackground: var(--xl-menu-edge);
+  --vscode-list-hoverBackground: var(--xl-menu-selection);
+  --vscode-list-hoverForeground: var(--xl-menu-selection-text);
+}
+
 /* Keyed on the document's theme rather than the system's, so a menu matches the editor it opens
    over when the Theme setting holds one that Windows does not (#114). */
 :root[data-theme="light"] .menu-dropdown {
