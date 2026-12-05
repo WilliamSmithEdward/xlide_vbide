@@ -266,6 +266,31 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   460px minimum put it outside a split group narrower than about 510px, with the replace
   chevron and the start of the Find box cut off: it takes the group's width there and its rows
   wrap.
+- **Find and replace take a pattern, and text that spans lines** (#259, 2026-12-05). The find
+  box has a `.*` toggle that reads the query as a regular expression, and both boxes take
+  several lines: Ctrl+Enter is a new line, pasted lines stay lines, and the box grows to six
+  before it scrolls. A pattern's replacement can name what was captured, in the notation of
+  VS Code's find box: `$1` to `$99`, `$&`, `$$`, `\n` and `\t`. A pattern that does not parse
+  is said to be invalid in place of "No results", and a Replace All with one asks nothing of
+  the host. Module scope is matched by Monaco in the page and is one undo step; Project and
+  All are matched by the engine, which now answers each match's range, the text it matched
+  and what it becomes. The host writes those ranges from the last to the first and matches
+  nothing itself: it had its own plain-text matcher for the replace, which is why a second
+  kind of query could not be added to one side only. A range whose text is no longer what
+  the engine matched is left alone. Covered by `engine/test/search.mjs`,
+  `ui/editor/test/searchreplace.mjs` and `tools/harness/search-features.mjs`.
+- **Code snippets** (#256, 2026-12-05). A developer gives a keyword to a block of code, and
+  typing the keyword offers it in the completion list; accepting it puts the code in,
+  indented where it was typed. The code uses the editor's snippet notation: `$1` and `$2`
+  are places Tab moves to, `${1:name}` one with text in it, `$0` where the cursor ends.
+  The list is edited under the gear, in Code snippets, and saved as each change makes a
+  snippet that can be saved. Nothing ships in it. It is kept per user in `ui-state.json`,
+  so it is one list for every Office application, and Restore default pane layout leaves
+  it alone. A snippet is not offered in a comment, in a string, after a dot or a bang, or
+  on the Immediate window's entry line. Known limit: two Office applications open at once
+  each hold the list they started with, so a snippet added in one is missing from the
+  other until it restarts, and the last to save wins. Covered by
+  `ui/editor/test/snippets.mjs` and `tools/harness/snippets.mjs`.
 - **A handler Access adds reaches the open tab** (#254, 2026-12-05). Choosing an event in a
   form's property sheet makes Access add the handler to the form's module and bring the
   editor forward. With that module already open here nothing followed: the pane was already
@@ -595,7 +620,7 @@ project after every save (finding 81). Both close the session they opened, so th
 after them find only Excel.
 
 Counts move, so they are given as of this line rather than as standing facts: 664 unit tests,
-69 api routes of which 67 are driven by one of the 77 suites the gate runs, 2 left out on
+69 api routes of which 67 are driven by one of the 78 suites the gate runs, 2 left out on
 purpose, and 134 analyzer rules in the bundled engine.
 
 `tools\page.ps1` is the page loop: typecheck, build, deploy into the running shim, reload, and

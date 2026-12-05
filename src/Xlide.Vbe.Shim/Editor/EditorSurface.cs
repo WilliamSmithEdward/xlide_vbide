@@ -1098,14 +1098,17 @@ internal sealed class EditorSurface : IDisposable
     /// properties reflect it. This is what releases the hold.</summary>
     public Action<int>? CaretLineSettled { get; set; }
 
-    /// <summary>The page asked to search: id, query, matchCase, wholeWord, scope.</summary>
-    public Action<int, string, bool, bool, string>? SearchRequested { get; set; }
+    /// <summary>The page asked to search: id, query, matchCase, wholeWord, regex, scope.</summary>
+    public Action<int, string, bool, bool, bool, string>? SearchRequested { get; set; }
 
     /// <summary>The page asked to replace across a scope: the search's shape plus the replacement.</summary>
-    public Action<int, string, bool, bool, string, string>? ReplaceAllRequested { get; set; }
+    public Action<int, string, bool, bool, bool, string, string>? ReplaceAllRequested { get; set; }
 
-    /// <summary>Answers a search, echoing its id; replaced counts a replace-all's edits.</summary>
-    public void ShowSearchResults(int id, SurfaceSearchMatch[] matches, bool truncated, int replaced = 0)
+    /// <summary>
+    /// Answers a search, echoing its id; replaced counts a replace-all's edits, and invalid
+    /// says the query was a pattern that does not parse.
+    /// </summary>
+    public void ShowSearchResults(int id, SurfaceSearchMatch[] matches, bool truncated, int replaced = 0, bool invalid = false)
     {
         ArgumentNullException.ThrowIfNull(matches);
 
@@ -1115,7 +1118,7 @@ internal sealed class EditorSurface : IDisposable
         }
 
         Post(JsonSerializer.Serialize(
-            new SearchResultMessage("searchResult", id, matches, truncated, replaced),
+            new SearchResultMessage("searchResult", id, matches, truncated, replaced, invalid),
             EditorMessageContext.Default.SearchResultMessage));
     }
 
@@ -3557,20 +3560,22 @@ internal sealed class EditorSurface : IDisposable
                             && caseElement.ValueKind is JsonValueKind.True;
                         var wholeWord = document.RootElement.TryGetProperty("wholeWord", out var wordElement)
                             && wordElement.ValueKind is JsonValueKind.True;
+                        var asPattern = document.RootElement.TryGetProperty("regex", out var patternElement)
+                            && patternElement.ValueKind is JsonValueKind.True;
                         var scope = document.RootElement.TryGetProperty("scope", out var scopeElement)
                             ? scopeElement.GetString() ?? "module"
                             : "module";
 
                         if (type.GetString() == "search")
                         {
-                            SearchRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, scope);
+                            SearchRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, scope);
                         }
                         else
                         {
                             var replacement = document.RootElement.TryGetProperty("replacement", out var replacementElement)
                                 ? replacementElement.GetString() ?? string.Empty
                                 : string.Empty;
-                            ReplaceAllRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, scope, replacement);
+                            ReplaceAllRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, scope, replacement);
                         }
                     }
 

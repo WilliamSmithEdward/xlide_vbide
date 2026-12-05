@@ -496,19 +496,32 @@ public sealed record EngineCodeObject(
 public sealed record EngineCodeObjects(
     [property: JsonPropertyName("objects")] EngineCodeObject[] Objects);
 
-/// <summary>One search hit: where it is, and the line it sits on for the results list.</summary>
+/// <summary>
+/// One search hit: where it starts, the line it starts on for the results list, where it ends
+/// (a match can span lines; the end column is the one after its last character), the text it
+/// matched with <c>\n</c> for each line end, and - when a replacement was asked for - what
+/// this match becomes, with a pattern's groups already worked out by the engine.
+/// </summary>
 public sealed record EngineSearchMatch(
     [property: JsonPropertyName("projectId")] string ProjectId,
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("line")] int Line,
     [property: JsonPropertyName("column")] int Column,
     [property: JsonPropertyName("length")] int Length,
-    [property: JsonPropertyName("preview")] string Preview);
+    [property: JsonPropertyName("preview")] string Preview,
+    [property: JsonPropertyName("endLine")] int EndLine = 0,
+    [property: JsonPropertyName("endColumn")] int EndColumn = 0,
+    [property: JsonPropertyName("matched")] string? Matched = null,
+    [property: JsonPropertyName("replacement")] string? Replacement = null);
 
-/// <summary>What a workspace search found; truncated says the limit spoke, not the text.</summary>
+/// <summary>
+/// What a workspace search found; truncated says the limit spoke, not the text, and invalid
+/// says the query was asked as a pattern and does not parse as one.
+/// </summary>
 public sealed record EngineSearchResult(
     [property: JsonPropertyName("matches")] EngineSearchMatch[] Matches,
-    [property: JsonPropertyName("truncated")] bool Truncated);
+    [property: JsonPropertyName("truncated")] bool Truncated,
+    [property: JsonPropertyName("invalid")] bool Invalid = false);
 
 /// <summary>
 /// What opening a project taught the engine: how many modules, and the project's own words -

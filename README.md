@@ -119,6 +119,9 @@ native code, so Office never loads a .NET runtime on its account.
   branch is a select that also cuts a new one and lists the remote's after a fetch; a remote is
   attached by pasting its URL, and Fetch, Pull and Push are buttons. Git for Windows' own
   credential manager handles signing in, and xlide never sees a credential.
+- Code snippets. Give a keyword to a block of code you write often; type the keyword, pick it
+  from the completion list, and Tab through the places you marked. Find and replace take a
+  regular expression and text that spans lines.
 - Analyzer rules you can change. A searchable dialog, a right-click on any finding to suppress it
   here or turn it off on this machine, and the same switch on the lightbulb. Rules that mirror a
   VBE compile failure say so instead of offering a switch that would be ignored.
