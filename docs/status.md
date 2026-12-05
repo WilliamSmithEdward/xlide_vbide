@@ -414,6 +414,26 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   with a full stop. Two places still said the wrench menu; Check for updates is under Settings
   on the toolbar. The one phrase the harness matches, "did not answer in time", is kept.
 
+- **Hover and completions no longer wait behind a diagnostics pass** (#219, 2026-12-04). The
+  engine answers one request at a time, and a pass over a large module is seconds: a hover asked
+  for after an edit to a 255,000-character module waited up to 2,351 ms for an answer that costs
+  15, and the page's two seconds ran out first, so the tooltip showed nothing. There are now two
+  engine processes. Completion, hover, signature help, re-casing, Enter and the loop iterator go
+  to the second, which is sent every seed, close and edit the first is, in the same order, and
+  never runs a pass. Measured on PerfFixture.xlsm, 105 hovers asked every 150 ms across three
+  edits to the Huge module: worst wait 6 ms, every one answered. At open, a hover in Small
+  answered in 17 ms while the first analysis was still running; it used to fail for eleven
+  seconds.
+  - The cost is the second process: 80 MB beside the first's 112 MB on DebugFixture, 550 MB
+    beside 1,800 MB on PerfFixture, whose largest module is 1.5 MB. It skips the analysis
+    worker's seed, which none of its answers read (624 MB to 550 MB, 350 ms to 273 ms a seed).
+  - A lane that misses a change, or whose process dies, is retired for the session and says so
+    once in the log. Everything then goes down the one lane, as before.
+  - Quick fixes and the refactoring verdicts stay on the first lane: they read the last
+    diagnostics answer. Definition and references were never in front of a pass and stay too.
+  - `engine/test/quick-lane.mjs` holds two engines to the same answers; `text-mirror.mjs`
+    checks both hold the same text.
+
 - **Work done on every caret move and every test result** (2026-12-04). Measured before and
   after:
   - Code bar: the Procedure list was filtered, sorted and replaced entry for entry on every

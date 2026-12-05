@@ -410,7 +410,7 @@ stands: `drainfinalizers`, which is a bisecting tool rather than an assertion.
 | `analysis` | `analysis({rule, severity, module, line, code, project})` | machine-wide rule overrides (guarded by the analyzer's own `allowed` list, persisted in user-space settings.json) and the inline suppression writer - one mechanism with the rules modal, the problems menu and the lightbulb |
 | `bars` | `bars(name)` | every control carrying ONE command - its bar, whether that bar is on screen, whether that copy is enabled - with the active project's live `mode` beside the `publishedMode` the page was told |
 | `native` | `native({text})` / `inSync()` / `parityAll()` | the HOST's own panes, caret and CONTENT, under the surface |
-| `engine` | `engineSource(module, {text})` | what the ENGINE is holding for a module, against what the surface holds |
+| `engine` | `engineSource(module, {text})` | what the ENGINE is holding for a module, against what the surface holds, and with `text` what the quick lane holds (`quickLane`, `quickHolds`, `quickContent`) |
 
 Also on the client, built from those: `waitUntilResponsive()` and `ask()`.
 
@@ -1498,6 +1498,18 @@ together, and only one is the analyzer's doing:
 - **`waitMs`** - queued behind another call. A diagnostics pass over a large module delays every
   keystroke's completion request behind it.
 - **`callMs`** - the round trip once on the pipe. This one is the analyzer's.
+
+**There are two engines, and so two pipes (#219).** Completion, hover, signature help and the
+as-you-type edits (`canonicalCase`, `smartEnter`, `loopSync`) go to a second engine process, the
+quick lane, which never has a diagnostics pass in front of it. Both processes are sent every
+`project/open`, `project/close` and `didChange`, in the same order, so they hold the same projects
+and the same text. In `engineCosts()` the quick lane's copy of a seed or a close is its own row,
+`project/open (quick lane)`. `engineSource(module, { text: true })` answers `quickLane` (is it up),
+`quickHolds` and `quickContent` beside `engineHolds` and `engineContent`: the pairs match or the
+lanes have come apart, and `text-mirror.mjs` checks that they do. A quick lane that misses a
+change, or whose process dies, is retired for the session with one `[warn]` line (`the quick lane
+is retired`), and everything goes down the one pipe as it did before. To see that path, end the
+process whose command line carries the pipe named in `engine: quick lane connected on ...`.
 
 A combined figure reports the first as slow completions and sends the hunt at the wrong file.
 Nothing measured any of this before 2026-08-07: the features a developer feels most had no

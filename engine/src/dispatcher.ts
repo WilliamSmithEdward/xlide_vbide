@@ -454,6 +454,21 @@ export class Dispatcher {
     private nextRequestId = 1;
     private initialized = false;
 
+    /**
+     * True in the SECOND engine process the host runs (#219), which answers only the questions
+     * a person is waiting on: completion, hover, the call tip, and the edits made as they type.
+     *
+     * Those read the seeded modules, the live text and the project's references, and nothing
+     * the analysis worker holds. So this process is told every seed, close and edit the first
+     * one is, and skips the one expensive part of a seed that none of its answers read: the
+     * worker's own index of the project. On a project with a module at VBA's ceiling that is
+     * 300 ms of every seed and hundreds of megabytes held for nothing.
+     *
+     * The host says so in `initialize` ({ lane: 'quick' }). Nothing else changes: a method this
+     * process is never asked still answers, from an index that is empty.
+     */
+    private quickLane = false;
+
     /** True once the add-in has asked to shut down, so the transport can close. */
     shuttingDown = false;
 
@@ -461,6 +476,7 @@ export class Dispatcher {
         switch (method) {
             case 'initialize':
                 this.initialized = true;
+                this.quickLane = (params as { lane?: unknown } | null | undefined)?.lane === 'quick';
                 // `built` is stamped by the build (see engine/build.mjs): the engine names its
                 // own build the way the shim and the page name theirs, so "is the running
                 // engine the one just built" stops resting on file times alone - and every
@@ -640,7 +656,8 @@ export class Dispatcher {
             source: this.stableSource(liveKey(params.projectId, module.moduleName), module.source),
         }));
 
-        this.analysis.handle({
+        // Not on the quick lane, whose answers read none of it. See quickLane.
+        if (!this.quickLane) this.analysis.handle({
             kind: 'seed',
             projectKey: params.projectId,
             generation: params.generation,

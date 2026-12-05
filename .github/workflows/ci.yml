@@ -147,6 +147,14 @@ jobs:
         working-directory: xlide_vbide/engine
         run: node test/pass-cost.mjs
 
+      # The host runs a second engine for hover, completion and the call tip, so they do not wait
+      # behind a diagnostics pass (#219), and that engine skips the analysis worker's seed. Two
+      # engines told the same things must answer those methods the same, or the second one is
+      # answering from less than it needs.
+      - name: Quick lane
+        working-directory: xlide_vbide/engine
+        run: node test/quick-lane.mjs
+
       # What the language service knows, served as data: the rule catalogue answering before
       # initialize, per-host object models by type name, and the host registry switching
       # whole - a project opened as word answers WORD's model, and an unmodelled host answers

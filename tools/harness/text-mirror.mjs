@@ -34,6 +34,14 @@ async function copies() {
     page: norm(page),
     shadow: norm(shadow),
     engine: engine.engineHolds ? norm(engine.engineText) : null,
+    // The second engine process, which answers hover and completions (#219). It is told what
+    // the first is told, so it holds a copy exactly when the first does, and the same one.
+    lanes: engine.quickLane
+      ? {
+        same: engine.quickHolds === engine.engineHolds && engine.quickContent === engine.engineContent,
+        detail: `engine ${engine.engineHolds ? engine.engineContent : "none"}, quick lane ${engine.quickHolds ? engine.quickContent : "none"}`,
+      }
+      : null,
     host: norm(host),
   };
 }
@@ -53,6 +61,8 @@ async function agree(what, { host = true } = {}) {
   check(`${what}: the shadow matches the page`, c.shadow === c.page, firstDifference(c.page, c.shadow));
   check(`${what}: the engine's mirror matches the page, or it holds none`, c.engine === null || c.engine === c.page,
     c.engine === null ? "no mirror" : firstDifference(c.page, c.engine));
+  check(`${what}: the quick lane holds what the engine holds`, c.lanes === null || c.lanes.same,
+    c.lanes === null ? "no quick lane" : c.lanes.detail);
   if (host) {
     check(`${what}: the workbook matches the page`, c.host === c.page, firstDifference(c.page, c.host));
   }
