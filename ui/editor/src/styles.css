@@ -1835,6 +1835,10 @@ body.live-resize .minimap {
 
 .toolbar-flyout .toolbar-flyout-item:focus {
   outline: none;
+}
+
+/* The chosen row, by class: :focus does not match while the keyboard is in the host. */
+.toolbar-flyout .toolbar-flyout-item.highlight {
   background: var(--vscode-menu-selectionBackground, #04395e);
   color: var(--vscode-menu-selectionForeground, #ffffff);
 }

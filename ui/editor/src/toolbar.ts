@@ -343,6 +343,33 @@ function buildGroup(name: string, items: ToolbarCommand[], run: (command: Toolba
   return button;
 }
 
+/**
+ * The row under the pointer or the arrow keys: marked, then focused.
+ *
+ * MARKED BY A CLASS, NOT BY :focus. The page sits inside the host's window, and the keyboard
+ * can be in the host while the pointer is over the page: the document then has no focus, a
+ * focused row does not match :focus, and the row under the pointer was painted like every
+ * other. The menu bar and the context menu mark their row the same way.
+ */
+function chooseRow(row: HTMLButtonElement | null | undefined): void {
+  if (!row) {
+    return;
+  }
+
+  markRow(row);
+  row.focus({ preventScroll: true });
+}
+
+function markRow(row: HTMLButtonElement): void {
+  for (const one of row.parentElement?.querySelectorAll(".menu-item.highlight") ?? []) {
+    if (one !== row) {
+      one.classList.remove("highlight");
+    }
+  }
+
+  row.classList.add("highlight");
+}
+
 function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   const group = groups.get(button);
   if (!group || button.disabled) {
@@ -352,7 +379,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   window.clearTimeout(closeTimer);
   if (openGroupState?.button === button) {
     if (focusFirst) {
-      openGroupState.flyout.querySelector<HTMLButtonElement>(".menu-item")?.focus();
+      chooseRow(openGroupState.flyout.querySelector<HTMLButtonElement>(".menu-item"));
     }
     return;
   }
@@ -393,7 +420,9 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
       row.appendChild(shortcut);
     }
 
-    row.addEventListener("pointerenter", () => row.focus({ preventScroll: true }));
+    row.addEventListener("pointerenter", () => chooseRow(row));
+    // Tab moves the focus without asking anything here; the mark follows it.
+    row.addEventListener("focus", () => markRow(row));
     row.addEventListener("click", () => {
       closeGroup();
       group.run(command);
@@ -410,9 +439,9 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const delta = event.key === "ArrowDown" ? 1 : -1;
-      rows[(at + delta + rows.length) % rows.length]?.focus();
+      chooseRow(rows[(at + delta + rows.length) % rows.length]);
     } else if (event.key === "Home" || event.key === "End") {
-      rows[event.key === "Home" ? 0 : rows.length - 1]?.focus();
+      chooseRow(rows[event.key === "Home" ? 0 : rows.length - 1]);
     } else if (event.key === "Escape") {
       closeGroup();
       // Back on the face, which a keyboard focus would otherwise open straight away again.
@@ -465,7 +494,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   };
 
   if (focusFirst) {
-    flyout.querySelector<HTMLButtonElement>(".menu-item")?.focus();
+    chooseRow(flyout.querySelector<HTMLButtonElement>(".menu-item"));
   }
 }
 
