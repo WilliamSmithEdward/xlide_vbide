@@ -342,7 +342,7 @@ body {
 
 .dock-close:hover {
   opacity: 1;
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .dock-close:focus-visible {
@@ -853,19 +853,19 @@ input.prop-value:focus {
 }
 
 .colour-swatch:hover {
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline: 1px solid var(--vscode-focusBorder, #0078d4);
 }
 
 .colour-swatch.current,
 .colour-system-row.current {
-  outline: 2px solid var(--vscode-focusBorder, #007fd4);
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: -1px;
 }
 
 .colour-swatch:focus-visible,
 .colour-system-row:focus-visible,
 .colour-hex-field:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, #007fd4);
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 1px;
 }
 
@@ -1030,7 +1030,7 @@ span.prop-value.readonly {
 }
 
 .prop-browse:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #0078d4);
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 1px;
 }
 
@@ -1166,7 +1166,7 @@ span.prop-value.readonly {
 }
 
 .tree-item:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.15));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 /* A procedure's row is laid out when it comes near the screen, not when it is drawn. A module of
@@ -1249,7 +1249,7 @@ span.prop-value.readonly {
 }
 
 .tree-folder:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.15));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 .tree-folder:focus-visible {
@@ -1319,7 +1319,7 @@ span.prop-value.readonly {
 }
 
 .tree-project:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.15));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 .tree-project:focus-visible {
@@ -1389,7 +1389,7 @@ span.prop-value.readonly {
 }
 
 .tree-add:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .tree-add:hover .codicon,
@@ -1399,8 +1399,8 @@ span.prop-value.readonly {
 }
 
 .tree-add:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #0078d4);
-  outline-offset: -1px;
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 
@@ -1853,8 +1853,8 @@ body.live-resize .minimap {
 }
 
 .toolbar-flyout .toolbar-flyout-item:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #0078d4);
-  outline-offset: -1px;
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 .toolbar-flyout-icon {
@@ -2020,7 +2020,7 @@ body.live-resize .minimap {
   flex: 0 0 auto;
   padding: 3px 10px;
   border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
   color: inherit;
   font: inherit;
@@ -2029,7 +2029,7 @@ body.live-resize .minimap {
 }
 
 .help-copy:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.3));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
@@ -2114,7 +2114,7 @@ body.live-resize .minimap {
 }
 
 .sponsor-open:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.28));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 /* An emoji standing in for a codicon: the same 16px box, so a row that uses one lines its label up
@@ -2159,7 +2159,7 @@ body.live-resize .minimap {
   flex: 0 0 auto;
   padding: 3px 10px;
   border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2));
   color: inherit;
   font: inherit;
@@ -2168,7 +2168,7 @@ body.live-resize .minimap {
 }
 
 .sponsor-copy:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.3));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .sponsor-thanks {
@@ -2233,7 +2233,7 @@ body.live-resize .minimap {
 }
 
 #status-vim-prompt input:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline: 1px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 0;
 }
 
@@ -2287,12 +2287,12 @@ body.live-resize .minimap {
 }
 
 #status-zoom button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 #status-zoom button:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
-  outline-offset: -1px;
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 #status-zoom button:disabled {
@@ -2349,7 +2349,7 @@ body.live-resize .minimap {
 }
 
 .group-close:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .group-close:focus-visible {
@@ -2445,7 +2445,7 @@ body.live-resize .minimap {
 
 .tab .tab-close:hover {
   opacity: 1;
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .tab.dragging {
@@ -2516,7 +2516,7 @@ body.live-resize .minimap {
 }
 
 #settings-close:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .settings-row {
@@ -2990,7 +2990,7 @@ body.live-resize .minimap {
   right: 0;
   height: 2px;
   margin-top: -1px;
-  background: var(--vscode-focusBorder, #4d9fff);
+  background: var(--vscode-focusBorder, #0078d4);
   pointer-events: none;
 }
 
@@ -3072,7 +3072,7 @@ body.live-resize .minimap {
 }
 
 .modal-button:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #0078d4);
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 1px;
 }
 
@@ -3136,7 +3136,7 @@ body.live-resize .minimap {
 }
 
 #immediate-clear:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -3241,8 +3241,8 @@ body.live-resize .minimap {
 
 .locals-toggle:hover,
 .locals-toggle:focus-visible {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.18));
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
 }
 
 .locals-row:not(.locals-header):hover {
@@ -3329,7 +3329,7 @@ body.live-resize .minimap {
 }
 
 #bookmarks-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -3399,7 +3399,7 @@ body.live-resize .minimap {
 }
 
 #tests-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -3487,7 +3487,7 @@ body.live-resize .minimap {
 }
 
 .tag-select-row:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.15));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 .tag-select-name {
@@ -3535,7 +3535,7 @@ body.live-resize .minimap {
 }
 
 .tests-filter:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -3692,7 +3692,7 @@ body.live-resize .minimap {
 }
 
 .tests-row:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.1));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 .tests-glyph {
@@ -3778,7 +3778,7 @@ body.live-resize .minimap {
 }
 
 .tests-meta .tests-tag:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .tests-meta .tests-tag[aria-pressed="true"] {
@@ -3894,7 +3894,7 @@ body.live-resize .minimap {
 }
 
 #watch-actions button:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -4066,7 +4066,7 @@ body.objbrowser-page #objbrowser-card {
 
 #objbrowser-splitter:hover,
 #objbrowser-splitter:focus-visible {
-  background: var(--vscode-focusBorder, #007fd4);
+  background: var(--vscode-focusBorder, #0078d4);
   outline: none;
 }
 
@@ -4288,7 +4288,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .panel-empty-act:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .problems-filter .codicon-error {
@@ -4341,7 +4341,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .row:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.15));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 .row .mark {
@@ -4576,7 +4576,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .search-widget-expand:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -4677,7 +4677,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .search-widget-icon:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -4766,7 +4766,7 @@ body.objbrowser-page #objbrowser-card {
 
 #references-title {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -4818,7 +4818,7 @@ body.objbrowser-page #objbrowser-card {
 
 .references-row:hover,
 .references-row:focus-visible {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 /* The keyboard's row carries a ring: the hover fill alone is 1.1:1 on the card in light, and it
@@ -4925,7 +4925,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .sync-direction.active {
-  border-color: var(--vscode-focusBorder, #007fd4);
+  border-color: var(--vscode-focusBorder, #0078d4);
   background: var(--vscode-list-activeSelectionBackground, rgba(0, 127, 212, 0.18));
 }
 
@@ -4969,27 +4969,27 @@ body.objbrowser-page #objbrowser-card {
 .sync-folder {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--vscode-input-border, #3c3c3c);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--vscode-input-background, #3c3c3c);
   color: var(--vscode-input-foreground, #cccccc);
   font: inherit;
 }
 
 .sync-mode {
-  padding: 4px 6px;
+  padding: 3px 6px;
   border: 1px solid var(--vscode-dropdown-border, #3c3c3c);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--vscode-dropdown-background, #3c3c3c);
   color: var(--vscode-dropdown-foreground, #cccccc);
   font: inherit;
 }
 
 .sync-button {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 4px;
+  border-radius: 3px;
   background: var(--vscode-button-secondaryBackground, #3a3d41);
   color: var(--vscode-button-secondaryForeground, #cccccc);
   font: inherit;
@@ -5566,7 +5566,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .designer-snap:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #4d9fff);
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 1px;
 }
 
@@ -5595,7 +5595,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .designer-taborder:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #4d9fff);
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 1px;
 }
 
@@ -5637,13 +5637,13 @@ body.objbrowser-page #objbrowser-card {
 
 .designer-tool:hover {
   border-color: var(--xl-accent, #0e639c);
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.22));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   /* A lift small enough to feel rather than watch: the row must not shift under the pointer. */
   transform: translateY(-1px);
 }
 
 .designer-tool:focus-visible {
-  outline: 1px solid var(--xl-accent, #0e639c);
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 1px;
 }
 
@@ -6335,7 +6335,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #changes-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -6436,14 +6436,14 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .changes-entry:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.1));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 /* The bar, not the fill alone: the same cue the card's rail uses, and for the same reason - a
    selection said only in colour is not said to everybody. */
 .changes-entry-showing {
   background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
-  border-left-color: var(--vscode-focusBorder, #007fd4);
+  border-left-color: var(--vscode-focusBorder, #0078d4);
 }
 
 .changes-module {
@@ -6876,7 +6876,7 @@ body.objbrowser-page #objbrowser-card {
 
 #changes-full-splitter:hover,
 #changes-full-splitter:focus-visible {
-  background: var(--vscode-focusBorder, #007fd4);
+  background: var(--vscode-focusBorder, #0078d4);
   outline: none;
 }
 
@@ -6943,20 +6943,20 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .changes-full-entry:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.1));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 /* WHICH ONE IS OPEN, said three ways: the bar, the weight, and the fill. A fill on its own is a
    colour, and a reader who cannot separate it from the row above learns nothing from it. */
 .changes-full-showing {
   background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
-  border-left-color: var(--vscode-focusBorder, #007fd4);
+  border-left-color: var(--vscode-focusBorder, #0078d4);
   font-weight: 600;
 }
 
 .changes-full-entry:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
-  outline-offset: -1px;
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 .changes-full-accepted {
@@ -7167,7 +7167,7 @@ body.objbrowser-page #objbrowser-card {
   align-items: center;
   gap: 6px;
   min-height: 24px;
-  padding: 2px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 3px;
   background: var(--vscode-button-background, #0e639c);
@@ -7181,7 +7181,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .agent-action:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 
@@ -7248,6 +7248,90 @@ body.objbrowser-page #objbrowser-card {
 
 /* ---- the analyzer rules dialog ---------------------------------------------------------------- */
 
+/* Every dialog's close button, as one control. Each dialog had grown its own: 20, 22 and 24
+   pixels across, a 3px corner here and a 4px one there, three hover greys, and a focus ring on
+   two of the eight. They follow the dialogs' own rules so that these win at the same
+   specificity; a new dialog adds its id to the lists and nothing else. */
+#settings-close,
+#sync-close,
+#help-close,
+#sponsor-close,
+#update-close,
+#agent-close,
+#references-close,
+#changes-full-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+#settings-close:hover,
+#sync-close:hover,
+#help-close:hover,
+#sponsor-close:hover,
+#update-close:hover,
+#agent-close:hover,
+#references-close:hover,
+#changes-full-close:hover {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+
+#settings-close:focus-visible,
+#sync-close:focus-visible,
+#help-close:focus-visible,
+#sponsor-close:focus-visible,
+#update-close:focus-visible,
+#agent-close:focus-visible,
+#references-close:focus-visible,
+#changes-full-close:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
+}
+
+/* And every dialog's title at one size. Settings, Analysis Rules and Import and export read
+   theirs off the head at the body's 13px, beside 15px in the rest. */
+#settings-head,
+#sync-head {
+  font-size: 15px;
+}
+
+/* The buttons and fields inside a dialog keep the body's size under a larger head. */
+#settings-head button,
+#sync-head button {
+  font-size: 13px;
+}
+
+/* A number in Settings is drawn as the dropdown beside it is, not as the browser's own field. */
+.settings-row input[type="number"] {
+  box-sizing: border-box;
+  width: 72px;
+  height: 27px;
+  padding: 3px 6px;
+  border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
+  border-radius: 3px;
+  background: var(--vscode-dropdown-background, #3c3c3c);
+  color: inherit;
+  font: inherit;
+}
+
+.settings-row input[type="number"]:focus-visible,
+.settings-row select:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
 #analysis-rules-card {
   width: min(560px, calc(100vw - 48px));
 }
@@ -7266,7 +7350,8 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-input-background, #3c3c3c);
   color: var(--vscode-input-foreground, #cccccc);
   border: 1px solid var(--vscode-input-border, #3c3c3c);
-  border-radius: 2px;
+  border-radius: 3px;
+  font: inherit;
 }
 
 #analysis-rules-body {
@@ -7320,7 +7405,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .analysis-rule-focused {
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline: 1px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: 2px;
 }
 
@@ -7380,7 +7465,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #scm-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
@@ -7436,7 +7521,7 @@ body.objbrowser-page #objbrowser-card {
 
 #scm-splitter:hover,
 #scm-splitter:focus-visible {
-  background: var(--vscode-focusBorder, #007fd4);
+  background: var(--vscode-focusBorder, #0078d4);
   outline: none;
 }
 
@@ -7545,7 +7630,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .scm-diff-head button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 .scm-diff-head button:disabled {
@@ -7585,21 +7670,21 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .scm-entry:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.1));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 /* A change's row is reached by Tab and opened by Enter; it says where the keyboard is. */
 .scm-entry:focus-visible,
 .scm-commit-head:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder, #007fd4);
-  outline-offset: -1px;
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 /* The bar and the fill, the Changes pane's cue: a selection said only in colour is not said
    to everybody. */
 .scm-entry-showing {
   background: var(--vscode-list-activeSelectionBackground, rgba(128, 128, 128, 0.28));
-  border-left-color: var(--vscode-focusBorder, #007fd4);
+  border-left-color: var(--vscode-focusBorder, #0078d4);
 }
 
 /* A row nothing happens on when clicked: the Folder section's, which Import and Export act on
@@ -7676,7 +7761,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .scm-commit-head:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.1));
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 /* A commit's row: the head button, and beside it Undo on the one commit that is the branch
@@ -7693,7 +7778,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .scm-commit-open > .scm-commit-top > .scm-commit-head {
-  border-left-color: var(--vscode-focusBorder, #007fd4);
+  border-left-color: var(--vscode-focusBorder, #0078d4);
 }
 
 .scm-undo {
@@ -7711,7 +7796,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .scm-undo:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
