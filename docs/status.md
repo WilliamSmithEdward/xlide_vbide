@@ -356,6 +356,11 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   only when those are spent. Proven by killing the engine process under a live Excel: findings
   followed the next edit 180ms later, three times, and the fourth death gave the notice.
   What is left is the analyzer's own per-module name sets, which still grow with the square.
+- **Analyzer v11.2.16** (2026-12-05). Hovering a procedure shows each parameter as its
+  declaration wrote it: `ByVal` and `ByRef`, `Optional` with its default, `ParamArray` and
+  the `()` of an array (#261). A field read with `!` beside an operator, as in
+  `"x" & rst!Field1`, is judged as the field and no longer as the object before the `!`
+  (#258). The analysis worker keeps the options of the last 16 modules a seed analyzed.
 - **Analyzer v11.2.15** (2026-12-05), shipped in 1.0.1. An Access module knows the names
   Access gives it: Application's 156 members by their bare names (`DLookup`, `Nz`,
   `CurrentDb`), and the constants of the library's Constants and OldConstants modules
