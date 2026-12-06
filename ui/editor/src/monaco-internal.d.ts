@@ -32,5 +32,15 @@ declare module "monaco-editor/platform/contextkey/common/contextkey.js" {
   export const ContextKeyExpr: {
     /** Never matches, which is how an entry is taken off a menu without being unregistered. */
     false(): unknown;
+    and(...expressions: unknown[]): unknown;
+    notEquals(key: string, value: unknown): unknown;
+  };
+}
+
+// The editor's registered actions, each of which every editor copies its precondition from when
+// it is made. Its palette lists only the actions whose precondition holds.
+declare module "monaco-editor/editor/browser/editorExtensions.js" {
+  export const EditorExtensionsRegistry: {
+    getEditorActions(): { id: string; precondition: unknown }[];
   };
 }

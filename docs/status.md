@@ -156,6 +156,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   a reload and a restart. Read through `ui.minimap`, the width each group's editor laid out;
   `minimap.mjs` drives the palette, the dialog and the route across split groups and a reload.
 
+- **No block comments in a VBA editor's palette** (2026-12-06, #287). VBA comments a line at
+  a time with an apostrophe, so Toggle Block Comment and Fold All Block Comments are withdrawn
+  from VBA editors: the command palette leaves them out and their keys do nothing there. The
+  line comment commands are unchanged, and the form markup editor keeps its block comment.
+  `act editorAction` answers "not available here" for either id in a VBA editor.
+
 - **A closed editor stays closed through a Save As** (2026-12-03, #190, reported by
   @indepndnt). With the editor's window closed and the Immediate panel showing, the host's poll
   keeps publishing the tab list; a Save As in Excel renames every tab in it, the page asks for

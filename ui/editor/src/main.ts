@@ -68,6 +68,7 @@ import "monaco-editor/features/wordPartOperations/register.js";
 // unconditionally has to be moved rather than merely not registered - see foldPeekIntoTheMenu.
 import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/actions.js";
 import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/contextkey.js";
+import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions.js";
 
 import "./styles.css";
 import { EditorBridge, MARKER_OWNER, demoTransport, webView2Transport, type HostCodeAction, type HostCompletionItem, type HostLocation, type HostRefactorCandidate, type HostRenameAnswer } from "./bridge.js";
@@ -601,6 +602,7 @@ function boot(): void {
   });
 
   registerVba();
+  withdrawBlockCommentActions();
   defineThemes();
 
   // The formatter reads the developer's choices at each run, so a change in the settings
@@ -2667,6 +2669,28 @@ function boot(): void {
   // After ready, so the reply cannot arrive before the host considers the page up. The bar needs
   // its top-level items before anything is clicked: they carry the Alt accelerators.
   shell.requestMenus();
+}
+
+/**
+ * The palette's two block comment entries, which VBA has no use for (#287). The editor registers
+ * them for every language, and VBA has only the apostrophe: Toggle Block Comment finds no block
+ * comment pair and does nothing, and Fold All Block Comments finds no comment region to fold,
+ * since this language folds by procedure.
+ *
+ * Out of a code editor's palette, not out of the product: the form designer's markup has a block
+ * comment, `<!-- -->`, and keeps the entry. A precondition is what the palette reads, and it is
+ * copied into each editor as the editor is made, so this runs before the first one; the same
+ * precondition is checked when the action's key is pressed, so the keys are inert in VBA too.
+ */
+const BLOCK_COMMENT_ACTIONS = new Set(["editor.action.blockComment", "editor.foldAllBlockComments"]);
+
+function withdrawBlockCommentActions(): void {
+  for (const action of EditorExtensionsRegistry.getEditorActions()) {
+    if (BLOCK_COMMENT_ACTIONS.has(action.id)) {
+      action.precondition = ContextKeyExpr.and(
+        action.precondition, ContextKeyExpr.notEquals("editorLangId", VBA_LANGUAGE_ID));
+    }
+  }
 }
 
 /**
