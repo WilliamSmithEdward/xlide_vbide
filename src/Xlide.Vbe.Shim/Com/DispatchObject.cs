@@ -430,6 +430,26 @@ internal sealed unsafe class DispatchObject : IDisposable
         return Display(result);
     }
 
+    /// <summary>
+    /// Calls a method with one string argument for the text it returns, or null when it returns
+    /// anything other than text. Unlike <see cref="CallToString(string, string)"/> nothing is
+    /// rendered: an Empty answer is no text, not the word "Empty".
+    /// </summary>
+    public string? CallString(string name, string argument)
+    {
+        ArgumentNullException.ThrowIfNull(argument);
+
+        var dispId = GetDispId(name);
+        if (dispId == DispId.Unknown)
+        {
+            throw new InvalidOperationException($"The object has no member named '{name}'.");
+        }
+
+        using var value = ComVariant.Create(argument);
+        using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [value]);
+        return result.VarType == VarEnum.VT_BSTR ? VariantToString(result) : null;
+    }
+
     /// <summary>Renders a variant the way VBA would print it.</summary>
     private static string Display(in ComVariant value) => value.VarType switch
     {
