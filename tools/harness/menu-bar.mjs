@@ -183,7 +183,8 @@ for (const [group, ids] of Object.entries({
   lines: ["editor.action.addCommentLine", "editor.action.removeCommentLine", "editor.action.commentLine",
     "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument"],
   folding: ["editor.foldAll", "editor.unfoldAll"],
-  more: ["openSettings", "openAnalysisRules", "restorePaneDefaults", "checkUpdates", "openHelp", "openSponsor"],
+  // Code snippets joined the wrench after Analyzer Rules (#256).
+  more: ["openSettings", "openAnalysisRules", "openSnippets", "restorePaneDefaults", "checkUpdates", "openHelp", "openSponsor"],
 })) {
   const under = listed.filter((one) => one.group === group).map((one) => one.id);
   check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());
