@@ -649,7 +649,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   VBE's Project Properties box, which the object model has no property for, so they come out of
   the saved package's `dir` stream (MS-OVBA record `0x000C`) and ride the project seed. Without
   them every `#If MY_FLAG` is undecidable: both arms analysed, declarations from dead code in the
-  table, and findings reportable from an arm the compiler never sees.
+  table, and findings reportable from an arm the compiler never sees. An Access database is not
+  such a package, so there they are read from the host's `Conditional Compilation Arguments`
+  option, for the open database's project only (#277, 2026-12-06). Until then every Access
+  project was seeded with none. Proven in a live Access: the option reads back what the project
+  holds, VBA compiles the arm it names, and a seed taken after setting it carries it (the shim
+  log says `seed: conditional arguments for <path>: [...]`).
 - **The UserForm designer's milestones M1 to M6 have all landed**, so it is no longer a remaining
   milestone; [userform-designer.md](userform-designer.md) stays the ground truth for what it does
   and what it deliberately does not.

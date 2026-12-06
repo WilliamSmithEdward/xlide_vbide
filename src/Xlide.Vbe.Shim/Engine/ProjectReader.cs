@@ -13,8 +13,8 @@ namespace Xlide.Vbe.Shim.Engine;
 /// <param name="Modules">Every module, with its current text.</param>
 /// <param name="ConditionalConstants">
 /// The project's own `#If` arguments, raw as the VBE property holds them, or null when the saved
-/// package names none. Without them every `#If MY_FLAG` is undecidable and both arms are analyzed
-/// (xlide_vscode#63).
+/// package names none. In Access they come from the host's option instead (#277). Without them
+/// every `#If MY_FLAG` is undecidable and both arms are analyzed (xlide_vscode#63).
 /// </param>
 /// <param name="ReferenceGuids">
 /// The type library GUIDs this project references, as the references declare them. A project
@@ -418,6 +418,49 @@ internal static class ProjectReader
     }
 
     /// <summary>
+    /// An Access project's own `#If` arguments, raw, or null when they cannot be read or the
+    /// project is not the open database's (#277).
+    ///
+    /// Access keeps its VBA project inside the database, not in a `vbaProject.bin` the saved
+    /// package reader can walk, so before this every Access project went to the engine with no
+    /// arguments and `#If MY_FLAG` read as False whatever the Project Properties box said. The
+    /// host's `Conditional Compilation Arguments` option is that box: measured 2026-12-06 on a
+    /// live Access, it read back what was set, and a function's `#If` arm followed it at run time.
+    ///
+    /// ONLY FOR THE CURRENT DATABASE. The option belongs to the database Access has open; a
+    /// library database it references is a second project in the editor, and handing it the
+    /// current database's arguments would be a guess.
+    /// </summary>
+    private static string? AccessConditionalConstants(string? savedPath)
+    {
+        if (savedPath is not { Length: > 0 })
+        {
+            return null;
+        }
+
+        try
+        {
+            using var host = HostApplication.Find();
+            using var current = host?.GetObject("CurrentProject");
+            var currentPath = current?.GetString("FullName");
+            if (host is null || !string.Equals(currentPath, savedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                Log.Verbose($"seed: no conditional arguments for {savedPath}: the open database is {currentPath ?? "unknown"}");
+                return null;
+            }
+
+            var raw = host.CallString("GetOption", "Conditional Compilation Arguments");
+            Log.Verbose($"seed: conditional arguments for {savedPath}: [{raw ?? "not text"}]");
+            return raw;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("seed: the conditional compilation arguments could not be read", ex);
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Where the project's document sits on disk, or null when it has never been saved.
     ///
     /// Not <see cref="Identity"/>'s id, which is lowercased for comparison and falls back to a
@@ -563,8 +606,11 @@ internal static class ProjectReader
             FillInPredeclaredIds(project, modules, classNames);
 
             // Read from the same saved package the attribute headers come from, which is already
-            // open and cached by the time this runs.
-            var constants = SavedModules.For(SavedPathOf(project))?.ConditionalConstants;
+            // open and cached by the time this runs. An Access database is not such a package,
+            // so there the host is asked instead.
+            var constants = HostApp.Name is "access"
+                ? AccessConditionalConstants(SavedPathOf(project))
+                : SavedModules.For(SavedPathOf(project))?.ConditionalConstants;
 
             var references = ReferencesOf(project, out var referencesComplete);
             return new ProjectSnapshot(
