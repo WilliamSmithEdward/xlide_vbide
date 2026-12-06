@@ -100,6 +100,47 @@ try {
   const builtinMembers = await complete('missing-snapshot', source.replace('y.FileExists("x")', 'y.'), 'y.');
   assert.ok(builtinMembers.includes('FileExists') && builtinMembers.includes('GetFile'));
 
+  // #280: CDO keeps most of its constants in type-library MODULES, not enums - CdoConfiguration
+  // holds cdoSendUsingMethod and its string value. A module's constants are bare names in VBA,
+  // as an enum's are, so they must be declared the same way, and still answer qualified.
+  const CDO = '{CD000000-8B95-11D1-82DB-00C04FB1625D}';
+  const cdo = {
+    name: 'CDO', guid: CDO, types: [
+      { name: 'CdoConfiguration', kind: 'module', members: [
+        { name: 'cdoSendUsingMethod', kind: 'Const',
+          signature: 'Const cdoSendUsingMethod = "http://schemas.microsoft.com/cdo/configuration/sendusing"' },
+        { name: 'cdoSMTPServer', kind: 'Const',
+          signature: 'Const cdoSMTPServer = "http://schemas.microsoft.com/cdo/configuration/smtpserver"' },
+      ] },
+      { name: 'CdoSendUsing', kind: 'enum', members: [
+        { name: 'cdoSendUsingPort', kind: 'Const', signature: 'Const cdoSendUsingPort = 2' },
+      ] },
+    ],
+  };
+  const cdoSource = [
+    'Option Explicit',
+    'Public Sub Configure(ByVal fields As Object)',
+    '    fields(cdoSendUsingMethod) = cdoSendUsingPort',
+    '    fields(cdoSMTPServer) = "smtp.example.com"',
+    '    fields(CDO.cdoSMTPServer) = "smtp.example.com"',
+    'End Sub',
+  ].join('\r\n');
+  await call('project/open', {
+    projectId: 'cdo', generation: 1, modules: [{ moduleName: 'Mail', source: cdoSource, type: 'standard' }],
+    referenceGuids: [CDO], referenceLibraries: [cdo],
+  });
+  const cdoFindings = (await call('textDocument/diagnostics', {
+    projectId: 'cdo', generation: 1, documentKey: 'cdo/Mail', moduleName: 'Mail', source: cdoSource, moduleType: 'standard',
+  })).diagnostics ?? [];
+  assert.deepEqual(cdoFindings.filter((item) => /cdo/i.test(item.message)).map((item) => item.message), [],
+    'a referenced library module\'s constants are declared');
+  const offered = (await call('textDocument/completion', {
+    projectId: 'cdo', moduleName: 'Mail', source: cdoSource.replace('fields(cdoSMTPServer)', 'fields(cdoSMT'),
+    offset: cdoSource.replace('fields(cdoSMTPServer)', 'fields(cdoSMT').indexOf('fields(cdoSMT') + 'fields(cdoSMT'.length,
+    moduleType: 'standard',
+  })).items.map((item) => item.label);
+  assert.ok(offered.includes('cdoSMTPServer'), `completion offers a module constant: ${offered.slice(0, 20).join(', ')}`);
+
   console.log('Referenced type-library completion and constants: passed');
 } finally {
   stop();

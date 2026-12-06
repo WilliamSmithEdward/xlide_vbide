@@ -43,6 +43,24 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
     const enums: NonNullable<HostObjectModel['enums']> = {};
     const knownTypes = new Set(library.types.map((type) => type.name.toLowerCase()));
 
+    // An enum's constants and a module's are both bare names in VBA (#280: CDO keeps
+    // cdoSendUsingMethod and the rest in the CdoConfiguration module, as strings). The enum
+    // names the constant's type; a module constant has none to name.
+    const declareConstants = (type: ReferenceLibraryPayload['types'][number], enumType?: string): void => {
+        for (const member of type.members) {
+            if (member.kind !== 'Const' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(member.name)) {
+                continue;
+            }
+            const value = /^Const\s+\S+\s*=\s*(-?\d+|"[^"]*")$/i.exec(member.signature)?.[1];
+            constants[member.name] = {
+                name: member.name,
+                ...(enumType === undefined ? {} : { type: enumType }),
+                ...(value === undefined ? {} : { value: value.startsWith('"') ? value.slice(1, -1) : Number(value) }),
+                source: 'external',
+            };
+        }
+    };
+
     for (const type of library.types) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(type.name)) {
             continue;
@@ -50,19 +68,12 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
         const qualified = `${library.name}.${type.name}`;
         if (type.kind === 'enum') {
             enums[type.name] = { displayName: type.name, library: library.name };
-            for (const member of type.members) {
-                if (member.kind !== 'Const' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(member.name)) {
-                    continue;
-                }
-                const value = /^Const\s+\S+\s*=\s*(-?\d+)$/i.exec(member.signature)?.[1];
-                constants[member.name] = {
-                    name: member.name,
-                    type: type.name,
-                    ...(value === undefined ? {} : { value: Number(value) }),
-                    source: 'external',
-                };
-            }
+            declareConstants(type, type.name);
             continue;
+        }
+        if (type.kind === 'module') {
+            // Still a type below as well, so `CdoConfiguration.cdoSMTPServer` keeps answering.
+            declareConstants(type);
         }
 
         aliases[type.name.toLowerCase()] = qualified;
