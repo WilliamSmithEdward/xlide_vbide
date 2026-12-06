@@ -129,6 +129,18 @@ export function snippetWordAt(before: string): string | null {
   return word;
 }
 
+/**
+ * Whether the word at the end of `before` is where a statement starts: the first thing on
+ * the line, or the first after a `:`, a `Then` or an `Else`. That is where a block of code
+ * goes. Anywhere else the caret is inside a statement - after `As`, after `=`, in a call's
+ * arguments - and what the developer is reaching for there is a name.
+ */
+export function startsStatement(before: string): boolean {
+  const word = /[A-Za-z_][A-Za-z0-9_]*$/.exec(before)?.[0] ?? "";
+  const lead = before.slice(0, before.length - word.length);
+  return /^\s*$/.test(lead) || /:\s*$/.test(lead) || /(^|\s)(Then|Else)\s+$/i.test(lead);
+}
+
 // ---- The list in use: read from the store, and told to whoever is listening. ----
 
 let current: Snippet[] = parseSnippets(readStored());

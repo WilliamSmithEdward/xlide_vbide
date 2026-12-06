@@ -72,6 +72,27 @@ const connect = async (target) => {
   return { socket, cdp, js };
 };
 
+// A colour as its three channels, from "#rrggbb" or "rgb(r, g, b)".
+const channels = (colour) => {
+  const hex = /^#([0-9a-f]{6})$/i.exec(colour.trim());
+  if (hex) {
+    return [0, 2, 4].map((at) => parseInt(hex[1].slice(at, at + 2), 16));
+  }
+  return (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+};
+const sameColour = (one, other) => channels(one).join() === channels(other).join() && channels(one).length === 3;
+const contrastOf = (one, other) => {
+  const light = (colour) => {
+    const [r, g, b] = channels(colour).map((value) => {
+      const part = value / 255;
+      return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [high, low] = [light(one), light(other)].sort((a, b) => b - a);
+  return (high + 0.05) / (low + 0.05);
+};
+
 const editor = await connect(await targetOf((row) => row.title === "xlide editor"));
 const pid = api.pid;
 const logDir = join(process.env.LOCALAPPDATA ?? "", "xlide_vbide", "logs");
@@ -256,6 +277,41 @@ try {
       check(`${label}: ${name} holds AA contrast`, reading.read > 0 && reading.fails.length === 0,
         `${reading.read} runs; ${reading.fails.slice(0, 4).join("; ")}`);
     }
+
+    // The row the menu has chosen, and the editor's own menu, wear the theme too.
+    const chosen = await editor.js(`(() => {
+      const row = document.querySelector('.menu-dropdown .menu-item:not(.disabled)');
+      if (!row) { return null; }
+      const had = row.classList.contains('highlight');
+      row.classList.add('highlight');
+      const style = getComputedStyle(row);
+      const shows = { ground: style.backgroundColor, text: style.color,
+        want: getComputedStyle(document.documentElement).getPropertyValue('--xl-menu-selection').trim() };
+      if (!had) { row.classList.remove('highlight'); }
+      return shows;
+    })()`);
+    check(`${label}: the menu's chosen row is the theme's selection, and reads`,
+      chosen !== null && sameColour(chosen.ground, chosen.want) && contrastOf(chosen.ground, chosen.text) >= 4.5,
+      JSON.stringify(chosen));
+
+    await api.act("closeDialogs");
+    await editor.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), true`);
+    const own = await editor.js(`(() => {
+      const lines = document.querySelector('.monaco-editor .view-lines');
+      if (!lines) { return null; }
+      const rect = lines.getBoundingClientRect();
+      lines.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true,
+        clientX: rect.x + 100, clientY: rect.y + 40, button: 2 }));
+      const inside = document.querySelector('.shadow-root-host')?.shadowRoot;
+      const menu = inside?.querySelector('.context-view.monaco-menu-container > .monaco-scrollable-element');
+      const row = inside?.querySelector('.monaco-menu .action-menu-item');
+      const shows = menu && row ? { ground: getComputedStyle(menu).backgroundColor, text: getComputedStyle(row).color,
+        want: getComputedStyle(document.documentElement).getPropertyValue('--xl-menu-ground').trim() } : null;
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+      return shows;
+    })()`);
+    check(`${label}: the editor's own menu stands on the theme's ground, and reads`,
+      own !== null && sameColour(own.ground, own.want) && contrastOf(own.ground, own.text) >= 4.5, JSON.stringify(own));
     await api.act("closeDialogs");
     await editor.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), true`);
   }
