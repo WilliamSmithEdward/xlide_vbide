@@ -14,7 +14,7 @@ import { markNotTyped, takeFormattingMark } from "./format.js";
 import { applySettings, currentSettings, type EditorSettings, type IncomingSettings } from "./settings.js";
 import { procedureAt, scanProcedures, type ProcedureRange } from "./procedureat.js";
 import { widenIfEmpty } from "./markerspan.js";
-import { effectiveTheme, showTheme, themeGround, themeName, THEME_LIGHT, type ThemeSetting } from "./theme.js";
+import { effectiveTheme, showTheme, themeGround, themeIsLight, themeName, type ThemeSetting } from "./theme.js";
 import { updateVbaLanguageFacts } from "./vba.js";
 import { restoreUiPreferences } from "./preferences.js";
 
@@ -2658,7 +2658,7 @@ export class EditorBridge {
    * Shows the theme the developer's Theme setting comes to: the code editor's colours, the
    * document's `data-theme` (the light surface keys on it), and the host, which dresses the title
    * bar to match (#114). Called at boot, when the setting changes, and when Windows changes mode -
-   * which only moves anything under "system".
+   * which only moves anything under "system" and "high-contrast".
    */
   applyTheme(setting: ThemeSetting, { report = true }: { report?: boolean } = {}): void {
     const theme = effectiveTheme(setting);
@@ -2669,7 +2669,7 @@ export class EditorBridge {
     if (report && (changed || !this.themeReported)) {
       this.themeReported = true;
       this.transport.post({
-        type: "themeShown", light: theme === THEME_LIGHT, theme: themeName(theme), ground: themeGround(theme),
+        type: "themeShown", light: themeIsLight(theme), theme: themeName(theme), ground: themeGround(theme),
       });
     }
   }

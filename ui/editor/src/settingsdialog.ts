@@ -9,7 +9,7 @@ import {
   type EditorSettings,
 } from "./settings.js";
 import { openModal } from "./modal.js";
-import { PALETTES } from "./palettes.js";
+import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 
 /** The rows, spelled the way the companion editor's own settings describe themselves. */
 const OPTIONS = [
@@ -18,16 +18,23 @@ const OPTIONS = [
     kind: "choice" as const,
     label: "Theme",
     description:
-      "'Use system' follows Windows' app mode (Settings, Personalization, Colors) and changes with "
-      + "it. Every other choice keeps one theme whatever Windows says. The color themes are dark. "
-      + "The title bar follows too.",
+      "'Use system' and 'High contrast (use system)' follow Windows' app mode (Settings, "
+      + "Personalization, Colors) and change with it. Every other choice keeps one theme whatever "
+      + "Windows says. The color themes are dark. The title bar follows too.",
     // In sections (#265): the one choice that moves with Windows stands apart from the ones
-    // that hold still, and the color themes are listed after the two plain ones.
+    // that hold still, high contrast has the same three in a section of its own, and the color
+    // themes are listed after those.
     choices: [
       { value: "system", label: "Use system", group: "Follows Windows" },
       { value: "light", label: "Light", group: "Standard" },
       { value: "dark", label: "Dark", group: "Standard" },
-      ...PALETTES.map((palette) => ({
+      { value: CONTRAST_SYSTEM, label: "High contrast (use system)", group: "High contrast" },
+      ...[...PALETTES].filter((palette) => palette.group === "contrast").reverse().map((palette) => ({
+        value: palette.id,
+        label: palette.label,
+        group: "High contrast",
+      })),
+      ...PALETTES.filter((palette) => palette.group !== "contrast").map((palette) => ({
         value: palette.id,
         label: palette.label,
         group: palette.group === "pair" ? "Two-color themes" : "Color themes",

@@ -317,6 +317,21 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   `theme.mjs` drives each one live, the menu's chosen row and the editor's right-click menu
   included, which kept the dark surface's blue until 2026-12-05. Not themed: the loading
   screen before the page draws, which is the dark surface's.
+- **High contrast themes** (2026-12-05). The Theme list has a High contrast section between
+  Standard and the color themes: High contrast (use system), which follows Windows' app mode
+  as Use system does, High contrast light and High contrast dark. The setting's values are
+  `high-contrast`, `high-contrast-light` and `high-contrast-dark`. The two themes are written
+  in `palettes.ts` like the color themes, black on white and white on black, and are held
+  further: text and code at 7:1 where the others hold 4.5:1, an input's edge and the focus
+  ring at 4.5:1, every pane edge at 3:1, a button with a drawn edge, and quiet text dimmed to
+  0.88 where the others dim to 0.7. The light one is the first color theme on the light
+  surface: `data-theme` is `light`, the title bar is light, and a colour is darkened to be
+  read where the dark themes lighten it. The fifteen themes before it come to the same
+  colours as they did, which was checked value by value. Reading the whole workspace under a
+  color theme for the first time showed the brand, the version and a tree row's kind dimmed
+  below 4.5:1 on the dark color themes, and the Changes pane's accepted line at 4.4:1 on
+  Royal Blue; a color theme now takes the light surface's floor for dimmed text. Covered by
+  `test/palettes.mjs` (17 themes, 2,132 pairs) and `theme.mjs`.
 - **Code snippets** (#256, 2026-12-05). A developer gives a keyword to a block of code, and
   typing the keyword offers it in the completion list; accepting it puts the code in,
   indented where it was typed. The code uses the editor's snippet notation: `$1` and `$2`

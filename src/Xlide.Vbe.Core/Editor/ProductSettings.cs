@@ -210,13 +210,16 @@ public sealed record ProductSettings
     /// <summary>
     /// The editor's colours: "system" follows Windows' app mode (Settings, Personalization,
     /// Colors), "light" and "dark" hold one whatever Windows says (#114), and so does each of
-    /// <see cref="ColorThemes"/> (#265). The title bar follows the same choice as the page.
+    /// <see cref="ColorThemes"/> (#265). "high-contrast" follows Windows as "system" does, and
+    /// comes to the high contrast theme for that mode. The title bar follows the same choice as
+    /// the page.
     /// </summary>
     [JsonPropertyName("appearance.theme")]
     public string Theme { get; set; } = "system";
 
     /// <summary>
-    /// The color themes by the name the setting holds. All of them are dark. The colours
+    /// The color themes by the name the setting holds. All of them are dark but
+    /// <see cref="LightColorTheme"/>. The colours
     /// themselves are the page's (ui/editor/src/palettes.ts); this is only which names are
     /// kept, and the page's test reads this list and refuses a difference between the two.
     /// </summary>
@@ -225,12 +228,21 @@ public sealed record ProductSettings
         "midnight", "forest", "ember", "orchid", "harbor",
         "navy-silver", "green-gold", "red-gold", "black-gold", "teal-silver",
         "purple-gold", "aqua-orange", "navy-lime", "blue-red", "royal-blue",
+        "high-contrast-dark", "high-contrast-light",
     ];
+
+    /// <summary>The one color theme whose ground is light.</summary>
+    public const string LightColorTheme = "high-contrast-light";
+
+    /// <summary>The high contrast choice that follows Windows' app mode.</summary>
+    public const string ContrastFollowsWindows = "high-contrast";
 
     private static string NormalizeTheme(string? theme)
     {
         var name = theme?.Trim().ToLowerInvariant();
-        return name is "light" or "dark" || (name is not null && ColorThemes.Contains(name)) ? name : "system";
+        return name is "light" or "dark" or ContrastFollowsWindows || (name is not null && ColorThemes.Contains(name))
+            ? name
+            : "system";
     }
 
     /// <summary>

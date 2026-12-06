@@ -12345,10 +12345,10 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private bool FramesLight() => _pageShowsLight ?? _settings.Theme switch
     {
-        "light" => true,
-        "system" => WindowsAppsUseLightTheme(),
+        "light" or ProductSettings.LightColorTheme => true,
+        "system" or ProductSettings.ContrastFollowsWindows => WindowsAppsUseLightTheme(),
 
-        // Dark, and every color theme: they are all dark (#265).
+        // Dark, and every other color theme: they are dark (#265).
         _ => false,
     };
 
