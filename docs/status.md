@@ -317,6 +317,15 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   `theme.mjs` drives each one live, the menu's chosen row and the editor's right-click menu
   included, which kept the dark surface's blue until 2026-12-05. Not themed: the loading
   screen before the page draws, which is the dark surface's.
+- **Go to Definition and Find All References no longer wait out an analysis** (2026-12-06).
+  Both are answered by the second engine process, the quick lane, beside hover and
+  completions. They read only the seeded modules and the live text, which both processes are
+  given. On the first process they queued behind a whole-module diagnostics pass, which is
+  fifteen to sixteen seconds on a module at VBA's ceiling, and the host gave up after eight:
+  measured on the 64,803-line `Massive`, a definition asked straight after an edit failed in
+  two of six tries, and now answers in 4 to 53 ms. A lens's count asks the same question as
+  background work, so a hover can go in front of a screen of them. Not changed: the
+  diagnostics pass itself, whose cost is the analyzer's.
 - **High contrast themes** (2026-12-05). The Theme list has a High contrast section between
   Standard and the color themes: High contrast (use system), which follows Windows' app mode
   as Use system does, High contrast light and High contrast dark. The setting's values are

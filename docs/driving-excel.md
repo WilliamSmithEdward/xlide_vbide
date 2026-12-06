@@ -1511,9 +1511,11 @@ together, and only one is the analyzer's doing:
   keystroke's completion request behind it.
 - **`callMs`** - the round trip once on the pipe. This one is the analyzer's.
 
-**There are two engines, and so two pipes (#219).** Completion, hover, signature help and the
-as-you-type edits (`canonicalCase`, `smartEnter`, `loopSync`) go to a second engine process, the
-quick lane, which never has a diagnostics pass in front of it. Both processes are sent every
+**There are two engines, and so two pipes (#219).** Completion, hover, signature help, the
+as-you-type edits (`canonicalCase`, `smartEnter`, `loopSync`), and since 2026-12-06 Go to
+Definition and Find All References go to a second engine process, the quick lane, which never
+has a diagnostics pass in front of it. A lens's count goes there too, as background work a hover
+may pass. Both processes are sent every
 `project/open`, `project/close` and `didChange`, in the same order, so they hold the same projects
 and the same text. In `engineCosts()` the quick lane's copy of a seed or a close is its own row,
 `project/open (quick lane)`. `engineSource(module, { text: true })` answers `quickLane` (is it up),
