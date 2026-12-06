@@ -165,6 +165,16 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   identical findings. `edit-reuse.mjs` holds the reuse to a ratio and checks that a changed
   signature still reaches the caller.
 
+- **A seed updates the project index instead of rebuilding it** (2026-12-06, after #276). Every
+  seed built the index of the whole project from nothing, parsing every module, before the
+  first module of a pass could be answered: 1.1 s of every pass on a 240-module Access database.
+  The engine now keeps each project's index and hands it only the modules whose text or facts
+  moved; a changed list of modules still builds it fresh. Live on that database an edit's pass
+  is done 2.3 s after the write, and the edited module is the only one over 50 ms.
+  `index-reuse.mjs` compares every module's findings after a run of edits with the same project
+  seeded fresh. One kind of edit is left out of it: a class losing a Property Let leaves a
+  caller's findings stale in the analyzer's own reuse, filed as xlide_vscode#1761.
+
 - **No block comments in a VBA editor's palette** (2026-12-06, #287). VBA comments a line at
   a time with an apostrophe, so Toggle Block Comment and Fold All Block Comments are withdrawn
   from VBA editors: the command palette leaves them out and their keys do nothing there. The
