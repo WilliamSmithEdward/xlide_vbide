@@ -156,6 +156,15 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   a reload and a restart. Read through `ui.minimap`, the width each group's editor laid out;
   `minimap.mjs` drives the palette, the dialog and the route across split groups and a reload.
 
+- **An edit re-checks the modules it changed, not the project** (2026-12-06, after #276). A
+  module's findings are reused while its text and what the other modules lend it are unchanged,
+  and that comparison counted where each declaration sits in its own module. A line typed near
+  the top of a module, or anywhere in a class or form, moved those positions and re-checked every
+  module: 10.5 s a pass on a 240-module Access database, now 2.8 s. Positions are left out of the
+  comparison; the analyzer's oracle corpus, 4,545 modules with every other module shifted, gives
+  identical findings. `edit-reuse.mjs` holds the reuse to a ratio and checks that a changed
+  signature still reaches the caller.
+
 - **No block comments in a VBA editor's palette** (2026-12-06, #287). VBA comments a line at
   a time with an apostrophe, so Toggle Block Comment and Fold All Block Comments are withdrawn
   from VBA editors: the command palette leaves them out and their keys do nothing there. The

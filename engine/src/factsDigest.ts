@@ -40,6 +40,28 @@ function hashText(text: string, seedA = 0x811c9dc5, seedB = 0x9747b28c): string 
 }
 
 /**
+ * WHERE A DECLARATION SITS IN ITS OWN MODULE IS NOT PART OF WHAT IT LENDS ANOTHER.
+ *
+ * The records the options carry - a type, a visible symbol, a class member's definitions - each
+ * hold `nameSpan` and `fullSpan`, offsets into the text of the module that declares them. Those
+ * moved on nearly every edit: a line typed near the top of a module shifts every declaration
+ * below it, and a form's type spans its whole module, so typing anywhere in one moves it. Every
+ * module's digest changed with them, and the pass re-derived the findings of the WHOLE project
+ * after an edit to one module: 10.6 s an edit on a 240-module Access database, where the
+ * modules' findings were the ones already on screen (measured 2026-12-06, after #276).
+ *
+ * Left out because they cannot move another module's findings. A finding is a place in the
+ * module being analysed, and that module's own text is compared whole beside this digest, so its
+ * own spans are covered there; another module's offsets point into a text the analysis is never
+ * given. Measured, not assumed: every module of the 2,059 multi-module projects of the analyzer's
+ * VBE oracle corpus and project fixtures, analysed fresh with every OTHER module's positions
+ * shifted, gave findings identical to the unshifted project, 4,545 modules, 2,323 of them with
+ * findings; the same check shifting the analysed module too reports the moved findings. The
+ * analyzer's own reuse digest (`moduleSurfaceDigest`) keeps no positions either.
+ */
+const POSITIONS = new Set(['nameSpan', 'fullSpan']);
+
+/**
  * The options object as a string that actually reflects its contents.
  *
  * PLAIN `JSON.stringify` HAS A BLIND SPOT HERE. `projectAnalysisOptionsForModule` returns
@@ -57,7 +79,8 @@ function hashText(text: string, seedA = 0x811c9dc5, seedB = 0x9747b28c): string 
  * same project, so equal contents still produce equal strings.
  */
 function describe(value: unknown): string {
-    return JSON.stringify(value, (_key, held: unknown) => {
+    return JSON.stringify(value, (key, held: unknown) => {
+        if (POSITIONS.has(key)) { return undefined; }
         if (held instanceof Map) { return { '#map': [...held] }; }
         if (held instanceof Set) { return { '#set': [...held] }; }
         return held;

@@ -147,6 +147,15 @@ jobs:
         working-directory: xlide_vbide/engine
         run: node test/pass-cost.mjs
 
+      # An edit that only moves lines in one module must not re-analyse the modules that depend
+      # on it. The findings memo's fingerprint held every declaration's offsets, so a line typed
+      # near the top of a module, or anywhere in a class or form, re-derived the whole project:
+      # 10.6 s an edit on a 240-module Access database (2026-12-06). A ratio, like Pass cost, and
+      # a parameter added still has to reach the module that calls it.
+      - name: Edit reuse
+        working-directory: xlide_vbide/engine
+        run: node test/edit-reuse.mjs
+
       # The first request after a project is seeded must not pay for every module in it. The
       # fingerprint that guards the findings memo was each module's cross-module facts as JSON
       # text, made for the whole project at once: quadratic in module count, 3.9 GB at 240
