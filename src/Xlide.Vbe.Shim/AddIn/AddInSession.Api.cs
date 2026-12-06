@@ -4961,6 +4961,7 @@ internal sealed partial class AddInSession
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
                             && int.TryParse(uiSize, out var uiSizeAsked) ? uiSizeAsked : settings.UiFontSize,
+                        Minimap = Flag("minimap", settings.Minimap),
                     }).Normalized();
 
                     OnSettingsChanged(settings);
@@ -4985,7 +4986,8 @@ internal sealed partial class AddInSession
                         settings.CodeLens,
                         settings.VimMode,
                         settings.EditorZoom,
-                        settings.UiFontSize),
+                        settings.UiFontSize,
+                        settings.Minimap),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

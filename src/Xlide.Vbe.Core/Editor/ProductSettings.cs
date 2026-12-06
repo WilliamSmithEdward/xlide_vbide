@@ -73,6 +73,15 @@ public sealed record ProductSettings
     public bool VimMode { get; set; }
 
     /// <summary>
+    /// The minimap at the right of every code editor (#283): the outline of the whole module with
+    /// the visible part marked. On by default. One setting for every editor group, so hiding it
+    /// hides it in each one and in each one opened after, and the file keeps the choice across a
+    /// reload of the page and a restart of Office.
+    /// </summary>
+    [JsonPropertyName("editor.minimap")]
+    public bool Minimap { get; set; } = true;
+
+    /// <summary>
     /// The size of the code text, as a percentage (#184, #201): the code editors and the
     /// designer's markup. 100 is the 13 pixels the editor was fixed at before there was a
     /// setting. A percentage and not a pixel count because that is how the size is changed -

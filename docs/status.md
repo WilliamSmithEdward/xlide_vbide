@@ -149,6 +149,13 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   lenses or 7,200, at 17 to 30 ms a count; the editor's zone per lens line adds about 1 ms to a
   keystroke at 1,250 lens lines and 5 ms at 7,200, the 64,803-line module.
 
+- **Minimap switch** (2026-12-06, #283). `editor.minimap` hides the minimap at the right of
+  the code editors, default on. One setting for every editor group: Toggle Minimap in the
+  command palette or Show the minimap in Settings hides it in every group at once, in each
+  group split off afterwards and in a past version's tab, and the settings file keeps it across
+  a reload and a restart. Read through `ui.minimap`, the width each group's editor laid out;
+  `minimap.mjs` drives the palette, the dialog and the route across split groups and a reload.
+
 - **A closed editor stays closed through a Save As** (2026-12-03, #190, reported by
   @indepndnt). With the editor's window closed and the Immediate panel showing, the host's poll
   keeps publishing the tab list; a Save As in Excel renames every tab in it, the page asks for

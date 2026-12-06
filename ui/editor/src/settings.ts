@@ -75,6 +75,8 @@ export interface EditorSettings {
   uiFontSize: number;
   /** Ask GitHub for the newest release when the editor opens, once per Office session. */
   updateCheckOnStart: boolean;
+  /** The minimap at the right of every code editor (#283). One switch for every group. */
+  minimap: boolean;
 }
 
 /** The code text's zoom until somebody changes it, and the range the setting is held to. */
@@ -151,6 +153,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   editorZoom: DEFAULT_EDITOR_ZOOM,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   updateCheckOnStart: true,
+  minimap: true,
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -193,6 +196,7 @@ export function applySettings(next: IncomingSettings): void {
     uiFontSize: Math.min(MAX_UI_FONT_SIZE, Math.max(MIN_UI_FONT_SIZE,
       Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE)),
     updateCheckOnStart: next.updateCheckOnStart !== false,
+    minimap: next.minimap !== false,
   };
 
   for (const listener of listeners) {
