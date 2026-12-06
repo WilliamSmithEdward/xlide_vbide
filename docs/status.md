@@ -385,6 +385,10 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   only when those are spent. Proven by killing the engine process under a live Excel: findings
   followed the next edit 180ms later, three times, and the fourth death gave the notice.
   What is left is the analyzer's own per-module name sets, which still grow with the square.
+- **Analyzer v11.2.17** (2026-12-06), shipped in 1.0.3. An Access control goes into `As
+  Control` (#275), a procedure header written in each `#If` arm is declared whichever arm is
+  live (#277), `n = F#(1, 2)` is a call and a mismatched type character is reported as the VBE
+  reports it (#279), and `c.Controls(0).Caption` on an Access Control is late bound (#276).
 - **Analyzer v11.2.16** (2026-12-05). Hovering a procedure shows each parameter as its
   declaration wrote it: `ByVal` and `ByRef`, `Optional` with its default, `ParamArray` and
   the `()` of an array (#261). A field read with `!` beside an operator, as in
