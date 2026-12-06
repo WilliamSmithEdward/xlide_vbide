@@ -1918,7 +1918,8 @@ internal sealed class EditorSurface : IDisposable
                 settings.CodeLens,
                 settings.VimMode,
                 settings.EditorZoom,
-                settings.UiFontSize),
+                settings.UiFontSize,
+                settings.Minimap),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -2879,6 +2880,9 @@ internal sealed class EditorSurface : IDisposable
                         && uiSizeValue.TryGetInt32(out var uiSizeAsked)
                         ? uiSizeAsked
                         : held.UiFontSize;
+                    var minimap = document.RootElement.TryGetProperty("minimap", out var minimapValue)
+                        ? minimapValue.ValueKind is not JsonValueKind.False
+                        : held.Minimap;
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -2906,6 +2910,7 @@ internal sealed class EditorSurface : IDisposable
                         VimMode = vimMode,
                         EditorZoom = editorZoom,
                         UiFontSize = uiFontSize,
+                        Minimap = minimap,
                     }).Normalized());
                     break;
                 }

@@ -98,6 +98,15 @@ const OPTIONS = [
       + "are worked out.",
   },
   {
+    key: "minimap" as const,
+    kind: "toggle" as const,
+    label: "Show the minimap",
+    description:
+      "The outline of the whole module at the right of each code editor, with the part on screen "
+      + "marked. Applies to every editor group. Toggle Minimap in the command palette (F1) "
+      + "switches it from the editor.",
+  },
+  {
     key: "vimMode" as const,
     kind: "toggle" as const,
     label: "Vim mode",

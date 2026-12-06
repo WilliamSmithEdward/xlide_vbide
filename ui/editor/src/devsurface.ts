@@ -194,6 +194,12 @@ export interface UiSnapshot {
    * text while one is open, and what Vim last said.
    */
   vim: VimModeState;
+  /**
+   * The minimap (#283): the setting, and for every editor group in order whether its editor has
+   * the minimap on and how wide the editor's own layout drew it. `width` is 0 where it is hidden,
+   * which is what the developer sees rather than what was asked for.
+   */
+  minimap: { setting: boolean; groups: { enabled: boolean; width: number }[] };
   /** Main-thread stalls over 50ms, worst first. What the surface felt like, in numbers. */
   longTasks: LongTask[];
   /** Token sets refused because their offsets did not describe the text on screen. */
@@ -837,6 +843,13 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       };
     })(),
     vim: parts.vim.state(),
+    minimap: {
+      setting: currentSettings().minimap,
+      groups: workspace.editors().map((editor) => ({
+        enabled: editor.getOption(monacoApi.editor.EditorOption.minimap).enabled,
+        width: editor.getLayoutInfo().minimap.minimapWidth,
+      })),
+    },
     agent: agentDialogProbe()?.state() ?? null,
     extract: extractDialogProbe()?.state() ?? null,
     longTasks: [...longTasks],

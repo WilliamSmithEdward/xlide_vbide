@@ -303,7 +303,9 @@ public sealed record SetSettingsMessage(
     /// <summary>The size of the code text, as a percentage.</summary>
     [property: JsonPropertyName("editorZoom")] int EditorZoom = 100,
     /// <summary>The size of the text outside the code, in pixels.</summary>
-    [property: JsonPropertyName("uiFontSize")] int UiFontSize = 12);
+    [property: JsonPropertyName("uiFontSize")] int UiFontSize = 12,
+    /// <summary>Whether the code editors show the minimap.</summary>
+    [property: JsonPropertyName("minimap")] bool Minimap = true);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(

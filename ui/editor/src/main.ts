@@ -636,8 +636,9 @@ function boot(): void {
     automaticLayout: true,
     glyphMargin: true,
     lineNumbersMinChars: 4,
+    // On unless the developer hid it (#283), the one switch for every group; kept below.
     minimap: {
-      enabled: true,
+      enabled: currentSettings().minimap,
       renderCharacters: false,
       showMarkSectionHeaders: false,
       showRegionSectionHeaders: false,
@@ -707,11 +708,18 @@ function boot(): void {
     // The shared options too: an editor made after the change is built from them.
     editorOptions.tabSize = next.formatIndentSize;
     editorOptions.fontSize = editorFontPixels(next);
+    // The minimap the same way (#283): hidden in one group is hidden in every group, and in each
+    // one split off afterwards, because they are all built from these options.
+    editorOptions.minimap = { ...editorOptions.minimap, enabled: next.minimap };
     for (const editor of workspace.editors()) {
-      editor.updateOptions({ tabSize: next.formatIndentSize, fontSize: editorFontPixels(next) });
+      editor.updateOptions({
+        tabSize: next.formatIndentSize,
+        fontSize: editorFontPixels(next),
+        minimap: { enabled: next.minimap },
+      });
     }
     for (const view of historyViews.values()) {
-      view.editor.updateOptions({ fontSize: editorFontPixels(next) });
+      view.editor.updateOptions({ fontSize: editorFontPixels(next), minimap: { enabled: next.minimap } });
     }
   });
 
@@ -777,6 +785,13 @@ function boot(): void {
     blame.attach(editor);
     registerHostActions(editor, bridge);
     addZoomActions(editor);
+    // The setting, flipped from the editor. Posted like the dialog's switch: every group follows
+    // when the host's echo lands, and the settings file keeps it for the next session.
+    editor.addAction({
+      id: "xlide.toggleMinimap",
+      label: "Toggle Minimap",
+      run: () => bridge.changeSetting("minimap", !currentSettings().minimap),
+    });
     installMarginMenu(editor, bridge);
     vimMode.attach(editor);
   };

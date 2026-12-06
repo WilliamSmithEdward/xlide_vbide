@@ -1020,6 +1020,10 @@ if ($Live) {
                                      # them, and holds a count to the references list. After
                                      # test-runner, which has the tests' support module installed.
                                      'lenses.mjs',
+                                     # minimap flips the one switch from the palette, the dialog
+                                     # and the route, across split groups and a reload, and
+                                     # leaves one group and the switch as it found them.
+                                     'minimap.mjs',
                                      'pane-scope.mjs',
                                      'inline-comments-live.mjs', 'analysis-rules-live.mjs',
                                      # references brings its own module and needs nothing of the
