@@ -85,6 +85,11 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   empty. And they are LIVE - tick a library in the References dialog and the findings move
   without the module being touched, which needed the reference set inside two separate sameness
   gates that had only ever compared text ([lessons.md](lessons.md) finding 92).
+
+  A library the analyzer has no model of is read from its type library on this machine, and
+  its constants are bare names wherever the library keeps them: in an enum, or in a module
+  (#280, 2026-12-06). CDO keeps `cdoSMTPServer` and the other configuration names as strings in
+  its `CdoConfiguration` module, and until then every one of them read as undeclared.
 - **Annotations control the hidden attributes.** `'@PredeclaredId`, `'@ModuleDescription`,
   `'@Exposed`, `'@Description`, `'@DefaultMember`, `'@Enumerator`, `'@ExcelHotkey` and
   `'@VariableDescription` (the Rubberduck convention) are read from the code, compared with what
