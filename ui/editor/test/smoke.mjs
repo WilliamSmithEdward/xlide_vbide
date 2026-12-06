@@ -77,15 +77,21 @@ check("codicon font shipped and referenced relatively from the stylesheet", asyn
 check("editor context menu ships opaque, contrasting surfaces in both themes (#51)", async () => {
   const css = await readFile(path.join(dist, "editor.css"), "utf8");
   const shellMenus = [...css.matchAll(/\.menu-dropdown\s*\{([^}]+)\}/g)];
-  assert.equal(shellMenus.length, 2, "shell menus need dark and light selection colors");
+  // Three, in this order: dark, a color theme's own (#265), light.
+  assert.equal(shellMenus.length, 3, "shell menus need dark, color-theme and light selection colors");
   assert.match(shellMenus[0][1], /--vscode-menu-selectionBackground:\s*#094771/i);
   assert.match(shellMenus[0][1], /--vscode-menu-selectionForeground:\s*#ffffff/i);
-  assert.match(shellMenus[1][1], /--vscode-menu-selectionBackground:\s*#cce8ff/i);
-  assert.match(shellMenus[1][1], /--vscode-menu-selectionForeground:\s*#1b1b1f/i);
+  assert.match(shellMenus[1][1], /--vscode-menu-selectionBackground:\s*var\(--xl-menu-selection\)/i);
+  assert.match(shellMenus[1][1], /--vscode-menu-selectionForeground:\s*var\(--xl-menu-selection-text\)/i);
+  assert.match(shellMenus[2][1], /--vscode-menu-selectionBackground:\s*#cce8ff/i);
+  assert.match(shellMenus[2][1], /--vscode-menu-selectionForeground:\s*#1b1b1f/i);
   // Monaco creates the menu inside a shadow root. The earlier rule selected its inner element
   // from the document stylesheet and passed this test despite never affecting the live menu.
   const hosts = [...css.matchAll(/\.shadow-root-host\s*\{([^}]+)\}/g)];
-  assert.equal(hosts.length, 2, "the shadow host needs dark and light menu theme variables");
+  assert.equal(hosts.length, 3, "the shadow host needs dark, color-theme and light menu theme variables");
+  assert.match(hosts[1][1], /--vscode-menu-background:\s*var\(--xl-menu-ground\)/i);
+  assert.match(hosts[1][1], /--vscode-menu-selectionBackground:\s*var\(--xl-menu-selection\)/i);
+  assert.match(hosts[1][1], /--vscode-list-hoverBackground:\s*var\(--xl-menu-selection\)/i);
   assert.match(hosts[0][1], /--vscode-menu-background:\s*#252526/i);
   assert.match(hosts[0][1], /--vscode-menu-foreground:\s*#f0f0f0/i);
   assert.match(hosts[0][1], /--vscode-strokeThickness:\s*1px/i);
@@ -95,12 +101,12 @@ check("editor context menu ships opaque, contrasting surfaces in both themes (#5
   assert.match(hosts[0][1], /--vscode-menu-selectionBorder:\s*#8ac8f5/i);
   // The light values key on the document's theme, which the Theme setting decides (#114).
   assert.match(css, /:root\[data-theme=(?:"light"|light)\]\s*\.shadow-root-host\s*\{/i);
-  assert.match(hosts[1][1], /--vscode-menu-background:\s*(?:#fff|#ffffff)/i);
-  assert.match(hosts[1][1], /--vscode-menu-foreground:\s*#1b1b1f/i);
-  assert.match(hosts[1][1], /--vscode-menu-border:\s*#858c96/i);
-  assert.match(hosts[1][1], /--vscode-menu-selectionBackground:\s*#cce8ff/i);
-  assert.match(hosts[1][1], /--vscode-list-hoverBackground:\s*#cce8ff/i);
-  assert.match(hosts[1][1], /--vscode-menu-selectionBorder:\s*#3178b8/i);
+  assert.match(hosts[2][1], /--vscode-menu-background:\s*(?:#fff|#ffffff)/i);
+  assert.match(hosts[2][1], /--vscode-menu-foreground:\s*#1b1b1f/i);
+  assert.match(hosts[2][1], /--vscode-menu-border:\s*#858c96/i);
+  assert.match(hosts[2][1], /--vscode-menu-selectionBackground:\s*#cce8ff/i);
+  assert.match(hosts[2][1], /--vscode-list-hoverBackground:\s*#cce8ff/i);
+  assert.match(hosts[2][1], /--vscode-menu-selectionBorder:\s*#3178b8/i);
 });
 
 check("worker is bundled and wired up with a relative url", async () => {
