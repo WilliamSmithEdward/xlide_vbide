@@ -681,6 +681,11 @@ internal sealed class EngineClient : IAsyncDisposable
     /// Asks where the identifier at an offset is declared, or everywhere it is used. One method
     /// for both because the request and the answer are the same shape; the engine names which.
     /// </summary>
+    /// <param name="waiting">
+    /// Whether a person is waiting for the answer: Go to Definition and Find All References.
+    /// False for a lens's count, which paints itself when it arrives, so a hover can go in
+    /// front of a screen of them.
+    /// </param>
     public async Task<EngineLocations?> NavigateAsync(
         string method,
         string projectId,
@@ -688,13 +693,15 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleType,
         int offset,
         bool includeDeclaration,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        bool waiting = true)
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source: null);
         payload["offset"] = offset;
         payload["includeDeclaration"] = includeDeclaration;
 
-        var result = await CallAsync(method, payload, cancellation).ConfigureAwait(false);
+        var result = await CallAsync(method, payload, cancellation, waiting ? null : CallKind.Background)
+            .ConfigureAwait(false);
         return result?.Deserialize(EngineJsonContext.Default.EngineLocations);
     }
 
@@ -1126,7 +1133,13 @@ internal sealed class EngineClient : IAsyncDisposable
         or "textDocument/signatureHelp"
         or "textDocument/canonicalCase"
         or "textDocument/smartEnter"
-        or "textDocument/loopSync";
+        or "textDocument/loopSync"
+        // Read the seeded modules and the live text through the dispatcher's own symbol index,
+        // not the analysis worker's. On the first process they waited out a whole-module
+        // diagnostics pass, which is fifteen seconds at VBA's ceiling, and the host gave up
+        // after eight (2026-12-06).
+        or "textDocument/definition"
+        or "textDocument/references";
 
     /// <summary>
     /// What both lanes must be told, because it sets what the quick lane's answers are read
@@ -1234,6 +1247,10 @@ internal sealed class EngineClient : IAsyncDisposable
         // A pure read of a build-time table; it depends on no seeded state and moves none.
         "analysis/rules" => CallKind.Interactive,
         "textDocument/loopSync" => CallKind.Interactive,
+        // Go to Definition and Find All References: pure reads a person waits on. A lens's
+        // count asks the same question as Background; see NavigateAsync.
+        "textDocument/definition" => CallKind.Interactive,
+        "textDocument/references" => CallKind.Interactive,
 
         "textDocument/diagnostics" => CallKind.Background,
         "textDocument/semanticTokens" => CallKind.Background,
@@ -1248,21 +1265,23 @@ internal sealed class EngineClient : IAsyncDisposable
     /// One call, sent down the lane it belongs to: the quick one for what a person is waiting
     /// on, both for what changes what they hold, this one for everything else.
     /// </summary>
-    private Task<JsonElement?> CallAsync(string method, Dictionary<string, object> parameters, CancellationToken cancellation)
+    /// <param name="kind">The gate's reading of this call, when it is not the method's own.</param>
+    private Task<JsonElement?> CallAsync(
+        string method, Dictionary<string, object> parameters, CancellationToken cancellation, CallKind? kind = null)
     {
         if (QuickLane() is not { } quick)
         {
-            return SendAsync(method, parameters, cancellation);
+            return SendAsync(method, parameters, cancellation, kind);
         }
 
         if (AnswersOnTheQuickLane(method))
         {
-            return quick.SendAsync(method, parameters, cancellation);
+            return quick.SendAsync(method, parameters, cancellation, kind);
         }
 
         if (!ChangesWhatBothLanesHold(method))
         {
-            return SendAsync(method, parameters, cancellation);
+            return SendAsync(method, parameters, cancellation, kind);
         }
 
         // Each takes its place in its own queue before it first waits, so under the lock the two
@@ -1279,7 +1298,8 @@ internal sealed class EngineClient : IAsyncDisposable
         return answer;
     }
 
-    private async Task<JsonElement?> SendAsync(string method, Dictionary<string, object> parameters, CancellationToken cancellation)
+    private async Task<JsonElement?> SendAsync(
+        string method, Dictionary<string, object> parameters, CancellationToken cancellation, CallKind? kind = null)
     {
         var writer = _writer;
         var reader = _reader;
@@ -1310,7 +1330,7 @@ internal sealed class EngineClient : IAsyncDisposable
         // every keystroke's completion request behind it, and one combined figure reports that
         // as slow completions. See EngineCounters.
         var queued = System.Diagnostics.Stopwatch.StartNew();
-        await _oneCall.EnterAsync(KindOf(method), deadline.Token).ConfigureAwait(false);
+        await _oneCall.EnterAsync(kind ?? KindOf(method), deadline.Token).ConfigureAwait(false);
         queued.Stop();
         var refused = false;
 

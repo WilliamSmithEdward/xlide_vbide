@@ -902,7 +902,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             home.ModuleType,
             offset,
             false,
-            cancellation).ConfigureAwait(false);
+            cancellation,
+            waiting: false).ConfigureAwait(false);
 
         return result?.Locations?.Length;
     }

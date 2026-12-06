@@ -121,6 +121,22 @@ check('Enter is answered the same on both', () => assert.deepEqual(enteredQuick,
 const [looped, loopedQuick] = await both('textDocument/loopSync', { ...about, offset: offsetOf('total = Twice(4)') });
 check('the loop iterator is answered the same on both', () => assert.deepEqual(loopedQuick, looped));
 
+// Go to Definition and Find All References, routed to the quick lane since 2026-12-06. The
+// definition is in the other module, so the answer reads the seed as well as the live text.
+const [defined, definedQuick] = await both('textDocument/definition', {
+    ...about, offset: offsetOf('Twice(4)'), includeDeclaration: true,
+});
+check('a definition in another module is found', () =>
+    assert.ok(defined.locations.some((at) => at.module === 'Library'), JSON.stringify(defined)));
+check('and the quick lane finds the same place', () => assert.deepEqual(definedQuick, defined));
+
+const [used, usedQuick] = await both('textDocument/references', {
+    ...about, offset: offsetOf('Twice(4)'), includeDeclaration: true,
+});
+check('the references include the line being typed', () =>
+    assert.ok(used.locations.length >= 3, JSON.stringify(used)));
+check('and the quick lane lists the same references', () => assert.deepEqual(usedQuick, used));
+
 // A reseed without the function: the quick lane must stop offering it when the first does.
 await both('project/open', {
     ...seed,
