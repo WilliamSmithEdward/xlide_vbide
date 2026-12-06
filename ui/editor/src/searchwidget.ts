@@ -19,6 +19,7 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { expandReplacement, isValidPattern } from "./searchreplace.js";
+import { PatternGuard } from "./patternguard.js";
 
 /** One search hit as the widget draws it; structurally what the host sends. */
 export interface SearchMatch {
@@ -104,6 +105,17 @@ export class SearchWidget {
 
   /** Whether the module-scope query is a pattern that does not parse; the counter says so. */
   private invalidPattern = false;
+
+  /** Whether it is one that takes too long to match, which the guard found out off this thread. */
+  private runawayPattern = false;
+  private readonly guard = new PatternGuard();
+
+  /**
+   * Whether the guard is still being asked about the pattern in the box. The matches held are
+   * then the last query's, so a replace asked for meanwhile waits here and runs on the answer.
+   */
+  private verdictPending = false;
+  private afterVerdict: (() => void) | null = null;
 
   constructor(editorOf: () => monaco.editor.IStandaloneCodeEditor, handlers: SearchWidgetHandlers) {
     this.editorOf = editorOf;
@@ -232,8 +244,10 @@ export class SearchWidget {
 
     // Said in its own words: "No matches" for a pattern that could not be run reads as an
     // answer about the code.
+    // A pattern is checked here before it is asked for, so the host calling it invalid
+    // means the engine gave up on it: it ran past its time.
     if (invalid) {
-      this.results.appendChild(this.note(SearchWidget.INVALID_PATTERN));
+      this.results.appendChild(this.note(SearchWidget.RUNAWAY_PATTERN));
       return;
     }
 
@@ -243,7 +257,12 @@ export class SearchWidget {
     }
 
     if (matches.length === 0) {
-      this.results.appendChild(this.note(replaced > 0 ? "No matches remain." : "No matches."));
+      // A replace answers with no rows. Cut short, it has not reached every match, and
+      // "No matches remain" over a project that still holds some is the one thing it must
+      // not say.
+      this.results.appendChild(this.note(
+        replaced > 0 && truncated ? "More matches remain. Replace All again for the rest."
+          : replaced > 0 ? "No matches remain." : "No matches."));
       return;
     }
 
@@ -288,6 +307,9 @@ export class SearchWidget {
   }
 
   private static readonly INVALID_PATTERN = "Not a valid regular expression.";
+
+  // An explanation, so it wraps where it has to.
+  private static readonly RUNAWAY_PATTERN = "This pattern takes too long to match. Try a simpler one.";
 
   /** The most lines a box grows to before it scrolls. */
   private static readonly MOST_INPUT_LINES = 6;
@@ -545,7 +567,9 @@ export class SearchWidget {
       wholeWord: this.wordButton.getAttribute("aria-pressed") === "true",
       regex: this.regexButton.getAttribute("aria-pressed") === "true",
       // The query is a pattern that does not parse, in whichever scope was asked last.
-      invalid: this.scope() === "module" ? this.invalidPattern : this.scopedResult?.invalid ?? false,
+      invalid: this.scope() === "module"
+        ? this.invalidPattern || this.runawayPattern
+        : this.scopedResult?.invalid ?? false,
       // MODULE SCOPE ONLY, and the names now say so by having siblings. These two come from the
       // live decorations in the current model, which is a different engine from the host search
       // the other scopes use - so they are 0 and -1 whenever the scope is not "module", however
@@ -798,7 +822,10 @@ export class SearchWidget {
     const model = this.editor.getModel();
     const query = this.findInput.value;
     this.invalidPattern = false;
+    this.runawayPattern = false;
+    this.verdictPending = false;
     if (!model || query.length === 0) {
+      this.afterVerdict = null;
       this.decorations.clear();
       this.matches = [];
       this.current = -1;
@@ -824,10 +851,26 @@ export class SearchWidget {
     // Monaco answers no matches for a pattern it cannot parse, which reads as an answer about
     // the code. Asked first, so the counter can say what is wrong instead.
     this.invalidPattern = regex && !isValidPattern(query);
+    this.runawayPattern = false;
+
+    // A pattern is run off this thread first (patternguard.ts): one that never comes back
+    // would freeze the page. While it is being asked, what is shown stays shown, and this
+    // runs again when the answer is in.
+    if (regex && !this.invalidPattern) {
+      const verdict = this.guard.verdict(
+        query, this.patternFlags(), model.getValue(), this.textKey(model),
+        () => { if (this.isOpen && this.scope() === "module") { this.findInModule(preserveCurrent); } });
+      if (verdict === "pending") {
+        this.verdictPending = true;
+        return;
+      }
+
+      this.runawayPattern = verdict === "runaway";
+    }
 
     // With a pattern each match carries what it captured, which a replacement may name. A
     // query typed over several lines is matched across them by Monaco itself.
-    this.matches = this.invalidPattern
+    this.matches = this.invalidPattern || this.runawayPattern
       ? []
       : model.findMatches(query, false, regex, matchCase, separators, regex, 10000);
 
@@ -844,6 +887,30 @@ export class SearchWidget {
 
     if (this.moduleResultsOpen) {
       this.showModuleResults();
+    }
+
+    // What was asked for while the guard was answering, now that the matches are this query's.
+    const waiting = this.afterVerdict;
+    this.afterVerdict = null;
+    waiting?.();
+  }
+
+  private patternFlags(): string {
+    return `gmu${this.options().matchCase ? "" : "i"}`;
+  }
+
+  private textKey(model: monaco.editor.ITextModel): string {
+    return `${model.uri.toString()}#${model.getVersionId()}`;
+  }
+
+  /**
+   * After a replace of this widget's own: the pattern ran over the text a moment ago, so it
+   * is taken as safe over what the replace made, and the matches can be read back at once.
+   */
+  private vouchForPattern(): void {
+    const model = this.editor.getModel();
+    if (model && this.options().regex) {
+      this.guard.vouch(this.findInput.value, this.patternFlags(), this.textKey(model));
     }
   }
 
@@ -942,6 +1009,8 @@ export class SearchWidget {
       this.counter.textContent = "";
     } else if (this.invalidPattern) {
       this.counter.textContent = "Invalid pattern";
+    } else if (this.runawayPattern) {
+      this.counter.textContent = "Pattern too slow";
     } else if (this.matches.length === 0) {
       this.counter.textContent = "No results";
     } else {
@@ -974,6 +1043,11 @@ export class SearchWidget {
   }
 
   private replaceCurrent(): void {
+    if (this.scope() === "module" && this.verdictPending) {
+      this.afterVerdict = () => this.replaceCurrent();
+      return;
+    }
+
     if (this.scope() !== "module" || this.current < 0 || this.matches.length === 0) {
       return;
     }
@@ -984,6 +1058,7 @@ export class SearchWidget {
     }
     const start = range.getStartPosition();
     this.editor.executeEdits("xlide-search", [{ range, text: this.replacementFor(this.matches[this.current]) }]);
+    this.vouchForPattern();
     this.findInModule(false);
     if (this.matches.length > 0) {
       this.current = this.nearestMatch(start);
@@ -997,6 +1072,11 @@ export class SearchWidget {
       return;
     }
 
+    if (this.verdictPending) {
+      this.afterVerdict = () => this.replaceAllRun();
+      return;
+    }
+
     if (this.matches.length === 0) {
       return;
     }
@@ -1006,6 +1086,7 @@ export class SearchWidget {
     const count = this.matches.length;
     this.editor.executeEdits("xlide-search",
       this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })));
+    this.vouchForPattern();
     this.findInModule(false);
     this.counter.textContent = `${count} replaced`;
   }

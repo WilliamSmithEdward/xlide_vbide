@@ -26,7 +26,7 @@ await build({
   logLevel: "silent",
 });
 
-const { parseSnippets, serialiseSnippets, snippetProblem, snippetWordAt, MOST_STORED_CHARACTERS }
+const { parseSnippets, serialiseSnippets, snippetProblem, snippetWordAt, startsStatement, MOST_STORED_CHARACTERS }
   = await import(pathToFileURL(compiled).href);
 
 let failed = 0;
@@ -106,6 +106,14 @@ check("nothing is offered in a comment, in a string or after a dot or a bang", (
   assert.equal(snippetWordAt("    db.rs"), null);
   assert.equal(snippetWordAt("    rst!rs"), null);
   assert.equal(snippetWordAt("    x = 12rs"), null);
+
+  // Where a statement starts, a snippet leads the list; inside one it does not.
+  for (const opening of ["", "    ", "    rs", "x = 1: rs", "x = 1:", "    If ready Then rs", "    If ready Then ", "    Else rs"]) {
+    assert.equal(startsStatement(opening), true, JSON.stringify(opening));
+  }
+  for (const inside of ["    Dim x As ", "    Dim x As rs", "    x = ", "    Call rs", "    Shape 1, rs", "    Set rs"]) {
+    assert.equal(startsStatement(inside), false, JSON.stringify(inside));
+  }
 });
 
 check("a quote inside a string does not start a comment, and a closed string ends", () => {
