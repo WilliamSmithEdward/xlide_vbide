@@ -954,12 +954,13 @@ internal sealed partial class AddInSession : IDisposable
     private void OnSettingsChanged(ProductSettings updated)
     {
         _settings = updated.Normalized();
+        SaveSettings();
 
         // The analyzer's copy of the machine-wide rule choices follows the record wherever the
         // change came from - the dialog, the door, or a hand edit adopted at the next change.
+        // After the save, which merges in what another Office session wrote to the file, so the
+        // analysis goes on with the record the file now holds.
         _analysis?.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
-
-        SaveSettings();
         Log.Info($"settings: saved (blockLayout {_settings.BlockLayout}"
             + $", continueComment {_settings.ContinueCommentOnNewline}"
             + $", mirrorSpacing {_settings.MirrorCommentSpacing})");
@@ -1163,6 +1164,13 @@ internal sealed partial class AddInSession : IDisposable
         // pass runs from the connect callback seconds later, by which time both calls under this
         // have long finished. So starting it before two COM enumerations rather than after them
         // costs nothing and takes their duration off a wait the developer is sitting through.
+        //
+        // THE SETTINGS FILE IS READ FIRST (#285). The analysis takes the machine's rule overrides
+        // when it is made, and this used to run while the record was still the defaults: the
+        // file was read only when the editor surface came up, and nothing handed its overrides
+        // on, so a rule turned off in an earlier session went on being reported until the
+        // developer changed some override in this one. A file read is microseconds.
+        _settings = LoadSettings();
         StartAnalysis();
 
         ReportOpenProjects();
@@ -1584,6 +1592,10 @@ internal sealed partial class AddInSession : IDisposable
         // window event, so nothing else would recompute the bounds. The settings ride the same
         // moment: the page's typing behaviour starts from what the developer chose last time.
         _settings = LoadSettings();
+        // Read again here, so a hand edit to the file since the session began is what the page
+        // and the analysis both go on with (#285): the analysis holds its own copy of the
+        // overrides, and a record replaced without telling it is how the two came apart.
+        _analysis?.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
         ScaleInterface();
         _editorSurface.SettingsChangeRequested = OnSettingsChanged;
         _editorSurface.UiStateChangeRequested = SaveUiState;
