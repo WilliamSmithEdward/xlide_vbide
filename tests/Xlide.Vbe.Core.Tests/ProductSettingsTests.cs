@@ -48,6 +48,10 @@ public class ProductSettingsTests
     [InlineData("midnight", "midnight")]
     [InlineData("Royal-Blue", "royal-blue")]
     [InlineData("royal blue", "system")]
+    [InlineData("high-contrast", "high-contrast")]
+    [InlineData("High-Contrast-Light", "high-contrast-light")]
+    [InlineData("high-contrast-dark", "high-contrast-dark")]
+    [InlineData("high contrast", "system")]
     public void TheThemeIsOneItKnowsAndAnythingElseFollowsWindows(string asked, string kept)
     {
         var settings = ProductSettings.Parse($"{{ \"appearance.theme\": \"{asked}\" }}");

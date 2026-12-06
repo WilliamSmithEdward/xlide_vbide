@@ -1,5 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { PALETTES, paletteById, paletteEditorColours, paletteEditorTheme, paletteVariables } from "./palettes.js";
+import {
+  CONTRAST_SYSTEM, PALETTES, contrastPalette, paletteById, paletteEditorColours, paletteEditorTheme, paletteVariables,
+} from "./palettes.js";
 
 export const THEME_DARK = "xlide-dark";
 export const THEME_LIGHT = "xlide-light";
@@ -162,21 +164,27 @@ export function watchPreferredTheme(onChange: (theme: XlideTheme) => void): void
 }
 
 /**
- * The developer's Theme setting (#114): "system", "light", "dark", or a colour theme's id
- * (#265). A name this build does not know reads as "system", so a settings file written by a
- * newer build does not leave an older one unthemed.
+ * The developer's Theme setting (#114): "system", "light", "dark", a colour theme's id
+ * (#265), or "high-contrast", which follows Windows as "system" does and comes to one of the
+ * two high contrast themes. A name this build does not know reads as "system", so a settings
+ * file written by a newer build does not leave an older one unthemed.
  */
 export type ThemeSetting = string;
 
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
-  return value === "system" || value === "light" || value === "dark"
+  return value === "system" || value === "light" || value === "dark" || value === CONTRAST_SYSTEM
     || (typeof value === "string" && paletteById(value) !== null);
 }
 
-/** The theme a setting comes to: "system" asks Windows, through the page's colour scheme. */
+/**
+ * The theme a setting comes to: "system" and "high-contrast" ask Windows, through the page's
+ * colour scheme.
+ */
 export function effectiveTheme(setting: ThemeSetting): XlideTheme {
-  const palette = paletteById(setting);
+  const palette = setting === CONTRAST_SYSTEM
+    ? contrastPalette(preferredTheme() === THEME_LIGHT)
+    : paletteById(setting);
   if (palette) {
     return paletteEditorTheme(palette);
   }
@@ -192,6 +200,11 @@ export function themeName(theme: XlideTheme): string {
   return theme === THEME_LIGHT ? "light" : theme === THEME_DARK ? "dark" : theme.replace(/^xlide-/, "");
 }
 
+/** Whether a theme is a light one: Light, or a colour theme whose ground is light. */
+export function themeIsLight(theme: XlideTheme): boolean {
+  return theme === THEME_LIGHT || paletteById(themeName(theme))?.light === true;
+}
+
 /** A colour theme's ground, for the title bar the host dresses; null for light and dark. */
 export function themeGround(theme: XlideTheme): string | null {
   return paletteById(themeName(theme))?.ground ?? null;
@@ -204,11 +217,12 @@ let paletteVariablesShown: string[] = [];
  * Puts a theme on the whole document, not only the code editor: `data-theme` on the root is what
  * the stylesheet's light surface keys on, so the frame, panes and dialogs change with the text.
  * A colour theme is the dark surface with its own variables on the root, and `data-palette`
- * saying which. Answers whether that changed anything.
+ * saying which; the one that is light stands on the light surface the same way. Answers
+ * whether that changed anything.
  */
 export function showTheme(theme: XlideTheme): boolean {
   const palette = paletteById(themeName(theme));
-  const name = theme === THEME_LIGHT ? "light" : "dark";
+  const name = themeIsLight(theme) ? "light" : "dark";
   const root = document.documentElement;
   if (root.dataset.theme === name && (root.dataset.palette ?? null) === (palette?.id ?? null)) {
     return false;

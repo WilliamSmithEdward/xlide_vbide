@@ -5,15 +5,18 @@
  * Light and dark are written out by hand, value by value, in theme.ts and the stylesheet. A
  * dozen more written that way would be a dozen tables nobody could keep readable, so a theme
  * here is four colours and this file derives the rest: the panes' grounds, the edges, the
- * selection, the buttons, and the code's colours. Every one of them is dark. The stylesheet
+ * selection, the buttons, and the code's colours. All but one are dark. The stylesheet
  * reads each colour through a variable whose fallback is the dark value, so a theme here is a
- * set of those variables on the root, over the dark surface's rules.
+ * set of those variables on the root, over the dark surface's rules, or over the light
+ * surface's for the one that is light.
  *
  * NOTHING HERE IS TRUSTED TO BE READABLE; IT IS MADE READABLE. A colour that is to be read is
- * passed through `readable`, which lightens it until it holds its ratio against the lightest
- * ground it can land on: a picked row, not only the pane. Text holds 4.5:1 and an edge that is
- * the control holds 3:1 (WCAG 2.x AA). test/palettes.mjs holds every theme to that, so a new
- * one cannot be added unreadable, and it measures the pairs itself, without this function.
+ * passed through `readable`, which moves it away from the ground until it holds its ratio
+ * against the nearest ground it can land on: a picked row, not only the pane. Text holds
+ * 4.5:1 and an edge that is the control holds 3:1 (WCAG 2.x AA); the two high contrast themes
+ * hold 7:1 and 4.5:1, and draw every edge at 3:1. test/palettes.mjs holds every theme to
+ * that, so a new one cannot be added unreadable, and it measures the pairs itself, without
+ * this function.
  *
  * This file imports nothing, so the test can load it without a browser or the editor.
  */
@@ -25,8 +28,8 @@ export interface Palette {
   /** The name in the Theme list. */
   readonly label: string;
   /** Which section of the Theme list it is offered in. */
-  readonly group: "color" | "pair";
-  /** The code editor's ground. Dark: everything else is lightened from here. */
+  readonly group: "color" | "pair" | "contrast";
+  /** The code editor's ground. Everything else is moved away from it to be read. */
   readonly ground: string;
   /** Keywords, the focus ring, links, the picked row, the primary button. */
   readonly accent: string;
@@ -34,7 +37,15 @@ export interface Palette {
   readonly second: string;
   /** Types and the host's own names. */
   readonly third: string;
+  /** Set on a theme whose ground is light: it stands on the light surface's rules. */
+  readonly light?: boolean;
 }
+
+/**
+ * The Theme setting's value for the high contrast theme that follows Windows' app mode. It is
+ * no theme of its own: it comes to one of the two high contrast themes below.
+ */
+export const CONTRAST_SYSTEM = "high-contrast";
 
 export const PALETTES: readonly Palette[] = [
   { id: "midnight", label: "Midnight", group: "color", ground: "#0f1626", accent: "#7aa2f7", second: "#e0af68", third: "#7dcfb6" },
@@ -53,7 +64,15 @@ export const PALETTES: readonly Palette[] = [
   { id: "navy-lime", label: "Navy and Lime", group: "pair", ground: "#0c1c30", accent: "#7edc3c", second: "#9fb4c8", third: "#6fb8f0" },
   { id: "blue-red", label: "Blue and Red", group: "pair", ground: "#0d1b33", accent: "#5b9bf0", second: "#f0605a", third: "#c8d4e4" },
   { id: "royal-blue", label: "Royal Blue", group: "pair", ground: "#0b1f3d", accent: "#5aa9ff", second: "#eef3fa", third: "#f08a84" },
+
+  { id: "high-contrast-dark", label: "High contrast dark", group: "contrast", ground: "#000000", accent: "#6fc3df", second: "#ffe066", third: "#7ff0b0" },
+  { id: "high-contrast-light", label: "High contrast light", group: "contrast", ground: "#ffffff", accent: "#0f4a85", second: "#5e2cbc", third: "#185e73", light: true },
 ];
+
+/** The high contrast theme for a light Windows, or for a dark one. */
+export function contrastPalette(light: boolean): Palette {
+  return PALETTES.find((palette) => palette.group === "contrast" && (palette.light === true) === light)!;
+}
 
 export function paletteById(id: string | null | undefined): Palette | null {
   return PALETTES.find((palette) => palette.id === id) ?? null;
@@ -62,6 +81,7 @@ export function paletteById(id: string | null | undefined): Palette | null {
 type Rgb = readonly [number, number, number];
 
 const WHITE: Rgb = [255, 255, 255];
+const BLACK: Rgb = [0, 0, 0];
 
 function parse(hex: string): Rgb {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -90,11 +110,14 @@ function ratio(a: Rgb, b: Rgb): number {
   return (light! + 0.05) / (dark! + 0.05);
 }
 
-/** The colour, lightened only as far as it takes to hold `least` against `ground`. */
-function readable(colour: Rgb, ground: Rgb, least: number): Rgb {
+/**
+ * The colour, moved toward `far` only as far as it takes to hold `least` against `ground`:
+ * lightened on a dark ground, darkened on a light one.
+ */
+function readable(colour: Rgb, ground: Rgb, least: number, far: Rgb = WHITE): Rgb {
   let shown = colour;
-  for (let step = 0; step < 50 && ratio(shown, ground) < least; step++) {
-    shown = mix(shown, WHITE, 0.04);
+  for (let step = 0; step < 80 && ratio(shown, ground) < least; step++) {
+    shown = mix(shown, far, 0.04);
   }
 
   return shown;
@@ -147,38 +170,50 @@ export interface PaletteRoles {
 }
 
 export function paletteRoles(palette: Palette): PaletteRoles {
+  const light = palette.light === true;
+  const stark = palette.group === "contrast";
+  // The way a colour moves to be read: away from the ground.
+  const far = light ? BLACK : WHITE;
+  // What a high contrast theme holds text and code to (WCAG 2.x AAA), and its edges.
+  const most = (least: number): number => (stark ? Math.max(least, 7) : least);
+  const edgeLeast = stark ? 4.5 : 3;
+
   const ground = parse(palette.ground);
   const accent = parse(palette.accent);
   const second = parse(palette.second);
   const third = parse(palette.third);
 
-  const panel = mix(ground, WHITE, 0.035);
-  const tabs = mix(ground, WHITE, 0.06);
-  const widget = mix(ground, WHITE, 0.075);
+  const panel = mix(ground, far, 0.035);
+  const tabs = mix(ground, far, 0.06);
+  const widget = mix(ground, far, 0.075);
   const hover = mix(ground, accent, 0.12);
 
-  // The picked row: the accent laid into the ground, and held dark enough that the quiet text
-  // on it does not have to turn white to be read.
-  let selection = mix(ground, accent, 0.34);
-  for (let amount = 0.32; luminance(selection) > 0.05 && amount > 0.08; amount -= 0.02) {
+  // The picked row: the accent laid into the ground, and held close enough to the ground that
+  // the quiet text on it does not have to turn all the way to be read.
+  let selection = mix(ground, accent, light ? 0.2 : 0.34);
+  for (let amount = 0.32; !light && luminance(selection) > 0.05 && amount > 0.08; amount -= 0.02) {
     selection = mix(ground, accent, amount);
   }
 
-  // What text has to be read against: the lightest ground it lands on.
+  // What text has to be read against: the ground nearest to it of those it lands on.
   const grounds = [ground, panel, tabs, widget, hover, selection];
-  const lightest = grounds.reduce((a, b) => (luminance(b) > luminance(a) ? b : a));
-  const read = (colour: Rgb, least = 4.5): Rgb => readable(colour, lightest, least);
+  const nearest = grounds.reduce((a, b) => ((light ? luminance(b) < luminance(a) : luminance(b) > luminance(a)) ? b : a));
+  const read = (colour: Rgb, least = 4.5): Rgb => readable(colour, nearest, most(least), far);
 
-  const text = read(mix(WHITE, accent, 0.08), 10);
+  const text = read(mix(far, accent, stark ? 0 : 0.08), 10);
+  const lineHighlight = mix(ground, far, 0.035);
+  // White on the button, so the accent is darkened until white holds on it.
+  const deep = light ? BLACK : ground;
   const button = (() => {
-    // White on the button, so the accent is darkened until white holds on it.
-    let shown = mix(accent, ground, 0.35);
-    for (let step = 0; step < 40 && ratio(WHITE, shown) < 4.6; step++) {
-      shown = mix(shown, ground, 0.06);
+    let shown = light ? accent : mix(accent, ground, 0.35);
+    for (let step = 0; step < 40 && ratio(WHITE, shown) < most(4.6); step++) {
+      shown = mix(shown, deep, 0.06);
     }
 
     return shown;
   })();
+  // The status colours and the code's fixed voices start from the surface's own, light or dark.
+  const from = (dark: string, onLight: string): Rgb => parse(light ? onLight : dark);
 
   return {
     ground: hex(ground),
@@ -187,43 +222,44 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     widget: hex(widget),
     hover: hex(hover),
     selection: hex(selection),
-    selectionText: hex(readable(WHITE, selection, 7)),
+    selectionText: hex(readable(far, selection, 7, far)),
     editorSelection: hex(mix(ground, accent, 0.3)),
     editorInactiveSelection: hex(mix(ground, accent, 0.16)),
-    lineHighlight: hex(mix(ground, WHITE, 0.035)),
-    guide: hex(mix(ground, WHITE, 0.1)),
-    border: hex(mix(ground, WHITE, 0.2)),
+    lineHighlight: hex(lineHighlight),
+    guide: hex(mix(ground, far, 0.1)),
+    // A high contrast theme draws its edges to be seen: 3:1 where the others only hint.
+    border: hex(stark ? readable(mix(ground, far, 0.5), widget, 3, far) : mix(ground, far, 0.2)),
     // An input's edge is the control: 3:1 on the grounds it is drawn on.
-    edge: hex(readable(mix(ground, accent, 0.3), widget, 3)),
+    edge: hex(readable(mix(ground, accent, 0.3), widget, edgeLeast, far)),
     text: hex(text),
     muted: hex(read(mix(text, ground, 0.38))),
-    lineNumber: hex(readable(mix(text, ground, 0.55), mix(ground, WHITE, 0.035), 4.5)),
+    lineNumber: hex(readable(mix(text, ground, 0.55), lineHighlight, most(4.5), far)),
     link: hex(read(accent)),
-    focus: hex(readable(accent, widget, 3)),
+    focus: hex(readable(accent, widget, edgeLeast, far)),
     button: hex(button),
-    buttonHover: hex(mix(button, ground, 0.14)),
+    buttonHover: hex(mix(button, deep, 0.14)),
     buttonText: "#ffffff",
-    secondaryButton: hex(mix(ground, WHITE, 0.16)),
-    secondaryButtonHover: hex(mix(ground, WHITE, 0.22)),
-    // The dark surface's status colours, each held to the ratio on this ground.
-    error: hex(read(parse("#f14c4c"))),
-    warning: hex(read(parse("#cca700"))),
-    info: hex(read(parse("#3794ff"))),
-    passed: hex(read(parse("#73c991"))),
-    added: hex(read(parse("#81b88b"))),
-    modified: hex(read(parse("#e2c08d"))),
-    deleted: hex(read(parse("#ee9383"))),
-    purple: hex(read(parse("#b180d7"))),
+    secondaryButton: hex(mix(ground, far, 0.16)),
+    secondaryButtonHover: hex(mix(ground, far, 0.22)),
+    // The surface's status colours, each held to the ratio on this ground.
+    error: hex(read(from("#f14c4c", "#b3121a"))),
+    warning: hex(read(from("#cca700", "#7a4f00"))),
+    info: hex(read(from("#3794ff", "#005fb8"))),
+    passed: hex(read(from("#73c991", "#1f6b26"))),
+    added: hex(read(from("#81b88b", "#1f6b26"))),
+    modified: hex(read(from("#e2c08d", "#7a4f00"))),
+    deleted: hex(read(from("#ee9383", "#b3121a"))),
+    purple: hex(read(from("#b180d7", "#6f42c1"))),
     // The code. Read against the editor's ground and its current-line band, where it is drawn.
     keyword: hex(read(accent, 5)),
     procedure: hex(read(second, 5)),
     type: hex(read(third, 5)),
     constant: hex(read(mix(accent, third, 0.5), 5)),
-    hostName: hex(read(mix(third, WHITE, 0.3), 5)),
+    hostName: hex(read(mix(third, far, 0.3), 5)),
     identifier: hex(read(mix(text, accent, 0.2), 7)),
-    string: hex(read(parse("#d9a37c"), 5)),
-    escape: hex(read(parse("#d7ba7d"), 5)),
-    number: hex(read(parse("#b5cea8"), 5)),
+    string: hex(read(from("#d9a37c", "#a31515"), 5)),
+    escape: hex(read(from("#d7ba7d", "#b06000"), 5)),
+    number: hex(read(from("#b5cea8", "#098658"), 5)),
     comment: hex(read(mix(text, ground, 0.5))),
     quiet: hex(read(mix(text, ground, 0.5))),
   };
@@ -297,6 +333,9 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--xl-menu-selection": role.selection,
     "--xl-menu-selection-text": role.selectionText,
     "--xl-menu-ring": role.focus,
+    // A button on a high contrast ground is told from it by its edge.
+    // And its quiet text is dimmed less than the stylesheet's floor for the others.
+    ...(palette.group === "contrast" ? { "--vscode-button-border": role.focus, "--xl-quiet-opacity": "0.88" } : {}),
 
     "--vscode-editorError-foreground": role.error,
     "--vscode-editorWarning-foreground": role.warning,
@@ -329,7 +368,7 @@ export function paletteEditorTheme(palette: Palette): string {
  * in every theme.
  */
 export function paletteEditorColours(palette: Palette): {
-  base: "vs-dark";
+  base: "vs" | "vs-dark";
   inherit: true;
   rules: { token: string; foreground: string; fontStyle?: string }[];
   colors: Record<string, string>;
@@ -337,7 +376,7 @@ export function paletteEditorColours(palette: Palette): {
   const role = paletteRoles(palette);
   const bare = (colour: string): string => colour.slice(1);
   return {
-    base: "vs-dark",
+    base: palette.light === true ? "vs" : "vs-dark",
     inherit: true,
     rules: [
       { token: "comment", foreground: bare(role.comment), fontStyle: "italic" },

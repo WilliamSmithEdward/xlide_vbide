@@ -1597,12 +1597,14 @@ body.live-resize .minimap {
    variable on the root cannot reach past, so the theme hands the same colours over under names
    of its own and they are taken up here. Without this a themed editor opened the dark
    surface's grey menu with its blue row. */
-:root[data-palette] .menu-dropdown {
+/* Both attributes are named so these outrank the light surface's two rules below, which a
+   light theme would otherwise lose to. */
+:root[data-palette][data-theme] .menu-dropdown {
   --vscode-menu-selectionBackground: var(--xl-menu-selection);
   --vscode-menu-selectionForeground: var(--xl-menu-selection-text);
 }
 
-:root[data-palette] .shadow-root-host {
+:root[data-palette][data-theme] .shadow-root-host {
   --vscode-menu-background: var(--xl-menu-ground);
   --vscode-menu-foreground: var(--xl-menu-text);
   --vscode-menu-border: var(--xl-menu-edge);
@@ -8170,8 +8172,8 @@ body.objbrowser-page #objbrowser-card {
 
 /* THE ACCEPTED LINE, ON THE LIGHT SURFACE. It is dimmed to 0.7 like the grey text around it, but
    it is green, and the light green at 0.7 read 3.3:1 where the dark one holds 4.9:1. At full
-   strength it holds 6.1:1. */
-:where(:root[data-theme="light"]) .changes-accepted {
+   strength it holds 6.1:1. A color theme's blue ground does the same to it (4.4:1). */
+:where(:root[data-theme="light"], :root[data-palette]) .changes-accepted {
   opacity: 1;
 }
 
@@ -8180,76 +8182,82 @@ body.objbrowser-page #objbrowser-card {
    blue. Seventy percent holds 5.5:1 or better on every light ground. :where() gives the theme test
    no weight, so each rule keeps exactly its own: a hovered, active or selected state that sets
    opacity still wins, and so does a disabled one, which these selectors leave out (WCAG exempts
-   it). Last in the file so equal weight falls to this side. */
-:where(:root[data-theme="light"]) #brand-name,
-:where(:root[data-theme="light"]) #brand-version,
-:where(:root[data-theme="light"]) #changes-full-toggle[aria-pressed="false"],
-:where(:root[data-theme="light"]) #empty-view-message,
-:where(:root[data-theme="light"]) #help-version,
-:where(:root[data-theme="light"]) #immediate-prompt,
-:where(:root[data-theme="light"]) #objbrowser-detail-context,
-:where(:root[data-theme="light"]) #tests-actions .tests-filter[aria-pressed="false"],
-:where(:root[data-theme="light"]) #tests-ran,
-:where(:root[data-theme="light"]) .agent-lit-off,
-:where(:root[data-theme="light"]) .agent-paste-shut #agent-text,
-:where(:root[data-theme="light"]) .bookmark-row .bookmark-blank,
-:where(:root[data-theme="light"]) .changes-gone,
-:where(:root[data-theme="light"]) .changes-kind,
-:where(:root[data-theme="light"]) .changes-more,
-:where(:root[data-theme="light"]) .changes-number,
-:where(:root[data-theme="light"]) .changes-when,
-:where(:root[data-theme="light"]) .colour-system-css,
-:where(:root[data-theme="light"]) .designer-snap,
-:where(:root[data-theme="light"]) .designer-taborder,
-:where(:root[data-theme="light"]) .dock-close,
-:where(:root[data-theme="light"]) .help-facts dt,
-:where(:root[data-theme="light"]) .help-keys dt,
-:where(:root[data-theme="light"]) .help-kind,
-:where(:root[data-theme="light"]) .immediate-line.echo,
-:where(:root[data-theme="light"]) .locals-empty,
-:where(:root[data-theme="light"]) .menu-empty,
-:where(:root[data-theme="light"]) .menu-shortcut,
-:where(:root[data-theme="light"]) .objbrowser-context,
-:where(:root[data-theme="light"]) .objbrowser-empty,
-:where(:root[data-theme="light"]) .panel-tab,
-:where(:root[data-theme="light"]) .problems-filter,
-:where(:root[data-theme="light"]) .prop-empty,
-:where(:root[data-theme="light"]) .prop-object-kind,
-:where(:root[data-theme="light"]) .prop-object-none,
-:where(:root[data-theme="light"]) .references-line,
-:where(:root[data-theme="light"]) .row .where,
-:where(:root[data-theme="light"]) .scm-author,
-:where(:root[data-theme="light"]) .scm-section,
-:where(:root[data-theme="light"]) .scm-short,
-:where(:root[data-theme="light"]) .scm-state-detail,
-:where(:root[data-theme="light"]) .scm-when,
-:where(:root[data-theme="light"]) .search-line,
-:where(:root[data-theme="light"]) .search-note,
-:where(:root[data-theme="light"]) .settings-more,
-:where(:root[data-theme="light"]) .sponsor-away,
-:where(:root[data-theme="light"]) .sponsor-detail,
-:where(:root[data-theme="light"]) .sponsor-thanks,
-:where(:root[data-theme="light"]) .sync-chip[data-tone="muted"],
-:where(:root[data-theme="light"]) .sync-empty,
-:where(:root[data-theme="light"]) .sync-gap,
-:where(:root[data-theme="light"]) .sync-gutter,
-:where(:root[data-theme="light"]) .sync-item-detail,
-:where(:root[data-theme="light"]) .sync-row-hint,
-:where(:root[data-theme="light"]) .taborder-kind,
-:where(:root[data-theme="light"]) .taborder-row.passed-over .taborder-kind,
-:where(:root[data-theme="light"]) .taborder-row.passed-over .taborder-name,
-:where(:root[data-theme="light"]) .tag-select-count,
-:where(:root[data-theme="light"]) .tests-file,
-:where(:root[data-theme="light"]) .tests-meta,
-:where(:root[data-theme="light"]) .tests-none .tests-glyph,
-:where(:root[data-theme="light"]) .tests-skipped .tests-glyph,
-:where(:root[data-theme="light"]) .tests-time,
-:where(:root[data-theme="light"]) .tree-folder .tree-kind,
-:where(:root[data-theme="light"]) .tree-folder .tree-twisty,
-:where(:root[data-theme="light"]) .tree-item .tree-kind,
-:where(:root[data-theme="light"]) .tree-item .tree-twisty,
-:where(:root[data-theme="light"]) .update-muted,
-:where(:root[data-theme="light"]) span.prop-value.readonly
+   it). Last in the file so equal weight falls to this side.
+
+   A COLOR THEME TAKES THE SAME FLOOR. Its text is lighter than the dark surface's and its
+   grounds are its own, and the dark surface's dimming left the brand, the version and a tree
+   row's kind between 2.5:1 and 4.3:1 on them. A high contrast theme names a higher floor
+   (--xl-quiet-opacity, from palettes.ts), since text dimmed that far is what it is chosen to
+   be rid of. */
+:where(:root[data-theme="light"], :root[data-palette]) #brand-name,
+:where(:root[data-theme="light"], :root[data-palette]) #brand-version,
+:where(:root[data-theme="light"], :root[data-palette]) #changes-full-toggle[aria-pressed="false"],
+:where(:root[data-theme="light"], :root[data-palette]) #empty-view-message,
+:where(:root[data-theme="light"], :root[data-palette]) #help-version,
+:where(:root[data-theme="light"], :root[data-palette]) #immediate-prompt,
+:where(:root[data-theme="light"], :root[data-palette]) #objbrowser-detail-context,
+:where(:root[data-theme="light"], :root[data-palette]) #tests-actions .tests-filter[aria-pressed="false"],
+:where(:root[data-theme="light"], :root[data-palette]) #tests-ran,
+:where(:root[data-theme="light"], :root[data-palette]) .agent-lit-off,
+:where(:root[data-theme="light"], :root[data-palette]) .agent-paste-shut #agent-text,
+:where(:root[data-theme="light"], :root[data-palette]) .bookmark-row .bookmark-blank,
+:where(:root[data-theme="light"], :root[data-palette]) .changes-gone,
+:where(:root[data-theme="light"], :root[data-palette]) .changes-kind,
+:where(:root[data-theme="light"], :root[data-palette]) .changes-more,
+:where(:root[data-theme="light"], :root[data-palette]) .changes-number,
+:where(:root[data-theme="light"], :root[data-palette]) .changes-when,
+:where(:root[data-theme="light"], :root[data-palette]) .colour-system-css,
+:where(:root[data-theme="light"], :root[data-palette]) .designer-snap,
+:where(:root[data-theme="light"], :root[data-palette]) .designer-taborder,
+:where(:root[data-theme="light"], :root[data-palette]) .dock-close,
+:where(:root[data-theme="light"], :root[data-palette]) .help-facts dt,
+:where(:root[data-theme="light"], :root[data-palette]) .help-keys dt,
+:where(:root[data-theme="light"], :root[data-palette]) .help-kind,
+:where(:root[data-theme="light"], :root[data-palette]) .immediate-line.echo,
+:where(:root[data-theme="light"], :root[data-palette]) .locals-empty,
+:where(:root[data-theme="light"], :root[data-palette]) .menu-empty,
+:where(:root[data-theme="light"], :root[data-palette]) .menu-shortcut,
+:where(:root[data-theme="light"], :root[data-palette]) .objbrowser-context,
+:where(:root[data-theme="light"], :root[data-palette]) .objbrowser-empty,
+:where(:root[data-theme="light"], :root[data-palette]) .panel-tab,
+:where(:root[data-theme="light"], :root[data-palette]) .problems-filter,
+:where(:root[data-theme="light"], :root[data-palette]) .prop-empty,
+:where(:root[data-theme="light"], :root[data-palette]) .prop-object-kind,
+:where(:root[data-theme="light"], :root[data-palette]) .prop-object-none,
+:where(:root[data-theme="light"], :root[data-palette]) .references-line,
+:where(:root[data-theme="light"], :root[data-palette]) .row .where,
+:where(:root[data-theme="light"], :root[data-palette]) .scm-author,
+:where(:root[data-theme="light"], :root[data-palette]) .scm-section,
+:where(:root[data-theme="light"], :root[data-palette]) .scm-short,
+:where(:root[data-theme="light"], :root[data-palette]) .scm-state-detail,
+:where(:root[data-theme="light"], :root[data-palette]) .scm-when,
+:where(:root[data-theme="light"], :root[data-palette]) .search-line,
+:where(:root[data-theme="light"], :root[data-palette]) .search-note,
+:where(:root[data-theme="light"], :root[data-palette]) .settings-more,
+:where(:root[data-theme="light"], :root[data-palette]) .sponsor-away,
+:where(:root[data-theme="light"], :root[data-palette]) .sponsor-detail,
+:where(:root[data-theme="light"], :root[data-palette]) .sponsor-thanks,
+:where(:root[data-theme="light"], :root[data-palette]) .sync-chip[data-tone="muted"],
+:where(:root[data-theme="light"], :root[data-palette]) .sync-empty,
+:where(:root[data-theme="light"], :root[data-palette]) .sync-gap,
+:where(:root[data-theme="light"], :root[data-palette]) .sync-gutter,
+:where(:root[data-theme="light"], :root[data-palette]) .sync-item-detail,
+:where(:root[data-theme="light"], :root[data-palette]) .sync-row-hint,
+:where(:root[data-theme="light"], :root[data-palette]) .taborder-kind,
+:where(:root[data-theme="light"], :root[data-palette]) .taborder-row.passed-over .taborder-kind,
+:where(:root[data-theme="light"], :root[data-palette]) .taborder-row.passed-over .taborder-name,
+:where(:root[data-theme="light"], :root[data-palette]) .tag-select-count,
+:where(:root[data-theme="light"], :root[data-palette]) .tests-file,
+:where(:root[data-theme="light"], :root[data-palette]) .tests-meta,
+:where(:root[data-theme="light"], :root[data-palette]) .tests-none .tests-glyph,
+:where(:root[data-theme="light"], :root[data-palette]) .tests-skipped .tests-glyph,
+:where(:root[data-theme="light"], :root[data-palette]) .tests-time,
+:where(:root[data-theme="light"], :root[data-palette]) .tree-folder .tree-kind,
+:where(:root[data-theme="light"], :root[data-palette]) .tree-folder .tree-twisty,
+:where(:root[data-theme="light"], :root[data-palette]) .tree-item .tree-kind,
+:where(:root[data-theme="light"], :root[data-palette]) .tree-item .tree-twisty,
+:where(:root[data-theme="light"], :root[data-palette]) .update-muted,
+:where(:root[data-theme="light"], :root[data-palette]) span.prop-value.readonly
  {
-  opacity: 0.7;
+  opacity: var(--xl-quiet-opacity, 0.7);
 }

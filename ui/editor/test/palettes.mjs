@@ -67,8 +67,19 @@ try {
     const ground = v["--vscode-editor-background"];
 
     // Not too bright: the ground is as dark as the dark surface's own, or darker than its
-    // lightest pane.
-    assert.ok(luminance(ground) <= 0.03, `${name}: the ground ${ground} is too light`);
+    // lightest pane. The one light theme is held the other way.
+    if (palette.light) {
+      assert.ok(luminance(ground) >= 0.9, `${name}: the ground ${ground} is too dark for a light theme`);
+      assert.equal(editor.base, "vs", `${name}: a light theme stands on the editor's light base`);
+    } else {
+      assert.ok(luminance(ground) <= 0.03, `${name}: the ground ${ground} is too light`);
+      assert.equal(editor.base, "vs-dark");
+    }
+
+    // A high contrast theme holds text and code to 7:1, and an edge to 4.5:1.
+    const stark = palette.group === "contrast";
+    const textLeast = stark ? 7 : 4.5;
+    const edgeLeast = stark ? 4.5 : 3;
 
     // Everything text is drawn on.
     const grounds = {
@@ -94,7 +105,7 @@ try {
     };
     for (const [where, under] of Object.entries(grounds)) {
       for (const [what, colour] of Object.entries(texts)) {
-        holds(name, `${what} on ${where}`, colour, under, 4.5);
+        holds(name, `${what} on ${where}`, colour, under, textLeast);
       }
     }
 
@@ -109,20 +120,23 @@ try {
 
     // Edges that are the control, and the ring that says where the keyboard is.
     for (const where of ["the editor", "a pane", "a dialog"]) {
-      holds(name, `an input's edge on ${where}`, v["--vscode-input-border"], grounds[where], 3);
-      holds(name, `the focus ring on ${where}`, v["--vscode-focusBorder"], grounds[where], 3);
+      holds(name, `an input's edge on ${where}`, v["--vscode-input-border"], grounds[where], edgeLeast);
+      holds(name, `the focus ring on ${where}`, v["--vscode-focusBorder"], grounds[where], edgeLeast);
+      if (stark) {
+        holds(name, `a pane's edge on ${where}`, v["--vscode-panel-border"], grounds[where], 3);
+      }
     }
 
     // The code, on the editor's ground and on the band under the caret's line.
     const band = editor.colors["editor.lineHighlightBackground"];
     assert.equal(editor.colors["editor.background"], ground, `${name}: the editor and the page share a ground`);
     for (const rule of editor.rules) {
-      holds(name, `code (${rule.token})`, `#${rule.foreground}`, ground, 4.5);
-      holds(name, `code (${rule.token}) on the caret's line`, `#${rule.foreground}`, band, 4.5);
+      holds(name, `code (${rule.token})`, `#${rule.foreground}`, ground, textLeast);
+      holds(name, `code (${rule.token}) on the caret's line`, `#${rule.foreground}`, band, textLeast);
     }
-    holds(name, "a line number", editor.colors["editorLineNumber.foreground"], ground, 4.5);
-    holds(name, "a line number on the caret's line", editor.colors["editorLineNumber.foreground"], band, 4.5);
-    holds(name, "a lens", editor.colors["editorCodeLens.foreground"], ground, 4.5);
+    holds(name, "a line number", editor.colors["editorLineNumber.foreground"], ground, textLeast);
+    holds(name, "a line number on the caret's line", editor.colors["editorLineNumber.foreground"], band, textLeast);
+    holds(name, "a lens", editor.colors["editorCodeLens.foreground"], ground, textLeast);
 
     // Colourful: the three voices a module is read by are three colours, and none of them is
     // the plain text's.
