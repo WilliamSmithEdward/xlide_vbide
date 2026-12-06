@@ -20,11 +20,12 @@ import type { AnalysisWorkerRequest } from '../../../xlide_vscode/src/analysisWo
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
 import {
     buildVbaProjectIndex,
+    effectiveModuleKind,
     moduleKindFromType,
     projectAnalysisOptionsForModule,
     projectProcedureSignatures,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
-import { analyzerInputFor } from './analyzerInput.js';
+import { analyzerInputFor, type AnalyzerModuleInput } from './analyzerInput.js';
 import { factsDigest } from './factsDigest.js';
 import { moduleTypeWithDesign, withAccessDesigns } from './accessDesigns.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
@@ -197,7 +198,84 @@ interface SeedFacts {
     byModule: Map<string, string>;
 }
 
+/**
+ * Per open project: the index its last seed's fingerprints came from, and the inputs it holds.
+ *
+ * A SEED REPLACES THE MODULES THAT MOVED, NOT THE INDEX. Every seed built a fresh project index,
+ * parsing every module again, and then asked it for every module's facts with nothing cached:
+ * 1.1 s of every pass on a 240-module Access database, paid however little the edit changed and
+ * whether or not anything had (measured 2026-12-06, after the positions came out of the digest).
+ * The analyzer's index is made to be updated: `setModule` replaces one module and drops only that
+ * module's cached parts and the project-wide answers, so every other module's parse and
+ * contributions carry over, and the digests of records that did not change are found by identity.
+ *
+ * Rebuilt from nothing whenever the module list itself differs - one added, removed, renamed or
+ * reordered - because the index answers in the order modules were added, and a rebuilt one is what
+ * the analysis builds. `test/index-reuse.mjs` holds an updated index to a fresh one, finding for
+ * finding, across edits of every kind a module lends the others.
+ */
+const projectIndexes = new Map<string, {
+    inputs: readonly AnalyzerModuleInput[];
+    index: ReturnType<typeof buildVbaProjectIndex>;
+}>();
+
+/** The index for a project's current seed, updated from the last one where it can be. */
+function projectIndexFor(
+    projectId: string,
+    seeded: readonly ModulePayload[],
+): ReturnType<typeof buildVbaProjectIndex> {
+    const inputs = seeded.map(analyzerInputFor);
+    const held = projectIndexes.get(projectId);
+    if (held !== undefined
+        && held.inputs.length === inputs.length
+        && held.inputs.every((input, at) => input.moduleName === inputs[at].moduleName)) {
+        // Taken out first, so an update that throws part way cannot leave a half-updated index
+        // to be found again.
+        projectIndexes.delete(projectId);
+        inputs.forEach((input, at) => {
+            if (!sameModuleInput(held.inputs[at], input)) {
+                held.index.setModule(projectIndexInputFor(input));
+            }
+        });
+        projectIndexes.set(projectId, { inputs, index: held.index });
+        return held.index;
+    }
+
+    projectIndexes.delete(projectId);
+    const index = buildVbaProjectIndex(inputs);
+    projectIndexes.set(projectId, { inputs, index });
+    return index;
+}
+
+/** Whether a module is told to the index exactly as it was: every field, the text included. */
+function sameModuleInput(before: AnalyzerModuleInput, after: AnalyzerModuleInput): boolean {
+    return before.source === after.source
+        && JSON.stringify({ ...before, source: undefined }) === JSON.stringify({ ...after, source: undefined });
+}
+
+/**
+ * One module as `buildVbaProjectIndex` hands it to `setModule` (its `applyProjectModule`, which is
+ * not exported). The kind comes from the type the same way; the rest is passed through.
+ */
+function projectIndexInputFor(input: AnalyzerModuleInput): Parameters<ReturnType<typeof buildVbaProjectIndex>['setModule']>[0] {
+    return {
+        moduleName: input.moduleName,
+        moduleKind: effectiveModuleKind(input),
+        source: input.source,
+        implicitMembers: input.implicitMembers,
+        predeclaredId: input.predeclaredId,
+        designerClass: input.designerClass,
+        documentType: input.documentType,
+    };
+}
+
+/** Lets a closed project's index go. */
+function forgetProjectIndex(projectId: string): void {
+    projectIndexes.delete(projectId);
+}
+
 function crossModuleFingerprint(
+    projectId: string,
     seeded: readonly ModulePayload[],
     moduleName: string,
 ): string | undefined {
@@ -218,7 +296,7 @@ function crossModuleFingerprint(
             // back from HERE, `test/class-predeclared.mjs` reseeds a project whose class flips
             // to `false` and the memo answers with the old silence. This line is what makes
             // that finding appear.
-            const index = buildVbaProjectIndex(seeded.map(analyzerInputFor));
+            const index = projectIndexFor(projectId, seeded);
             held = { index, procedures: projectProcedureSignatures(index), byModule: new Map() };
         } catch {
             // Null rather than an empty map, deliberately. An empty map would answer "no facts"
@@ -777,6 +855,7 @@ export class Dispatcher {
         }
 
         this.seededModules.delete(params.projectId);
+        forgetProjectIndex(params.projectId);
 
         const prefix = `${params.projectId}\0`;
         for (const key of this.lastAnalysis.keys()) {
@@ -1623,7 +1702,7 @@ export class Dispatcher {
             : undefined;
 
         const facts = seeded !== undefined
-            ? crossModuleFingerprint(seeded, params.moduleName)
+            ? crossModuleFingerprint(params.projectId!, seeded, params.moduleName)
             : undefined;
 
         // The caret is NOT part of the shape. It gets its own comparison below, because the two

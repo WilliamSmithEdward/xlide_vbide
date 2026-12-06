@@ -156,6 +156,14 @@ jobs:
         working-directory: xlide_vbide/engine
         run: node test/edit-reuse.mjs
 
+      # A seed hands the kept project index only the modules that moved, where it used to build
+      # the index from nothing: 1.1 s before the first module of every pass on a 240-module Access
+      # database (2026-12-06). A differential: after each edit, every module's findings from the
+      # kept index against the same project seeded fresh.
+      - name: Index reuse
+        working-directory: xlide_vbide/engine
+        run: node test/index-reuse.mjs
+
       # The first request after a project is seeded must not pay for every module in it. The
       # fingerprint that guards the findings memo was each module's cross-module facts as JSON
       # text, made for the whole project at once: quadratic in module count, 3.9 GB at 240
