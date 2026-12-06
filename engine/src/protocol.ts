@@ -1101,7 +1101,10 @@ export interface SearchMatchPayload {
 export interface SearchResult {
     matches: SearchMatchPayload[];
     truncated: boolean;
-    /** The query was asked as a pattern and does not parse as one. */
+    /**
+     * The query was asked as a pattern and could not be run: it does not parse, or it ran
+     * past the time a pattern is given (one that backtracks without end).
+     */
     invalid?: boolean;
 }
 

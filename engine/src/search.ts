@@ -12,10 +12,28 @@
 // match line by line in C#, which a pattern could not survive, because the two languages'
 // expression engines do not agree and a replace must change exactly what the search listed.
 
+import { Script } from 'node:vm';
 import type { SearchMatchPayload, SearchParams, SearchResult } from './protocol';
 
 /** Enough for a results list; past this the query needs narrowing, not scrolling. */
 const MATCH_LIMIT = 500;
+
+/**
+ * A replace is not a list to read: it must reach every match, or it leaves a project half
+ * changed and says it is done. The cap of 500 used to apply to it too, and the panel then
+ * read "500 occurrences replaced. No matches remain." over a project that still held the
+ * rest. This one is only there to bound the answer's size; the panel says when it is reached.
+ */
+const REPLACE_LIMIT = 20000;
+
+/**
+ * How long a pattern may run. A regular expression can backtrack without end - `(.*)*x`
+ * over a line with no x in it never comes back - and the find box searches as it is typed, so
+ * a pattern half written is run. Nothing can interrupt a match from inside JavaScript, and
+ * this thread is the one that analyses: one such query ended analysis until the editor was
+ * reopened. The run is handed to the vm, whose timeout does stop it.
+ */
+const PATTERN_BUDGET_MS = 2000;
 
 // Any letter, not an ASCII one. Whole-word search over `Calculér` matched `Calcul` and then
 // refused it for having a letter after it, so whole-word search could not find a name with an
@@ -75,8 +93,35 @@ export function expandReplacement(replacement: string, match: RegExpExecArray, r
 export function searchModules(
     modules: Iterable<{ projectId: string; module: string; source: string }>,
     params: SearchParams,
+    budgetMs: number = PATTERN_BUDGET_MS,
+): SearchResult {
+    // Plain text cannot backtrack: only a pattern is run against the clock.
+    if (params.regex !== true) {
+        return matchModules(modules, params);
+    }
+
+    const slot = globalThis as { __xlideSearch?: () => SearchResult };
+    slot.__xlideSearch = () => matchModules(modules, params);
+    try {
+        return new Script('globalThis.__xlideSearch()').runInThisContext({ timeout: budgetMs }) as SearchResult;
+    } catch (error) {
+        if ((error as { code?: string }).code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') {
+            // Answered as a pattern that could not be run. The page checks that a pattern
+            // parses before it asks, so this answer reaching it means the pattern ran away.
+            return { matches: [], truncated: false, invalid: true };
+        }
+        throw error;
+    } finally {
+        delete slot.__xlideSearch;
+    }
+}
+
+function matchModules(
+    modules: Iterable<{ projectId: string; module: string; source: string }>,
+    params: SearchParams,
 ): SearchResult {
     const matches: SearchMatchPayload[] = [];
+    const limit = params.replacement === undefined ? MATCH_LIMIT : REPLACE_LIMIT;
 
     if (params.query.length === 0) {
         return { matches, truncated: false };
@@ -152,7 +197,7 @@ export function searchModules(
                     : { replacement: expandReplacement(params.replacement, found, regex) }),
             });
 
-            if (matches.length >= MATCH_LIMIT) {
+            if (matches.length >= limit) {
                 return { matches, truncated: true };
             }
         }

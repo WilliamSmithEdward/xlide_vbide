@@ -72,6 +72,27 @@ const connect = async (target) => {
   return { socket, cdp, js };
 };
 
+// A colour as its three channels, from "#rrggbb" or "rgb(r, g, b)".
+const channels = (colour) => {
+  const hex = /^#([0-9a-f]{6})$/i.exec(colour.trim());
+  if (hex) {
+    return [0, 2, 4].map((at) => parseInt(hex[1].slice(at, at + 2), 16));
+  }
+  return (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+};
+const sameColour = (one, other) => channels(one).join() === channels(other).join() && channels(one).length === 3;
+const contrastOf = (one, other) => {
+  const light = (colour) => {
+    const [r, g, b] = channels(colour).map((value) => {
+      const part = value / 255;
+      return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [high, low] = [light(one), light(other)].sort((a, b) => b - a);
+  return (high + 0.05) / (low + 0.05);
+};
+
 const editor = await connect(await targetOf((row) => row.title === "xlide editor"));
 const pid = api.pid;
 const logDir = join(process.env.LOCALAPPDATA ?? "", "xlide_vbide", "logs");
@@ -115,10 +136,12 @@ const paletteNamed = async () => {
 // The color themes (#265), read out of the page's own list: the id the setting holds and the
 // ground it is written with.
 const colorThemes = [...readFileSync(join(import.meta.dirname, "..", "..", "ui", "editor", "src", "palettes.ts"), "utf8")
-  .matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)",[^}]*ground: "#([0-9a-f]{6})"/g)]
-  .map(([, id, label, ground]) => ({
+  .matchAll(/\{ id: "([a-z-]+)", label: "([^"]+)",[^}]*ground: "#([0-9a-f]{6})"([^}]*)\}/g)]
+  .map(([, id, label, ground, rest]) => ({
     id,
     label,
+    // One of them is light: it stands on the light surface, and the title bar goes with it.
+    mode: /light: true/.test(rest) ? "light" : "dark",
     ground: `rgb(${Number.parseInt(ground.slice(0, 2), 16)}, ${Number.parseInt(ground.slice(2, 4), 16)}, ${Number.parseInt(ground.slice(4, 6), 16)})`,
   }));
 
@@ -213,18 +236,36 @@ try {
 
   check("the page lists color themes to drive", colorThemes.length >= 10, String(colorThemes.length));
   // Under a light Windows, which is where a slip back to "system" would show as a white page.
-  for (const { id, label, ground } of colorThemes) {
+  for (const { id, label, ground, mode } of colorThemes) {
     await api.settings({ theme: id });
     await wait(700);
     const shows = await pageShows();
-    check(`${label}: the page is dark, in this theme, on its own ground`,
-      shows.theme === "dark" && shows.palette === id && shows.ground === ground && shows.editor === "vs-dark", JSON.stringify(shows));
+    check(`${label}: the page is ${mode}, in this theme, on its own ground`,
+      shows.theme === mode && shows.palette === id && shows.ground === ground
+        && shows.editor === (mode === "light" ? "vs" : "vs-dark"), JSON.stringify(shows));
     check(`${label}: the code editor draws the same ground`, shows.editorGround === ground, String(shows.editorGround));
-    check(`${label}: the title bar is asked for dark`, titleBarAskedFor() === "dark", String(titleBarAskedFor()));
+    check(`${label}: the title bar is asked for ${mode}`, titleBarAskedFor() === mode, String(titleBarAskedFor()));
     const browser = await paletteNamed();
     check(`${label}: the Object Browser shows it too`, browser?.palette === id && browser?.ground === ground, JSON.stringify(browser));
     check(`${label}: the setting reads back`, (await api.settings()).theme === id);
   }
+
+  // High contrast that follows Windows: the light one under a light Windows, the dark one
+  // under a dark, and the setting keeps its own name through both.
+  for (const windows of ["dark", "light"]) {
+    await emulate(windows);
+    await api.settings({ theme: "high-contrast" });
+    await wait(800);
+    const shows = await pageShows();
+    check(`Windows ${windows}, High contrast (use system): the page shows the ${windows} one`,
+      shows.theme === windows && shows.palette === `high-contrast-${windows}`, JSON.stringify(shows));
+    check(`Windows ${windows}, High contrast (use system): the title bar is asked for ${windows}`,
+      titleBarAskedFor() === windows, String(titleBarAskedFor()));
+    check(`Windows ${windows}, High contrast (use system): the setting reads back`,
+      (await api.settings()).theme === "high-contrast");
+  }
+  await api.settings({ theme: colorThemes.at(-1).id });
+  await wait(700);
 
   // The list as a person meets it: one section for the choice that follows Windows.
   await api.act("settings");
@@ -233,19 +274,22 @@ try {
     .map((group) => group.label + ': ' + [...group.querySelectorAll('option')].map((o) => o.textContent).join(', '))`);
   check("Use system stands in a section of its own", sections[0] === "Follows Windows: Use system", sections[0]);
   check("Light and Dark share the next", sections[1] === "Standard: Light, Dark", sections[1]);
+  check("high contrast has its three in the section after",
+    sections[2] === "High contrast: High contrast (use system), High contrast light, High contrast dark", sections[2]);
   check("every color theme is offered, in two sections after them",
-    sections.length === 4 && colorThemes.every(({ label }) => sections.slice(2).some((line) => line.split(": ")[1].split(", ").includes(label))),
-    sections.slice(2).join(" | "));
+    sections.length === 5 && colorThemes.every(({ label }) => sections.slice(2).some((line) => line.split(": ")[1].split(", ").includes(label))),
+    sections.slice(3).join(" | "));
   const selected = await editor.js("document.getElementById('setting-theme')?.value ?? null");
   check("the list shows the theme in use", selected === colorThemes.at(-1).id, String(selected));
   await api.act("closeDialogs");
 
   // A color theme read for contrast where its colours are: the workspace, a pane, two dialogs
   // and the menu. One theme from each section; palettes.mjs measures every pair of every theme.
-  for (const { id, label } of [colorThemes[0], colorThemes.at(-1)]) {
+  for (const { id, label } of [colorThemes[0], ...colorThemes.slice(-3)]) {
     await api.settings({ theme: id });
     await wait(700);
     const reads = [
+      ["the workspace", () => api.act("closeDialogs"), undefined],
       ["the Settings dialog", () => api.act("settings"), "#settings-card"],
       ["the menu", async () => { await api.act("closeDialogs"); await api.act("menuBar"); }, ".menu-dropdown"],
     ];
@@ -256,6 +300,47 @@ try {
       check(`${label}: ${name} holds AA contrast`, reading.read > 0 && reading.fails.length === 0,
         `${reading.read} runs; ${reading.fails.slice(0, 4).join("; ")}`);
     }
+
+    // The row the menu has chosen, and the editor's own menu, wear the theme too.
+    const chosen = await editor.js(`(() => {
+      const row = document.querySelector('.menu-dropdown .menu-item:not(.disabled)');
+      if (!row) { return null; }
+      const had = row.classList.contains('highlight');
+      row.classList.add('highlight');
+      const style = getComputedStyle(row);
+      const shows = { ground: style.backgroundColor, text: style.color,
+        want: getComputedStyle(document.documentElement).getPropertyValue('--xl-menu-selection').trim() };
+      if (!had) { row.classList.remove('highlight'); }
+      return shows;
+    })()`);
+    check(`${label}: the menu's chosen row is the theme's selection, and reads`,
+      chosen !== null && sameColour(chosen.ground, chosen.want) && contrastOf(chosen.ground, chosen.text) >= 4.5,
+      JSON.stringify(chosen));
+
+    await api.act("closeDialogs");
+    await editor.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), true`);
+    const own = await editor.js(`(() => {
+      const lines = document.querySelector('.monaco-editor .view-lines');
+      if (!lines) { return null; }
+      const rect = lines.getBoundingClientRect();
+      lines.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true,
+        clientX: rect.x + 100, clientY: rect.y + 40, button: 2 }));
+      const inside = document.querySelector('.shadow-root-host')?.shadowRoot;
+      const menu = inside?.querySelector('.context-view.monaco-menu-container > .monaco-scrollable-element');
+      const row = inside?.querySelector('.monaco-menu .action-menu-item');
+      const shows = menu && row ? { ground: getComputedStyle(menu).backgroundColor, text: getComputedStyle(row).color,
+        want: getComputedStyle(document.documentElement).getPropertyValue('--xl-menu-ground').trim() } : null;
+      return shows;
+    })()`);
+    // Closed by a key the page takes as a person's: a made-up event leaves the menu standing.
+    for (const type of ["keyDown", "keyUp"]) {
+      await editor.cdp("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    }
+    await wait(300);
+    check(`${label}: the editor's own menu closes again`,
+      await editor.js(`!document.querySelector('.shadow-root-host')?.shadowRoot?.querySelector('.monaco-menu')`));
+    check(`${label}: the editor's own menu stands on the theme's ground, and reads`,
+      own !== null && sameColour(own.ground, own.want) && contrastOf(own.ground, own.text) >= 4.5, JSON.stringify(own));
     await api.act("closeDialogs");
     await editor.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), true`);
   }

@@ -294,8 +294,16 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   and what it becomes. The host writes those ranges from the last to the first and matches
   nothing itself: it had its own plain-text matcher for the replace, which is why a second
   kind of query could not be added to one side only. A range whose text is no longer what
-  the engine matched is left alone. Covered by `engine/test/search.mjs`,
-  `ui/editor/test/searchreplace.mjs` and `tools/harness/search-features.mjs`.
+  the engine matched is left alone. A pattern that backtracks without end, such as
+  `(.*)*x` over a line with no x, is stopped and refused in words ("This pattern takes too
+  long to match"): in the module a worker runs the pattern first and is ended after a second
+  (`ui/editor/src/patternguard.ts`), and the engine runs Project and All under the vm's
+  timeout of two seconds, after which it still answers. Before 2026-12-05 the first froze
+  the page and the second took the engine with it. A list of matches stops at 500 and says
+  so; a Replace All takes up to 20,000 in one pass and says when more remain, where it used
+  to stop at the list's 500 and report that none were left. Covered by
+  `engine/test/search.mjs`, `ui/editor/test/searchreplace.mjs` and
+  `tools/harness/search-features.mjs`.
 - **Color themes, and a Theme list in sections** (#265, 2026-12-05). The Theme setting takes
   fifteen more names, all dark: Midnight, Forest, Ember, Orchid and Harbor, and ten two-color
   themes from Navy and Silver to Royal Blue. In Settings the list has four sections: Follows
@@ -306,8 +314,24 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   lands on. `test/palettes.mjs` measures every pair of every theme with its own arithmetic
   (4.5:1 for text, 3:1 for an edge that is the control) and refuses a theme list that differs
   from the host's. The title bar and the Object Browser take the theme's ground too.
-  `theme.mjs` drives each one live. Not themed: the loading screen before the page draws,
-  which is the dark surface's.
+  `theme.mjs` drives each one live, the menu's chosen row and the editor's right-click menu
+  included, which kept the dark surface's blue until 2026-12-05. Not themed: the loading
+  screen before the page draws, which is the dark surface's.
+- **High contrast themes** (2026-12-05). The Theme list has a High contrast section between
+  Standard and the color themes: High contrast (use system), which follows Windows' app mode
+  as Use system does, High contrast light and High contrast dark. The setting's values are
+  `high-contrast`, `high-contrast-light` and `high-contrast-dark`. The two themes are written
+  in `palettes.ts` like the color themes, black on white and white on black, and are held
+  further: text and code at 7:1 where the others hold 4.5:1, an input's edge and the focus
+  ring at 4.5:1, every pane edge at 3:1, a button with a drawn edge, and quiet text dimmed to
+  0.88 where the others dim to 0.7. The light one is the first color theme on the light
+  surface: `data-theme` is `light`, the title bar is light, and a colour is darkened to be
+  read where the dark themes lighten it. The fifteen themes before it come to the same
+  colours as they did, which was checked value by value. Reading the whole workspace under a
+  color theme for the first time showed the brand, the version and a tree row's kind dimmed
+  below 4.5:1 on the dark color themes, and the Changes pane's accepted line at 4.4:1 on
+  Royal Blue; a color theme now takes the light surface's floor for dimmed text. Covered by
+  `test/palettes.mjs` (17 themes, 2,132 pairs) and `theme.mjs`.
 - **Code snippets** (#256, 2026-12-05). A developer gives a keyword to a block of code, and
   typing the keyword offers it in the completion list; accepting it puts the code in,
   indented where it was typed. The code uses the editor's snippet notation: `$1` and `$2`
@@ -316,7 +340,9 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   snippet that can be saved. Nothing ships in it. It is kept per user in `ui-state.json`,
   so it is one list for every Office application, and Restore default pane layout leaves
   it alone. A snippet is not offered in a comment, in a string, after a dot or a bang, or
-  on the Immediate window's entry line. Known limit: two Office applications open at once
+  on the Immediate window's entry line. It leads the list only where a statement starts
+  (a line's first word, after a `:`, after `Then` or `Else`); elsewhere it sorts with the
+  keywords and is not offered until a letter is typed. Known limit: two Office applications open at once
   each hold the list they started with, so a snippet added in one is missing from the
   other until it restarts, and the last to save wins. Covered by
   `ui/editor/test/snippets.mjs` and `tools/harness/snippets.mjs`.
