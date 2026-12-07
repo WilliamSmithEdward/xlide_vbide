@@ -427,6 +427,17 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   only when those are spent. Proven by killing the engine process under a live Excel: findings
   followed the next edit 180ms later, three times, and the fourth death gave the notice.
   What is left is the analyzer's own per-module name sets, which still grow with the square.
+- **An edit that lends the other modules nothing new keeps their fingerprints** (2026-12-06).
+  After a seed changed any module, every module's fingerprint was made again, each from options
+  the size of the project. The analyzer now says what one module lends the others
+  (`projectAnalysisOptionsLentBy`, xlide_vscode#1766); when that is unchanged for every module
+  a seed changed, as for a line in a procedure body, the other modules keep their fingerprints
+  and only the changed ones make theirs again. On the 240-module Access database an edit's pass
+  through the engine went from 510 ms to 160 ms, and live, from the write to the findings, 0.8 s
+  where it was 2.3 s on 11.2.17. An edit that changes how often a name is mentioned, such as a
+  new call to another module's function, still lends something to every module and analyses
+  them all, as it did before. `index-reuse.mjs` holds the passes after a body edit and after an
+  unchanged reseed under 1% of the first pass; making every fingerprint again is 3%.
 - **Analyzer v11.2.18** (2026-12-06). An Access control whose name differs only in case from
   its TypeInfo entry is the control, not a field of the record source (xlide_vscode#1759, from
   the #275 and #276 reports). A report's drawing methods take VBA's special forms, a property
