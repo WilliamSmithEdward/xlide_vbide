@@ -222,13 +222,21 @@ async function timedPass(projectId, project, skip) {
 
 const cold = await timedPass('many.xlsm', many);
 // Mod0 is left out of the timings after it: each edit re-analyses it, and that is not what is
-// measured. The edit changes a number, so no name is mentioned more or less often: a changed count
-// of a name's mentions is lent to every module, and that analyses them all again.
+// measured.
 const body = edit(many, 'Mod0', replace('    M0P0 = n + 0', '    M0P0 = n + 7'));
 const afterBody = await timedPass('many.xlsm', body, 'Mod0');
 const afterNothing = await timedPass('many.xlsm', body, 'Mod0');
+// A call to another module's function makes Mod0 mention a name it did not. Until analyzer 11.2.19
+// every module was handed how many modules mention each name, so that analysed every module again:
+// 7.7 s here, where a body edit cost 11 ms (xlide_vscode#1770). No rule read it.
+const withCall = edit(body, 'Mod0', replace('    M0P1 = n + 1', '    M0P1 = n + 1 + M5P5(1)'));
+const afterCall = await timedPass('many.xlsm', withCall, 'Mod0');
 
-for (const [label, took] of [['an edit in a procedure body', afterBody], ['a reseed that changes nothing', afterNothing]]) {
+for (const [label, took] of [
+    ['an edit in a procedure body', afterBody],
+    ['a reseed that changes nothing', afterNothing],
+    ['a call to another module\'s function added in a body', afterCall],
+]) {
     check(`${label} does not make every other module's fingerprint again`, () => {
         const ratio = took / cold;
         assert.ok(
@@ -239,7 +247,7 @@ for (const [label, took] of [['an edit in a procedure body', afterBody], ['a res
 }
 
 console.log(`\n${MODULES} modules: first pass ${cold.toFixed(0)}ms, ${afterBody.toFixed(0)}ms after an edit in a body, `
-    + `${afterNothing.toFixed(0)}ms after a reseed that changed nothing`);
+    + `${afterNothing.toFixed(0)}ms after a reseed that changed nothing, ${afterCall.toFixed(0)}ms after a call added`);
 
 stop();
 done();

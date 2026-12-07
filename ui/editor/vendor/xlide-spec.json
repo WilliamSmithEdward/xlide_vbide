@@ -1,6 +1,6 @@
 {
   "source": "xlide_vscode",
-  "commit": "8b1867b490757fe9e335120e1b070d1ca77ca409",
+  "commit": "b3f91bd40e45b1f08afb66438ed316c701380ddd",
   "entries": [
     "analyzer/lexer/keywordTable",
     "analyzer/lexer/strippedLines",
