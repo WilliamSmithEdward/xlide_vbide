@@ -20,10 +20,10 @@ import type { AnalysisWorkerRequest } from '../../../xlide_vscode/src/analysisWo
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
 import {
     buildVbaProjectIndex,
-    effectiveModuleKind,
     moduleKindFromType,
     projectAnalysisOptionsForModule,
     projectProcedureSignatures,
+    setVbaProjectModule,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor, type AnalyzerModuleInput } from './analyzerInput.js';
 import { factsDigest } from './factsDigest.js';
@@ -231,8 +231,9 @@ interface KeptIndex {
  * index in the same state, so every module's options, and their digests, are what they were.
  * Making them again cost half a second of the one thread on a 240-module Access database
  * (measured 2026-12-06): the options are the size of the project for each module. A seed that
- * changes any module starts them again, because the analyzer cannot yet say which modules a change
- * reaches, and guessing would replay stale findings.
+ * changes any module starts them again. Guessing which modules a change reaches would replay stale
+ * findings; the analyzer answers that since 11.2.18 (`projectAnalysisOptionsLentBy`,
+ * xlide_vscode#1766), and this does not ask it yet.
  */
 function projectIndexFor(
     projectId: string,
@@ -249,7 +250,7 @@ function projectIndexFor(
         let moved = 0;
         inputs.forEach((input, at) => {
             if (!sameModuleInput(held.inputs[at], input)) {
-                held.index.setModule(projectIndexInputFor(input));
+                setVbaProjectModule(held.index, input);
                 moved += 1;
             }
         });
@@ -268,22 +269,6 @@ function projectIndexFor(
 function sameModuleInput(before: AnalyzerModuleInput, after: AnalyzerModuleInput): boolean {
     return before.source === after.source
         && JSON.stringify({ ...before, source: undefined }) === JSON.stringify({ ...after, source: undefined });
-}
-
-/**
- * One module as `buildVbaProjectIndex` hands it to `setModule` (its `applyProjectModule`, which is
- * not exported). The kind comes from the type the same way; the rest is passed through.
- */
-function projectIndexInputFor(input: AnalyzerModuleInput): Parameters<ReturnType<typeof buildVbaProjectIndex>['setModule']>[0] {
-    return {
-        moduleName: input.moduleName,
-        moduleKind: effectiveModuleKind(input),
-        source: input.source,
-        implicitMembers: input.implicitMembers,
-        predeclaredId: input.predeclaredId,
-        designerClass: input.designerClass,
-        documentType: input.documentType,
-    };
 }
 
 /** Lets a closed project's index go. */

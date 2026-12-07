@@ -108,11 +108,8 @@ const steps = [
     ['a reseed that changes nothing', (p) => p],
     ['lines added above everything in the library', (p) => edit(p, 'Lib', replace('Option Explicit', "Option Explicit\r\n' moved\r\n' moved"))],
     ['the class losing its default instance', (p) => edit(p, 'Counter', () => ({ predeclaredId: false }))],
-    // Not here: the class losing the Property Let the caller assigns through. The engine's index
-    // and fingerprint both see it, but the analyzer worker's own reuse digest folds a member as
-    // name, kind and return type only, so the caller keeps its last findings and misses
-    // readonly-member-assignment until its own text changes (xlide_vscode#1761). That predates
-    // this index and fails the same way without it.
+    // Left out until xlide_vscode#1761: the analyzer's own reuse could not see a setter go.
+    ['the class losing the property the caller sets', (p) => edit(p, 'Counter', replace('Public Property Let Size(ByVal value As Long)\r\n    mSize = value\r\nEnd Property\r\n', ''))],
     ['the form losing the control the caller reads', (p) => edit(p, 'Entry', () => ({ implicitMembers: [] }))],
     ['a variable of the caller written in the library', (p) => edit(p, 'Lib', replace('    Debug.Print', '    gTotal = 1\r\n    Debug.Print'))],
     ['a private procedure of the caller named in a string elsewhere', (p) => edit(p, 'Lib', replace('Public Sub Touch()', 'Public Sub Touch()\r\n    Application.Run "NotCalled"'))],
@@ -141,9 +138,7 @@ async function findingsOf(projectId, project) {
             moduleType: m.type,
             source: m.source,
         });
-        // Sorted: the analyzer worker's own reuse can return the same findings in another order
-        // than a fresh analysis does, and order is not what is checked here.
-        out[moduleName] = JSON.stringify(answer.diagnostics.map((d) => JSON.stringify([d.code, d.message, d.span])).sort());
+        out[moduleName] = JSON.stringify(answer.diagnostics.map((d) => [d.code, d.message, d.span]));
     }
     return out;
 }
