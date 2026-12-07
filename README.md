@@ -20,7 +20,7 @@ Thank you to our beta testers for trying xlide, reporting issues, and helping im
 - [@dfsawdf-droid](https://github.com/dfsawdf-droid)
 - [@yfzdb](https://github.com/yfzdb)
 
-[![XLIDE for VBIDE on YouTube: the xlide surface inside the VBE, editing side by side, completion from the analyzer, diagnostics with quick fixes, and break mode with live locals](https://img.youtube.com/vi/rcEIspv9vKk/maxresdefault.jpg)](https://www.youtube.com/watch?v=rcEIspv9vKk)
+[![XLIDE for VBIDE on YouTube: the xlide surface inside the VBE, editing side by side, completion from the analyzer, diagnostics with quick fixes, and break mode with live locals](assets/images/video.jpg)](https://www.youtube.com/watch?v=rcEIspv9vKk)
 ***(Yes! This is really the VBA Editor in Excel)***
 
 The Visual Basic Editor has looked the same since 1998. One module on screen at a time, a find
