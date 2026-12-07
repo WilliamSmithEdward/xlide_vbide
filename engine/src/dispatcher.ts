@@ -214,16 +214,30 @@ interface SeedFacts {
  * the analysis builds. `test/index-reuse.mjs` holds an updated index to a fresh one, finding for
  * finding, across edits of every kind a module lends the others.
  */
-const projectIndexes = new Map<string, {
+const projectIndexes = new Map<string, KeptIndex>();
+
+interface KeptIndex {
     inputs: readonly AnalyzerModuleInput[];
     index: ReturnType<typeof buildVbaProjectIndex>;
-}>();
+    /** The fingerprints made from this index as it stands, once a seed has asked for any. */
+    facts?: SeedFacts;
+}
 
-/** The index for a project's current seed, updated from the last one where it can be. */
+/**
+ * The index for a project's current seed, updated from the last one where it can be, and the
+ * fingerprints already made from it when the seed moved nothing at all.
+ *
+ * A SEED THAT CHANGES NO MODULE KEEPS THE LAST SEED'S FINGERPRINTS. The index is then the same
+ * index in the same state, so every module's options, and their digests, are what they were.
+ * Making them again cost half a second of the one thread on a 240-module Access database
+ * (measured 2026-12-06): the options are the size of the project for each module. A seed that
+ * changes any module starts them again, because the analyzer cannot yet say which modules a change
+ * reaches, and guessing would replay stale findings.
+ */
 function projectIndexFor(
     projectId: string,
     seeded: readonly ModulePayload[],
-): ReturnType<typeof buildVbaProjectIndex> {
+): { index: ReturnType<typeof buildVbaProjectIndex>; facts: SeedFacts | undefined; kept: KeptIndex } {
     const inputs = seeded.map(analyzerInputFor);
     const held = projectIndexes.get(projectId);
     if (held !== undefined
@@ -232,19 +246,22 @@ function projectIndexFor(
         // Taken out first, so an update that throws part way cannot leave a half-updated index
         // to be found again.
         projectIndexes.delete(projectId);
+        let moved = 0;
         inputs.forEach((input, at) => {
             if (!sameModuleInput(held.inputs[at], input)) {
                 held.index.setModule(projectIndexInputFor(input));
+                moved += 1;
             }
         });
-        projectIndexes.set(projectId, { inputs, index: held.index });
-        return held.index;
+        const kept: KeptIndex = { inputs, index: held.index };
+        projectIndexes.set(projectId, kept);
+        return { index: held.index, facts: moved === 0 ? held.facts : undefined, kept };
     }
 
     projectIndexes.delete(projectId);
-    const index = buildVbaProjectIndex(inputs);
-    projectIndexes.set(projectId, { inputs, index });
-    return index;
+    const kept: KeptIndex = { inputs, index: buildVbaProjectIndex(inputs) };
+    projectIndexes.set(projectId, kept);
+    return { index: kept.index, facts: undefined, kept };
 }
 
 /** Whether a module is told to the index exactly as it was: every field, the text included. */
@@ -296,8 +313,9 @@ function crossModuleFingerprint(
             // back from HERE, `test/class-predeclared.mjs` reseeds a project whose class flips
             // to `false` and the memo answers with the old silence. This line is what makes
             // that finding appear.
-            const index = projectIndexFor(projectId, seeded);
-            held = { index, procedures: projectProcedureSignatures(index), byModule: new Map() };
+            const { index, facts, kept } = projectIndexFor(projectId, seeded);
+            held = facts ?? { index, procedures: projectProcedureSignatures(index), byModule: new Map() };
+            kept.facts = held;
         } catch {
             // Null rather than an empty map, deliberately. An empty map would answer "no facts"
             // for every module, and "no facts" compares equal to itself, so a project whose index

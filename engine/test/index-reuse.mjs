@@ -19,6 +19,7 @@
 //   node test/index-reuse.mjs
 
 import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
 import { reporter, startEngine } from './harness.mjs';
 
 const { call, stop } = await startEngine('index-reuse');
@@ -103,6 +104,8 @@ const steps = [
     ['a parameter added to a function another module calls', (p) => edit(p, 'Lib', replace('ByVal n As Long)', 'ByVal n As Long, ByVal extra As Long)'))],
     ['the parameter taken away again', (p) => edit(p, 'Lib', replace('ByVal n As Long, ByVal extra As Long)', 'ByVal n As Long)'))],
     ['a public constant renamed', (p) => edit(p, 'Lib', (m) => ({ source: m.source.replaceAll('LIMIT', 'CEILING') }))],
+    // A reseed that changes nothing keeps the last seed's fingerprints whole.
+    ['a reseed that changes nothing', (p) => p],
     ['lines added above everything in the library', (p) => edit(p, 'Lib', replace('Option Explicit', "Option Explicit\r\n' moved\r\n' moved"))],
     ['the class losing its default instance', (p) => edit(p, 'Counter', () => ({ predeclaredId: false }))],
     // Not here: the class losing the Property Let the caller assigns through. The engine's index
@@ -176,6 +179,61 @@ check('and the edits really moved the caller\'s findings, so the comparison coul
 check('and with everything put back, the findings are the first ones again', () => {
     assert.equal(previousCaller, first.Caller);
 });
+
+// AND A SEED THAT CHANGES NOTHING COSTS NEXT TO NOTHING. A module's fingerprint is made from its
+// options, which hold every name the rest of the project lends it, so making one for every module
+// costs the square of the project: half a second a pass on a 240-module Access database, paid
+// again by a reseed that changed nothing at all. Such a seed now keeps the last seed's
+// fingerprints. Measured as a ratio, like pass-cost: the pass after an unchanged reseed against
+// the same modules' pass after an edit elsewhere, which has to make every fingerprint again.
+const MODULES = 120;
+const many = {};
+for (let m = 0; m < MODULES; m++) {
+    const body = ['Option Explicit', ''];
+    for (let p = 0; p < 60; p++) {
+        body.push(`Public Function M${m}P${p}(ByVal n As Long) As Long`, `    M${m}P${p} = n + ${p}`, 'End Function', '');
+    }
+    many[`Mod${m}`] = { type: 'standard', source: body.join('\r\n') };
+}
+
+async function timedPass(projectId, project, skip) {
+    generation += 1;
+    await call('project/open', {
+        projectId,
+        generation,
+        host: 'excel',
+        modules: Object.entries(project).map(([moduleName, m]) => ({ moduleName, ...m })),
+    });
+    const started = performance.now();
+    for (const [moduleName, m] of Object.entries(project)) {
+        if (moduleName === skip) { continue; }
+        await call('textDocument/diagnostics', {
+            projectId,
+            generation,
+            documentKey: `${projectId}\0${moduleName.toLowerCase()}`,
+            moduleName,
+            moduleType: m.type,
+            source: m.source,
+        });
+    }
+    return performance.now() - started;
+}
+
+await timedPass('many.xlsm', many);
+const edited = edit(many, 'Mod0', (m) => ({ source: `${m.source}\r\n' edited` }));
+// Mod0 is left out of both: the edit re-analyses it, and that is not what is measured.
+const afterEdit = await timedPass('many.xlsm', edited, 'Mod0');
+const afterNothing = await timedPass('many.xlsm', edited, 'Mod0');
+
+check('a reseed that changes nothing does not make every module\'s fingerprint again', () => {
+    const ratio = afterNothing / afterEdit;
+    assert.ok(
+        ratio < 0.4,
+        `the unchanged pass cost ${ratio.toFixed(2)}x the pass after an edit (${afterNothing.toFixed(0)}ms `
+        + `against ${afterEdit.toFixed(0)}ms). See projectIndexFor in the dispatcher.`);
+});
+
+console.log(`\n${MODULES} modules: ${afterEdit.toFixed(0)}ms after an edit, ${afterNothing.toFixed(0)}ms after a reseed that changed nothing`);
 
 stop();
 done();

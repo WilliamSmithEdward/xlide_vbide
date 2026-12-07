@@ -175,6 +175,16 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   seeded fresh. One kind of edit is left out of it: a class losing a Property Let leaves a
   caller's findings stale in the analyzer's own reuse, filed as xlide_vscode#1761.
 
+- **A seed that changes nothing keeps every module's fingerprint** (2026-12-06). Each module's
+  findings are reused against a fingerprint of what the rest of the project lends it, and those
+  were made again for every module after every seed: half a second of a pass on the 240-module
+  Access database, the same after a reseed that changed nothing. Such a seed now keeps them, and
+  the 240 requests of that pass took 23 ms where they took 594 ms. After an edit they are still
+  made again, since the analyzer cannot say which modules a change reaches; the digest that
+  makes them hashes names in place now, a sixth to a third faster. `index-reuse.mjs` holds the
+  unchanged pass to a ratio of the pass after an edit, and compares its findings with a fresh
+  seed.
+
 - **No block comments in a VBA editor's palette** (2026-12-06, #287). VBA comments a line at
   a time with an apostrophe, so Toggle Block Comment and Fold All Block Comments are withdrawn
   from VBA editors: the command palette leaves them out and their keys do nothing there. The
