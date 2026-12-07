@@ -22,6 +22,7 @@ import {
     buildVbaProjectIndex,
     moduleKindFromType,
     projectAnalysisOptionsForModule,
+    projectAnalysisOptionsLentBy,
     projectProcedureSignatures,
     setVbaProjectModule,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
@@ -221,19 +222,24 @@ interface KeptIndex {
     index: ReturnType<typeof buildVbaProjectIndex>;
     /** The fingerprints made from this index as it stands, once a seed has asked for any. */
     facts?: SeedFacts;
+    /** What each module lends the others, as `lendingDigest` gave it, by lowercased name. */
+    lending: Map<string, string>;
 }
 
 /**
  * The index for a project's current seed, updated from the last one where it can be, and the
- * fingerprints already made from it when the seed moved nothing at all.
+ * fingerprints already made from it that still hold.
  *
- * A SEED THAT CHANGES NO MODULE KEEPS THE LAST SEED'S FINGERPRINTS. The index is then the same
- * index in the same state, so every module's options, and their digests, are what they were.
- * Making them again cost half a second of the one thread on a 240-module Access database
- * (measured 2026-12-06): the options are the size of the project for each module. A seed that
- * changes any module starts them again. Guessing which modules a change reaches would replay stale
- * findings; the analyzer answers that since 11.2.18 (`projectAnalysisOptionsLentBy`,
- * xlide_vscode#1766), and this does not ask it yet.
+ * A SEED KEEPS EVERY FINGERPRINT ITS CHANGES CANNOT REACH. A module's fingerprint is made from its
+ * options, which hold everything the rest of the project lends it, so making one for every module
+ * cost half a second of the one thread on a 240-module Access database (measured 2026-12-06), and
+ * every seed made them all again. Most edits lend the other modules nothing new: a line in a
+ * procedure body. The analyzer says what one module lends every other
+ * (`projectAnalysisOptionsLentBy`, xlide_vscode#1766, the same answer its own worker keys on), so
+ * when that is unchanged for every module the seed changed, every other module's options are as
+ * they were and keep their fingerprints. The changed modules' own options move with their text,
+ * so theirs are made again. A seed that changes nothing keeps them all; one whose change lends
+ * something new, or whose lending cannot be told, starts them again.
  */
 function projectIndexFor(
     projectId: string,
@@ -247,22 +253,52 @@ function projectIndexFor(
         // Taken out first, so an update that throws part way cannot leave a half-updated index
         // to be found again.
         projectIndexes.delete(projectId);
-        let moved = 0;
+        const lending = new Map(held.lending);
+        const changed = new Set<string>();
+        let lendsAsBefore = true;
         inputs.forEach((input, at) => {
-            if (!sameModuleInput(held.inputs[at], input)) {
-                setVbaProjectModule(held.index, input);
-                moved += 1;
+            if (sameModuleInput(held.inputs[at], input)) {
+                return;
             }
+            const key = input.moduleName.toLowerCase();
+            changed.add(key);
+            const before = lending.get(key) ?? lendingDigest(held.inputs[at]);
+            setVbaProjectModule(held.index, input);
+            const after = lendingDigest(input);
+            lendsAsBefore &&= before !== undefined && before === after;
+            if (after === undefined) { lending.delete(key); } else { lending.set(key, after); }
         });
-        const kept: KeptIndex = { inputs, index: held.index };
+        const kept: KeptIndex = { inputs, index: held.index, lending };
         projectIndexes.set(projectId, kept);
-        return { index: held.index, facts: moved === 0 ? held.facts : undefined, kept };
+        let facts: SeedFacts | undefined;
+        if (lendsAsBefore && held.facts !== undefined) {
+            facts = changed.size === 0 ? held.facts : {
+                index: held.index,
+                procedures: projectProcedureSignatures(held.index),
+                byModule: new Map([...held.facts.byModule].filter(([key]) => !changed.has(key))),
+            };
+        }
+        return { index: held.index, facts, kept };
     }
 
     projectIndexes.delete(projectId);
-    const kept: KeptIndex = { inputs, index: buildVbaProjectIndex(inputs) };
+    const kept: KeptIndex = { inputs, index: buildVbaProjectIndex(inputs), lending: new Map() };
     projectIndexes.set(projectId, kept);
     return { index: kept.index, facts: undefined, kept };
+}
+
+/**
+ * What one module lends every other module's options, as a digest of the same kind the
+ * fingerprints are; undefined where the analyzer cannot answer for it, which is never taken as
+ * unchanged.
+ */
+function lendingDigest(input: AnalyzerModuleInput): string | undefined {
+    try {
+        const lent = projectAnalysisOptionsLentBy(input);
+        return lent.projectContextFailure === undefined ? factsDigest(lent) : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /** Whether a module is told to the index exactly as it was: every field, the text included. */

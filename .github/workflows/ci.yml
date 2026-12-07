@@ -159,8 +159,9 @@ jobs:
       # A seed hands the kept project index only the modules that moved, where it used to build
       # the index from nothing: 1.1 s before the first module of every pass on a 240-module Access
       # database (2026-12-06). A differential: after each edit, every module's findings from the
-      # kept index against the same project seeded fresh. And a seed that changes nothing keeps
-      # every module's fingerprint, held to a ratio of the pass after an edit.
+      # kept index against the same project seeded fresh. And a seed that lends the other modules
+      # nothing new, a body edit or no change at all, keeps their fingerprints, held to a ratio of
+      # the first pass.
       - name: Index reuse
         working-directory: xlide_vbide/engine
         run: node test/index-reuse.mjs

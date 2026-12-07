@@ -106,6 +106,8 @@ const steps = [
     ['a public constant renamed', (p) => edit(p, 'Lib', (m) => ({ source: m.source.replaceAll('LIMIT', 'CEILING') }))],
     // A reseed that changes nothing keeps the last seed's fingerprints whole.
     ['a reseed that changes nothing', (p) => p],
+    // A line in a body lends the others nothing, so they keep their fingerprints.
+    ['a line in a procedure body, which lends the others nothing', (p) => edit(p, 'Lib', replace('    Debug.Print', '    Debug.Print 2\r\n    Debug.Print'))],
     ['lines added above everything in the library', (p) => edit(p, 'Lib', replace('Option Explicit', "Option Explicit\r\n' moved\r\n' moved"))],
     ['the class losing its default instance', (p) => edit(p, 'Counter', () => ({ predeclaredId: false }))],
     // Left out until xlide_vscode#1761: the analyzer's own reuse could not see a setter go.
@@ -175,12 +177,16 @@ check('and with everything put back, the findings are the first ones again', () 
     assert.equal(previousCaller, first.Caller);
 });
 
-// AND A SEED THAT CHANGES NOTHING COSTS NEXT TO NOTHING. A module's fingerprint is made from its
+// AND A SEED THAT LENDS NOTHING NEW COSTS NEXT TO NOTHING. A module's fingerprint is made from its
 // options, which hold every name the rest of the project lends it, so making one for every module
 // costs the square of the project: half a second a pass on a 240-module Access database, paid
-// again by a reseed that changed nothing at all. Such a seed now keeps the last seed's
-// fingerprints. Measured as a ratio, like pass-cost: the pass after an unchanged reseed against
-// the same modules' pass after an edit elsewhere, which has to make every fingerprint again.
+// again after every edit and every reseed. A seed whose changes lend the other modules nothing
+// new now keeps their fingerprints. Measured as a ratio, like pass-cost, against the first pass,
+// which analyses every module: about 70 ms a module here, a fingerprint made again about 2 ms, one
+// kept a lookup. Every fingerprint made again is near 3% of the first pass (measured 2026-12-06,
+// 240 ms against 8.4 s); kept, under 0.2%. An edit that lends something new is no baseline: it
+// changes every other module's options, so they are analysed again, seconds that would hide the
+// fingerprints entirely.
 const MODULES = 120;
 const many = {};
 for (let m = 0; m < MODULES; m++) {
@@ -214,21 +220,26 @@ async function timedPass(projectId, project, skip) {
     return performance.now() - started;
 }
 
-await timedPass('many.xlsm', many);
-const edited = edit(many, 'Mod0', (m) => ({ source: `${m.source}\r\n' edited` }));
-// Mod0 is left out of both: the edit re-analyses it, and that is not what is measured.
-const afterEdit = await timedPass('many.xlsm', edited, 'Mod0');
-const afterNothing = await timedPass('many.xlsm', edited, 'Mod0');
+const cold = await timedPass('many.xlsm', many);
+// Mod0 is left out of the timings after it: each edit re-analyses it, and that is not what is
+// measured. The edit changes a number, so no name is mentioned more or less often: a changed count
+// of a name's mentions is lent to every module, and that analyses them all again.
+const body = edit(many, 'Mod0', replace('    M0P0 = n + 0', '    M0P0 = n + 7'));
+const afterBody = await timedPass('many.xlsm', body, 'Mod0');
+const afterNothing = await timedPass('many.xlsm', body, 'Mod0');
 
-check('a reseed that changes nothing does not make every module\'s fingerprint again', () => {
-    const ratio = afterNothing / afterEdit;
-    assert.ok(
-        ratio < 0.4,
-        `the unchanged pass cost ${ratio.toFixed(2)}x the pass after an edit (${afterNothing.toFixed(0)}ms `
-        + `against ${afterEdit.toFixed(0)}ms). See projectIndexFor in the dispatcher.`);
-});
+for (const [label, took] of [['an edit in a procedure body', afterBody], ['a reseed that changes nothing', afterNothing]]) {
+    check(`${label} does not make every other module's fingerprint again`, () => {
+        const ratio = took / cold;
+        assert.ok(
+            ratio < 0.01,
+            `the pass cost ${(ratio * 100).toFixed(2)}% of the first one (${took.toFixed(0)}ms against `
+            + `${cold.toFixed(0)}ms); every fingerprint made again is near 3%. See projectIndexFor in the dispatcher.`);
+    });
+}
 
-console.log(`\n${MODULES} modules: ${afterEdit.toFixed(0)}ms after an edit, ${afterNothing.toFixed(0)}ms after a reseed that changed nothing`);
+console.log(`\n${MODULES} modules: first pass ${cold.toFixed(0)}ms, ${afterBody.toFixed(0)}ms after an edit in a body, `
+    + `${afterNothing.toFixed(0)}ms after a reseed that changed nothing`);
 
 stop();
 done();
