@@ -427,6 +427,17 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   only when those are spent. Proven by killing the engine process under a live Excel: findings
   followed the next edit 180ms later, three times, and the fourth death gave the notice.
   What is left is the analyzer's own per-module name sets, which still grow with the square.
+- **Analyzer v11.2.18** (2026-12-06). An Access control whose name differs only in case from
+  its TypeInfo entry is the control, not a field of the record source (xlide_vscode#1759, from
+  the #275 and #276 reports). A report's drawing methods take VBA's special forms, a property
+  that takes an argument is called with it, and a new Access database references no Office
+  library. The analysis worker sees a removed Property Let in another module (#1761), and
+  after an edit it parses only the modules that changed and keeps the other modules' answers
+  when the edit lends them nothing new (#1763, #1766). `index-reuse.mjs` takes back the
+  Property Let step it had left out, and compares findings in order again. The engine replaces
+  one module of its kept index through the analyzer's `setVbaProjectModule` in place of its
+  own copy of that setter. Fixture audit, old and new bundle side by side: 258 sources, only
+  the control differs.
 - **Analyzer v11.2.17** (2026-12-06), shipped in 1.0.3. An Access control goes into `As
   Control` (#275), a procedure header written in each `#If` arm is declared whichever arm is
   live (#277), `n = F#(1, 2)` is a call and a mismatched type character is reported as the VBE
