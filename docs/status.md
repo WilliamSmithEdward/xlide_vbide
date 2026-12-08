@@ -427,6 +427,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   only when those are spent. Proven by killing the engine process under a live Excel: findings
   followed the next edit 180ms later, three times, and the fourth death gave the notice.
   What is left is the analyzer's own per-module name sets, which still grow with the square.
+- **Analyzer v11.2.21** (2026-12-08). Honors Rubberduck's `'@EntryPoint`, `'@ExcelHotkey`,
+  `'@DefaultMember`, and `'@Enumerator` annotations in `unused-procedure`, offers a
+  `Mark '<name>' as '@EntryPoint` quick fix, treats Rubberduck member annotations as transparent
+  in `'''` doc comments and `attachedCommentsStart`, and honors Rubberduck's `'@Ignore` /
+  `'@IgnoreModule` for direct XLIDE equivalents without warning on unknown inspection names
+  (xlide_vscode#1778, #300).
 - **Analyzer v11.2.19** (2026-12-06). Every module was handed how many modules mention each
   name, which no rule read, so an edit that made a module mention a name it did not, such as a
   new call to another module's function, analysed every module again: 7.7 s on 120 test
