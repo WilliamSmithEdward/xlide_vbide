@@ -321,4 +321,4 @@ To disclose a vulnerability privately, use
 
 ## Acknowledgements
 
-XLIDE adopts the VBA comment annotation conventions pioneered by [Rubberduck](https://github.com/rubberduck-vba/Rubberduck)—including `'@Folder`, `'@PredeclaredId`, `'@ModuleDescription`, `'@Exposed`, `'@Description`, `'@VariableDescription`, `'@DefaultMember`, `'@Enumerator`, `'@ExcelHotkey`, `'@EntryPoint`, and `'@Ignore` / `'@IgnoreModule`—so VBA projects organized and annotated for Rubberduck work seamlessly in XLIDE. Full credit to the Rubberduck team and contributors for establishing these conventions for the VBA community.
+XLIDE adopts the VBA comment annotation conventions pioneered by [Rubberduck](https://github.com/rubberduck-vba/Rubberduck), including `'@Folder`, `'@PredeclaredId`, `'@ModuleDescription`, `'@Exposed`, `'@Description`, `'@VariableDescription`, `'@DefaultMember`, `'@Enumerator`, `'@ExcelHotkey`, `'@EntryPoint`, and `'@Ignore` / `'@IgnoreModule`, so VBA projects organized and annotated for Rubberduck work seamlessly in XLIDE. Full credit to the Rubberduck team and contributors for establishing these conventions for the VBA community.
