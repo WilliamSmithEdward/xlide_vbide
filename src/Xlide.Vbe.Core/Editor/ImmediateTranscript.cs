@@ -3,6 +3,17 @@ namespace Xlide.Vbe.Core.Editor;
 /// <summary>Separates native command echo from output without trimming printed whitespace.</summary>
 public static class ImmediateTranscript
 {
+    /// <summary>
+    /// The VBE Immediate window keeps roughly 200 lines in a ring buffer and trims a chunk
+    /// (leaving ~140-150 lines) when it rolls over. When a macro prints more than that in a
+    /// single run (blocking the host UI thread so polling cannot run mid-run), every previous
+    /// line rolls out and there is zero overlap with <c>previous</c>. Treating a full-buffer
+    /// replacement at or above this line count as new output keeps bursty Debug.Print traces
+    /// visible instead of silently dropping them (#304), while small non-overlapping rewrites
+    /// still adopt the baseline without replaying.
+    /// </summary>
+    internal const int FullBufferRolloverLines = 100;
+
     /// <summary>New output, including when the native window discards its oldest lines.</summary>
     public static string? Added(string previous, string current)
     {
@@ -26,7 +37,31 @@ public static class ImmediateTranscript
             at = previous.IndexOf('\n', at + 1);
         }
 
+        if (CountLines(current) >= FullBufferRolloverLines)
+        {
+            return current;
+        }
+
         return null; // Cleared or rewritten: adopt the baseline without replaying old output.
+    }
+
+    private static int CountLines(string text)
+    {
+        if (text.Length == 0)
+        {
+            return 0;
+        }
+
+        var lines = 1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\n')
+            {
+                lines++;
+            }
+        }
+
+        return lines;
     }
 
     public static string? Output(string? transcript, string marker)

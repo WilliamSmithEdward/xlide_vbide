@@ -18,6 +18,15 @@ public class ImmediateTranscriptTests
         Assert.Equal(added, ImmediateTranscript.Added(previous, current));
     }
 
+    [Fact]
+    public void EmitsSurvivingLinesWhenFullBufferRollsOverWithNoOverlap()
+    {
+        var previous = "short-1\r\nshort-2\r\nshort-3\r\n";
+        var current = string.Join("\r\n", Enumerable.Range(107, 144).Select(i => $"trace-{i}")) + "\r\n";
+
+        Assert.Equal(current, ImmediateTranscript.Added(previous, current));
+    }
+
     [Theory]
     [InlineData(" 2 \r\n", " 2 ")]
     [InlineData("  padded  \r\n", "  padded  ")]
