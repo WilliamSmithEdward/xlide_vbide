@@ -6504,6 +6504,12 @@ internal sealed partial class AddInSession : IDisposable
         if (name == "immediate")
         {
             _watchingImmediate = open;
+            if (open)
+            {
+                EnsureImmediateReaderAttached(resetBaseline: false);
+                _immediateReader?.Poll();
+            }
+
             UpdatePolling();
         }
     }
@@ -6848,6 +6854,11 @@ internal sealed partial class AddInSession : IDisposable
             AdoptOpenModuleIfEmpty();
         }
 
+        if (_immediateReader is null && _watchingImmediate)
+        {
+            EnsureImmediateReaderAttached(resetBaseline: false, throttled: true);
+        }
+
         _immediateReader?.Poll();
 
         /*
@@ -6996,7 +7007,7 @@ internal sealed partial class AddInSession : IDisposable
     /// normally, by the visibility diff as the fallback. The window keeps its handle once
     /// hidden, which is what makes it readable afterwards.
     /// </summary>
-    private void AttachImmediateReader(nint window)
+    private void AttachImmediateReader(nint window, bool resetBaseline = true)
     {
         if (window == 0)
         {
@@ -7011,11 +7022,79 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        // Whatever it already holds is from before this session and is not news.
-        _immediateReader.Reset();
+        // At start-up, whatever the window already holds is from before this session and is not
+        // news. On a later retry, keep the baseline empty so Debug.Print output written during
+        // this session is not dropped (#304).
+        if (resetBaseline)
+        {
+            _immediateReader.Reset();
+        }
+
         _immediateReader.Appended = OnDebugOutput;
 
         Log.Info($"immediate: reading Debug.Print from window 0x{window:X}");
+    }
+
+    private long _lastImmediateAttachAttemptTicks;
+
+    /// <summary>
+    /// Retries attaching the Immediate reader if start-up missed the native window (for example,
+    /// on a fresh Office start where the Immediate window was not yet realised). Realises and
+    /// hides the native Immediate window via the VBE object model if its HWND is still absent.
+    /// </summary>
+    private void EnsureImmediateReaderAttached(bool resetBaseline, bool throttled = false)
+    {
+        if (_immediateReader is not null)
+        {
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        if (throttled && now - _lastImmediateAttachAttemptTicks < 2000)
+        {
+            return;
+        }
+
+        _lastImmediateAttachAttemptTicks = now;
+
+        if (_immediateCaption is { Length: > 0 } caption)
+        {
+            var handle = CodePaneTracker.FindPaneByCaption(caption);
+            if (handle != 0)
+            {
+                AttachImmediateReader(handle, resetBaseline);
+                if (_immediateReader is not null)
+                {
+                    Log.Info("immediate: reader attached on retry");
+                    return;
+                }
+            }
+        }
+
+        try
+        {
+            const int immediateWindow = 5;
+            using var windows = _editor.GetObject("Windows");
+            var count = windows?.GetInt32("Count") ?? 0;
+            for (var i = 1; i <= count; i++)
+            {
+                using var window = windows!.GetItem(i);
+                if (window is not null && window.GetInt32("Type") == immediateWindow)
+                {
+                    HideImmediateWindow(window, resetBaseline);
+                    if (_immediateReader is not null)
+                    {
+                        Log.Info("immediate: reader attached after realising native Immediate window");
+                    }
+
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"immediate: retry attach failed ({ex.GetType().Name}: {ex.Message})");
+        }
     }
 
     /// <summary>
@@ -7942,16 +8021,8 @@ internal sealed partial class AddInSession : IDisposable
         Log.Info($"immediate: evaluate '{(line.Length > 80 ? line[..80] : line)}'");
 
         // An attachment that failed at start-up is retried the moment output is about to
-        // matter. The window certainly exists by now - start-up toggled it visible - and the
-        // caption identification does not care that it is hidden.
-        if (_immediateReader is null && _immediateCaption is { Length: > 0 } caption)
-        {
-            AttachImmediateReader(CodePaneTracker.FindPaneByCaption(caption));
-            if (_immediateReader is not null)
-            {
-                Log.Info("immediate: reader attached on retry");
-            }
-        }
+        // matter.
+        EnsureImmediateReaderAttached(resetBaseline: false);
 
         /*
          * STOPPED INSIDE OUR OWN SCRATCH PROCEDURE: clear it before doing anything else.
@@ -12494,7 +12565,7 @@ internal sealed partial class AddInSession : IDisposable
     /// The window survives being hidden, keeping its handle and its contents, which is what makes
     /// Debug.Print readable afterwards.
     /// </summary>
-    private void HideImmediateWindow(DispatchObject window)
+    private void HideImmediateWindow(DispatchObject window, bool resetBaseline = true)
     {
         window.SetBool("Visible", true);
 
@@ -12528,7 +12599,7 @@ internal sealed partial class AddInSession : IDisposable
             }
         }
 
-        AttachImmediateReader(handle);
+        AttachImmediateReader(handle, resetBaseline);
     }
 
     /// <summary>The Immediate window's localised caption, kept so attachment can be retried.</summary>
