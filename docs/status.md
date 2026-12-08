@@ -427,6 +427,12 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   only when those are spent. Proven by killing the engine process under a live Excel: findings
   followed the next edit 180ms later, three times, and the fourth death gave the notice.
   What is left is the analyzer's own per-module name sets, which still grow with the square.
+- **Analyzer v11.2.22 + VBE Rubberduck ergonomics** (2026-12-08). Adds fallback hover and
+  completion docs from `'@Description`, `'@VariableDescription`, and `'@ModuleDescription`,
+  hover cards and `'@` completion (including `'@Ignore` inspection names) for Rubberduck
+  annotations and XLIDE directives, distinct syntax highlighting for `'@Annotation` tokens in
+  dark and light themes, a `Remove unused procedure` quick fix on `unused-procedure`, and
+  Rubberduck `'@TestMethod` / `'@IgnoreTest` discovery in the VBE test runner (xlide_vscode#1780).
 - **Analyzer v11.2.21** (2026-12-08). Honors Rubberduck's `'@EntryPoint`, `'@ExcelHotkey`,
   `'@DefaultMember`, and `'@Enumerator` annotations in `unused-procedure`, offers a
   `Mark '<name>' as '@EntryPoint` quick fix, treats Rubberduck member annotations as transparent

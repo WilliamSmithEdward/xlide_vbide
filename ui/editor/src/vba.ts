@@ -178,6 +178,9 @@ export function buildVbaMonarch(
       // underscore needs whitespace before it, as a code continuation's does: `' note_` ends.
       [/rem\b.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
       [/rem\b.*$/, "comment"],
+      // Rubberduck annotations ('@EntryPoint, '@Folder, etc.) and XLIDE directives (' @xlide-*).
+      [/('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*\s_[ \t]*)$/, ["comment", "comment.annotation", { token: "comment", next: "@carriedComment" }]],
+      [/('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*)$/, ["comment", "comment.annotation", "comment"]],
       [/'.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
       [/'.*$/, "comment"],
 

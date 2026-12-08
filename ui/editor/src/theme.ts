@@ -17,6 +17,7 @@ export type XlideTheme = string;
 // ordinary identifiers a fifth. A module should read identically in the two products.
 const darkRules: monaco.editor.ITokenThemeRule[] = [
   { token: "comment", foreground: "6a9955", fontStyle: "italic" },
+  { token: "comment.annotation", foreground: "4ec9b8", fontStyle: "italic" },
   { token: "keyword", foreground: "c586c0" },
   { token: "keyword.option", foreground: "ce9178" },
   { token: "keyword.continuation", foreground: "808080" },
@@ -51,6 +52,7 @@ const darkRules: monaco.editor.ITokenThemeRule[] = [
 
 const lightRules: monaco.editor.ITokenThemeRule[] = [
   { token: "comment", foreground: "008000", fontStyle: "italic" },
+  { token: "comment.annotation", foreground: "267f99", fontStyle: "italic" },
   { token: "keyword", foreground: "af00db" },
   { token: "keyword.option", foreground: "a31515" },
   { token: "keyword.continuation", foreground: "808080" },

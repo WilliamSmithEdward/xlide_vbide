@@ -214,6 +214,15 @@ internal static partial class TestRunService
     [GeneratedRegex(@"^\s*'\s*@(xlide-test(?:-(?<suffix>skip|xfail))?)\b(?<rest>.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex DirectiveLine();
 
+    [GeneratedRegex(@"^\s*'(?!'')[ \t]*@testmethod(?=$|\s|\()(?<rest>.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex RubberduckTestMethodLine();
+
+    [GeneratedRegex(@"^\s*'(?!'')[ \t]*@ignoretest(?=$|\s|\()(?<rest>.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex RubberduckIgnoreTestLine();
+
+    [GeneratedRegex(@"^(?:\(\s*(?:""(?<quoted>(?:[^""]|"""")*)""|(?<unquoted>[^)]*?))\s*\)|""(?<bare>(?:[^""]|"""")*)"")")]
+    private static partial Regex RubberduckOptionalArg();
+
     [GeneratedRegex("([A-Za-z][A-Za-z0-9_-]*)=(?:\"([^\"]*)\"|'([^']*)'|(\\S+))")]
     private static partial Regex MetadataPair();
 
@@ -235,6 +244,25 @@ internal static partial class TestRunService
             var directive = DirectiveLine().Match(line);
             if (!directive.Success)
             {
+                var rdTest = RubberduckTestMethodLine().Match(line);
+                if (rdTest.Success)
+                {
+                    discovered = true;
+                    var category = ExtractRubberduckArg(rdTest.Groups["rest"].Value);
+                    if (!string.IsNullOrEmpty(category) && !tags.Any(t => t.Equals(category, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        tags = [.. tags, category];
+                    }
+
+                    continue;
+                }
+
+                var rdIgnore = RubberduckIgnoreTestLine().Match(line);
+                if (rdIgnore.Success && skipReason is null)
+                {
+                    skipReason = ExtractRubberduckArg(rdIgnore.Groups["rest"].Value) ?? "Ignored via @IgnoreTest";
+                }
+
                 continue;
             }
 
@@ -305,6 +333,29 @@ internal static partial class TestRunService
             ? new TestCase(string.Empty, string.Empty, string.Empty, 0, tags, owner, requirement,
                 timeoutMs, expectedError, skipReason, xfailReason)
             : null;
+    }
+
+    private static string? ExtractRubberduckArg(string rest)
+    {
+        var trimmed = rest.Trim();
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+
+        var match = RubberduckOptionalArg().Match(trimmed);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var raw = match.Groups["quoted"].Success
+            ? match.Groups["quoted"].Value.Replace("\"\"", "\"", StringComparison.Ordinal)
+            : match.Groups["bare"].Success
+                ? match.Groups["bare"].Value.Replace("\"\"", "\"", StringComparison.Ordinal)
+                : match.Groups["unquoted"].Value.Trim();
+        var value = raw.Trim();
+        return value.Length > 0 ? value : null;
     }
 
     private static int? ParseTimeout(string value)
