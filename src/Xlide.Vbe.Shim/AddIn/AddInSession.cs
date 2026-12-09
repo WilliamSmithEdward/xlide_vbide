@@ -5321,11 +5321,38 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// The panel aimed at a CONTROL: the curated rows the designer service speaks - identity,
-    /// caption, geometry, state, colours, font - read tolerantly off the live control, and
-    /// written back through the same service an api `set` uses. The native panel enumerates
-    /// the control's whole typelib; this one shows what the model can honestly round-trip,
-    /// and grows with the service.
+    /// Extender properties that MSForms exposes on the control's site (IControl) rather than on
+    /// the inner control coclass's own ITypeInfo. Checked tolerantly per control so a control
+    /// without a given extender property (for example, Cancel/Default on a ListBox or TabStop on
+    /// an Image) simply omits it.
+    /// </summary>
+    private static readonly string[] ControlExtenderProperties =
+    [
+        "Left", "Top", "Width", "Height", "TabIndex", "TabStop", "Visible",
+        "Tag", "ControlTipText", "HelpContextID", "ControlSource", "RowSource",
+        "Cancel", "Default",
+    ];
+
+    /// <summary>
+    /// Runtime-only or structural properties that MSForms declares on a control's type library
+    /// but that the native VBE Properties window does not show at design time.
+    /// </summary>
+    private static readonly HashSet<string> NotDesignControlProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Name", "Parent", "Object", "Application", "Controls", "Pages", "Tabs",
+        "ActiveControl", "Selected", "InSelection", "LayoutEffect", "BoundValue",
+        "ListIndex", "TopIndex", "SelStart", "SelLength", "SelText",
+        "CurLine", "CurX", "CurTargetX", "List", "Column", "DesignMode",
+        "OldHeight", "OldLeft", "OldTop", "OldWidth", "Index",
+    };
+
+    /// <summary>
+    /// The panel aimed at a CONTROL: enumerates every browsable, settable design-time property
+    /// from the live control's own COM type library plus its MSForms site extender properties,
+    /// matching what the native Properties window shows (including control-specific properties
+    /// such as ListBox.MultiSelect, TextBox.MultiLine, ComboBox.Style, etc.). Font expands into
+    /// its editable parts, Picture and MouseIcon use the file picker row, enums offer their
+    /// named members, and OLE_COLOR rows show colour swatches.
     /// </summary>
     private void PublishControlProperties(string formName, string controlName)
     {
@@ -5344,8 +5371,8 @@ internal sealed partial class AddInSession : IDisposable
                 : FormDesignService.FindControlNamed(designer, controlName, 0);
             if (component is null || control is null)
             {
-                // The control is gone - removed, or the markup renamed it. The panel falls
-                // back to the form rather than showing rows of nothing.
+                // The control is gone (removed, or renamed via markup). Fall back to the form
+                // rather than showing rows of nothing.
                 _propertiesControl = null;
                 PublishProperties();
                 return;
@@ -5357,119 +5384,125 @@ internal sealed partial class AddInSession : IDisposable
                 new("(Name)", controlName, true, false),
             };
 
-            void Number(string name)
+            var described = _propertyTypes.Describe(control);
+            var candidateNames = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var name in PropertyTypes.PropertyNames(control))
             {
-                if (FormDesignService.TryNumber(control, name) is { } value)
+                if (seen.Add(name))
                 {
-                    entries.Add(new SurfacePropertyEntry(name, FormDesignService.FormatNumber(value), true, false));
+                    candidateNames.Add(name);
                 }
             }
 
-            void Flag(string name)
+            foreach (var extender in ControlExtenderProperties)
             {
-                if (FormDesignService.TryFlag(control, name) is { } value)
+                if (seen.Add(extender) && control.GetDispId(extender) != DispId.Unknown)
                 {
-                    entries.Add(new SurfacePropertyEntry(name, value ? "True" : "False", true, true));
+                    candidateNames.Add(extender);
                 }
             }
 
-            // The control's own type library, for the same reason the component's rows read one:
-            // a colour is hex and an enum is a name, in both panels, because they are one panel
-            // as far as the developer is concerned.
-            var shapes = _propertyTypes.Of(control);
-
-            void Colour(string name)
+            foreach (var name in candidateNames)
             {
-                if (FormDesignService.TryInt(control, name) is { } value)
+                if (name.StartsWith('_') || NotDesignControlProperties.Contains(name))
                 {
-                    shapes.TryGetValue(name, out var shape);
-                    var raw = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    entries.Add(new SurfacePropertyEntry(name, PropertyTypes.Spell(shape, raw), true, false,
-                        null, FormDesignService.OleColorToCss(value)));
-                }
-            }
-
-            // A property whose values the library NAMES - a control's BorderStyle, SpecialEffect,
-            // MousePointer, TextAlign - shown as the name, offered as the list, typed as either.
-            void Named(string name)
-            {
-                if (!shapes.TryGetValue(name, out var shape) || shape.Members is not { Count: > 0 } members)
-                {
-                    return;
+                    continue;
                 }
 
-                if (FormDesignService.TryInt(control, name) is { } value)
+                described.TryGetValue(name, out var meaning);
+                if (meaning is { Hidden: true })
                 {
-                    var raw = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    entries.Add(new SurfacePropertyEntry(name, PropertyTypes.Spell(shape, raw), true, false,
-                        [.. members.Select(member => member.Name)]));
+                    continue;
+                }
+
+                if (string.Equals(name, "Font", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        using var font = control.GetDispId("Font") != DispId.Unknown ? control.GetObject("Font") : null;
+                        entries.AddRange(FontRows(font));
+                    }
+                    catch
+                    {
+                        // A control without a readable font shows none.
+                    }
+
+                    continue;
+                }
+
+                if (FormDesignService.IsPictureSlot(name))
+                {
+                    if (control.GetDispId(name) != DispId.Unknown)
+                    {
+                        entries.Add(PictureRow(control, name));
+                    }
+
+                    continue;
+                }
+
+                if (meaning is { Settable: false })
+                {
+                    continue;
+                }
+
+                VarEnum variantKind;
+                string display;
+                try
+                {
+                    (variantKind, display) = control.ReadProperty(name);
+                }
+                catch
+                {
+                    // Some properties (for example, runtime-only or unsupported on this control
+                    // class) decline to read at design time. Skip them rather than failing the
+                    // whole panel.
+                    continue;
+                }
+
+                var takesAValue = variantKind is VarEnum.VT_BSTR or VarEnum.VT_BOOL
+                    or VarEnum.VT_I2 or VarEnum.VT_I4 or VarEnum.VT_INT
+                    or VarEnum.VT_UI2 or VarEnum.VT_UI4
+                    or VarEnum.VT_R4 or VarEnum.VT_R8
+                    or VarEnum.VT_EMPTY or VarEnum.VT_NULL;
+                if (!takesAValue)
+                {
+                    continue;
+                }
+
+                var shape = meaning is null || (meaning.Members is null && !meaning.Colour)
+                    ? null
+                    : new PropertyTypes.Shape(meaning.Members, meaning.Colour);
+
+                if (shape is not null)
+                {
+                    var spelled = PropertyTypes.Spell(shape, display);
+                    var options = shape.Members is { Count: > 0 } members
+                        ? members.Select(member => member.Name).ToArray()
+                        : null;
+                    var swatch = shape.Colour
+                        && int.TryParse(display, System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out var ole)
+                        ? FormDesignService.OleColorToCss(ole)
+                        : null;
+                    entries.Add(new SurfacePropertyEntry(name, spelled, true, false, options, swatch));
+                }
+                else if (variantKind == VarEnum.VT_BOOL)
+                {
+                    entries.Add(new SurfacePropertyEntry(name, display, true, true));
+                }
+                else if (variantKind is VarEnum.VT_R4 or VarEnum.VT_R8
+                    && double.TryParse(display, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var number))
+                {
+                    entries.Add(new SurfacePropertyEntry(name, FormDesignService.FormatNumber(number), true, false));
+                }
+                else
+                {
+                    entries.Add(new SurfacePropertyEntry(name, display, true, false));
                 }
             }
-
-            if (FormDesignService.TryText(control, "Caption") is { } caption)
-            {
-                entries.Add(new SurfacePropertyEntry("Caption", caption, true, false));
-            }
-
-            Number("Left");
-            Number("Top");
-            Number("Width");
-            Number("Height");
-            Flag("Enabled");
-            Flag("Visible");
-            if (FormDesignService.TryInt(control, "TabIndex") is { } tabIndex)
-            {
-                entries.Add(new SurfacePropertyEntry("TabIndex", tabIndex.ToString(System.Globalization.CultureInfo.InvariantCulture), true, false));
-            }
-
-            // TABSTOP, which is how a control is taken OUT of the tab order without being taken
-            // out of the sequence (the owner, 2026-08-18: "is there a way to take a control out
-            // of the tab order?"). It was reachable from nothing: the native Properties window
-            // offers it, this panel did not, and the dialect cannot spell it - MSForms packs it
-            // into VariousPropertyBits, the one saved-mask field that names many properties with
-            // one bit, so the projection deliberately never reads the document's word for it.
-            // `Flag` adds nothing it cannot read, which is what keeps it off an Image.
-            Flag("TabStop");
-
-            Colour("BackColor");
-            Colour("ForeColor");
-            // Offered only where the control HAS them: a Label has no SpecialEffect worth
-            // showing and a CommandButton no TextAlign, and `Named` adds nothing it cannot read.
-            Named("BorderStyle");
-            Named("SpecialEffect");
-            Named("TextAlign");
-            Named("MousePointer");
-
-            try
-            {
-                using var font = control.GetDispId("Font") != DispId.Unknown ? control.GetObject("Font") : null;
-                entries.AddRange(FontRows(font));
-            }
-            catch
-            {
-                // A control without a font shows none.
-            }
-
-            // The picture rows, where the control HAS them: an Image and a Frame carry a
-            // surface picture, a button carries one beside its caption, a Label either - and a
-            // TextBox carries none at all, so nothing is offered on one.
-            foreach (var slot in new[] { "Picture", "MouseIcon" })
-            {
-                if (control.GetDispId(slot) != DispId.Unknown)
-                {
-                    entries.Add(PictureRow(control, slot));
-                }
-            }
-
-            // How the picture SITS: a surface control takes a size mode and an alignment, a
-            // caption control a position relative to its caption, and `Named` adds nothing to a
-            // control that has neither. Offered whether or not a picture is loaded, because that
-            // is what the FORM's panel does one method over and what the native window does -
-            // they are settings about pictures, not about this picture.
-            Named("PictureSizeMode");
-            Named("PictureAlignment");
-            Named("PicturePosition");
-            Flag("PictureTiling");
 
             FormDesignService.KeepDesignerDown(component);
 

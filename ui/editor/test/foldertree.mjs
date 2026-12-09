@@ -15,6 +15,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const scratch = await mkdtemp(path.join(tmpdir(), "xlide-foldertree-"));
 const compiled = path.join(scratch, "foldertree.mjs");
+const compiledExplorer = path.join(scratch, "explorer.mjs");
 
 await build({
   entryPoints: [path.join(root, "src", "foldertree.ts")],
@@ -25,7 +26,17 @@ await build({
   logLevel: "silent",
 });
 
+await build({
+  entryPoints: [path.join(root, "src", "explorer.ts")],
+  outfile: compiledExplorer,
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  logLevel: "silent",
+});
+
 const { buildFolderTree, allFolders, ancestorPaths, folderSegments } = await import(pathToFileURL(compiled).href);
+const { moduleOrder, kindFolderName } = await import(pathToFileURL(compiledExplorer).href);
 
 const checks = [];
 function check(name, fn) {
@@ -97,6 +108,36 @@ check("every folder is listed parents first", () => {
 check("the ancestors of a path are the paths a follow unfolds", () => {
   assert.deepEqual(ancestorPaths("Accounts.Billing.Reminders"), ["Accounts", "Accounts.Billing", "Accounts.Billing.Reminders"]);
   assert.deepEqual(ancestorPaths(null), []);
+});
+
+check("moduleOrder sorts alphabetically across kinds for name, and by kind for kind/code", () => {
+  const modules = [
+    { name: "Zebra", kind: 1 },
+    { name: "Beta", kind: 2 },
+    { name: "Alpha", kind: 1 },
+    { name: "Sheet1", kind: 100 },
+    { name: "EntryForm", kind: 3 },
+  ];
+  assert.deepEqual(
+    names([...modules].sort(moduleOrder("name"))),
+    ["Alpha", "Beta", "EntryForm", "Sheet1", "Zebra"],
+  );
+  assert.deepEqual(
+    names([...modules].sort(moduleOrder("kind"))),
+    ["Sheet1", "EntryForm", "Alpha", "Zebra", "Beta"],
+  );
+  assert.deepEqual(
+    names([...modules].sort(moduleOrder("code"))),
+    ["Sheet1", "EntryForm", "Alpha", "Zebra", "Beta"],
+  );
+});
+
+check("kindFolderName maps component kinds to default folder labels", () => {
+  assert.equal(kindFolderName(100), "Documents");
+  assert.equal(kindFolderName(3), "Forms");
+  assert.equal(kindFolderName(1), "Modules");
+  assert.equal(kindFolderName(2), "Class Modules");
+  assert.equal(kindFolderName(11), "Designers");
 });
 
 let failures = 0;

@@ -35,7 +35,7 @@
  */
 
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
-import { allFolders, ancestorPaths, buildFolderTree, folderKey, type FolderNode } from "./foldertree.js";
+import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
 import { orderMembers } from "./memberorder.js";
 
 /** Component kinds, as the host numbers them. */
@@ -256,6 +256,7 @@ export class Explorer {
     text.textContent = "Sort";
     const select = document.createElement("select");
     select.id = "explorer-sort";
+    select.title = "Sort modules and members";
     for (const [value, title] of [["code", "As in code"], ["name", "By name"], ["kind", "By kind"]] as const) {
       const option = document.createElement("option");
       option.value = value;
@@ -751,7 +752,8 @@ export class Explorer {
    * exactly as a project collapsed by hand stays collapsed.
    */
   private followFolders(owner: ExplorerProject, name: string): void {
-    const folder = owner.components.find((component) => component.name === name)?.folder;
+    const component = owner.components.find((one) => one.name === name);
+    const folder = component ? this.effectiveFolder(owner, component) : null;
     const path = ancestorPaths(folder);
     const attention = this.folderStateKey(owner.name, path[path.length - 1] ?? "");
     if (this.attentionFolder !== attention) {
@@ -979,9 +981,35 @@ export class Explorer {
     this.setFolderExpanded(project, path, !this.isFolderExpanded(project, path));
   }
 
-  /** The project's modules arranged by their annotations, in the flat tree's own order within a folder. */
+  /** True when at least one module in the project declares an '@Folder annotation. */
+  private hasExplicitFolders(project: ExplorerProject): boolean {
+    return project.components.some((component) => folderSegments(component.folder).length > 0);
+  }
+
+  /** The folder path a component belongs to in Folders view: its '@Folder annotation when the
+   * project uses annotations, or its component-kind folder otherwise. */
+  private effectiveFolder(project: ExplorerProject, component: ExplorerComponent): string | null {
+    return this.hasExplicitFolders(project) ? (component.folder ?? null) : kindFolderName(component.kind);
+  }
+
+  /** The project's modules arranged into folders, respecting the active sort order. Projects with
+   * '@Folder annotations use those paths; projects without any annotations group by component kind. */
   private folderTreeOf(project: ExplorerProject): FolderNode<ExplorerComponent> {
-    return buildFolderTree(project.components, componentOrder);
+    const sort = currentSettings().explorerSort;
+    const order = moduleOrder(sort);
+    if (this.hasExplicitFolders(project)) {
+      return buildFolderTree(project.components, order);
+    }
+
+    const grouped = buildFolderTree(
+      project.components.map((component) => ({ ...component, folder: kindFolderName(component.kind) })),
+      order,
+    );
+    if (sort !== "name") {
+      grouped.folders.sort((a, b) => kindFolderOrder(a.name) - kindFolderOrder(b.name)
+        || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    }
+    return grouped;
   }
 
   private paintViewTabs(): void {
@@ -1138,11 +1166,11 @@ export class Explorer {
       }
 
       if (view === "folders") {
-        this.renderFolder(this.folderTreeOf(project), project.name, 0);
+        this.renderFolder(this.folderTreeOf(project), project.name, 0, !this.hasExplicitFolders(project));
         continue;
       }
 
-      for (const component of [...project.components].sort(componentOrder)) {
+      for (const component of [...project.components].sort(moduleOrder(currentSettings().explorerSort))) {
         this.renderModule(component, project.name, 0);
       }
     }
@@ -1158,12 +1186,12 @@ export class Explorer {
   private rows: DocumentFragment = document.createDocumentFragment();
 
   /** A folder's contents: its folders first, then its modules, each one level deeper. */
-  private renderFolder(node: FolderNode<ExplorerComponent>, project: string, depth: number): void {
+  private renderFolder(node: FolderNode<ExplorerComponent>, project: string, depth: number, isKindFallback = false): void {
     for (const folder of node.folders) {
       const isOpen = this.isFolderExpanded(project, folder.path);
-      this.rows.appendChild(this.folderRow(folder, project, depth, isOpen));
+      this.rows.appendChild(this.folderRow(folder, project, depth, isOpen, isKindFallback));
       if (isOpen) {
-        this.renderFolder(folder, project, depth + 1);
+        this.renderFolder(folder, project, depth + 1, isKindFallback);
       }
     }
 
@@ -1211,13 +1239,15 @@ export class Explorer {
    * the way the project row does. The tooltip is the annotation that makes the folder, which is
    * what a developer types into a module to put it here.
    */
-  private folderRow(folder: FolderNode<ExplorerComponent>, project: string, depth: number, isOpen: boolean): HTMLElement {
+  private folderRow(folder: FolderNode<ExplorerComponent>, project: string, depth: number, isOpen: boolean, isKindFallback = false): HTMLElement {
     const row = document.createElement("div");
     row.className = "tree-folder";
     row.dataset.folder = folder.path;
     row.dataset.folderProject = project;
     row.tabIndex = 0;
-    row.title = `'@Folder("${folder.path}")`;
+    row.title = isKindFallback
+      ? 'Grouped by component kind. Add \'@Folder("Name") to modules to define custom folders.'
+      : `'@Folder("${folder.path}")`;
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-expanded", String(isOpen));
     indent(row, depth);
@@ -1417,14 +1447,50 @@ export class Explorer {
   }
 }
 
-/** The flat tree's order: documents, forms, modules, classes, and by name within a kind. */
-function componentOrder(a: ExplorerComponent, b: ExplorerComponent): number {
+/** The flat tree's default order: documents, forms, modules, classes, and by name within a kind. */
+export function componentOrder(a: ExplorerComponent, b: ExplorerComponent): number {
   const left = kindMeta(a.kind);
   const right = kindMeta(b.kind);
   if (left.order !== right.order) {
     return left.order - right.order;
   }
-  return a.name.localeCompare(b.name);
+  return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+}
+
+/** Module comparator for the active explorer sort setting. */
+export function moduleOrder(sort: ExplorerSort): (a: ExplorerComponent, b: ExplorerComponent) => number {
+  if (sort === "name") {
+    return (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  }
+  return componentOrder;
+}
+
+/** Default folder name for a component kind when a project has no '@Folder annotations. */
+export function kindFolderName(kind: number): string {
+  switch (kind) {
+    case ComponentKind.Document:
+      return "Documents";
+    case ComponentKind.Form:
+      return "Forms";
+    case ComponentKind.ActiveXDesigner:
+      return "Designers";
+    case ComponentKind.ClassModule:
+      return "Class Modules";
+    default:
+      return "Modules";
+  }
+}
+
+const KIND_FOLDER_RANK: Record<string, number> = {
+  Documents: 0,
+  Forms: 1,
+  Designers: 2,
+  Modules: 3,
+  "Class Modules": 4,
+};
+
+function kindFolderOrder(name: string): number {
+  return KIND_FOLDER_RANK[name] ?? 99;
 }
 
 /** How many modules a folder holds, its subfolders included. */
