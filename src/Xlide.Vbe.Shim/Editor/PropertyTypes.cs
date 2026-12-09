@@ -82,6 +82,9 @@ internal sealed unsafe class PropertyTypes
     private readonly Dictionary<string, IReadOnlyDictionary<string, Shape>> _shapesByClass =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly Dictionary<string, IReadOnlyList<string>> _namesByClass =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// The shapes of one object's properties, by property name. Empty when the object has no type
     /// information to offer, which is an ordinary answer rather than a failure: a panel that shows
@@ -140,6 +143,30 @@ internal sealed unsafe class PropertyTypes
 
         var read = Read(subject, className);
         _byClass[className] = read;
+        return read;
+    }
+
+    /// <summary>
+    /// Cached per-class wrapper around <see cref="PropertyNames"/> so repeated control selections
+    /// and property edits avoid re-walking COM ITypeInfo hierarchies.
+    /// </summary>
+    public IReadOnlyList<string> NamesOf(DispatchObject subject)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+
+        var className = subject.TypeName();
+        if (className is not { Length: > 0 })
+        {
+            return PropertyNames(subject);
+        }
+
+        if (_namesByClass.TryGetValue(className, out var known))
+        {
+            return known;
+        }
+
+        var read = PropertyNames(subject);
+        _namesByClass[className] = read;
         return read;
     }
 

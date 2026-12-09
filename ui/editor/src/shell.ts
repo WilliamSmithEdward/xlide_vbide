@@ -283,6 +283,10 @@ export class Shell {
   private propertiesComponent = "";
   private propertiesKind = "";
   private properties: ShellProperty[] = [];
+  /** Serialized snapshot of the last rendered Properties panel so identical republishes skip DOM teardown. */
+  private propertiesKey = "";
+  /** The component name last painted in the Properties panel, to preserve scrollTop across edits. */
+  private propertiesPaintedComponent = "";
 
   /** Bumped every time the HOST republishes the panel. See setProperties. */
   private propertiesRound = 0;
@@ -345,6 +349,7 @@ export class Shell {
     onColourPickerClosed(() => {
       if (this.propertiesDeferred) {
         this.propertiesDeferred = false;
+        this.propertiesKey = JSON.stringify([this.propertiesComponent, this.propertiesKind, this.properties]);
         this.paintProperties(this.propertiesComponent);
       }
     });
@@ -764,6 +769,12 @@ export class Shell {
       return;
     }
 
+    const nextKey = JSON.stringify([component, kind, properties]);
+    if (nextKey === this.propertiesKey && this.pendingRename !== component) {
+      return;
+    }
+
+    this.propertiesKey = nextKey;
     this.paintProperties(component);
   }
 
@@ -788,13 +799,18 @@ export class Shell {
   }
 
   private renderProperties(): void {
+    // Preserve scroll position when republishing the same component (for example after editing a
+    // property near the bottom of a 40+ row control), and reset to top when switching objects.
+    const sameComponent = this.propertiesComponent !== "" && this.propertiesComponent === this.propertiesPaintedComponent;
+    const scrollTop = sameComponent ? this.propertiesList.scrollTop : 0;
+    this.propertiesPaintedComponent = this.propertiesComponent;
+
     // A picker belongs to a row that is about to be replaced; the host republishes on every
     // edit, so leaving one open would leave it anchored to an element nothing owns. A DEFERRED
     // republish never reaches here with one open - setProperties holds it - so this close only
     // fires for direct renders, where the selection itself moved.
     closeColourPicker();
     this.optionListClosers.length = 0;
-    this.propertiesList.replaceChildren();
 
     // The object header, naming the selection and its class the way the editor's own window does.
     // With nothing selected it says so: the header cannot be hidden, because the docks own that
@@ -814,10 +830,11 @@ export class Shell {
       empty.textContent = this.propertiesComponent
         ? "No properties to show."
         : "Select a component in the explorer, or a control on a form.";
-      this.propertiesList.appendChild(empty);
+      this.propertiesList.replaceChildren(empty);
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     for (const property of this.properties) {
       const row = document.createElement("div");
       row.className = "prop-row";
@@ -837,7 +854,7 @@ export class Shell {
       // shows it where there are pixels to show, and offers the two gestures a picture has.
       if (property.picture) {
         row.appendChild(this.pictureCell(property));
-        this.propertiesList.appendChild(row);
+        fragment.appendChild(row);
         continue;
       }
 
@@ -889,7 +906,7 @@ export class Shell {
           input.addEventListener("blur", () => this.commitProperty(property, input));
 
           row.appendChild(cell);
-          this.propertiesList.appendChild(row);
+          fragment.appendChild(row);
           continue;
         }
 
@@ -916,7 +933,12 @@ export class Shell {
         row.appendChild(value);
       }
 
-      this.propertiesList.appendChild(row);
+      fragment.appendChild(row);
+    }
+
+    this.propertiesList.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.propertiesList.scrollTop = scrollTop;
     }
   }
 
@@ -1202,6 +1224,9 @@ export class Shell {
     this.handlers.editProperty(this.propertiesComponent, property.name, input.value);
   }
 
+  /** Maximum lines retained in the Immediate log so heavy Debug.Print loops stay bounded. */
+  private static readonly MAX_IMMEDIATE_LINES = 2000;
+
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
     const line = document.createElement("div");
@@ -1209,6 +1234,9 @@ export class Shell {
     line.textContent = text;
 
     this.immediateLog.appendChild(line);
+    while (this.immediateLog.childElementCount > Shell.MAX_IMMEDIATE_LINES) {
+      this.immediateLog.firstElementChild?.remove();
+    }
 
     // Kept at the bottom, because the newest line is the answer to what was just asked.
     this.immediateLog.scrollTop = this.immediateLog.scrollHeight;
@@ -1256,9 +1284,9 @@ export class Shell {
 
     // Expanding a row by key redraws every row, and the twisty that was pressed is a new element:
     // the focus went to the page. It goes back to the twisty of the same row.
+    const scrollTop = stopped ? this.localsTable.scrollTop : 0;
     const at = document.activeElement;
     const focused = at instanceof HTMLElement && this.localsTable.contains(at) ? at.dataset.local ?? null : null;
-    this.localsTable.replaceChildren();
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -1266,10 +1294,11 @@ export class Shell {
       empty.textContent = stopped
         ? "No variables to show."
         : "Not stopped. Variables appear here in break mode.";
-      this.localsTable.appendChild(empty);
+      this.localsTable.replaceChildren(empty);
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row locals-header";
     header.setAttribute("role", "row");
@@ -1279,7 +1308,7 @@ export class Shell {
       cell.textContent = title;
       header.appendChild(cell);
     }
-    this.localsTable.appendChild(header);
+    fragment.appendChild(header);
 
     for (const [index, row] of rows.entries()) {
       const line = document.createElement("div");
@@ -1319,7 +1348,12 @@ export class Shell {
         line.appendChild(cell);
       }
 
-      this.localsTable.appendChild(line);
+      fragment.appendChild(line);
+    }
+
+    this.localsTable.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.localsTable.scrollTop = scrollTop;
     }
 
     if (focused !== null) {
@@ -1352,7 +1386,7 @@ export class Shell {
    * means no watches are set.
    */
   setWatches(stopped: boolean, rows: { expression: string; value: string; kind: string; context: string }[]): void {
-    this.watchTable.replaceChildren();
+    const scrollTop = stopped ? this.watchTable.scrollTop : 0;
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -1360,10 +1394,11 @@ export class Shell {
       empty.textContent = stopped
         ? "No watches. Add one from the Debug menu."
         : "Not stopped. Watches report here in break mode.";
-      this.watchTable.appendChild(empty);
+      this.watchTable.replaceChildren(empty);
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row watch-row locals-header";
     header.setAttribute("role", "row");
@@ -1373,7 +1408,7 @@ export class Shell {
       cell.textContent = title;
       header.appendChild(cell);
     }
-    this.watchTable.appendChild(header);
+    fragment.appendChild(header);
 
     for (const row of rows) {
       const line = document.createElement("div");
@@ -1388,7 +1423,12 @@ export class Shell {
         line.appendChild(cell);
       }
 
-      this.watchTable.appendChild(line);
+      fragment.appendChild(line);
+    }
+
+    this.watchTable.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.watchTable.scrollTop = scrollTop;
     }
   }
 
@@ -2090,7 +2130,7 @@ export class Shell {
       }
     }
 
-    this.panelList.replaceChildren();
+    const scrollTop = this.panelList.scrollTop;
 
     // Worst first, then by where they are, so the order does not depend on which module the
     // engine happened to analyse first. Severities the developer pressed out stay out of the
@@ -2109,7 +2149,7 @@ export class Shell {
     this.setProblemsTabBadge(sorted.length);
 
     if (sorted.length === 0) {
-      this.panelList.appendChild(this.emptyPanel(inScope.length));
+      this.panelList.replaceChildren(this.emptyPanel(inScope.length));
       this.publishProblemCounts();
       return;
     }
@@ -2121,6 +2161,7 @@ export class Shell {
     // rows - they narrow the scope, which the two selects above are for - so the pane draws
     // the worst of them and says plainly how many it is not drawing.
     const drawn = sorted.slice(0, PROBLEMS_DRAWN_AT_MOST);
+    const fragment = document.createDocumentFragment();
 
     for (const finding of drawn) {
       const collides = (findingHomes.get(finding.module.toLowerCase())?.size ?? 0) > 1;
@@ -2156,7 +2197,7 @@ export class Shell {
 
       body.append(message, where);
       row.append(mark, body);
-      this.panelList.appendChild(row);
+      fragment.appendChild(row);
     }
 
     if (sorted.length > drawn.length) {
@@ -2164,7 +2205,12 @@ export class Shell {
       more.className = "panel-more";
       more.textContent = `${sorted.length.toLocaleString()} problems here. `
         + `Showing the first ${drawn.length.toLocaleString()} - narrow by file or module to see the rest.`;
-      this.panelList.appendChild(more);
+      fragment.appendChild(more);
+    }
+
+    this.panelList.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.panelList.scrollTop = scrollTop;
     }
 
     this.publishProblemCounts();

@@ -317,7 +317,6 @@ export function bootObjectBrowserPage(): void {
   // --- members pane --------------------------------------------------------------------
 
   const renderMembers = (): void => {
-    membersPane.replaceChildren();
     const wanted = query();
     const mode = scopePick.value;
 
@@ -325,6 +324,7 @@ export function bootObjectBrowserPage(): void {
     // All mode searches the members of every loaded type.
     const filterMembers = wanted.length > 0 && mode !== "group";
     const spanTypes = wanted.length > 0 && mode === "all";
+    const fragment = document.createDocumentFragment();
     let shown = 0;
 
     if (scope) {
@@ -349,7 +349,8 @@ export function bootObjectBrowserPage(): void {
           continue;
         }
 
-        for (const member of [...held].sort(byName)) {
+        // Already sorted once when cached in loadMembers so search keystrokes never re-sort.
+        for (const member of held) {
           if (filterMembers && !pullWhole && !member.name.toLowerCase().includes(wanted)) {
             continue;
           }
@@ -398,7 +399,7 @@ export function bootObjectBrowserPage(): void {
             });
           }
 
-          membersPane.appendChild(item);
+          fragment.appendChild(item);
         }
       }
     }
@@ -411,8 +412,10 @@ export function bootObjectBrowserPage(): void {
         : filterMembers
           ? "Nothing matches among the loaded members."
           : "No members here.";
-      membersPane.appendChild(empty);
+      fragment.appendChild(empty);
     }
+
+    membersPane.replaceChildren(fragment);
   };
 
   // --- types pane ----------------------------------------------------------------------
@@ -435,11 +438,13 @@ export function bootObjectBrowserPage(): void {
     void host.members(library.name, typeName).then((rows) => {
       loadingMembers.delete(key);
       if (rows) {
-        membersOf.set(key, rows);
+        membersOf.set(key, [...rows].sort(byName));
 
-        // Both panes: an arrival can add member matches to the types pane in All mode.
-        renderTypes();
-        renderMembers();
+        // Only repaint if the user is still viewing the same library scope.
+        if (scope === library) {
+          renderTypes();
+          renderMembers();
+        }
       }
     });
   };
@@ -451,12 +456,18 @@ export function bootObjectBrowserPage(): void {
     renderMembers();
   };
 
+  let renderedTypesScope: ObLibrary | null = null;
+
   const renderTypes = (): void => {
-    typesPane.replaceChildren();
+    const preserveScroll = scope !== null && scope === renderedTypesScope;
+    const scrollTop = preserveScroll ? typesPane.scrollTop : 0;
+    renderedTypesScope = scope;
+
     const wanted = query();
     const mode = scopePick.value;
 
     if (!scope) {
+      typesPane.replaceChildren();
       return;
     }
 
@@ -465,9 +476,11 @@ export function bootObjectBrowserPage(): void {
       const loading = document.createElement("div");
       loading.className = "objbrowser-empty";
       loading.textContent = "Loading...";
-      typesPane.appendChild(loading);
+      typesPane.replaceChildren(loading);
       return;
     }
+
+    const fragment = document.createDocumentFragment();
 
     // Object mode leaves this pane alone. Group mode filters it by name; All mode also
     // keeps a type whose loaded members match, so the other pane has something to show.
@@ -516,7 +529,12 @@ export function bootObjectBrowserPage(): void {
         }
       });
 
-      typesPane.appendChild(item);
+      fragment.appendChild(item);
+    }
+
+    typesPane.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      typesPane.scrollTop = scrollTop;
     }
   };
 
