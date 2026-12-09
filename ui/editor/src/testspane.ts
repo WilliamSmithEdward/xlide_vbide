@@ -534,14 +534,14 @@ export class TestsPane {
       });
     }
 
-    this.list.replaceChildren();
+    const scrollTop = this.list.scrollTop;
     if (state.rows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "tests-empty";
       empty.textContent = state.support === "missing"
         ? "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test, and install XlideAssert for it to call."
         : "No tests. Mark a zero-argument Sub in a standard module with ' @xlide-test.";
-      this.list.appendChild(empty);
+      this.list.replaceChildren(empty);
       return;
     }
 
@@ -563,7 +563,7 @@ export class TestsPane {
         this.paint(this.state);
       });
       empty.append(said, showAll);
-      this.list.appendChild(empty);
+      this.list.replaceChildren(empty);
       return;
     }
 
@@ -599,12 +599,13 @@ export class TestsPane {
         }
       });
       empty.append(said, showAll);
-      this.list.appendChild(empty);
+      this.list.replaceChildren(empty);
       return;
     }
 
     // Two headings, and the outer one only when it is telling the developer something: with one
     // file's tests on screen every row would carry the same file name, which is noise.
+    const fragment = document.createDocumentFragment();
     const manyFiles = new Set(visible.map((row) => row.file.toLowerCase())).size > 1;
     let lastFile = "";
     let lastModule = "";
@@ -613,19 +614,24 @@ export class TestsPane {
         const fileHeading = document.createElement("div");
         fileHeading.className = "tests-file";
         fileHeading.textContent = row.file;
-        this.list.appendChild(fileHeading);
+        fragment.appendChild(fileHeading);
       }
 
       if (row.module !== lastModule || row.file !== lastFile) {
         const heading = document.createElement("div");
         heading.className = "tests-module";
         heading.textContent = row.module;
-        this.list.appendChild(heading);
+        fragment.appendChild(heading);
       }
 
       lastFile = row.file;
       lastModule = row.module;
-      this.list.appendChild(this.renderRow(row));
+      fragment.appendChild(this.renderRow(row));
+    }
+
+    this.list.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.list.scrollTop = scrollTop;
     }
   }
 

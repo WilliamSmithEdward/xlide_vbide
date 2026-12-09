@@ -1002,14 +1002,18 @@ export class ScmPane {
     }
   }
 
+  private lastDrawnProject = "";
+
   private drawNow(): void {
     const state = this.state;
-    this.title.textContent = state?.project ?? "";
+    const projectName = state?.project ?? "";
+    const scrollTop = projectName !== "" && projectName === this.lastDrawnProject ? this.list.scrollTop : 0;
+    this.lastDrawnProject = projectName;
+
+    this.title.textContent = projectName;
     this.drawBranches();
     this.enable();
     this.drawBlameButton();
-
-    this.list.replaceChildren();
 
     if (!state) {
       const empty = document.createElement("div");
@@ -1040,56 +1044,62 @@ export class ScmPane {
         read.addEventListener("click", () => void this.run());
         empty.append(said, " ", read);
       }
-      this.list.appendChild(empty);
+      this.list.replaceChildren(empty);
       this.drawDiff();
       return;
     }
 
     if (state.state !== "ready") {
-      this.list.appendChild(this.drawState(state));
+      this.list.replaceChildren(this.drawState(state));
       this.drawDiff();
       return;
     }
 
-    this.list.appendChild(this.drawRemote(state));
-    this.list.appendChild(this.drawSection("Changes", state.rows.length, state.covers));
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(this.drawRemote(state));
+    fragment.appendChild(this.drawSection("Changes", state.rows.length, state.covers));
     if (state.rows.length === 0) {
       const clean = document.createElement("div");
       clean.className = "scm-empty";
       clean.textContent = state.lastCommit
         ? `Nothing to commit. Last commit ${state.lastCommit.short}: ${state.lastCommit.subject}`
         : "Nothing to commit.";
-      this.list.appendChild(clean);
+      fragment.appendChild(clean);
     }
     for (const row of state.rows) {
-      this.list.appendChild(this.drawRow(row));
+      fragment.appendChild(this.drawRow(row));
     }
 
     if (state.outside.length > 0) {
-      this.list.appendChild(this.drawSection(
+      fragment.appendChild(this.drawSection(
         "Folder", state.outside.length,
         "Modules whose file in the folder differs from the live text: a checkout, a pull, or an "
           + "edit in another editor. Import reads them into the project; Export overwrites them."));
       for (const row of state.outside) {
-        this.list.appendChild(this.drawOutsideRow(row));
+        fragment.appendChild(this.drawOutsideRow(row));
       }
     }
 
-    this.list.appendChild(this.drawSection("History", this.commits.length, ""));
+    fragment.appendChild(this.drawSection("History", this.commits.length, ""));
     if (this.commits.length === 0) {
       const none = document.createElement("div");
       none.className = "scm-empty";
       none.textContent = "No commits touch this folder yet.";
-      this.list.appendChild(none);
+      fragment.appendChild(none);
     }
     for (const commit of this.commits) {
-      this.list.appendChild(this.drawCommit(commit));
+      fragment.appendChild(this.drawCommit(commit));
     }
     if (this.commits.length >= LOG_LIMIT) {
       const more = document.createElement("div");
       more.className = "scm-empty";
       more.textContent = `Showing the newest ${LOG_LIMIT} commits.`;
-      this.list.appendChild(more);
+      fragment.appendChild(more);
+    }
+
+    this.list.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.list.scrollTop = scrollTop;
     }
 
     this.drawDiff();
@@ -1559,8 +1569,9 @@ export class ScmPane {
       this.draw();
     }
 
+    const askedProject = this.file.value;
     const answer = await this.ask(this.withProject({ action: "diff", module }));
-    if (this.showing?.kind !== "row" || this.showing.module !== module) {
+    if (this.file.value !== askedProject || this.showing?.kind !== "row" || this.showing.module !== module) {
       return;
     }
 
@@ -1582,8 +1593,9 @@ export class ScmPane {
       this.draw();
     }
 
+    const askedProject = this.file.value;
     const answer = await this.ask(this.withProject({ action: "show", module, ref: hash }));
-    if (this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
+    if (this.file.value !== askedProject || this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
       return;
     }
 

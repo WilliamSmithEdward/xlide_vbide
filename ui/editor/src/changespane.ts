@@ -406,12 +406,16 @@ export class ChangesPane {
     this.summary.disabled = on;
   }
 
+  private lastDrawnProject = "";
+
   private draw(): void {
     const state = this.state;
-    this.title.textContent = state?.project ?? "";
-    this.drawSummaryButton();
+    const projectName = state?.project ?? "";
+    const scrollTop = projectName !== "" && projectName === this.lastDrawnProject ? this.list.scrollTop : 0;
+    this.lastDrawnProject = projectName;
 
-    this.list.replaceChildren();
+    this.title.textContent = projectName;
+    this.drawSummaryButton();
 
     if (!state || state.rounds.length === 0) {
       const empty = document.createElement("div");
@@ -419,11 +423,13 @@ export class ChangesPane {
       empty.textContent = state
         ? "Nothing has been written to this project's modules yet."
         : "Reading the change log...";
-      this.list.appendChild(empty);
+      this.list.replaceChildren(empty);
       this.drawFullList();
       this.drawDiff();
       return;
     }
+
+    const fragment = document.createDocumentFragment();
 
     // ABOVE THE NEWEST REVIEWED ROUND, not under it. The list runs newest first and `acceptedAt`
     // names the newest round that WAS reviewed, so the mark belongs in front of it: everything
@@ -437,10 +443,10 @@ export class ChangesPane {
         const line = document.createElement("div");
         line.className = "changes-accepted";
         line.textContent = "accepted";
-        this.list.appendChild(line);
+        fragment.appendChild(line);
       }
 
-      this.list.appendChild(this.drawRound(round));
+      fragment.appendChild(this.drawRound(round));
     }
 
     // AND IT SAYS WHEN THERE ARE MORE. The answer stops at a limit, so a list of two hundred and a
@@ -453,7 +459,12 @@ export class ChangesPane {
       const more = document.createElement("div");
       more.className = "changes-empty changes-more";
       more.textContent = `Showing the newest ${state.rounds.length} of ${held} rounds.`;
-      this.list.appendChild(more);
+      fragment.appendChild(more);
+    }
+
+    this.list.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.list.scrollTop = scrollTop;
     }
 
     // The rail is the same list said shorter, so it is rebuilt from the same pass. One list drawn
@@ -935,7 +946,7 @@ export class ChangesPane {
     // standing on one is remembered and given back below. Without it, walking the list with the
     // keyboard drops focus on the first step and the next arrow jumps to the top.
     const had = document.activeElement instanceof Node && rail.contains(document.activeElement);
-    rail.replaceChildren();
+    const railScrollTop = rail.scrollTop;
 
     const state = this.state;
     const rounds = (state?.rounds ?? []).filter((round) => round.entries.length > 0);
@@ -953,6 +964,7 @@ export class ChangesPane {
     this.full.splitter.hidden = false;
     this.full.toggle.hidden = false;
 
+    const fragment = document.createDocumentFragment();
     let marked = (state?.acceptedAt ?? 0) <= 0;
     for (const round of rounds) {
       if (!marked && state && round.round <= state.acceptedAt) {
@@ -960,7 +972,7 @@ export class ChangesPane {
         const line = document.createElement("div");
         line.className = "changes-accepted changes-full-accepted";
         line.textContent = "accepted";
-        rail.appendChild(line);
+        fragment.appendChild(line);
       }
 
       const group = document.createElement("div");
@@ -987,7 +999,12 @@ export class ChangesPane {
         group.appendChild(this.drawRailEntry(round, entry));
       }
 
-      rail.appendChild(group);
+      fragment.appendChild(group);
+    }
+
+    rail.replaceChildren(fragment);
+    if (railScrollTop !== 0) {
+      rail.scrollTop = railScrollTop;
     }
 
     const here = rail.querySelector<HTMLElement>(".changes-full-showing");
