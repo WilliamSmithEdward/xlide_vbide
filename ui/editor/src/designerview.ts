@@ -465,6 +465,7 @@ export class DesignerView {
   private readonly toolbox: HTMLElement;
   private readonly toolboxEdges: EdgeScroll;
   private carrying: { kind: string; width: number; height: number; ghost: HTMLElement } | null = null;
+  private stopToolboxDrag: (() => void) | null = null;
 
   /** The grid's switch, at the end of the palette, and the unsubscribe for the setting it
    * follows: the button shows what the setting says rather than what it was last clicked to. */
@@ -1667,6 +1668,15 @@ export class DesignerView {
    * events but hide which container the pointer is over, and that container is the answer the
    * drop needs.
    */
+  private cancelToolboxDrag(): void {
+    this.stopToolboxDrag?.();
+    this.stopToolboxDrag = null;
+    if (this.carrying) {
+      this.carrying.ghost.remove();
+      this.carrying = null;
+    }
+  }
+
   private onToolboxPress(event: PointerEvent): void {
     const button = (event.target as HTMLElement).closest<HTMLElement>(".designer-tool");
     const tool = TOOLBOX.find((one) => one.kind === button?.dataset.kind);
@@ -1675,6 +1685,8 @@ export class DesignerView {
     }
 
     event.preventDefault();
+    this.cancelToolboxDrag();
+
     const ghost = document.createElement("div");
     ghost.className = "designer-tool-ghost";
     ghost.style.width = `${this.toPixels(tool.width)}px`;
@@ -1685,14 +1697,34 @@ export class DesignerView {
     this.moveGhost(event.clientX, event.clientY);
 
     const onMove = (moved: PointerEvent): void => this.moveGhost(moved.clientX, moved.clientY);
-    const onUp = (dropped: PointerEvent): void => {
+    const cleanup = (): void => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+      window.removeEventListener("keydown", onKey, true);
+      this.stopToolboxDrag = null;
+    };
+    const onUp = (dropped: PointerEvent): void => {
+      cleanup();
       this.dropTool(dropped.clientX, dropped.clientY, dropped.altKey);
     };
+    const onCancel = (): void => {
+      this.cancelToolboxDrag();
+    };
+    const onKey = (keyEvent: KeyboardEvent): void => {
+      if (keyEvent.key === "Escape") {
+        keyEvent.preventDefault();
+        this.cancelToolboxDrag();
+      }
+    };
 
+    this.stopToolboxDrag = cleanup;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
+    window.addEventListener("keydown", onKey, true);
   }
 
   /** The ghost rides the pointer by its TOP-LEFT, because that is where the control will land:
@@ -5481,6 +5513,8 @@ export class DesignerView {
   }
 
   dispose(): void {
+    this.cancelToolboxDrag();
+    this.cancelDrag();
     clearTimeout(this.lintTimer);
     this.unwatch();
     this.unwatchApplied();
