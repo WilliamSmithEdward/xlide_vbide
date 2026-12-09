@@ -527,11 +527,11 @@ class EditorGroup {
     }
 
     this.lastTabsKey = renderKey;
-    this.strip.replaceChildren();
 
     // A name two projects share earns its project in the label; a unique name stays bare.
     // Counted across EVERY group: the collision is real wherever the twin tab sits.
     const nameCounts = this.workspace.openNameCounts;
+    const fragment = document.createDocumentFragment();
 
     for (const { id, dirty } of this.tabs) {
       const isActive = this.active !== null && this.key(this.active) === this.key(id);
@@ -590,8 +590,10 @@ class EditorGroup {
       close.setAttribute("aria-label", `Close ${id.module}`);
       tab.appendChild(close);
 
-      this.strip.appendChild(tab);
+      fragment.appendChild(tab);
     }
+
+    this.strip.replaceChildren(fragment);
   }
 
   dispose(): void {

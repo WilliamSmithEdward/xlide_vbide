@@ -246,7 +246,10 @@ public sealed class SavedDesign
             }
 
             Record(where, changed);
-            at += site.ObjectStreamSize;
+            if (site.ObjectStreamSize > 0)
+            {
+                at += site.ObjectStreamSize;
+            }
 
             if (site.Kind is "Form" or "Frame" or "MultiPage")
             {
@@ -307,10 +310,15 @@ public sealed class SavedDesign
         p += (4 - ((p - start) % 4)) % 4;                       // ArrayPadding
 
         var found = new List<Site>(sites);
-        for (var i = 0; i < sites && p + 4 <= f.Length; i++)
+        for (var i = 0; i < sites && p + 8 <= f.Length; i++)
         {
             var site = ReadSite(f, p);
             found.Add(site);
+            if (site.Length <= 0)
+            {
+                break;
+            }
+
             p += site.Length;
         }
 
@@ -357,7 +365,7 @@ public sealed class SavedDesign
         var id = Has(2) ? Read(4) : 0;
         if (Has(3)) { Read(4); }                                // HelpContextID
         if (Has(4)) { Read(4); }                                // BitFlags
-        var objectStreamSize = Has(5) ? (int)Read(4) : 0;
+        var objectStreamSize = Has(5) ? (int)Math.Min(Read(4), int.MaxValue) : 0;
         if (Has(6)) { Read(2); }                                // TabIndex
         var clsid = Has(7) ? (int)Read(2) : -1;
         if (Has(9)) { Read(2); }                                // GroupID

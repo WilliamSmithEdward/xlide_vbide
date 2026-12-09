@@ -570,7 +570,8 @@ export function openSyncDialog(
   }
 
   function drawList(): void {
-    list.replaceChildren();
+    const scrollTop = list.scrollTop;
+    const fragment = document.createDocumentFragment();
 
     const items = plan?.items ?? [];
     if (items.length === 0) {
@@ -579,7 +580,7 @@ export function openSyncDialog(
       empty.textContent = direction === "export"
         ? "This project has no modules to export."
         : "There are no .bas or .cls files in this folder.";
-      list.appendChild(empty);
+      fragment.appendChild(empty);
     }
 
     items.forEach((item, index) => {
@@ -642,8 +643,13 @@ export function openSyncDialog(
         drawDiff();
       });
 
-      list.appendChild(row);
+      fragment.appendChild(row);
     });
+
+    list.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      list.scrollTop = scrollTop;
+    }
 
     // The row the keyboard is on, named for anything reading the list aloud, and kept in view.
     const current = items.findIndex((item) => item.id === selectedId);

@@ -714,10 +714,11 @@ export class PanelDocks {
       compass.clear();
     };
 
-    const end = (ended: PointerEvent): void => {
+    const end = (ended: Event): void => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", end);
       tab.classList.remove("dragging");
       compass.end();
 
@@ -729,7 +730,7 @@ export class PanelDocks {
         this.dragArmed = false;
       }, 0);
 
-      if (ended.type === "pointercancel" || !target) {
+      if (ended.type === "pointercancel" || ended.type === "blur" || !target) {
         // The drag moved the tab into each strip it crossed, to show where it would land. With
         // no landing the strips are drawn again from the layout, or the tab stays in a strip
         // whose group does not hold it and a click on it blanks that group.
@@ -743,6 +744,7 @@ export class PanelDocks {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", end);
   }
 
   /**

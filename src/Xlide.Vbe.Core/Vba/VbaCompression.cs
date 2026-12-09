@@ -60,9 +60,10 @@ public static class VbaCompression
 
             if (compressed == 0)
             {
-                for (var i = at; i < end && into.Count < mostBytes; i++)
+                var copy = Math.Min(end - at, mostBytes - into.Count);
+                if (copy > 0)
                 {
-                    into.Add(bytes[i]);
+                    into.AddRange(bytes.AsSpan(at, copy));
                 }
 
                 at = end;
@@ -84,7 +85,7 @@ public static class VbaCompression
                         continue;
                     }
 
-                    if (at + 1 >= bytes.Length)
+                    if (at + 1 >= end)
                     {
                         break;
                     }
@@ -109,10 +110,10 @@ public static class VbaCompression
                     var offset = ((token & ~lengthMask & 0xFFFF) >> (16 - bitCount)) + 1;
 
                     var from = into.Count - offset;
-                    if (from < 0)
+                    if (from < chunkStart)
                     {
-                        // A reference pointing before the output is a corrupt stream, not a long
-                        // one. Stop rather than invent bytes to satisfy it.
+                        // A reference pointing before the current chunk is a corrupt stream, not a
+                        // valid back-reference. Stop rather than reading across chunk boundaries.
                         return [.. into];
                     }
 
