@@ -156,12 +156,13 @@ export function openAnalysisRulesDialog(
     return row;
   };
 
+  let pendingFocus = focusCode;
+
   const draw = (): void => {
     const wanted = search.value.trim().toLowerCase();
-    body.replaceChildren();
 
     const shown = catalog.filter((rule) => wanted.length === 0
-      || rule.code.includes(wanted)
+      || rule.code.toLowerCase().includes(wanted)
       || rule.title.toLowerCase().includes(wanted)
       || rule.category.toLowerCase().includes(wanted));
 
@@ -171,9 +172,11 @@ export function openAnalysisRulesDialog(
       empty.textContent = catalog.length === 0
         ? "The rules could not be loaded. The analysis engine is not running."
         : `Nothing matches "${search.value.trim()}".`;
-      body.appendChild(empty);
+      body.replaceChildren(empty);
       return;
     }
+
+    const fragment = document.createDocumentFragment();
 
     /*
      * THE ADJUSTABLE RULES FIRST, grouped by category; everything the analyzer permits no
@@ -191,33 +194,36 @@ export function openAnalysisRulesDialog(
         const heading = document.createElement("div");
         heading.className = "analysis-rules-category";
         heading.textContent = category;
-        body.appendChild(heading);
+        fragment.appendChild(heading);
       }
 
-      body.appendChild(rowFor(rule));
+      fragment.appendChild(rowFor(rule));
     }
 
     if (fixed.length > 0) {
       const heading = document.createElement("div");
       heading.className = "analysis-rules-category analysis-rules-always-on";
       heading.textContent = "Always on";
-      body.appendChild(heading);
+      fragment.appendChild(heading);
 
       const why = document.createElement("div");
       why.className = "settings-description";
       why.textContent = "These mirror VBE compile failures or deterministic runtime errors, so "
         + "the analyzer allows no override. An inline suppression comment still works on a "
         + "single finding.";
-      body.appendChild(why);
+      fragment.appendChild(why);
 
       for (const rule of fixed) {
-        body.appendChild(rowFor(rule));
+        fragment.appendChild(rowFor(rule));
       }
     }
 
-    if (focusCode !== undefined && wanted.length === 0) {
-      const target = body.querySelector<HTMLElement>(`[data-code="${CSS.escape(focusCode)}"]`);
+    body.replaceChildren(fragment);
+
+    if (pendingFocus !== undefined && wanted.length === 0) {
+      const target = body.querySelector<HTMLElement>(`[data-code="${CSS.escape(pendingFocus)}"]`);
       if (target) {
+        pendingFocus = undefined;
         target.classList.add("analysis-rule-focused");
         target.scrollIntoView({ block: "center" });
       }

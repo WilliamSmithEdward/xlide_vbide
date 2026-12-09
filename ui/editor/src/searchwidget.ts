@@ -239,7 +239,6 @@ export class SearchWidget {
     // from the rows, so it is the answer the panel was given and not a re-reading of the DOM.
     this.scopedResult = { matches: matches.length, truncated, replaced, invalid };
 
-    this.results.replaceChildren();
     this.results.hidden = false;
 
     // Said in its own words: "No matches" for a pattern that could not be run reads as an
@@ -247,12 +246,14 @@ export class SearchWidget {
     // A pattern is checked here before it is asked for, so the host calling it invalid
     // means the engine gave up on it: it ran past its time.
     if (invalid) {
-      this.results.appendChild(this.note(SearchWidget.RUNAWAY_PATTERN));
+      this.results.replaceChildren(this.note(SearchWidget.RUNAWAY_PATTERN));
       return;
     }
 
+    const fragment = document.createDocumentFragment();
+
     if (replaced > 0) {
-      this.results.appendChild(this.note(
+      fragment.appendChild(this.note(
         `${replaced} occurrence${replaced === 1 ? "" : "s"} replaced.`));
     }
 
@@ -260,13 +261,14 @@ export class SearchWidget {
       // A replace answers with no rows. Cut short, it has not reached every match, and
       // "No matches remain" over a project that still holds some is the one thing it must
       // not say.
-      this.results.appendChild(this.note(
+      fragment.appendChild(this.note(
         replaced > 0 && truncated ? "More matches remain. Replace All again for the rest."
           : replaced > 0 ? "No matches remain." : "No matches."));
+      this.results.replaceChildren(fragment);
       return;
     }
 
-    this.results.appendChild(this.note(
+    fragment.appendChild(this.note(
       `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}`
       + (truncated ? " (narrow the query for the rest)" : "")));
 
@@ -278,7 +280,7 @@ export class SearchWidget {
         const header = document.createElement("div");
         header.className = "search-group";
         header.textContent = match.project ? `${match.module} - ${match.project}` : match.module;
-        this.results.appendChild(header);
+        fragment.appendChild(header);
       }
 
       const row = document.createElement("button");
@@ -302,8 +304,10 @@ export class SearchWidget {
         this.handlers.navigate(target.module, target.line, target.column, true, target.project ?? undefined);
       });
 
-      this.results.appendChild(row);
+      fragment.appendChild(row);
     }
+
+    this.results.replaceChildren(fragment);
   }
 
   private static readonly INVALID_PATTERN = "Not a valid regular expression.";
@@ -927,16 +931,17 @@ export class SearchWidget {
       return;
     }
 
-    this.results.replaceChildren();
+    const scrollTop = this.results.scrollTop;
     this.results.hidden = false;
 
     if (this.matches.length === 0) {
-      this.results.appendChild(this.note("No matches."));
+      this.results.replaceChildren(this.note("No matches."));
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     const shown = Math.min(this.matches.length, 500);
-    this.results.appendChild(this.note(
+    fragment.appendChild(this.note(
       `${this.matches.length} match${this.matches.length === 1 ? "" : "es"}`
       + (shown < this.matches.length ? ` (showing the first ${shown})` : "")));
 
@@ -975,7 +980,12 @@ export class SearchWidget {
         }
       });
 
-      this.results.appendChild(row);
+      fragment.appendChild(row);
+    }
+
+    this.results.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.results.scrollTop = scrollTop;
     }
   }
 
