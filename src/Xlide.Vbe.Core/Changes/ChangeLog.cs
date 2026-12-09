@@ -118,6 +118,7 @@ public sealed class ChangeLog
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
 
     private long _held;
+    private int _agedThrough;
     private int _number;
     private string _author = Unattributed;
     private string? _label;
@@ -430,32 +431,76 @@ public sealed class ChangeLog
     /// </summary>
     private void Age()
     {
-        var oldest = 0;
-        while (_held > LargestHeldBytes && oldest < _rounds.Count - 1)
+        if (_held <= LargestHeldBytes || _agedThrough >= _rounds.Count - 1)
         {
-            oldest++;
+            return;
+        }
 
-            var live = new HashSet<string>(StringComparer.Ordinal);
-            for (var at = oldest; at < _rounds.Count; at++)
+        // Count references across the still-live rounds and the open round once, then retire
+        // rounds forward from _agedThrough in O(R) total rather than rebuilding a HashSet per
+        // round from index 0 on every subsequent write.
+        var refs = new Dictionary<string, int>(StringComparer.Ordinal);
+        void Count(string? key)
+        {
+            if (key is { Length: > 0 })
             {
-                foreach (var entry in _rounds[at].Entries)
-                {
-                    if (entry.Before is { Length: > 0 } before) { live.Add(before); }
-                    if (entry.After is { Length: > 0 } after) { live.Add(after); }
-                }
+                refs[key] = refs.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        for (var at = _agedThrough; at < _rounds.Count; at++)
+        {
+            foreach (var entry in _rounds[at].Entries)
+            {
+                Count(entry.Before);
+                Count(entry.After);
+            }
+        }
+
+        foreach (var entry in _open.Values)
+        {
+            Count(entry.Before);
+            Count(entry.After);
+        }
+
+        void Release(string? key)
+        {
+            if (key is not { Length: > 0 } || !refs.TryGetValue(key, out var remaining))
+            {
+                return;
             }
 
-            foreach (var entry in _open.Values)
+            remaining--;
+            if (remaining > 0)
             {
-                if (entry.Before is { Length: > 0 } before) { live.Add(before); }
-                if (entry.After is { Length: > 0 } after) { live.Add(after); }
+                refs[key] = remaining;
+                return;
             }
 
-            foreach (var key in _texts.Keys.Where(key => !live.Contains(key)).ToList())
+            refs.Remove(key);
+            if (_texts.Remove(key, out var evicted))
             {
-                _held -= _texts[key].Length * 2L;
-                _texts.Remove(key);
+                _held -= evicted.Length * 2L;
             }
+        }
+
+        // Sweep any keys no longer referenced by any live or open round (for example intermediate
+        // texts superseded within a coalesced open round) before retiring closed rounds.
+        foreach (var key in _texts.Keys.Where(key => !refs.ContainsKey(key)).ToList())
+        {
+            _held -= _texts[key].Length * 2L;
+            _texts.Remove(key);
+        }
+
+        while (_held > LargestHeldBytes && _agedThrough < _rounds.Count - 1)
+        {
+            foreach (var entry in _rounds[_agedThrough].Entries)
+            {
+                Release(entry.Before);
+                Release(entry.After);
+            }
+
+            _agedThrough++;
         }
     }
 }
