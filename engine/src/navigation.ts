@@ -826,6 +826,10 @@ function leftAlone(
             continue;
         }
 
+        if (!module.source.toLowerCase().includes(wanted)) {
+            continue;
+        }
+
         const inCode = codePositions(module.source);
         const starts = lineStarts(module.source);
         const lines = module.source.split(LINE_BREAK);
@@ -1017,6 +1021,10 @@ function occurrencesOfTypeName(symbols: ProjectSymbols, name: string): LocationP
     const out: LocationPayload[] = [];
 
     for (const module of symbols.modules) {
+        if (!module.source.toLowerCase().includes(wanted)) {
+            continue;
+        }
+
         const lines = module.source.split(/\r\n|\n|\r/);
         for (let index = 0; index < lines.length; index++) {
             for (const at of identifierPositions(lines[index], wanted)) {

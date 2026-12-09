@@ -374,22 +374,38 @@ function requalified(
 
     const uses = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false);
     const byModule = new Map<string, { line: number; column: number }[]>();
+    const escapedModule = moduleName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Unicode-aware identifier boundary (matching VBA identifiers) compiled once outside the loops.
+    const qualifierRe = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedModule}(\\s*\\.\\s*)$`, 'iu');
+    const startsByModule = new Map<string, number[]>();
+
+    const textFor = (named: string): string | undefined => {
+        const lower = named.toLowerCase();
+        if (lower === moduleName.toLowerCase()) { return source; }
+        if (lower === targetName.toLowerCase()) { return targetSource; }
+        return symbols.byModule.get(lower)?.source;
+    };
+
+    const startsFor = (named: string, text: string): number[] => {
+        const key = named.toLowerCase();
+        let starts = startsByModule.get(key);
+        if (starts === undefined) {
+            starts = lineStarts(text);
+            startsByModule.set(key, starts);
+        }
+        return starts;
+    };
 
     for (const use of uses) {
-        const held = symbols.byModule.get(use.module.toLowerCase());
-        const text = use.module.toLowerCase() === moduleName.toLowerCase()
-            ? source
-            : use.module.toLowerCase() === targetName.toLowerCase()
-                ? targetSource
-                : held?.source;
+        const text = textFor(use.module);
         if (text === undefined) {
             continue;
         }
 
-        const starts = lineStarts(text);
+        const starts = startsFor(use.module, text);
         const at = (starts[use.line - 1] as number) + use.column - 1;
         const before = text.slice(Math.max(0, at - moduleName.length - 8), at);
-        if (!new RegExp(`\\b${moduleName.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\s*\\.\\s*$`, 'iu').test(before)) {
+        if (!qualifierRe.test(before)) {
             continue;
         }
 
@@ -402,13 +418,12 @@ function requalified(
     let count = 0;
 
     for (const [named, rows] of byModule) {
-        const held = symbols.byModule.get(named.toLowerCase());
-        const text = named.toLowerCase() === moduleName.toLowerCase() ? source : held?.source;
+        const text = textFor(named);
         if (text === undefined) {
             continue;
         }
 
-        const starts = lineStarts(text);
+        const starts = startsFor(named, text);
         const edits = rows
             .map((row) => (starts[row.line - 1] as number) + row.column - 1)
             .sort((a, b) => b - a);
@@ -417,8 +432,7 @@ function requalified(
         for (const at of edits) {
             // Back from the name, over the dot and any space, to the module's own name.
             const before = rewritten.slice(0, at);
-            const qualifier = new RegExp(`\\b${moduleName.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}(\\s*\\.\\s*)$`, 'iu')
-                .exec(before);
+            const qualifier = qualifierRe.exec(before);
             if (!qualifier) {
                 continue;
             }

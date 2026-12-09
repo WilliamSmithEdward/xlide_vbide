@@ -165,23 +165,8 @@ internal sealed class GitClient
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"{ProductIdentity.GitFileName} did not start");
 
-        if (standardInput is not null)
-        {
-            try
-            {
-                await process.StandardInput.BaseStream.WriteAsync(standardInput).ConfigureAwait(false);
-            }
-            catch (IOException)
-            {
-                // Git exited before reading its input; its exit code and stderr say why.
-            }
-
-            process.StandardInput.Close();
-        }
-
-        // BOTH STREAMS AT ONCE, or a child that fills the one nobody is reading blocks forever on
-        // the other. Stdout is read as bytes: cat-file's sizes count bytes, and a string cannot
-        // be walked by them.
+        // Drain stdout and stderr BEFORE writing stdin so a child that fills either output pipe
+        // while reading stdin cannot deadlock against WriteAsync.
         var stdoutTask = ReadAllAsync(process.StandardOutput.BaseStream);
         var stderrTask = process.StandardError.ReadToEndAsync();
 
@@ -190,6 +175,20 @@ internal sealed class GitClient
         {
             try
             {
+                if (standardInput is not null)
+                {
+                    try
+                    {
+                        await process.StandardInput.BaseStream.WriteAsync(standardInput, timeout.Token).ConfigureAwait(false);
+                    }
+                    catch (IOException)
+                    {
+                        // Git exited before reading its input; its exit code and stderr say why.
+                    }
+
+                    process.StandardInput.Close();
+                }
+
                 await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)

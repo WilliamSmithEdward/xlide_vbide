@@ -19,7 +19,9 @@ function pipePathFrom(argv: readonly string[]): string {
 }
 
 function respond(socket: net.Socket, response: JsonRpcResponse): void {
-    socket.write(`${JSON.stringify(response)}\n`);
+    if (!socket.destroyed && socket.writable) {
+        socket.write(`${JSON.stringify(response)}\n`);
+    }
 }
 
 function serve(socket: net.Socket, onShutdown: () => void): void {
@@ -43,16 +45,21 @@ function serve(socket: net.Socket, onShutdown: () => void): void {
     socket.on('data', (chunk) => {
         buffer += decoder.write(chunk);
 
-        // One message per line. A partial line is kept until its newline arrives.
-        let newline = buffer.indexOf('\n');
+        // One message per line. Advance a cursor and slice once after the loop to avoid O(N^2)
+        // repeated buffer copies when a burst of requests arrives in one chunk.
+        let start = 0;
+        let newline = buffer.indexOf('\n', start);
         while (newline >= 0) {
-            const line = buffer.slice(0, newline).trim();
-            buffer = buffer.slice(newline + 1);
-            newline = buffer.indexOf('\n');
+            const line = buffer.slice(start, newline).trim();
+            start = newline + 1;
+            newline = buffer.indexOf('\n', start);
 
             if (line.length > 0) {
                 handleLine(socket, dispatcher, line);
             }
+        }
+        if (start > 0) {
+            buffer = buffer.slice(start);
         }
 
         if (dispatcher.shuttingDown) {

@@ -429,7 +429,7 @@ internal sealed class ApiServer : IDisposable
             var read = stream.Read(bodyBytes, bodyHeld, contentLength - bodyHeld);
             if (read <= 0)
             {
-                break;
+                return null;
             }
 
             bodyHeld += read;

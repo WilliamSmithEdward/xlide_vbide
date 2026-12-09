@@ -131,7 +131,7 @@ function scanTo(text: string): { stack: string[]; inTag: string | null; tagText:
     }
 
     if (text.startsWith("<!--", open)) {
-      const end = text.indexOf("-->", open);
+      const end = text.indexOf("-->", open + 4);
       if (end < 0) {
         return { stack, inTag: null, tagText: "" };
       }

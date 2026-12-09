@@ -904,9 +904,21 @@ export class Dispatcher {
             }
         }
 
-        for (const key of this.semanticMemo.keys()) {
+        for (const key of [...this.semanticMemo.keys()]) {
             if (key.startsWith(prefix)) {
                 this.semanticMemo.delete(key);
+            }
+        }
+
+        for (const key of [...this.outlineMemo.keys()]) {
+            if (key.startsWith(prefix)) {
+                this.outlineMemo.delete(key);
+            }
+        }
+
+        for (const key of [...this.liveSources.keys()]) {
+            if (key.startsWith(prefix)) {
+                this.liveSources.delete(key);
             }
         }
 
