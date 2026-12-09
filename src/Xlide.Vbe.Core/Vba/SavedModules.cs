@@ -555,7 +555,13 @@ public sealed class SavedModules
         at += 6 + 2;
         if (at + 6 <= dir.Length && BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(at)) == ProjectCookie)
         {
-            at += 6 + (int)BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
+            var cookieSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
+            if (cookieSize > (uint)(dir.Length - at - 6))
+            {
+                yield break;
+            }
+
+            at += 6 + (int)cookieSize;
         }
 
         string? name = null;
@@ -638,7 +644,13 @@ public sealed class SavedModules
                 continue;
             }
 
-            var first = cookie + 6 + (int)BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(cookie + 2));
+            var cookieSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(cookie + 2));
+            if (cookieSize > (uint)(dir.Length - cookie - 6))
+            {
+                continue;
+            }
+
+            var first = cookie + 6 + (int)cookieSize;
             if (first + 6 > dir.Length
                 || BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(first)) != ModuleName)
             {
