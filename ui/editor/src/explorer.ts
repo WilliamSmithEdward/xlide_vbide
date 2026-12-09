@@ -571,6 +571,7 @@ export class Explorer {
 
     this.projectsKey = key;
     this.projects = projects;
+    this.folderTreeCache.clear();
 
     // Outlines for modules that no longer exist go. The rest stay as shown until their refresh
     // lands, so an unfolded list is replaced, never blanked.
@@ -617,6 +618,10 @@ export class Explorer {
 
   /** The last projects payload applied, so an identical republish is a no-op. */
   private projectsKey = "";
+
+  /** Cached folder trees per project, invalidated whenever projects or explorerSort change. */
+  private folderTreeCache = new Map<string, FolderNode<ExplorerComponent>>();
+  private folderTreeCacheSort: ExplorerSort = currentSettings().explorerSort;
 
   setActive(name: string | null, project?: string): void {
     // The tree follows the module being edited - but only when it genuinely changed. The host
@@ -996,20 +1001,33 @@ export class Explorer {
    * '@Folder annotations use those paths; projects without any annotations group by component kind. */
   private folderTreeOf(project: ExplorerProject): FolderNode<ExplorerComponent> {
     const sort = currentSettings().explorerSort;
-    const order = moduleOrder(sort);
-    if (this.hasExplicitFolders(project)) {
-      return buildFolderTree(project.components, order);
+    if (this.folderTreeCacheSort !== sort) {
+      this.folderTreeCache.clear();
+      this.folderTreeCacheSort = sort;
     }
 
-    const grouped = buildFolderTree(
-      project.components.map((component) => ({ ...component, folder: kindFolderName(component.kind) })),
-      order,
-    );
-    if (sort !== "name") {
-      grouped.folders.sort((a, b) => kindFolderOrder(a.name) - kindFolderOrder(b.name)
-        || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    const cached = this.folderTreeCache.get(project.name);
+    if (cached) {
+      return cached;
     }
-    return grouped;
+
+    const order = moduleOrder(sort);
+    let tree: FolderNode<ExplorerComponent>;
+    if (this.hasExplicitFolders(project)) {
+      tree = buildFolderTree(project.components, order);
+    } else {
+      tree = buildFolderTree(
+        project.components.map((component) => ({ ...component, folder: kindFolderName(component.kind) })),
+        order,
+      );
+      if (sort !== "name") {
+        tree.folders.sort((a, b) => kindFolderOrder(a.name) - kindFolderOrder(b.name)
+          || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      }
+    }
+
+    this.folderTreeCache.set(project.name, tree);
+    return tree;
   }
 
   private paintViewTabs(): void {

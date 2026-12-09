@@ -283,6 +283,10 @@ export class Shell {
   private propertiesComponent = "";
   private propertiesKind = "";
   private properties: ShellProperty[] = [];
+  /** Serialized snapshot of the last rendered Properties panel so identical republishes skip DOM teardown. */
+  private propertiesKey = "";
+  /** The component name last painted in the Properties panel, to preserve scrollTop across edits. */
+  private propertiesPaintedComponent = "";
 
   /** Bumped every time the HOST republishes the panel. See setProperties. */
   private propertiesRound = 0;
@@ -345,6 +349,7 @@ export class Shell {
     onColourPickerClosed(() => {
       if (this.propertiesDeferred) {
         this.propertiesDeferred = false;
+        this.propertiesKey = JSON.stringify([this.propertiesComponent, this.propertiesKind, this.properties]);
         this.paintProperties(this.propertiesComponent);
       }
     });
@@ -764,6 +769,12 @@ export class Shell {
       return;
     }
 
+    const nextKey = JSON.stringify([component, kind, properties]);
+    if (nextKey === this.propertiesKey && this.pendingRename !== component) {
+      return;
+    }
+
+    this.propertiesKey = nextKey;
     this.paintProperties(component);
   }
 
@@ -788,13 +799,18 @@ export class Shell {
   }
 
   private renderProperties(): void {
+    // Preserve scroll position when republishing the same component (for example after editing a
+    // property near the bottom of a 40+ row control), and reset to top when switching objects.
+    const sameComponent = this.propertiesComponent !== "" && this.propertiesComponent === this.propertiesPaintedComponent;
+    const scrollTop = sameComponent ? this.propertiesList.scrollTop : 0;
+    this.propertiesPaintedComponent = this.propertiesComponent;
+
     // A picker belongs to a row that is about to be replaced; the host republishes on every
     // edit, so leaving one open would leave it anchored to an element nothing owns. A DEFERRED
     // republish never reaches here with one open - setProperties holds it - so this close only
     // fires for direct renders, where the selection itself moved.
     closeColourPicker();
     this.optionListClosers.length = 0;
-    this.propertiesList.replaceChildren();
 
     // The object header, naming the selection and its class the way the editor's own window does.
     // With nothing selected it says so: the header cannot be hidden, because the docks own that
@@ -814,10 +830,11 @@ export class Shell {
       empty.textContent = this.propertiesComponent
         ? "No properties to show."
         : "Select a component in the explorer, or a control on a form.";
-      this.propertiesList.appendChild(empty);
+      this.propertiesList.replaceChildren(empty);
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     for (const property of this.properties) {
       const row = document.createElement("div");
       row.className = "prop-row";
@@ -837,7 +854,7 @@ export class Shell {
       // shows it where there are pixels to show, and offers the two gestures a picture has.
       if (property.picture) {
         row.appendChild(this.pictureCell(property));
-        this.propertiesList.appendChild(row);
+        fragment.appendChild(row);
         continue;
       }
 
@@ -889,7 +906,7 @@ export class Shell {
           input.addEventListener("blur", () => this.commitProperty(property, input));
 
           row.appendChild(cell);
-          this.propertiesList.appendChild(row);
+          fragment.appendChild(row);
           continue;
         }
 
@@ -916,7 +933,12 @@ export class Shell {
         row.appendChild(value);
       }
 
-      this.propertiesList.appendChild(row);
+      fragment.appendChild(row);
+    }
+
+    this.propertiesList.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.propertiesList.scrollTop = scrollTop;
     }
   }
 

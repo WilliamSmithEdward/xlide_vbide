@@ -5388,7 +5388,7 @@ internal sealed partial class AddInSession : IDisposable
             var candidateNames = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var name in PropertyTypes.PropertyNames(control))
+            foreach (var name in _propertyTypes.NamesOf(control))
             {
                 if (seen.Add(name))
                 {

@@ -1669,6 +1669,23 @@ internal static partial class FormDesignService
             return "flag";
         }
 
+        if (variant is System.Runtime.InteropServices.VarEnum.VT_NULL or System.Runtime.InteropServices.VarEnum.VT_EMPTY)
+        {
+            if (bool.TryParse(value, out _))
+            {
+                return "flag";
+            }
+
+            if (double.TryParse(
+                value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out _))
+            {
+                return "number";
+            }
+
+            return "text";
+        }
+
         if (double.TryParse(
             value, System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out _))
@@ -1693,7 +1710,19 @@ internal static partial class FormDesignService
             return "member";
         }
 
-        return "colour";
+        try
+        {
+            if (Library.Of(target).TryGetValue(property, out var shape) && shape.Colour)
+            {
+                return "colour";
+            }
+        }
+        catch
+        {
+            // Fall through to colour-spelling check when no type library is available.
+        }
+
+        return SystemColours.Unspell(value) is not null ? "colour" : "text";
     }
 
     /// <summary>The number an enum member's NAME stands for on this property, or null when the
