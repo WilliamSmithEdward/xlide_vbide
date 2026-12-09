@@ -757,7 +757,7 @@ public static class FormMarkup
 
             if (text.AsSpan(open).StartsWith("<!--"))
             {
-                var end = text.IndexOf("-->", open, StringComparison.Ordinal);
+                var end = text.IndexOf("-->", open + 4, StringComparison.Ordinal);
                 if (end < 0)
                 {
                     throw new FormMarkupException(line, "a comment opens and never closes");

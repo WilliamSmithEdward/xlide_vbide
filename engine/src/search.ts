@@ -138,19 +138,28 @@ function matchModules(
         // One line ending, so an offset is a line and a column by counting `\n`, and `$` sits
         // where a line ends. The host turns the positions back into lines of the module.
         const text = entry.source.replace(/\r\n?/g, '\n');
-        const lineStarts = [0];
-        for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) {
-            lineStarts.push(at + 1);
-        }
+
+        // Built lazily on the first match so non-matching modules never scan all newlines.
+        let lineStarts: number[] | undefined;
+        const starts = (): number[] => {
+            if (lineStarts === undefined) {
+                lineStarts = [0];
+                for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) {
+                    lineStarts.push(at + 1);
+                }
+            }
+            return lineStarts;
+        };
 
         // The last line start at or before the offset, by bisection: a module of 60,000 lines
         // with a match on most of them would otherwise walk the list once a match.
         const lineOf = (offset: number): number => {
+            const list = starts();
             let low = 0;
-            let high = lineStarts.length - 1;
+            let high = list.length - 1;
             while (low < high) {
                 const middle = (low + high + 1) >> 1;
-                if ((lineStarts[middle] ?? 0) <= offset) { low = middle; } else { high = middle - 1; }
+                if ((list[middle] ?? 0) <= offset) { low = middle; } else { high = middle - 1; }
             }
             return low;
         };
@@ -175,10 +184,11 @@ function matchModules(
                 }
             }
 
+            const list = starts();
             const line = lineOf(start);
             const endLine = lineOf(end);
-            const lineStart = lineStarts[line] ?? 0;
-            const nextStart = lineStarts[line + 1];
+            const lineStart = list[line] ?? 0;
+            const nextStart = list[line + 1];
             const lineText = text.slice(lineStart, nextStart === undefined ? text.length : nextStart - 1);
 
             matches.push({
@@ -190,7 +200,7 @@ function matchModules(
                 length: Math.min(end, lineStart + lineText.length) - start,
                 preview: lineText.length > 200 ? lineText.slice(0, 200) : lineText,
                 endLine: endLine + 1,
-                endColumn: end - (lineStarts[endLine] ?? 0) + 1,
+                endColumn: end - (list[endLine] ?? 0) + 1,
                 matched: found[0],
                 ...(params.replacement === undefined
                     ? {}
