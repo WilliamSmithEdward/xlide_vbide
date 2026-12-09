@@ -1224,6 +1224,9 @@ export class Shell {
     this.handlers.editProperty(this.propertiesComponent, property.name, input.value);
   }
 
+  /** Maximum lines retained in the Immediate log so heavy Debug.Print loops stay bounded. */
+  private static readonly MAX_IMMEDIATE_LINES = 2000;
+
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
     const line = document.createElement("div");
@@ -1231,6 +1234,9 @@ export class Shell {
     line.textContent = text;
 
     this.immediateLog.appendChild(line);
+    while (this.immediateLog.childElementCount > Shell.MAX_IMMEDIATE_LINES) {
+      this.immediateLog.firstElementChild?.remove();
+    }
 
     // Kept at the bottom, because the newest line is the answer to what was just asked.
     this.immediateLog.scrollTop = this.immediateLog.scrollHeight;
@@ -1278,9 +1284,9 @@ export class Shell {
 
     // Expanding a row by key redraws every row, and the twisty that was pressed is a new element:
     // the focus went to the page. It goes back to the twisty of the same row.
+    const scrollTop = stopped ? this.localsTable.scrollTop : 0;
     const at = document.activeElement;
     const focused = at instanceof HTMLElement && this.localsTable.contains(at) ? at.dataset.local ?? null : null;
-    this.localsTable.replaceChildren();
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -1288,10 +1294,11 @@ export class Shell {
       empty.textContent = stopped
         ? "No variables to show."
         : "Not stopped. Variables appear here in break mode.";
-      this.localsTable.appendChild(empty);
+      this.localsTable.replaceChildren(empty);
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row locals-header";
     header.setAttribute("role", "row");
@@ -1301,7 +1308,7 @@ export class Shell {
       cell.textContent = title;
       header.appendChild(cell);
     }
-    this.localsTable.appendChild(header);
+    fragment.appendChild(header);
 
     for (const [index, row] of rows.entries()) {
       const line = document.createElement("div");
@@ -1341,7 +1348,12 @@ export class Shell {
         line.appendChild(cell);
       }
 
-      this.localsTable.appendChild(line);
+      fragment.appendChild(line);
+    }
+
+    this.localsTable.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.localsTable.scrollTop = scrollTop;
     }
 
     if (focused !== null) {
@@ -1374,7 +1386,7 @@ export class Shell {
    * means no watches are set.
    */
   setWatches(stopped: boolean, rows: { expression: string; value: string; kind: string; context: string }[]): void {
-    this.watchTable.replaceChildren();
+    const scrollTop = stopped ? this.watchTable.scrollTop : 0;
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -1382,10 +1394,11 @@ export class Shell {
       empty.textContent = stopped
         ? "No watches. Add one from the Debug menu."
         : "Not stopped. Watches report here in break mode.";
-      this.watchTable.appendChild(empty);
+      this.watchTable.replaceChildren(empty);
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     const header = document.createElement("div");
     header.className = "locals-row watch-row locals-header";
     header.setAttribute("role", "row");
@@ -1395,7 +1408,7 @@ export class Shell {
       cell.textContent = title;
       header.appendChild(cell);
     }
-    this.watchTable.appendChild(header);
+    fragment.appendChild(header);
 
     for (const row of rows) {
       const line = document.createElement("div");
@@ -1410,7 +1423,12 @@ export class Shell {
         line.appendChild(cell);
       }
 
-      this.watchTable.appendChild(line);
+      fragment.appendChild(line);
+    }
+
+    this.watchTable.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.watchTable.scrollTop = scrollTop;
     }
   }
 
@@ -2112,7 +2130,7 @@ export class Shell {
       }
     }
 
-    this.panelList.replaceChildren();
+    const scrollTop = this.panelList.scrollTop;
 
     // Worst first, then by where they are, so the order does not depend on which module the
     // engine happened to analyse first. Severities the developer pressed out stay out of the
@@ -2131,7 +2149,7 @@ export class Shell {
     this.setProblemsTabBadge(sorted.length);
 
     if (sorted.length === 0) {
-      this.panelList.appendChild(this.emptyPanel(inScope.length));
+      this.panelList.replaceChildren(this.emptyPanel(inScope.length));
       this.publishProblemCounts();
       return;
     }
@@ -2143,6 +2161,7 @@ export class Shell {
     // rows - they narrow the scope, which the two selects above are for - so the pane draws
     // the worst of them and says plainly how many it is not drawing.
     const drawn = sorted.slice(0, PROBLEMS_DRAWN_AT_MOST);
+    const fragment = document.createDocumentFragment();
 
     for (const finding of drawn) {
       const collides = (findingHomes.get(finding.module.toLowerCase())?.size ?? 0) > 1;
@@ -2178,7 +2197,7 @@ export class Shell {
 
       body.append(message, where);
       row.append(mark, body);
-      this.panelList.appendChild(row);
+      fragment.appendChild(row);
     }
 
     if (sorted.length > drawn.length) {
@@ -2186,7 +2205,12 @@ export class Shell {
       more.className = "panel-more";
       more.textContent = `${sorted.length.toLocaleString()} problems here. `
         + `Showing the first ${drawn.length.toLocaleString()} - narrow by file or module to see the rest.`;
-      this.panelList.appendChild(more);
+      fragment.appendChild(more);
+    }
+
+    this.panelList.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      this.panelList.scrollTop = scrollTop;
     }
 
     this.publishProblemCounts();
