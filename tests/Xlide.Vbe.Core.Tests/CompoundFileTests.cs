@@ -109,4 +109,33 @@ public class CompoundFileTests
         Assert.True(read.Length <= bytes.Length);
         Assert.Equal(Pattern(2, 10000), read.AsSpan(0, 10000).ToArray());
     }
+
+    [Fact]
+    public void ADirectoryTreeCycleTerminatesPromptly()
+    {
+        // Point the first child entry's Left and Right pointers at itself: without a visited
+        // guard, a depth-64 walk would fan out to 2^64 calls.
+        var bytes = Fixture("Version4Storage.cfb");
+        var directory = 2 * 4096;
+        var rootChild = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(directory + 76));
+        var entryAt = directory + ((int)rootChild * 128);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(entryAt + 68), rootChild);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(entryAt + 72), rootChild);
+
+        var cfb = CompoundFile.TryRead(bytes);
+        Assert.NotNull(cfb);
+    }
+
+    [Fact]
+    public void AnOddOrTinyDirectoryNameLengthIsSkippedSafely()
+    {
+        var bytes = Fixture("Version4Storage.cfb");
+        var directory = 2 * 4096;
+        var rootChild = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(directory + 76));
+        var entryAt = directory + ((int)rootChild * 128);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(entryAt + 64), 1);
+
+        var cfb = CompoundFile.TryRead(bytes);
+        Assert.NotNull(cfb);
+    }
 }

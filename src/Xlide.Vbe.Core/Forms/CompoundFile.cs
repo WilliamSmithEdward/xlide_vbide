@@ -122,12 +122,13 @@ public sealed class CompoundFile
         {
             var at = i * 128;
             var nameLength = BinaryPrimitives.ReadUInt16LittleEndian(directory.AsSpan(at + 64));
-            if (nameLength is 0 or > 64)
+            if (nameLength is < 2 or > 64 || (nameLength & 1) != 0)
             {
                 found.Add(default);
                 continue;
             }
 
+            var rawSize = BinaryPrimitives.ReadUInt64LittleEndian(directory.AsSpan(at + 120));
             found.Add(new DirEntry(
                 System.Text.Encoding.Unicode.GetString(directory, at, nameLength - 2),
                 directory[at + 66],
@@ -135,7 +136,7 @@ public sealed class CompoundFile
                 BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 72)),
                 BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 76)),
                 BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 116)),
-                (int)BinaryPrimitives.ReadUInt64LittleEndian(directory.AsSpan(at + 120))));
+                (int)Math.Min(rawSize, int.MaxValue)));
         }
 
         // Small streams are cut out of the mini stream, which hangs off the root entry.
@@ -148,7 +149,7 @@ public sealed class CompoundFile
             miniFat[i] = BinaryPrimitives.ReadUInt32LittleEndian(miniFatBytes.AsSpan(i * 4));
         }
 
-        Walk(found, root.Child, string.Empty, 0);
+        Walk(found, root.Child, string.Empty, 0, new HashSet<uint>());
     }
 
     private readonly record struct DirEntry(
@@ -192,9 +193,10 @@ public sealed class CompoundFile
 
         // A small stream lives in the mini stream, so it is no longer than the mini stream.
         var whole = new byte[Math.Min(entry.Size, miniStream.Length)];
+        var seen = new HashSet<uint>();
         var sector = entry.Start;
         var written = 0;
-        for (var n = 0; n < MostSectors && written < whole.Length && sector != EndOfChain && sector != FreeSector; n++)
+        for (var n = 0; n < MostSectors && written < whole.Length && sector != EndOfChain && sector != FreeSector && seen.Add(sector); n++)
         {
             var from = (long)sector * miniSize;
             if (from >= miniStream.Length)
@@ -279,13 +281,13 @@ public sealed class CompoundFile
     }
 
     /// <summary>
-    /// Paths, by walking the red-black sibling trees under each storage. Depth is bounded because
-    /// a cycle in the tree of a damaged file would otherwise recurse until the stack gives out,
-    /// and a form nests containers a handful deep at most.
+    /// Paths, by walking the red-black sibling trees under each storage. Both depth and visited
+    /// indices are bounded: depth guards the stack, and visited guards against cycles or shared
+    /// DAG nodes that would otherwise fan out exponentially (2^64 calls) on a damaged file.
     /// </summary>
-    private void Walk(List<DirEntry> found, uint index, string prefix, int depth)
+    private void Walk(List<DirEntry> found, uint index, string prefix, int depth, HashSet<uint> visited)
     {
-        if (index == FreeSector || index >= found.Count || depth > 64)
+        if (index == FreeSector || index >= found.Count || depth > 64 || !visited.Add(index))
         {
             return;
         }
@@ -296,15 +298,15 @@ public sealed class CompoundFile
             return;
         }
 
-        Walk(found, entry.Left, prefix, depth + 1);
+        Walk(found, entry.Left, prefix, depth + 1, visited);
 
         var path = $"{prefix}/{entry.Name}";
         Paths[path] = new Entry(entry.Type, entry.Start, entry.Size);
         if (entry.Type == StorageType)
         {
-            Walk(found, entry.Child, path, depth + 1);
+            Walk(found, entry.Child, path, depth + 1, visited);
         }
 
-        Walk(found, entry.Right, prefix, depth + 1);
+        Walk(found, entry.Right, prefix, depth + 1, visited);
     }
 }
