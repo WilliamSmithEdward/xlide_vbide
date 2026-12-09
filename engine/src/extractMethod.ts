@@ -362,7 +362,7 @@ function crossings(
     // A jump whose landing place is not coming with it, and a landing place jumped to from
     // outside: both leave one half of the pair unable to see the other.
     const labelsInside = new Set(labelsOf(body).map((label) => label.toLowerCase()));
-    for (const match of body.matchAll(/\b(?:GoTo|GoSub)\s+([A-Za-z_][\w]*|\d+)/gi)) {
+    for (const match of body.matchAll(/\b(?:GoTo|GoSub)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
         const target = (match[1] as string).toLowerCase();
         if (target !== '0' && !labelsInside.has(target)) {
             return `The selection jumps to '${match[1]}', which is outside it. Select the label too, or leave the jump behind.`;
@@ -372,7 +372,7 @@ function crossings(
     if (labelsInside.size > 0) {
         const outside = stripComments(source.slice(0, starts[startLine - 1] as number))
             + stripComments(source.slice(endLine < starts.length ? (starts[endLine] as number) : source.length));
-        for (const match of outside.matchAll(/\b(?:GoTo|GoSub|Resume)\s+([A-Za-z_][\w]*|\d+)/gi)) {
+        for (const match of outside.matchAll(/\b(?:GoTo|GoSub|Resume)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
             if (labelsInside.has((match[1] as string).toLowerCase())) {
                 return `'${match[1]}' is jumped to from outside the selection, so its label has to stay where it is.`;
             }
@@ -401,14 +401,14 @@ function blockName(kind: string): string {
  * every `Sheet1.Cells` in the selection would read as one.
  */
 function hasLeadingDot(text: string): boolean {
-    return /(^|[\s(,=+\-*/&<>^\\:])\.[A-Za-z_]/m.test(text);
+    return /(^|[\s(,=+\-*/&<>^\\:])\.[\p{L}_]/mu.test(text);
 }
 
 /** Line labels: `Fail:` and `10` at the head of a line, the two things a GoTo can name. */
 function labelsOf(text: string): string[] {
     const found: string[] = [];
     for (const line of splitLines(text)) {
-        const match = /^[ \t]*([A-Za-z_][\w]*|\d+):/.exec(line);
+        const match = /^[ \t]*([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+):/u.exec(line);
         if (match) {
             found.push(match[1] as string);
         }
