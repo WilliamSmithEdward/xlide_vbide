@@ -17,15 +17,19 @@ internal static class DeclarationSyntax
         @"^\s*(?:(?:public|private|friend)\s+)?(?:static\s+)?(?:sub|function|property\s+(?:get|let|set))\s+(?<name>\p{L}[\p{L}\p{N}_]*)",
         Options);
 
+    /// <summary>An API Declare Sub/Function in the declarations section, with its name in <c>name</c>.</summary>
+    public static readonly Regex DeclareHeader = new(
+        @"^\s*(?:(?:public|private)\s+)?declare\s+(?:ptrsafe\s+)?(?:sub|function)\s+(?<name>\p{L}[\p{L}\p{N}_]*)\b",
+        Options);
+
     /// <summary>
-    /// A module-level variable, with its name in <c>name</c>: Dim, Private, Public or Global,
-    /// WithEvents or not, an array or not. Const, Type, Enum, Declare and Event open with the same
-    /// keywords and are not variables - none of them carries a VB_VarDescription - so the word
-    /// after the visibility is checked before it is taken for a name; without that check an
-    /// annotation above <c>Private Const Limit = 9</c> bound to a variable called Const.
+    /// A module-level variable or constant, with its name in <c>name</c>: Const (with or without
+    /// Private/Public/Global), or Dim, Private, Public or Global, WithEvents or not, an array or
+    /// not. Type, Enum, Declare and Event open with the same keywords and do not carry a
+    /// VB_VarDescription, so they are excluded before taking a name.
     /// </summary>
     public static readonly Regex VariableDeclaration = new(
-        @"^\s*(?:dim|private|public|global)\s+(?:withevents\s+)?(?!(?:const|type|enum|declare|event|withevents|sub|function|property|static)\b)(?<name>\p{L}[\p{L}\p{N}_]*)\b",
+        @"^\s*(?:(?:(?:private|public|global)\s+)?const\s+|(?:dim|private|public|global)\s+(?:withevents\s+)?(?!(?:const|type|enum|declare|event|withevents|sub|function|property|static)\b))(?<name>\p{L}[\p{L}\p{N}_]*)\b",
         Options);
 
     /// <summary>

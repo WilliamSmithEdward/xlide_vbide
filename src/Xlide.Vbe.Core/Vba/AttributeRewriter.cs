@@ -31,6 +31,7 @@ public static class AttributeRewriter
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     private static readonly Regex ProcedureHeader = DeclarationSyntax.ProcedureHeader;
+    private static readonly Regex DeclareHeader = DeclarationSyntax.DeclareHeader;
     private static readonly Regex VariableDeclaration = DeclarationSyntax.VariableDeclaration;
 
     private static readonly Regex OwnedAttribute = new(
@@ -143,7 +144,12 @@ public static class AttributeRewriter
         var lines = source.Split('\n');
         for (var at = 0; at < Math.Min(lines.Length, targetLine - 1); at++)
         {
-            var header = ProcedureHeader.Match(lines[at].TrimEnd('\r'));
+            var trimmed = lines[at].TrimEnd('\r');
+            var header = ProcedureHeader.Match(trimmed);
+            if (!header.Success)
+            {
+                header = DeclareHeader.Match(trimmed);
+            }
             if (header.Success && string.Equals(header.Groups["name"].Value, target, StringComparison.OrdinalIgnoreCase))
             {
                 seen++;
@@ -256,6 +262,10 @@ public static class AttributeRewriter
             for (var at = HeaderEnd(); at < lines.Count; at++)
             {
                 var match = ProcedureHeader.Match(lines[at]);
+                if (!match.Success)
+                {
+                    match = DeclareHeader.Match(lines[at]);
+                }
                 if (!match.Success || !match.Groups["name"].Value.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;

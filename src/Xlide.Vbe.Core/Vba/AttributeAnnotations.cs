@@ -87,6 +87,8 @@ public static class AttributeAnnotations
 
     private static readonly Regex ProcedureHeader = DeclarationSyntax.ProcedureHeader;
 
+    private static readonly Regex DeclareHeader = DeclarationSyntax.DeclareHeader;
+
     private static readonly Regex VariableDeclaration = DeclarationSyntax.VariableDeclaration;
 
     /// <summary>The annotations of a module's code, with the problems found on the way.</summary>
@@ -201,6 +203,13 @@ public static class AttributeAnnotations
 
             if (inDeclarations && pending.Count > 0)
             {
+                var declared = DeclareHeader.Match(line);
+                if (declared.Success)
+                {
+                    BindToProcedure(declared.Groups["name"].Value, number);
+                    continue;
+                }
+
                 var variable = VariableDeclaration.Match(line);
                 if (variable.Success)
                 {
@@ -213,7 +222,7 @@ public static class AttributeAnnotations
             {
                 foreach (var (kind, at2, _) in pending)
                 {
-                    problems.Add(new AnnotationProblem(at2, $"{Spelled(kind)} is above a line that is not a {(kind == AnnotationKind.VariableDescription ? "module-level variable" : "procedure")}, so there is nothing to bind it to."));
+                    problems.Add(new AnnotationProblem(at2, $"{Spelled(kind)} is above a line that is not a {(kind == AnnotationKind.VariableDescription ? "module-level variable or constant" : "procedure")}, so there is nothing to bind it to."));
                 }
                 pending.Clear();
             }

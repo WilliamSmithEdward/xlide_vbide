@@ -383,4 +383,45 @@ public class AttributeRewriteTests
         var removed = AttributeRewriter.Remove(duplicated, AnnotationKind.Description, "Value", occurrence: 0);
         Assert.DoesNotContain("VB_Description", removed.Text);
     }
+
+    [Fact]
+    public void ConstDeclareAndUserFormAnnotationsRewriteCleanly()
+    {
+        var basCode = Lines(
+            "Option Explicit",
+            "'@VariableDescription \"Default language.\"",
+            "Private Const LANG_NEUTRAL As Long = &H0",
+            "'@Description \"Starts GDI+.\"",
+            "'#Remarks \"Win32 API\"",
+            "Private Declare PtrSafe Function GdiplusStartup Lib \"gdiplus\" (token As LongPtr) As Long",
+            "");
+        var basExport = "Attribute VB_Name = \"WinApi\"" + Crlf + basCode;
+
+        var basResult = AttributeRewriter.Apply(basExport, AttributeAnnotations.Read(basCode));
+        Assert.Empty(basResult.Skipped);
+        Assert.Contains("Private Const LANG_NEUTRAL As Long = &H0" + Crlf + "Attribute LANG_NEUTRAL.VB_VarDescription = \"Default language.\"", basResult.Text);
+        Assert.Contains("Private Declare PtrSafe Function GdiplusStartup Lib \"gdiplus\" (token As LongPtr) As Long" + Crlf + "Attribute GdiplusStartup.VB_Description = \"Starts GDI+.\"", basResult.Text);
+
+        var frmCode = Lines(
+            "'@ModuleDescription \"About dialog.\"",
+            "Option Explicit",
+            "'@Description \"Init form.\"",
+            "Private Sub UserForm_Initialize()",
+            "End Sub",
+            "");
+        var frmExport = Lines(
+            "VERSION 5.00",
+            "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} AboutDialog",
+            "   OleObjectBlob   =   \"AboutDialog.frx\":0000",
+            "End",
+            "Attribute VB_Name = \"AboutDialog\"",
+            "Attribute VB_PredeclaredId = True",
+            "Attribute VB_Exposed = False") + Crlf + frmCode;
+
+        var frmResult = AttributeRewriter.Apply(frmExport, AttributeAnnotations.Read(frmCode));
+        Assert.Empty(frmResult.Skipped);
+        Assert.Contains("OleObjectBlob   =   \"AboutDialog.frx\":0000", frmResult.Text);
+        Assert.Contains("Attribute VB_Exposed = False" + Crlf + "Attribute VB_Description = \"About dialog.\"", frmResult.Text);
+        Assert.Contains("Private Sub UserForm_Initialize()" + Crlf + "Attribute UserForm_Initialize.VB_Description = \"Init form.\"", frmResult.Text);
+    }
 }

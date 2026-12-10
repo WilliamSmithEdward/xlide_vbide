@@ -102,15 +102,12 @@ public class AttributeAnnotationTests
     }
 
     [Theory]
-    [InlineData("Private Const Limit As Long = 9")]
     [InlineData("Private Type Point")]
     [InlineData("Public Enum Colour")]
-    [InlineData("Private Declare PtrSafe Function Beep Lib \"kernel32\" (ByVal f As Long) As Long")]
     [InlineData("Public Event Changed()")]
-    public void AConstTypeEnumDeclareOrEventIsNotAVariable(string declaration)
+    public void ATypeEnumOrEventIsNotAVariable(string declaration)
     {
-        // The same keywords open all five, and none of them carries a VB_VarDescription; the
-        // annotation above one used to bind to a variable called Const.
+        // The same keywords open all three, and none of them carries a VB_VarDescription.
         var read = AttributeAnnotations.Read(Lines(
             "Option Explicit",
             "'@VariableDescription(\"x\")",
@@ -122,6 +119,55 @@ public class AttributeAnnotationTests
         var problem = Assert.Single(read.Problems);
         Assert.Equal(2, problem.Line);
         Assert.Contains("not a module-level variable", problem.Message);
+    }
+
+    [Theory]
+    [InlineData("Private Const LANG_NEUTRAL As Long = &H0", "LANG_NEUTRAL")]
+    [InlineData("Public Const MAX_ITEMS = 100", "MAX_ITEMS")]
+    [InlineData("Const BARE_CONST As String = \"ok\"", "BARE_CONST")]
+    public void AVariableDescriptionBindsToAModuleLevelConstant(string declaration, string name)
+    {
+        var read = AttributeAnnotations.Read(Lines(
+            "Option Explicit",
+            "'@VariableDescription \"User's Default Language.\"",
+            declaration,
+            "Public Sub Go()",
+            "End Sub"));
+
+        Assert.Empty(read.Problems);
+        var one = Assert.Single(read.Annotations);
+        Assert.Equal(AnnotationKind.VariableDescription, one.Kind);
+        Assert.Equal(name, one.Target);
+        Assert.Equal(3, one.TargetLine);
+    }
+
+    [Fact]
+    public void ADescriptionBindsToADeclareStatementAcrossInterveningCommentsAndKeepsDeclarationsOpen()
+    {
+        var read = AttributeAnnotations.Read(Lines(
+            "Option Explicit",
+            "'@Description \"GdiPlus.dll - The Startup function for drawing.\"",
+            "'#Remarks \"See C++/Win32 API documentation for details.\"",
+            "Private Declare PtrSafe Function GdiplusStartup Lib \"gdiplus\" (token As LongPtr) As Long",
+            "'@VariableDescription \"After a Declare, still in declarations.\"",
+            "Private Const LANG_NEUTRAL As Long = &H0",
+            "Public Sub Go()",
+            "End Sub"));
+
+        Assert.Empty(read.Problems);
+        Assert.Collection(read.Annotations,
+            one =>
+            {
+                Assert.Equal(AnnotationKind.Description, one.Kind);
+                Assert.Equal("GdiplusStartup", one.Target);
+                Assert.Equal(4, one.TargetLine);
+            },
+            one =>
+            {
+                Assert.Equal(AnnotationKind.VariableDescription, one.Kind);
+                Assert.Equal("LANG_NEUTRAL", one.Target);
+                Assert.Equal(6, one.TargetLine);
+            });
     }
 
     [Theory]
