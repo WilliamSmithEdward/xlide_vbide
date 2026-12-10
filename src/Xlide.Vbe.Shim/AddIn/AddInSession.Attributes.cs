@@ -71,6 +71,54 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>
+    /// Drops cached attribute findings, drift items, and annotation shapes for closed workbooks,
+    /// republishing the Problems pane and editor markers if any attribute findings went away.
+    /// </summary>
+    private void ForgetAttributeState(IReadOnlyCollection<string> liveProjectIds)
+    {
+        var live = new HashSet<string>(liveProjectIds, StringComparer.OrdinalIgnoreCase);
+
+        var droppedFindings = false;
+        lock (_attributeFindings)
+        {
+            foreach (var id in _attributeFindings.Keys.Where(id => !live.Contains(id)).ToList())
+            {
+                if (_attributeFindings.Remove(id, out var removed) && removed.Count > 0)
+                {
+                    droppedFindings = true;
+                }
+            }
+        }
+
+        lock (_annotationShapes)
+        {
+            foreach (var id in _annotationShapes.Keys.Where(id => !live.Contains(id)).ToList())
+            {
+                _annotationShapes.Remove(id);
+            }
+        }
+
+        lock (_attributeDrift)
+        {
+            foreach (var key in _attributeDrift.Keys.ToList())
+            {
+                var cut = key.IndexOf('\0', StringComparison.Ordinal);
+                var owner = cut < 0 ? key : key[..cut];
+                if (!live.Contains(owner))
+                {
+                    _attributeDrift.Remove(key);
+                }
+            }
+        }
+
+        if (droppedFindings)
+        {
+            PublishFindingsToSurface();
+            PublishMarkersToSurface();
+        }
+    }
+
+    /// <summary>
     /// The drift of a whole project, from the snapshot an analysis pass just read. Runs on the
     /// pass's worker thread; the saved package is read through SavedModules' own guarded cache.
     /// Republishes the findings through a hop to the host thread only when they changed.
@@ -80,17 +128,35 @@ internal sealed partial class AddInSession
         var findings = new List<Finding>();
         var saved = SavedModules.For(projectId);
         var shapes = new Dictionary<string, (string Kind, bool AnnotatedPredeclared)>(StringComparer.OrdinalIgnoreCase);
+        var drifts = new List<(string Key, IReadOnlyList<DriftItem> Drift)>(modules.Count);
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var module in modules)
         {
             var annotations = AttributeAnnotations.Read(module.Source);
             shapes[module.ModuleName] = (module.Type, annotations.Annotations.Any(one => one.Kind == AnnotationKind.PredeclaredId));
             var drift = DriftFor(saved, module.ModuleName, module.Type, module.Source, annotations);
-            lock (_attributeDrift)
-            {
-                _attributeDrift[DriftKey(projectId, module.ModuleName)] = drift;
-            }
+            var key = DriftKey(projectId, module.ModuleName);
+            keep.Add(key);
+            drifts.Add((key, drift));
             findings.AddRange(drift.Select(item => FindingOf(item, module.ModuleName, module.Source, projectId)));
         }
+
+        var prefix = DriftKey(projectId, string.Empty);
+        lock (_attributeDrift)
+        {
+            foreach (var stale in _attributeDrift.Keys
+                .Where(key => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !keep.Contains(key))
+                .ToList())
+            {
+                _attributeDrift.Remove(stale);
+            }
+
+            foreach (var (key, drift) in drifts)
+            {
+                _attributeDrift[key] = drift;
+            }
+        }
+
         lock (_annotationShapes)
         {
             _annotationShapes[projectId] = shapes;

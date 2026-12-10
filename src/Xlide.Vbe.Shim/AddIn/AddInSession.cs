@@ -1078,31 +1078,37 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private bool ScratchBreakStanding()
     {
+        if (Environment.CurrentManagedThreadId == _hostThreadId)
+        {
+            return StoppedInScratchModule();
+        }
+
         if (_editorSurface is not { } surface)
         {
             return false;
         }
 
-        var answered = new ManualResetEventSlim(false);
-        var standing = false;
+        var answered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        surface.RunOnHostThread(() =>
+        if (!surface.RunOnHostThread(() =>
         {
+            var standing = false;
             try
             {
                 standing = StoppedInScratchModule();
             }
             finally
             {
-                answered.Set();
+                answered.TrySetResult(standing);
             }
-        });
+        }))
+        {
+            return false;
+        }
 
         // A host thread that cannot answer in two seconds is busy with something that is not this,
         // and reporting "not stuck" lets the evaluation try and report its own failure honestly.
-        var got = answered.Wait(2000);
-        answered.Dispose();
-        return got && standing;
+        return answered.Task.Wait(2000) && answered.Task.Result;
     }
 
     /// <summary>Takes the scratch module away, which a reset on its own does not.</summary>
@@ -1529,18 +1535,15 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.RuleSeverityChangeRequested = (code, severity) =>
             _ = Task.Run(async () =>
             {
-                // SAID ON SCREEN, whatever happened. A page-initiated change has no reply
-                // channel of its own, and the difference between "off everywhere" and "cannot
-                // be off, the analyzer allows warning" is exactly what the person clicking a
-                // menu item needs to hear - silence on the refusal was how the first build made
-                // an always-on rule's Turn Off look like a button that did nothing.
-                var said = await ApplyRuleSeverityAsync(code, severity).ConfigureAwait(false);
-
-                // On the browser's own thread, like every message to the page: posted from this
-                // pool thread the notice answers UI_E_WRONG_THREAD and never arrives - measured,
-                // the refusal for an always-on rule was sent and nothing showed.
+                // Fetch the catalog off the host thread, then hop onto the host thread to apply
+                // the setting (which calls WebView2 zoom and message APIs) and display the notice.
+                var catalog = await AnalysisRuleCatalogAsync().ConfigureAwait(false);
                 var surface = _editorSurface;
-                surface?.RunOnHostThread(() => surface.Notify(said));
+                surface?.RunOnHostThread(() =>
+                {
+                    var said = ApplyRuleSeverity(catalog, code, severity);
+                    surface.Notify(said);
+                });
             });
         _editorSurface.NavigationRequested = OnNavigationRequested;
         _editorSurface.ReferenceCountRequested = OnReferenceCountRequested;
@@ -1958,14 +1961,16 @@ internal sealed partial class AddInSession : IDisposable
             // The engine dying is not a crash: it is a separate process, and the service starts
             // it again a few times (#257). Said either way, because everything else keeps
             // working - the Problems panel reads "0 Errors" whether analysis is running or not.
-            _analysis.EngineRestarting = () => _editorSurface?.Notify(
-                "Analysis stopped and is starting again. The problems listed will catch up "
-                + "in a moment.");
+            _analysis.EngineRestarting = () => _editorSurface?.RunOnHostThread(() =>
+                _editorSurface?.Notify(
+                    "Analysis stopped and is starting again. The problems listed will catch up "
+                    + "in a moment."));
 
             // And when the restarts are spent, which is the end of analysis for this session.
-            _analysis.EngineStopped = () => _editorSurface?.Notify(
-                "Analysis has stopped. The problems listed are from the last pass and will not "
-                + "change. Close and reopen the editor to start it again.");
+            _analysis.EngineStopped = () => _editorSurface?.RunOnHostThread(() =>
+                _editorSurface?.Notify(
+                    "Analysis has stopped. The problems listed are from the last pass and will not "
+                    + "change. Close and reopen the editor to start it again."));
 
             // AND THE WAIT BEFORE IT EVER STARTS, which is the one the developer actually meets.
             //
@@ -3283,7 +3288,12 @@ internal sealed partial class AddInSession : IDisposable
 
         if (present > wanted)
         {
-            module.Invoke("DeleteLines", wanted + 1, present - wanted);
+            var extra = present - wanted;
+            var trailing = module.GetStringIndexed("Lines", wanted + 1, extra);
+            if (trailing is not null && string.IsNullOrWhiteSpace(trailing))
+            {
+                module.Invoke("DeleteLines", wanted + 1, extra);
+            }
         }
     }
 
@@ -3634,7 +3644,12 @@ internal sealed partial class AddInSession : IDisposable
         var holding = module.GetInt32("CountOfLines");
         if (holding > expected)
         {
-            module.Invoke("DeleteLines", expected + 1, holding - expected);
+            var extra = holding - expected;
+            var trailing = module.GetStringIndexed("Lines", expected + 1, extra);
+            if (trailing is not null && string.IsNullOrWhiteSpace(trailing))
+            {
+                module.Invoke("DeleteLines", expected + 1, extra);
+            }
         }
 
         // Where each window stands NOW, for the read-back: the ones above it moved it by what
@@ -4010,32 +4025,44 @@ internal sealed partial class AddInSession : IDisposable
 
             for (var p = 1; p <= projectCount; p++)
             {
-                using var project = projects!.GetItem(p);
-                using var references = project?.GetObject("References");
-                var referenceCount = references?.GetInt32("Count") ?? 0;
-
-                for (var r = 1; r <= referenceCount; r++)
+                try
                 {
-                    try
+                    using var project = projects!.GetItem(p);
+                    if (project is null || ProjectReader.IsLocked(project))
                     {
-                        using var reference = references!.GetItem(r);
-                        if (reference is null || reference.GetBool("IsBroken"))
-                        {
-                            continue;
-                        }
+                        continue;
+                    }
 
-                        var name = reference.GetString("Name");
-                        var description = reference.GetString("Description");
-                        var path = reference.GetString("FullPath");
-                        if (name is { Length: > 0 } && path is { Length: > 0 })
+                    using var references = project.GetObject("References");
+                    var referenceCount = references?.GetInt32("Count") ?? 0;
+
+                    for (var r = 1; r <= referenceCount; r++)
+                    {
+                        try
                         {
-                            catalog.AddLibrary(name, description ?? name, path);
+                            using var reference = references!.GetItem(r);
+                            if (reference is null || reference.GetBool("IsBroken"))
+                            {
+                                continue;
+                            }
+
+                            var name = reference.GetString("Name");
+                            var description = reference.GetString("Description");
+                            var path = reference.GetString("FullPath");
+                            if (name is { Length: > 0 } && path is { Length: > 0 })
+                            {
+                                catalog.AddLibrary(name, description ?? name, path);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Verbose($"typelib: a reference could not be read ({ex.GetType().Name})");
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        Log.Verbose($"typelib: a reference could not be read ({ex.GetType().Name})");
-                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Verbose($"typelib: project {p} references could not be read ({ex.GetType().Name})");
                 }
             }
         }
@@ -6876,14 +6903,15 @@ internal sealed partial class AddInSession : IDisposable
         // arms, and a sheet added by the code that just ran is the case the watch exists for.
         WatchOpenProjects();
 
-        // While the editor has no panes, the tree is the only living thing on screen and the
-        // only route to a first module, so it follows the project as it grows: republished on
-        // every tick, where the watch above republishes only on a change. The watch still asks
-        // first, because the tree is not all that follows a new module, and this publish tells
-        // the analyzer nothing.
+        // While the editor has no panes, WatchOpenProjects above already republishes on any
+        // component or project change; only force a publish here if no tree has been published yet.
         if (_watchingEmpty)
         {
-            PublishProjects();
+            if (_publishedShape is null)
+            {
+                PublishProjects();
+            }
+
             AdoptOpenModuleIfEmpty();
         }
 
@@ -8921,13 +8949,12 @@ internal sealed partial class AddInSession : IDisposable
     /// "default" clears the override. The change is saved to the settings file, handed to the
     /// analysis service, and a reanalysis is provoked so every open workbook's findings move.
     /// </summary>
-    /// <returns>What happened, in words - for the route's reply and the page's notice.</returns>
-    private async Task<string> ApplyRuleSeverityAsync(string code, string severity)
+    /// <returns>What happened, in words, for the route's reply and the page's notice.</returns>
+    private string ApplyRuleSeverity(EngineAnalysisRules? catalog, string code, string severity)
     {
         var ruleCode = (code ?? string.Empty).Trim().ToLowerInvariant();
         var wanted = (severity ?? string.Empty).Trim().ToLowerInvariant();
 
-        var catalog = await AnalysisRuleCatalogAsync().ConfigureAwait(false);
         if (catalog is null)
         {
             return "the analysis engine is not up, so nothing was changed";
@@ -9219,7 +9246,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -9273,7 +9301,7 @@ internal sealed partial class AddInSession : IDisposable
                 // A module rename with nothing else naming it still has a component to rename,
                 // so it does NOT get the empty-modules early return below.
                 surface.RunOnHostThread(() =>
-                    ApplyModuleRename(requestId, component, _shownProject, newName, modules));
+                    ApplyModuleRename(requestId, component, targetProjectId, newName, modules));
                 return;
             }
 
@@ -9295,8 +9323,8 @@ internal sealed partial class AddInSession : IDisposable
                     oldName ?? string.Empty,
                     newName,
                     null,
-                    _shownProject,
-                    CaptureBefore(modules.Select(entry => entry.Module), _shownProject));
+                    targetProjectId,
+                    CaptureBefore(modules.Select(entry => entry.Module), targetProjectId));
 
                 var written = new List<string>(modules.Length);
                 string? stopped = null;
@@ -9309,7 +9337,7 @@ internal sealed partial class AddInSession : IDisposable
                         // used to be counted as a module renamed, which is the reading a developer
                         // can least afford in the middle of a rename: half the uses rewritten and a
                         // report saying all of them were.
-                        if (WriteModule(entry.Module, entry.Source, _shownProject, hostRewrite: true) is { } refused)
+                        if (WriteModule(entry.Module, entry.Source, targetProjectId, hostRewrite: true) is { } refused)
                         {
                             stopped = $"'{entry.Module}' could not be written, so the rename stopped there. {refused}";
                             break;
@@ -9391,7 +9419,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -9438,7 +9467,7 @@ internal sealed partial class AddInSession : IDisposable
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore(made.Modules!.Select(one => one.Module), _shownProject);
+                var before = CaptureBefore(made.Modules!.Select(one => one.Module), targetProjectId);
                 var written = new List<string>(made.Modules!.Length);
                 string? stopped = null;
 
@@ -9446,7 +9475,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     try
                     {
-                        if (WriteModule(entry.Module, entry.Source, _shownProject, hostRewrite: true) is { } why)
+                        if (WriteModule(entry.Module, entry.Source, targetProjectId, hostRewrite: true) is { } why)
                         {
                             stopped = $"'{entry.Module}' could not be written, so it stopped there. {why}";
                             break;
@@ -9467,7 +9496,7 @@ internal sealed partial class AddInSession : IDisposable
                     made.Parameter ?? string.Empty,
                     made.Procedure ?? module,
                     null,
-                    _shownProject,
+                    targetProjectId,
                     before);
 
                 Log.Info($"parameter: {made.Parameter} As {made.Type} on {made.Procedure}, "
@@ -9492,7 +9521,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -9539,7 +9569,7 @@ internal sealed partial class AddInSession : IDisposable
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore(made.Modules!.Select(one => one.Module), _shownProject);
+                var before = CaptureBefore(made.Modules!.Select(one => one.Module), targetProjectId);
                 var written = new List<string>(made.Modules!.Length);
                 string? stopped = null;
 
@@ -9547,7 +9577,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     try
                     {
-                        if (WriteModule(entry.Module, entry.Source, _shownProject, hostRewrite: true) is { } why)
+                        if (WriteModule(entry.Module, entry.Source, targetProjectId, hostRewrite: true) is { } why)
                         {
                             stopped = $"'{entry.Module}' could not be written, so the move stopped there. {why}";
                             break;
@@ -9568,7 +9598,7 @@ internal sealed partial class AddInSession : IDisposable
                     made.From ?? module,
                     made.To ?? targetModule,
                     null,
-                    _shownProject,
+                    targetProjectId,
                     before);
 
                 Log.Info($"move: {made.Moved} from {made.From} to {made.To}, "
@@ -9593,7 +9623,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -9640,11 +9671,11 @@ internal sealed partial class AddInSession : IDisposable
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], _shownProject);
+                var before = CaptureBefore([module], targetProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, _shownProject, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowVariableInlined(requestId, null, null, 0, null,
                             $"'{module}' could not be written, so nothing was inlined. {stopped}");
@@ -9663,7 +9694,7 @@ internal sealed partial class AddInSession : IDisposable
                     made.Variable ?? string.Empty,
                     made.Value ?? string.Empty,
                     null,
-                    _shownProject,
+                    targetProjectId,
                     before);
 
                 surface.Sync(module, display, made.Source!);
@@ -9698,7 +9729,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -9745,11 +9777,11 @@ internal sealed partial class AddInSession : IDisposable
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], _shownProject);
+                var before = CaptureBefore([module], targetProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, _shownProject, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowVariableExtracted(requestId, null, null, false, null, null,
                             $"'{module}' could not be written, so nothing was extracted. {stopped}");
@@ -9768,7 +9800,7 @@ internal sealed partial class AddInSession : IDisposable
                     made.Expression ?? newName,
                     made.Variable ?? newName,
                     null,
-                    _shownProject,
+                    targetProjectId,
                     before);
 
                 surface.Sync(module, display, made.Source!);
@@ -9793,7 +9825,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -9840,11 +9873,11 @@ internal sealed partial class AddInSession : IDisposable
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], _shownProject);
+                var before = CaptureBefore([module], targetProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, _shownProject, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowEncapsulated(requestId, null, null, [], null,
                             $"'{module}' could not be written, so nothing was encapsulated. {stopped}");
@@ -9865,7 +9898,7 @@ internal sealed partial class AddInSession : IDisposable
                     made.Field ?? fieldName,
                     made.BackingField ?? fieldName,
                     null,
-                    _shownProject,
+                    targetProjectId,
                     before);
 
                 surface.Sync(module, display, made.Source!);
@@ -9899,7 +9932,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -9946,11 +9980,11 @@ internal sealed partial class AddInSession : IDisposable
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], _shownProject);
+                var before = CaptureBefore([module], targetProjectId);
 
                 try
                 {
-                    if (WriteModule(module, written.Source!, _shownProject, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, written.Source!, targetProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowImplemented(requestId, [], [], null,
                             $"'{module}' could not be written, so nothing was implemented. {stopped}");
@@ -9974,7 +10008,7 @@ internal sealed partial class AddInSession : IDisposable
                     module,
                     interfaces.Length > 0 ? interfaces[0] : module,
                     null,
-                    _shownProject,
+                    targetProjectId,
                     before);
 
                 surface.Sync(module, display, written.Source!);
@@ -9998,7 +10032,8 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var display = DisplayFromProjectId(_shownProject);
+        var targetProjectId = _shownProject;
+        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
@@ -10049,11 +10084,11 @@ internal sealed partial class AddInSession : IDisposable
             {
                 // Read before the first write, and read from the MODULE rather than reused from
                 // what the engine was given, because the editor rewrites what it is handed.
-                var before = CaptureBefore([module], _shownProject);
+                var before = CaptureBefore([module], targetProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, _shownProject, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowExtracted(requestId, null, null, null, null,
                             $"'{module}' could not be written, so nothing was extracted. {stopped}");
@@ -10074,7 +10109,7 @@ internal sealed partial class AddInSession : IDisposable
                     made.From ?? module,
                     made.Procedure ?? newName,
                     null,
-                    _shownProject,
+                    targetProjectId,
                     before);
 
                 surface.Sync(module, display, made.Source!);
@@ -10115,7 +10150,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var projectId = ProjectIdFromDisplay(projectDisplay);
-        var display = DisplayFromProjectId(projectId ?? _shownProject);
+        var targetProjectId = projectId ?? _shownProject;
 
         _ = Task.Run(async () =>
         {
@@ -10153,7 +10188,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             surface.RunOnHostThread(() =>
-                ApplyModuleRename(requestId, moduleName, projectId ?? _shownProject, newName, modules));
+                ApplyModuleRename(requestId, moduleName, targetProjectId, newName, modules));
         });
     }
 
@@ -10797,8 +10832,9 @@ internal sealed partial class AddInSession : IDisposable
                 if (!_inBreak)
                 {
                     Log.Info("debug: the compile-error break is cleared; the project is back in design mode");
-                    _editorSurface?.Notify("The compile error stopped the project, so it was reset. "
-                        + "Nothing had run, so nothing was lost.");
+                    surface.RunOnHostThread(() => surface.Notify(
+                        "The compile error stopped the project, so it was reset. "
+                        + "Nothing had run, so nothing was lost."));
                 }
                 else
                 {
@@ -11075,16 +11111,16 @@ internal sealed partial class AddInSession : IDisposable
             surface.PruneDocuments([.. modules.Select(m => (m.Name, m.Project))]);
 
             // Designer tabs join the same strip. Pruned here only of closed WORKBOOKS (their
-            // project id stops resolving to a display); a form removed while its tab stands is
+            // project id is no longer in _projectNames); a form removed while its tab stands is
             // collected lazily, when the tab's next markup request answers "no component".
-            _designerTabs.RemoveAll(tab => DisplayFromProjectId(tab.ProjectId) is not { Length: > 0 });
+            _designerTabs.RemoveAll(tab => !_projectNames.ContainsKey(tab.ProjectId));
             if (_activeDesignerTab is { } held && !_designerTabs.Contains(held))
             {
                 _activeDesignerTab = null;
             }
 
             // Past-version tabs go with their workbook the same way.
-            _historyTabs.RemoveAll(tab => DisplayFromProjectId(tab.ProjectId) is not { Length: > 0 });
+            _historyTabs.RemoveAll(tab => !_projectNames.ContainsKey(tab.ProjectId));
             if (_activeHistoryTab is { } heldHistory && !_historyTabs.Contains(heldHistory))
             {
                 _activeHistoryTab = null;
@@ -11694,6 +11730,8 @@ internal sealed partial class AddInSession : IDisposable
 
             var tree = new List<SurfaceProject>(projectCount);
             var captions = new System.Text.StringBuilder();
+            var shape = new System.Text.StringBuilder().Append(projectCount);
+            var shapeValid = true;
             var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var readable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -11702,6 +11740,7 @@ internal sealed partial class AddInSession : IDisposable
                 using var project = projects!.GetItem(i);
                 if (project is null)
                 {
+                    shape.Append("|-");
                     continue;
                 }
 
@@ -11717,26 +11756,71 @@ internal sealed partial class AddInSession : IDisposable
                 if (ProjectReader.IsLocked(project))
                 {
                     locked.Add(identity);
+                    shape.Append("|-");
                     tree.Add(new SurfaceProject(display, [], Locked: true));
                     continue;
+                }
+
+                if (shapeValid && project.GetInt32("Mode") == RunMode)
+                {
+                    shapeValid = false;
                 }
 
                 using var components = project.GetObject("VBComponents");
                 if (components is null)
                 {
+                    shapeValid = false;
                     continue;
                 }
 
                 readable.Add(identity);
 
-                // The folder rides each component (#23): from the cache the analysis pass fills,
-                // or a one-time read of the declarations for a module no pass has described.
-                var members = new List<SurfaceComponent>();
-                ForEachRealComponent(project, (component, name) =>
+                // Walk VBComponents once for both the tree and ComponentShape so publishing does
+                // not repeat two extra COM passes over every project.
+                var componentCount = components.GetInt32("Count");
+                var members = new List<SurfaceComponent>(componentCount);
+                string? lastRawName = null;
+                for (var j = 1; j <= componentCount; j++)
                 {
-                    var type = component.GetInt32("Type");
-                    members.Add(new SurfaceComponent(name, type, FolderOf(identity, component, name), SheetCaptionOf(component, type)));
-                });
+                    try
+                    {
+                        using var component = components.GetItem(j);
+                        var name = component?.GetString("Name");
+                        if (j == componentCount)
+                        {
+                            lastRawName = name;
+                        }
+
+                        if (component is not null && name is { Length: > 0 } && !IsScratchComponent(name))
+                        {
+                            var type = component.GetInt32("Type");
+                            members.Add(new SurfaceComponent(
+                                name, type, FolderOf(identity, component, name), SheetCaptionOf(component, type)));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        if (j == componentCount)
+                        {
+                            shapeValid = false;
+                        }
+
+                        Log.Verbose($"components: entry {j} could not be read ({ex.GetType().Name})");
+                    }
+                }
+
+                if (shapeValid)
+                {
+                    if (IsScratchComponent(lastRawName))
+                    {
+                        shapeValid = false;
+                    }
+                    else
+                    {
+                        shape.Append('|').Append(componentCount).Append(':').Append(lastRawName);
+                    }
+                }
+
                 PruneFolders(identity, members.Select(member => member.Name));
 
                 // The same spelling SheetCaptionSignature builds, so a return to the editor
@@ -11767,11 +11851,11 @@ internal sealed partial class AddInSession : IDisposable
 
             // What the tree now shows, for the watch to compare against. Every publish writes
             // it, whoever asked, so a change a gesture in here has already republished for is
-            // never reacted to a second time a tick later - which would be a second analysis
-            // pass for nothing. A shape the editor will not give leaves the last one standing.
-            if (ComponentShape() is { } shown)
+            // never reacted to a second time a tick later (which would be a second analysis
+            // pass for nothing). A shape the editor could not freeze leaves the last one standing.
+            if (shapeValid)
             {
-                _publishedShape = shown;
+                _publishedShape = shape.ToString();
             }
 
             // A NAME IS FOR A PROJECT THAT EXISTS. This map never forgot, so a project the
@@ -13333,6 +13417,11 @@ internal sealed partial class AddInSession : IDisposable
                 continue;
             }
 
+            if (ProjectReader.IsLocked(project))
+            {
+                continue;
+            }
+
             using var components = project.GetObject("VBComponents");
             if (components is null)
             {
@@ -13362,7 +13451,7 @@ internal sealed partial class AddInSession : IDisposable
                     throw;
                 }
 
-                if (name == component)
+                if (string.Equals(name, component, StringComparison.OrdinalIgnoreCase))
                 {
                     foundProject = identity;
                     return candidate;
@@ -13480,6 +13569,7 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        var targets = new List<(string Module, string? Project)>();
         foreach (var (module, project) in surface.OpenDocuments)
         {
             if (touchedModules.Length > 0
@@ -13489,15 +13579,82 @@ internal sealed partial class AddInSession : IDisposable
                 continue;
             }
 
-            // The attribute annotations' drift squiggles too: a finding the Problems pane lists
-            // but the editor does not mark has no lightbulb, so its fixes cannot be reached from
-            // the line they are about (the attributes suite, 2026-09-05).
-            var markers = _findings.Concat(AttributeFindings())
-                .Where(f => string.Equals(f.Module, module, StringComparison.OrdinalIgnoreCase)
-                    && (f.Project is null || project is null
-                        || string.Equals(DisplayFromProjectId(f.Project), project, StringComparison.OrdinalIgnoreCase))
-                    && !_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine))
-                .Select(f => new EditorMarker(
+            targets.Add((module, project));
+        }
+
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        // Snapshot findings and attribute drift findings once per publish and index by module
+        // so N open documents do not scan the entire findings set N times.
+        var wantedModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (module, _) in targets)
+        {
+            wantedModules.Add(module);
+        }
+
+        var byModule = new Dictionary<string, List<Finding>>(wantedModules.Count, StringComparer.OrdinalIgnoreCase);
+        var findings = _findings;
+        for (var i = 0; i < findings.Count; i++)
+        {
+            var finding = findings[i];
+            if (!wantedModules.Contains(finding.Module))
+            {
+                continue;
+            }
+
+            if (!byModule.TryGetValue(finding.Module, out var bucket))
+            {
+                bucket = [];
+                byModule[finding.Module] = bucket;
+            }
+
+            bucket.Add(finding);
+        }
+
+        // Include attribute annotations' drift squiggles too, so Problems entries have editor lightbulbs.
+        foreach (var finding in AttributeFindings())
+        {
+            if (!wantedModules.Contains(finding.Module))
+            {
+                continue;
+            }
+
+            if (!byModule.TryGetValue(finding.Module, out var bucket))
+            {
+                bucket = [];
+                byModule[finding.Module] = bucket;
+            }
+
+            bucket.Add(finding);
+        }
+
+        foreach (var (module, project) in targets)
+        {
+            if (!byModule.TryGetValue(module, out var bucket))
+            {
+                surface.ShowDiagnostics(module, project, []);
+                continue;
+            }
+
+            var markers = new List<EditorMarker>(bucket.Count);
+            for (var i = 0; i < bucket.Count; i++)
+            {
+                var f = bucket[i];
+                if (f.Project is not null && project is not null
+                    && !string.Equals(DisplayFromProjectId(f.Project), project, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine))
+                {
+                    continue;
+                }
+
+                markers.Add(new EditorMarker(
                     f.StartLine,
                     f.StartColumn,
                     f.EndLine,
@@ -13505,10 +13662,10 @@ internal sealed partial class AddInSession : IDisposable
                     f.Severity,
                     f.Message,
                     f.Code,
-                    f.Tag))
-                .ToArray();
+                    f.Tag));
+            }
 
-            surface.ShowDiagnostics(module, project, markers);
+            surface.ShowDiagnostics(module, project, [.. markers]);
         }
     }
 
