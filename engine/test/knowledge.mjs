@@ -203,6 +203,17 @@ check('a word type expands by its bare display name', () => {
     assert.ok(wordDocument.type.memberCount > 0);
 });
 
+const wordDocLower = await call('knowledge/objectModel', { type: 'word.document' });
+check('a qualified type name resolves case-insensitively', () => {
+    assert.equal(wordDocLower.type?.name, 'Word.Document');
+});
+
+const protoLookup = await call('knowledge/objectModel', { type: 'toString' });
+check('Object.prototype names like toString are not treated as types', () => {
+    assert.equal(protoLookup.known, true);
+    assert.equal(protoLookup.type, undefined);
+});
+
 /*
  * ORIGIN LABELS NAME THE MODULE'S HOST (xlide_vscode#28, fixed upstream and consumed
  * 2026-08-19): the model carries its application name, and hover builds the label from it -

@@ -46,7 +46,7 @@ export function outlineFor(
     // only filters on the kind.
     const procedures: OutlineProcedure[] = [];
     for (const member of parseModule(source).members) {
-        if (member.kind === 'Procedure') {
+        if (member.kind === 'Procedure' && member.name) {
             procedures.push({
                 name: member.name,
                 kind: PROC_KIND_LABELS[member.procKind] ?? member.procKind,
@@ -84,7 +84,10 @@ export function projectWordsFor(
     for (const module of modules) {
         // Name-derived, so it cannot be read from a cache of the TEXT: two empty document
         // modules have the same source and different names.
-        if (module.type === 'class' || module.type === 'document' || isAccessDesignType(module.type)) {
+        if (module.type === 'class'
+            || module.type === 'document'
+            || module.type === 'userform'
+            || isAccessDesignType(module.type)) {
             types.add(module.moduleName);
         }
 
@@ -127,7 +130,7 @@ function wordsOf(source: string): { types: string[]; procedures: string[] } {
 
     try {
         for (const member of parseModule(source).members) {
-            if (member.kind === 'Procedure') {
+            if (member.kind === 'Procedure' && member.name) {
                 procedures.push(member.name);
             } else if (member.kind === 'Type' || member.kind === 'Enum') {
                 const name = 'name' in member && typeof member.name === 'string' ? member.name : undefined;

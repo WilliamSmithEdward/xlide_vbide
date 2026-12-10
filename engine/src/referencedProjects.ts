@@ -60,6 +60,17 @@ function sourceWithHeader(module: ModulePayload): string {
  * costs nothing the second time it is asked about.
  */
 const surfaces = new WeakMap<readonly ModulePayload[], Map<string, ReferencedProjectSurface>>();
+const seedSerials = new WeakMap<readonly ModulePayload[], number>();
+let nextSeedSerial = 1;
+
+function seedSerialOf(modules: readonly ModulePayload[]): number {
+    let serial = seedSerials.get(modules);
+    if (serial === undefined) {
+        serial = nextSeedSerial++;
+        seedSerials.set(modules, serial);
+    }
+    return serial;
+}
 
 function surfaceOf(name: string, modules: readonly ModulePayload[]): ReferencedProjectSurface {
     let byName = surfaces.get(modules);
@@ -106,7 +117,11 @@ export function referencedProjectFacts(
             read.push(surfaceOf(reference.name, modules));
         }
 
-        token.push(`${reference.name}@${modules ? generations.get(reference.projectId!) ?? '?' : '-'}`);
+        const idPart = reference.projectId ?? '-';
+        const seedPart = modules
+            ? `${generations.get(reference.projectId!) ?? '?'}#${seedSerialOf(modules)}`
+            : '-';
+        token.push(`${reference.name}@${idPart}:${seedPart}`);
     }
 
     return { names: references.map((one) => one.name), surfaces: read, token: token.join('|') };

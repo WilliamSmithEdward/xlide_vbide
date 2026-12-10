@@ -1385,6 +1385,79 @@ try {
     check('renaming a local variable reports no false ambiguous sites for unrelated same-named locals', () =>
         assert.deepEqual(localRenamed.ambiguous ?? [], [], JSON.stringify(localRenamed.ambiguous)));
 
+    // Cross-module Public variable resolves via projectSymbols for completion, hover, signature help, and canonical casing.
+    const EXPORTED_WIDGET_CLASS = [
+        'Option Explicit',
+        '',
+        'Public Sub LaunchRocket(ByVal thrust As Long)',
+        'End Sub',
+        '',
+    ].join('\r\n');
+    const EXPORTED_GLOBALS = [
+        'Option Explicit',
+        'Public gWidget As RocketClass',
+        '',
+    ].join('\r\n');
+    const EXPORTED_CALLER = [
+        'Option Explicit',
+        'Public Sub Run()',
+        '    gWidget.LaunchRocket 5',
+        'End Sub',
+        '',
+    ].join('\r\n');
+    const OPENED_WITH_FORM = await call('project/open', {
+        projectId: 'CrossSymbols',
+        generation: 1,
+        modules: [
+            { moduleName: 'RocketClass', source: EXPORTED_WIDGET_CLASS, type: 'class' },
+            { moduleName: 'GlobalsMod', source: EXPORTED_GLOBALS, type: 'standard' },
+            { moduleName: 'CallerMod', source: EXPORTED_CALLER, type: 'standard' },
+            { moduleName: 'EntryDialog', source: 'Option Explicit\r\nSub \r\n', type: 'userform' },
+        ],
+    });
+    check('project words include UserForm modules in types and omit unnamed partial procedures', () => {
+        assert.ok(OPENED_WITH_FORM.types.includes('EntryDialog'), JSON.stringify(OPENED_WITH_FORM));
+        assert.ok(!OPENED_WITH_FORM.procedures.includes(''), JSON.stringify(OPENED_WITH_FORM));
+    });
+    const partialOutline = await call('textDocument/outline', {
+        projectId: 'CrossSymbols', moduleName: 'EntryDialog', source: 'Option Explicit\r\nSub \r\n',
+    });
+    check('outline omits unnamed partial procedures', () =>
+        assert.deepEqual(partialOutline.procedures ?? [], [], JSON.stringify(partialOutline)));
+
+    const crossCompleteSrc = EXPORTED_CALLER.replace('gWidget.LaunchRocket 5', 'gWidget.');
+    const crossMembers = await call('textDocument/completion', {
+        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: crossCompleteSrc,
+        offset: crossCompleteSrc.indexOf('gWidget.') + 'gWidget.'.length, moduleType: 'standard',
+    });
+    check('member completion resolves cross-module Public variable via projectSymbols', () =>
+        assert.ok(crossMembers.items.some((item) => item.label === 'LaunchRocket'),
+            JSON.stringify(crossMembers.items.slice(0, 10))));
+
+    const crossHover = await call('textDocument/hover', {
+        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: EXPORTED_CALLER,
+        offset: EXPORTED_CALLER.indexOf('LaunchRocket') + 4, moduleType: 'standard',
+    });
+    check('hover resolves member on cross-module Public variable via projectSymbols', () =>
+        assert.ok(crossHover.hover?.signature?.includes('LaunchRocket'), JSON.stringify(crossHover)));
+
+    const crossSig = await call('textDocument/signatureHelp', {
+        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: EXPORTED_CALLER,
+        offset: EXPORTED_CALLER.indexOf('LaunchRocket ') + 'LaunchRocket '.length, moduleType: 'standard',
+    });
+    check('signature help resolves member on cross-module Public variable via projectSymbols', () =>
+        assert.ok(crossSig.signature?.label?.includes('LaunchRocket'), JSON.stringify(crossSig)));
+
+    const lowerCaseCross = EXPORTED_CALLER.replace('gWidget.LaunchRocket 5', 'gWidget.launchrocket 5');
+    const crossCaseStart = lowerCaseCross.indexOf('    gWidget.launchrocket');
+    const crossCaseEnd = lowerCaseCross.indexOf('\r\n', crossCaseStart);
+    const crossCase = await call('textDocument/canonicalCase', {
+        projectId: 'CrossSymbols', moduleName: 'CallerMod', source: lowerCaseCross,
+        start: crossCaseStart, end: crossCaseEnd, moduleType: 'standard',
+    });
+    check('canonical casing resolves member on cross-module Public variable via projectSymbols', () =>
+        assert.ok((crossCase.edits ?? []).some((e) => e.text === 'LaunchRocket'), JSON.stringify(crossCase)));
+
     // Analysis against sources the engine was never given must be refused, not answered from
     // whatever it happens to hold.
     let refused = false;

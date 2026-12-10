@@ -41,7 +41,12 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
     const aliases: Record<string, string> = {};
     const constants: Record<string, HostConstant> = {};
     const enums: NonNullable<HostObjectModel['enums']> = {};
-    const knownTypes = new Set(library.types.map((type) => type.name.toLowerCase()));
+    const knownObjectTypes = new Map<string, string>();
+    for (const type of library.types) {
+        if (type.kind !== 'enum' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(type.name)) {
+            knownObjectTypes.set(type.name.toLowerCase(), `${library.name}.${type.name}`);
+        }
+    }
 
     // An enum's constants and a module's are both bare names in VBA (#280: CDO keeps
     // cdoSendUsingMethod and the rest in the CdoConfiguration module, as strings). The enum
@@ -81,11 +86,19 @@ function modelFor(library: ReferenceLibraryPayload): HostObjectModel {
         const members: HostMember[] = type.members
             .filter((member) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(member.name))
             .map((member) => {
-                const declaredType = /\bAs\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\(\))?\s*$/i
-                    .exec(member.signature)?.[1];
-                const bare = declaredType?.split('.').at(-1);
-                const returns = bare && knownTypes.has(bare.toLowerCase())
-                    ? `${library.name}.${bare}` : undefined;
+                const returnMatch = /\bAs\s+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(\(\))?\s*$/i
+                    .exec(member.signature);
+                const declaredType = returnMatch?.[1];
+                const isArrayReturn = returnMatch?.[2] !== undefined;
+                let returns: string | undefined;
+                if (declaredType && !isArrayReturn) {
+                    const dot = declaredType.indexOf('.');
+                    if (dot < 0) {
+                        returns = knownObjectTypes.get(declaredType.toLowerCase());
+                    } else if (declaredType.slice(0, dot).toLowerCase() === library.name.toLowerCase()) {
+                        returns = knownObjectTypes.get(declaredType.slice(dot + 1).toLowerCase());
+                    }
+                }
                 return {
                     name: member.name,
                     kind: member.kind === 'Sub' || member.kind === 'Function' ? 'method' : 'property',

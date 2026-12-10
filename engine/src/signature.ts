@@ -21,6 +21,7 @@ export function signatureHelpFor(
         // A control member's call tip carries the MSForms signature (xlide_vscode#19).
         implicitMembers: ctx.implicitMembers,
         projectClassMembers: ctx.projectClassMembers,
+        projectSymbols: ctx.projectSymbols,
         moduleName: ctx.current.name,
         projectProcedures: ctx.projectProcedures,
         model: ctx.hostModel,

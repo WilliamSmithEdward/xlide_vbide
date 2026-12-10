@@ -183,6 +183,32 @@ export function codeObjectsFor(
         }
     };
 
+    const modelEvents = (className: string): CodeObjectEvent[] => {
+        const out: CodeObjectEvent[] = [];
+        for (const event of getHostEvents(className, ctx.hostModel)) {
+            const open = event.signature?.indexOf('(') ?? -1;
+            const close = event.signature?.lastIndexOf(')') ?? -1;
+            if (event.signature && open >= 0 && close >= open) {
+                out.push({ name: event.name, params: event.signature.slice(open + 1, close) });
+            }
+        }
+        return out;
+    };
+
+    // The Access library flags no default event, so the native list writes the FIRST event of
+    // the class's interface, as it does for a sheet or a document. The model lists a class's
+    // events by name, not in the interface's order, so the first of each is kept here, read
+    // from MSACC.OLB: the data controls open on BeforeUpdate, a subform on Enter, an object
+    // frame on Updated, a report's section on Format, and everything else on Click.
+    const firstAccessEvent = (className: string, events: CodeObjectEvent[]): string | undefined => {
+        const has = (name: string): boolean => events.some((event) => event.name === name);
+        const named = ACCESS_FIRST_EVENTS.get(bareType(className).replace(/^_+/, ''));
+        if (named && has(named)) {
+            return named;
+        }
+        return ['Click', 'Format', 'Enter', 'Updated'].find(has) ?? events[0]?.name;
+    };
+
     const documentObject = ctx.meType ? DOCUMENT_OBJECTS[ctx.meType.toLowerCase()] : undefined;
     if (ctx.moduleKind === 'document' && ctx.meType && documentObject) {
         add(documentObject, eventsOf(ctx.meType), defaultEventOf(ctx.meType));
@@ -195,30 +221,6 @@ export function codeObjectsFor(
         //
         // Read from the host's object model, as the analyzer's handler completion reads them:
         // the type-library sweep the other branches use holds no Access class.
-        const modelEvents = (className: string): CodeObjectEvent[] => {
-            const out: CodeObjectEvent[] = [];
-            for (const event of ctx.hostModel ? getHostEvents(className, ctx.hostModel) : []) {
-                const open = event.signature?.indexOf('(') ?? -1;
-                const close = event.signature?.lastIndexOf(')') ?? -1;
-                if (event.signature && open >= 0 && close >= open) {
-                    out.push({ name: event.name, params: event.signature.slice(open + 1, close) });
-                }
-            }
-            return out;
-        };
-        // The Access library flags no default event, so the native list writes the FIRST event of
-        // the class's interface, as it does for a sheet or a document. The model lists a class's
-        // events by name, not in the interface's order, so the first of each is kept here, read
-        // from MSACC.OLB: the data controls open on BeforeUpdate, a subform on Enter, an object
-        // frame on Updated, a report's section on Format, and everything else on Click.
-        const firstEvent = (className: string, events: CodeObjectEvent[]): string | undefined => {
-            const has = (name: string): boolean => events.some((event) => event.name === name);
-            const named = ACCESS_FIRST_EVENTS.get(bareType(className).replace(/^_+/, ''));
-            if (named && has(named)) {
-                return named;
-            }
-            return ['Click', 'Format', 'Enter', 'Updated'].find(has) ?? events[0]?.name;
-        };
         const own = sorted(modelEvents(ctx.designerClass));
         const isReport = bareType(ctx.designerClass) === 'report';
         add(isReport ? 'Report' : 'Form', own, own.some((event) => event.name === (isReport ? 'Open' : 'Load'))
@@ -228,7 +230,7 @@ export function codeObjectsFor(
             .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))) {
             const eventClass = member.eventClass ?? member.type;
             const events = sorted(modelEvents(eventClass));
-            add(member.name, events, firstEvent(eventClass, events));
+            add(member.name, events, firstAccessEvent(eventClass, events));
         }
     } else if (ctx.moduleKind === 'userform') {
         const form = new Map(eventsOf('MSForms.UserForm').map((event) => [event.name.toLowerCase(), event]));
@@ -275,7 +277,16 @@ export function codeObjectsFor(
                     ?? resolveHostAlias(decl.asType, ctx.hostModel)
                 : undefined;
             if (className) {
-                add(decl.name, eventsOf(className), defaultEventOf(className));
+                const sweepEvents = eventsOf(className);
+                if (sweepEvents.length > 0) {
+                    add(decl.name, sweepEvents, defaultEventOf(className));
+                } else {
+                    const hostEvents = sorted(modelEvents(className));
+                    const preferred = className.toLowerCase().startsWith('access.')
+                        ? firstAccessEvent(className, hostEvents)
+                        : hostEvents[0]?.name;
+                    add(decl.name, hostEvents, preferred);
+                }
             }
         }
     }
@@ -290,8 +301,15 @@ function projectEventsOf(
     asType: string | undefined,
     projectClassMembers: ReturnType<typeof assembleContext>['projectClassMembers'],
 ): CodeObjectEvent[] | undefined {
-    const bare = asType?.trim().slice(asType.trim().lastIndexOf('.') + 1).toLowerCase();
-    const type = bare ? (projectClassMembers ?? []).find((candidate) => candidate.name.toLowerCase() === bare) : undefined;
+    const trimmed = asType?.trim();
+    if (!trimmed || trimmed.includes('.')) {
+        return undefined;
+    }
+
+    const wanted = trimmed.toLowerCase();
+    const type = (projectClassMembers ?? []).find(
+        (candidate) => (candidate.kind === 'class' || candidate.kind === 'document' || candidate.kind === 'userform')
+            && candidate.name.toLowerCase() === wanted);
     if (!type) {
         return undefined;
     }
