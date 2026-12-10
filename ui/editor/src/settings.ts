@@ -77,6 +77,8 @@ export interface EditorSettings {
   updateCheckOnStart: boolean;
   /** The minimap at the right of every code editor (#283). One switch for every group. */
   minimap: boolean;
+  /** Projects excluded from linting, Problems, and the Tests pane (#344). */
+  ignoredProjects: string[];
 }
 
 /** The code text's zoom until somebody changes it, and the range the setting is held to. */
@@ -154,6 +156,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   updateCheckOnStart: true,
   minimap: true,
+  ignoredProjects: [],
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -197,6 +200,11 @@ export function applySettings(next: IncomingSettings): void {
       Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE)),
     updateCheckOnStart: next.updateCheckOnStart !== false,
     minimap: next.minimap !== false,
+    ignoredProjects: Array.isArray(next.ignoredProjects)
+      ? next.ignoredProjects
+          .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
+          .map((entry) => entry.trim())
+      : [],
   };
 
   for (const listener of listeners) {

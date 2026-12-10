@@ -1943,7 +1943,8 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.VimMode,
                 settings.EditorZoom,
                 settings.UiFontSize,
-                settings.Minimap),
+                settings.Minimap,
+                settings.IgnoredProjects?.ToArray() ?? []),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -2907,6 +2908,20 @@ internal sealed partial class EditorSurface : IDisposable
                     var minimap = document.RootElement.TryGetProperty("minimap", out var minimapValue)
                         ? minimapValue.ValueKind is not JsonValueKind.False
                         : held.Minimap;
+                    List<string>? ignoredProjects = held.IgnoredProjects;
+                    if (document.RootElement.TryGetProperty("ignoredProjects", out var ignoredValue)
+                        && ignoredValue.ValueKind == JsonValueKind.Array)
+                    {
+                        ignoredProjects = [];
+                        foreach (var item in ignoredValue.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.String
+                                && item.GetString() is { Length: > 0 } entry)
+                            {
+                                ignoredProjects.Add(entry);
+                            }
+                        }
+                    }
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -2935,6 +2950,7 @@ internal sealed partial class EditorSurface : IDisposable
                         EditorZoom = editorZoom,
                         UiFontSize = uiFontSize,
                         Minimap = minimap,
+                        IgnoredProjects = ignoredProjects,
                     }).Normalized());
                     break;
                 }

@@ -2125,15 +2125,24 @@ export class Shell {
    * nothing else on the row can reach them.
    */
   private projectMenu(project: string, x: number, y: number): void {
+    const ignored = this.explorer.isProjectIgnored(project);
+    const ignoreItem: ContextMenuItem = ignored
+      ? { label: "Stop Ignoring Project", run: () => this.hostCommand("unignoreProject", project) }
+      : { label: "Ignore Project", run: () => this.hostCommand("ignoreProject", project) };
+
     if (this.explorer.isProjectLocked(project)) {
       showContextMenu(x, y, [
         { label: "Unlock project...", run: () => this.hostCommand("unlockProject", project) },
+        {},
+        ignoreItem,
       ]);
       return;
     }
     showContextMenu(x, y, [
       { label: "References...", run: () => this.hostCommand("references", project) },
       { label: "Project Properties...", run: () => this.hostCommand("projectProperties", project) },
+      {},
+      ignoreItem,
     ]);
   }
 

@@ -309,6 +309,14 @@ public sealed record ProductSettings
     [JsonPropertyName("api.enabled")]
     public bool? ApiEnabled { get; set; }
 
+    /// <summary>
+    /// Projects excluded from linting, Problems, and test discovery/support (#344): full paths for
+    /// saved workbooks or add-ins (such as FUNCRES.XLAM), or bare file/project names. They remain
+    /// visible (dimmed) in the explorer so the developer can still browse or un-ignore them.
+    /// </summary>
+    [JsonPropertyName("projects.ignored")]
+    public List<string>? IgnoredProjects { get; set; }
+
     public static ProductSettings Default { get; } = new();
 
     /// <summary>The settings with every value forced into its legal range.</summary>
@@ -329,6 +337,7 @@ public sealed record ProductSettings
                     group => group.Last().Value.Trim().ToLowerInvariant(),
                     StringComparer.Ordinal)
             : null,
+        IgnoredProjects = NormalizeIgnoredProjects(IgnoredProjects),
         BlockLayout = string.Equals(BlockLayout, "compact", StringComparison.OrdinalIgnoreCase)
             ? "compact"
             : "comfy",
@@ -389,6 +398,131 @@ public sealed record ProductSettings
     /// <summary>The file's text for these settings, stable and readable for hand edits.</summary>
     public string ToJson() =>
         JsonSerializer.Serialize(Normalized(), ProductSettingsContext.Default.ProductSettings);
+
+    /// <summary>
+    /// Whether the given project matches any entry in <see cref="IgnoredProjects"/>.
+    /// </summary>
+    public bool IsProjectIgnored(string? projectId, string? displayName = null, string? projectName = null) =>
+        IsProjectIgnored(IgnoredProjects, projectId, displayName, projectName);
+
+    /// <summary>
+    /// Whether the given project matches any entry in <paramref name="ignoredProjects"/>.
+    /// Entries with a path separator match the full project path/id case-insensitively; bare
+    /// entries match the file name, display name, or VBA project name case-insensitively.
+    /// </summary>
+    public static bool IsProjectIgnored(
+        IReadOnlyList<string>? ignoredProjects,
+        string? projectId,
+        string? displayName = null,
+        string? projectName = null)
+    {
+        if (ignoredProjects is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        var normalizedId = NormalizeProjectEntry(projectId);
+        var idFileName = normalizedId is { Length: > 0 } ? FileNameOf(normalizedId) : null;
+        var trimmedDisplay = displayName?.Trim();
+        var trimmedProjectName = projectName?.Trim();
+
+        foreach (var raw in ignoredProjects)
+        {
+            var entry = NormalizeProjectEntry(raw);
+            if (entry is null)
+            {
+                continue;
+            }
+
+            if (normalizedId is not null && string.Equals(entry, normalizedId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // Bare entries (no path separator) also match file name, display name, or project name
+            // so a user can ignore "FUNCRES.XLAM" or an unsaved workbook by name.
+            if (entry.IndexOf('\\') < 0)
+            {
+                if (idFileName is not null && string.Equals(entry, idFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (trimmedDisplay is { Length: > 0 } && string.Equals(entry, trimmedDisplay, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (trimmedProjectName is { Length: > 0 } && string.Equals(entry, trimmedProjectName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether two ignored-project lists represent the same normalized set.</summary>
+    public static bool SameIgnoredProjects(IReadOnlyList<string>? left, IReadOnlyList<string>? right)
+    {
+        var a = NormalizeIgnoredProjects(left);
+        var b = NormalizeIgnoredProjects(right);
+        if (a is null && b is null)
+        {
+            return true;
+        }
+
+        if (a is null || b is null || a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (!string.Equals(a[i], b[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static List<string>? NormalizeIgnoredProjects(IEnumerable<string>? entries)
+    {
+        if (entries is null)
+        {
+            return null;
+        }
+
+        var normalized = entries
+            .Select(NormalizeProjectEntry)
+            .Where(entry => entry is not null)
+            .Select(entry => entry!)
+            .GroupBy(entry => entry, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+
+        return normalized.Count > 0 ? normalized : null;
+    }
+
+    private static string? NormalizeProjectEntry(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim().Replace('/', '\\');
+    }
+
+    private static string FileNameOf(string path)
+    {
+        var slash = path.LastIndexOf('\\');
+        return slash >= 0 && slash + 1 < path.Length ? path[(slash + 1)..] : path;
+    }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

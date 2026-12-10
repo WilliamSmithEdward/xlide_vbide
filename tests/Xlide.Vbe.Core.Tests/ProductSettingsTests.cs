@@ -251,4 +251,50 @@ public class ProductSettingsTests
         Assert.False(settings.ContinueCommentOnNewline);
         Assert.Equal("comfy", settings.BlockLayout);
     }
+
+    [Fact]
+    public void IgnoredProjectsRoundTripNormalizedAndDeduplicated()
+    {
+        var settings = new ProductSettings
+        {
+            IgnoredProjects =
+            [
+                "  C:/Program Files/Microsoft Office/Library/Analysis/FUNCRES.XLAM  ",
+                "c:\\program files\\microsoft office\\library\\analysis\\funcres.xlam",
+                "",
+                "   ",
+                "Book2.xlsm",
+            ],
+        };
+
+        var roundTripped = ProductSettings.Parse(settings.ToJson());
+
+        Assert.NotNull(roundTripped.IgnoredProjects);
+        Assert.Equal(
+            [
+                "Book2.xlsm",
+                "C:\\Program Files\\Microsoft Office\\Library\\Analysis\\FUNCRES.XLAM",
+            ],
+            roundTripped.IgnoredProjects);
+    }
+
+    [Fact]
+    public void IsProjectIgnoredMatchesFullPathFileNameDisplayNameAndProjectName()
+    {
+        var settings = new ProductSettings
+        {
+            IgnoredProjects =
+            [
+                @"C:\AddIns\CustomTools.xlam",
+                "FUNCRES.XLAM",
+                "UnsavedBook",
+            ],
+        }.Normalized();
+
+        Assert.True(settings.IsProjectIgnored(@"c:\addins\customtools.xlam", "CustomTools.xlam", "CustomTools"));
+        Assert.True(settings.IsProjectIgnored(@"C:/Program Files/Office/FUNCRES.XLAM", "FUNCRES.XLAM", "funcres"));
+        Assert.True(settings.IsProjectIgnored("unsaved-1", "UnsavedBook", "VBAProject"));
+        Assert.False(settings.IsProjectIgnored(@"C:\Work\MyWorkbook.xlsm", "MyWorkbook.xlsm", "VBAProject"));
+        Assert.False(settings.IsProjectIgnored(@"C:\Other\CustomTools.xlam", "CustomTools.xlam", "CustomTools"));
+    }
 }

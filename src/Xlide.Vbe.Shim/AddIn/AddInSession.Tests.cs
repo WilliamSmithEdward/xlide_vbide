@@ -104,7 +104,7 @@ internal sealed partial class AddInSession
 
         if (!_testsWalked)
         {
-            return ComposeTests(ReadTestFiles());
+            return ComposeTests(Shown(ReadTestFiles()));
         }
 
         List<TestFile> known;
@@ -232,7 +232,10 @@ internal sealed partial class AddInSession
         // The tree's name is still the gate, for the reason the walk gives: a workbook being torn
         // down is briefly the active project, and a file the tree has never published is one the
         // developer cannot see. A file with nothing to say now says so, with a count of zero.
-        return Order(files.Where(file => _projectNames.ContainsKey(file.ProjectId)), active);
+        return Order(
+            files.Where(file => _projectNames.ContainsKey(file.ProjectId)
+                && !IsProjectIgnored(file.ProjectId, file.Name)),
+            active);
     }
 
     private string? ActiveProjectId()
@@ -670,13 +673,22 @@ internal sealed partial class AddInSession
 
         // A named file narrows everything below it. Named and not found is an answer, not a
         // silent fall back to the active file - which would run the wrong file's tests.
-        List<TestFile> scope = files;
+        // Unscoped actions exclude ignored projects (#344) so bulk install/run never touches them.
+        List<TestFile> scope;
         if (file is { Length: > 0 })
         {
             scope = [.. files.Where(one => Names(one, file))];
             if (scope.Count == 0)
             {
                 return $"no open file called {file}";
+            }
+        }
+        else
+        {
+            scope = [.. files.Where(one => !IsProjectIgnored(one.ProjectId, one.Name))];
+            if (scope.Count == 0 && action != "refresh")
+            {
+                return "no non-ignored project is open";
             }
         }
 

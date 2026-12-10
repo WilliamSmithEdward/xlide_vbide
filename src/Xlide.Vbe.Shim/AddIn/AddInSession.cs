@@ -1038,6 +1038,7 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void OnSettingsChanged(ProductSettings updated)
     {
+        var previousIgnored = _settings.IgnoredProjects;
         _settings = updated.Normalized();
         SaveSettings();
 
@@ -1046,12 +1047,58 @@ internal sealed partial class AddInSession : IDisposable
         // After the save, which merges in what another Office session wrote to the file, so the
         // analysis goes on with the record the file now holds.
         _analysis?.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
+        _analysis?.UseIgnoredProjects(_settings.IgnoredProjects);
         Log.Info($"settings: saved (blockLayout {_settings.BlockLayout}"
             + $", continueComment {_settings.ContinueCommentOnNewline}"
             + $", mirrorSpacing {_settings.MirrorCommentSpacing})");
 
         ScaleInterface();
         _editorSurface?.ShowSettings(_settings);
+
+        if (!ProductSettings.SameIgnoredProjects(previousIgnored, _settings.IgnoredProjects))
+        {
+            ForgetIgnoredAttributeState();
+            PublishProjects();
+            PublishTests();
+            _analysis?.Reanalyse();
+        }
+    }
+
+    private bool IsProjectIgnored(string? projectId, string? displayName = null, string? projectName = null) =>
+        _settings.IsProjectIgnored(projectId, displayName, projectName);
+
+    private void SetProjectIgnored(string? display, bool ignore)
+    {
+        using var project = FindProjectByDisplayName(display);
+        if (project is null)
+        {
+            _editorSurface?.Notify("That VBA project is no longer open.");
+            return;
+        }
+
+        var (identity, ownDisplay) = ProjectReader.Identity(project);
+        var projectName = project.GetString("Name");
+        var effectiveDisplay = string.IsNullOrWhiteSpace(display) ? ownDisplay : display;
+        var savedPath = ProjectReader.SavedPathOf(project);
+        var entry = savedPath is { Length: > 0 } ? savedPath : effectiveDisplay;
+
+        var current = _settings.IgnoredProjects is { Count: > 0 } list
+            ? new List<string>(list)
+            : [];
+
+        if (ignore)
+        {
+            if (!ProductSettings.IsProjectIgnored(current, identity, effectiveDisplay, projectName))
+            {
+                current.Add(entry);
+            }
+        }
+        else
+        {
+            current.RemoveAll(item => ProductSettings.IsProjectIgnored([item], identity, effectiveDisplay, projectName));
+        }
+
+        OnSettingsChanged(_settings with { IgnoredProjects = current });
     }
 
     /// <summary>
@@ -1685,6 +1732,7 @@ internal sealed partial class AddInSession : IDisposable
         // and the analysis both go on with (#285): the analysis holds its own copy of the
         // overrides, and a record replaced without telling it is how the two came apart.
         _analysis?.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
+        _analysis?.UseIgnoredProjects(_settings.IgnoredProjects);
         ScaleInterface();
         _editorSurface.SettingsChangeRequested = OnSettingsChanged;
         _editorSurface.UiStateChangeRequested = SaveUiState;
@@ -2029,6 +2077,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             _analysis = new AnalysisService(_editor);
             _analysis.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
+        _analysis.UseIgnoredProjects(_settings.IgnoredProjects);
 
             // The Tests pane rediscovers whenever a pass finds the text moved, from the very
             // snapshot the pass just read - no read of its own, and silent unless the
@@ -11232,6 +11281,18 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        if (string.Equals(name, "ignoreProject", StringComparison.Ordinal))
+        {
+            SetProjectIgnored(project, ignore: true);
+            return;
+        }
+
+        if (string.Equals(name, "unignoreProject", StringComparison.Ordinal))
+        {
+            SetProjectIgnored(project, ignore: false);
+            return;
+        }
+
         /*
          * A DIALOG RAISED FROM A WORKBOOK'S ROW IS ABOUT THAT WORKBOOK.
          *
@@ -12394,6 +12455,8 @@ internal sealed partial class AddInSession : IDisposable
 
                 var identity = ProjectReader.Identity(project).Id;
                 var display = numbered[i - 1];
+                var projectName = project.GetString("Name");
+                var ignored = IsProjectIgnored(identity, display, projectName);
                 _projectNames[identity] = display;
                 live.Add(identity);
 
@@ -12405,7 +12468,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     locked.Add(identity);
                     shape.Append("|-");
-                    tree.Add(new SurfaceProject(display, [], Locked: true));
+                    tree.Add(new SurfaceProject(display, [], Locked: true, Ignored: ignored));
                     continue;
                 }
 
@@ -12486,7 +12549,7 @@ internal sealed partial class AddInSession : IDisposable
                 // The NUMBERED name, from the pass above, so the tree and the title bar call a
                 // workbook the same thing. A name only the tree knew would leave the title bar
                 // saying "VBAProject" for both of two workbooks the tree had told apart.
-                tree.Add(new SurfaceProject(display, [.. members]));
+                tree.Add(new SurfaceProject(display, [.. members], Ignored: ignored));
             }
 
             surface.ShowProjects([.. tree]);

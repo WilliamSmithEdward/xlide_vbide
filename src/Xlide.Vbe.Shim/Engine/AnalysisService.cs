@@ -57,6 +57,23 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     private volatile IReadOnlyDictionary<string, string>? _severityOverrides;
 
+    /// <summary>Projects excluded from analysis and Problems (#344).</summary>
+    private volatile IReadOnlyList<string>? _ignoredProjects;
+
+    /// <summary>Adopts the developer's ignored-project list for every analysis from here on.</summary>
+    public void UseIgnoredProjects(IReadOnlyList<string>? ignoredProjects)
+    {
+        var adopted = ignoredProjects is { Count: > 0 } ? ignoredProjects.ToArray() : null;
+        if (!ProductSettings.SameIgnoredProjects(_ignoredProjects, adopted))
+        {
+            _ignoredProjects = adopted;
+            Interlocked.Increment(ref _policyEdition);
+        }
+    }
+
+    private bool IsProjectIgnored(string? projectId, string? displayName = null, string? projectName = null) =>
+        ProductSettings.IsProjectIgnored(_ignoredProjects, projectId, displayName, projectName);
+
     /// <summary>
     /// A number that moves when the override POLICY moves, folded into the unchanged-project
     /// skip. The skip compares sources, and an override changes no source: without this, turning
@@ -1598,11 +1615,19 @@ internal sealed class AnalysisService : IAsyncDisposable
          * One list, one publish, unconditional. An empty list is the message that clears.
          */
         var everything = new List<Finding>();
+        var analysed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // A referenced project before the ones that reference it, so that by the time a workbook
         // is asked whether anything moved, its library has already been seeded by this pass.
         foreach (var snapshot in InReferenceOrder(snapshots))
         {
+            if (IsProjectIgnored(snapshot.ProjectId, snapshot.DisplayName, snapshot.ProjectName))
+            {
+                Log.Verbose($"engine: {snapshot.ProjectId} is ignored, skipping analysis");
+                continue;
+            }
+
+            analysed.Add(snapshot.ProjectId);
             // ONE PROJECT'S FAILURE IS ONE PROJECT'S. A pass that threw part way through
             // published nothing at all and recorded nothing, so the panes kept the findings they
             // already had and the next pass began again from the same place - the analyzer, from
@@ -1842,7 +1867,7 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         foreach (var known in _openProjects.Keys)
         {
-            if (!present.Contains(known) && _openProjects.TryRemove(known, out _))
+            if (!analysed.Contains(known) && _openProjects.TryRemove(known, out _))
             {
                 // Forgotten here too, or a workbook closed and reopened would be judged unchanged
                 // against the sources of the session before it and never seeded again.
@@ -2122,6 +2147,11 @@ internal sealed class AnalysisService : IAsyncDisposable
         if (ResolveHome(moduleName) is not { } home)
         {
             return null;
+        }
+
+        if (IsProjectIgnored(home.ProjectId))
+        {
+            return [];
         }
 
         // This project's own generation, not the last one any project was seeded at. The single
