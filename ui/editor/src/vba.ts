@@ -311,6 +311,8 @@ export function buildVbaMonarch(
       // A foreign name is an identifier wearing brackets.
       [/\[[^\]\n]+\]/, "identifier"],
 
+      // VBA string literals never span lines: a lone opening quote at EOL stays on this line.
+      [/"$/, "string.quote"],
       [/"/, { token: "string.quote", bracket: "@open", next: "@string" }],
 
       [/[()]/, "@brackets"],
@@ -319,6 +321,9 @@ export function buildVbaMonarch(
     ],
 
     string: [
+      // An unclosed string ends at EOL rather than bleeding @string into subsequent lines.
+      [/""$/, { token: "string.escape", next: "@pop" }],
+      [/[^"]+$/, { token: "string", next: "@pop" }],
       [/[^"]+/, "string"],
       // "" is the escaped quote; it must be tested before the closing quote.
       [/""/, "string.escape"],

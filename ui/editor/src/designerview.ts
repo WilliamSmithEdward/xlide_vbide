@@ -5513,6 +5513,15 @@ export class DesignerView {
   }
 
   dispose(): void {
+    this.pendingActOutcome?.({
+      ok: false,
+      added: [],
+      removed: [],
+      set: 0,
+      refused: "The designer tab closed before the update finished.",
+    });
+    this.pendingActOutcome = null;
+    this.pendingFinish = null;
     this.cancelToolboxDrag();
     this.cancelDrag();
     clearTimeout(this.lintTimer);

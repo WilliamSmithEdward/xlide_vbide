@@ -287,7 +287,7 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     showMarker(drag.to);
   });
 
-  const endDrag = (event: PointerEvent): void => {
+  const endDrag = (event: PointerEvent, cancelled = false): void => {
     if (drag === null) {
       return;
     }
@@ -303,7 +303,10 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
       // Nothing was captured, which is the synthesised-pointer case again.
     }
 
-    if (!moving) {
+    if (cancelled || !moving) {
+      if (moving) {
+        paint();
+      }
       return;
     }
 
@@ -318,8 +321,8 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     moveTo(name, Math.min(landing, rows.length - 1));
   };
 
-  list.addEventListener("pointerup", endDrag);
-  list.addEventListener("pointercancel", endDrag);
+  list.addEventListener("pointerup", (event) => { endDrag(event, false); });
+  list.addEventListener("pointercancel", (event) => { endDrag(event, true); });
 
   up.addEventListener("click", () => { move(selected, -1); });
   down.addEventListener("click", () => { move(selected, 1); });
