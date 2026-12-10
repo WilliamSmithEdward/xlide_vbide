@@ -16,7 +16,7 @@
 // and it arrives with the next save. The members are the list Access compiles `Me.` against, so
 // they are vouched for as a whole list; a design the file cannot answer for stays unknown.
 
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 
 import { ACCESS_DESIGN_CLASSES } from '../../../xlide_vscode/src/vba/access/accessDesign';
 import { openMacroContainer } from '../../../xlide_vscode/src/vba/macroContainer';
@@ -68,32 +68,50 @@ export function accessDesignsOf(filePath: string | undefined): ReadonlyMap<strin
     }
 
     const key = filePath.toLowerCase();
+    let fd: number | undefined;
     let stamp: string;
+    let raw: Buffer;
     try {
-        const stat = statSync(filePath);
+        fd = openSync(filePath, 'r');
+        const stat = fstatSync(fd);
         if (!stat.isFile() || stat.size > LARGEST_READ) {
             held.delete(key);
             return NONE;
         }
-        stamp = `${stat.size}@${stat.mtimeMs}`;
-    } catch {
-        held.delete(key);
-        return NONE;
-    }
 
-    const known = held.get(key);
-    if (known?.stamp === stamp) {
-        // Refresh LRU order.
-        held.delete(key);
-        held.set(key, known);
-        return known.designs;
+        stamp = `${stat.size}@${stat.mtimeMs}`;
+        const known = held.get(key);
+        if (known?.stamp === stamp) {
+            // Refresh LRU order.
+            held.delete(key);
+            held.set(key, known);
+            return known.designs;
+        }
+
+        raw = readFileSync(fd);
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException | undefined)?.code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') {
+            held.delete(key);
+        }
+        // A missing file, a database Access holds exclusively, or a file caught half written:
+        // not remembered, so the next seed asks again.
+        return NONE;
+    } finally {
+        if (fd !== undefined) {
+            try {
+                closeSync(fd);
+            } catch {
+                // Best-effort descriptor close.
+            }
+        }
     }
 
     const designs = new Map<string, AccessDesignFacts>();
     try {
         // Read directly via openMacroContainer rather than projectService.listModules so the raw
         // database Buffer is released immediately instead of pinned in projectService's cache.
-        const container = openMacroContainer(readFileSync(filePath));
+        const container = openMacroContainer(raw);
         const containerDesigns = container.designs?.();
         if (containerDesigns && containerDesigns.length > 0) {
             let codePage: number | undefined;
