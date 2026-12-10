@@ -69,6 +69,26 @@ public sealed class UserStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void DuplicateKeysInExistingDocumentMergeWithoutCrashing()
+    {
+        var store = new UserStateStore(_temporary);
+        Directory.CreateDirectory(store.Root);
+        File.WriteAllText(store.PathFor(UserStateStore.UiFile), "{\"a\":1,\"a\":2}");
+        store.WriteValue(UserStateStore.UiFile, "b", "3");
+        Assert.Equal("2", store.ReadValue(UserStateStore.UiFile, "a"));
+        Assert.Equal("3", store.ReadValue(UserStateStore.UiFile, "b"));
+    }
+
+    [Fact]
+    public void NonObjectDocumentReturnsNullFromReadValue()
+    {
+        var store = new UserStateStore(_temporary);
+        Directory.CreateDirectory(store.Root);
+        File.WriteAllText(store.PathFor(UserStateStore.UiFile), "[]");
+        Assert.Null(store.ReadValue(UserStateStore.UiFile, "paneLayout"));
+    }
+
+    [Fact]
     public void WindowBoundsFitTheAvailableMonitorWithoutLosingMaximizedState()
     {
         var geometry = new WindowGeometry(-2000, -1000, 3000, 2000, true);

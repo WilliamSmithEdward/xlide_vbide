@@ -353,7 +353,31 @@ public static class AttributeRewriter
                 skipped.Add($"no procedure named '{owner}' was found in the export.");
                 return;
             }
+            var before = changes.Count;
             RemoveOwned(header, owner, attribute, changes);
+            if (changes.Count > before)
+            {
+                return;
+            }
+            // Reverse drift reports Occurrence = 0 because ModuleAttributes aggregates all legs
+            // of a property under one name; check the remaining legs when the targeted leg had none.
+            for (var other = 0; ; other++)
+            {
+                if (other == occurrence)
+                {
+                    continue;
+                }
+                var alt = HeaderIndex(owner, other);
+                if (alt < 0)
+                {
+                    break;
+                }
+                RemoveOwned(alt, owner, attribute, changes);
+                if (changes.Count > before)
+                {
+                    return;
+                }
+            }
         }
 
         public void SetVariable(Annotation annotation, string value, List<AttributeChange> changes, List<string> skipped)

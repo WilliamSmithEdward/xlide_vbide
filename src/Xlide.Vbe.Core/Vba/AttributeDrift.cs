@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -73,12 +74,37 @@ public static class AttributeDrift
             items.Add(new DriftItem(DriftKind.AnnotationProblem, problem.Line, problem.Message, null, null, 0));
         }
 
+        Dictionary<string, List<int>>? headers = null;
+        Dictionary<string, int>? declarations = null;
+        var needsIndex = (actual is not null && writable)
+            || annotations.Annotations.Any(one => one.Target is not null && one.Kind != AnnotationKind.VariableDescription);
+        if (needsIndex)
+        {
+            (headers, declarations) = IndexDeclarations(source);
+        }
+
         foreach (var annotation in annotations.Annotations)
         {
             var spelled = AttributeAnnotations.Spelled(annotation.Kind);
-            var occurrence = annotation.Target is null || annotation.Kind == AnnotationKind.VariableDescription
-                ? 0
-                : AttributeRewriter.OccurrenceOf(source, annotation.Target, annotation.TargetLine ?? 0);
+            var occurrence = 0;
+            if (annotation.Target is not null
+                && annotation.Kind != AnnotationKind.VariableDescription
+                && annotation.TargetLine is { } targetLine
+                && headers is not null
+                && headers.TryGetValue(annotation.Target, out var headerLines))
+            {
+                foreach (var line in headerLines)
+                {
+                    if (line < targetLine)
+                    {
+                        occurrence++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+            }
 
             if (!writable)
             {
@@ -118,7 +144,7 @@ public static class AttributeDrift
 
         if (actual is not null && writable)
         {
-            ReverseDirection(source, annotations, actual, isClass, moduleName, items);
+            ReverseDirection(headers!, declarations!, annotations, actual, isClass, moduleName, items);
         }
 
         return items;
@@ -155,40 +181,16 @@ public static class AttributeDrift
         return annotation.Kind switch
         {
             AnnotationKind.Description => (Quoted(annotation.Argument), member.Description is null ? null : Quoted(member.Description)),
-            AnnotationKind.DefaultMember => ("0", member.UserMemId?.ToString()),
-            AnnotationKind.Enumerator => ("-4", member.UserMemId?.ToString()),
+            AnnotationKind.DefaultMember => ("0", member.UserMemId?.ToString(CultureInfo.InvariantCulture)),
+            AnnotationKind.Enumerator => ("-4", member.UserMemId?.ToString(CultureInfo.InvariantCulture)),
             _ => (Quoted(annotation.Argument), member.Hotkey is null ? null : Quoted(member.Hotkey)),
         };
     }
 
     private static string Quoted(string? text) => $"\"{text}\"";
 
-    private static void ReverseDirection(string source, ModuleAnnotations annotations, AttributeSet actual, bool isClass, string moduleName, List<DriftItem> items)
+    private static (Dictionary<string, List<int>> Headers, Dictionary<string, int> Declarations) IndexDeclarations(string source)
     {
-        bool Annotated(AnnotationKind kind, string? target = null) =>
-            annotations.Annotations.Any(one => one.Kind == kind
-                && string.Equals(one.Target, target, StringComparison.OrdinalIgnoreCase));
-
-        if (actual.Description is not null && !Annotated(AnnotationKind.ModuleDescription))
-        {
-            items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, 1,
-                $"{moduleName} has VB_Description = \"{actual.Description}\" but no '@ModuleDescription annotation.",
-                AnnotationKind.ModuleDescription, null, 0));
-        }
-        if (isClass && actual.PredeclaredId == true && !Annotated(AnnotationKind.PredeclaredId))
-        {
-            items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, 1,
-                $"{moduleName} has VB_PredeclaredId = True but no '@PredeclaredId annotation.",
-                AnnotationKind.PredeclaredId, null, 0));
-        }
-        if (isClass && actual.Exposed == true && !Annotated(AnnotationKind.Exposed))
-        {
-            items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, 1,
-                $"{moduleName} has VB_Exposed = True but no '@Exposed annotation.",
-                AnnotationKind.Exposed, null, 0));
-        }
-
-        // Members and variables are placed on their own lines in the code.
         var headers = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
         var declarations = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var lines = source.Split('\n');
@@ -215,6 +217,40 @@ public static class AttributeDrift
                     declarations.TryAdd(variable.Groups["name"].Value, at + 1);
                 }
             }
+        }
+        return (headers, declarations);
+    }
+
+    private static void ReverseDirection(
+        Dictionary<string, List<int>> headers,
+        Dictionary<string, int> declarations,
+        ModuleAnnotations annotations,
+        AttributeSet actual,
+        bool isClass,
+        string moduleName,
+        List<DriftItem> items)
+    {
+        bool Annotated(AnnotationKind kind, string? target = null) =>
+            annotations.Annotations.Any(one => one.Kind == kind
+                && string.Equals(one.Target, target, StringComparison.OrdinalIgnoreCase));
+
+        if (actual.Description is not null && !Annotated(AnnotationKind.ModuleDescription))
+        {
+            items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, 1,
+                $"{moduleName} has VB_Description = \"{actual.Description}\" but no '@ModuleDescription annotation.",
+                AnnotationKind.ModuleDescription, null, 0));
+        }
+        if (isClass && actual.PredeclaredId == true && !Annotated(AnnotationKind.PredeclaredId))
+        {
+            items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, 1,
+                $"{moduleName} has VB_PredeclaredId = True but no '@PredeclaredId annotation.",
+                AnnotationKind.PredeclaredId, null, 0));
+        }
+        if (isClass && actual.Exposed == true && !Annotated(AnnotationKind.Exposed))
+        {
+            items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, 1,
+                $"{moduleName} has VB_Exposed = True but no '@Exposed annotation.",
+                AnnotationKind.Exposed, null, 0));
         }
 
         foreach (var (name, member) in actual.Members)

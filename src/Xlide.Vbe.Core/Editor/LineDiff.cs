@@ -378,6 +378,12 @@ public readonly record struct LineDiff(
     private static LineDiff? ByCharacters(string baseline, string text, int largestWindow)
     {
         var head = baseline.AsSpan().CommonPrefixLength(text.AsSpan());
+        if (head < baseline.Length && head < text.Length
+            && ((baseline[head] == '\r' && text[head] == '\n')
+                || (baseline[head] == '\n' && text[head] == '\r')))
+        {
+            return null;
+        }
 
         // The shared tail, by binary search over vectorised comparisons: "the last k characters
         // match" is true for every k below the answer and false above it, so this costs a
@@ -398,6 +404,17 @@ public readonly record struct LineDiff(
         }
 
         var tail = lo;
+        if (tail > 0)
+        {
+            var oldBeforeTail = baseline.Length - tail;
+            var newBeforeTail = text.Length - tail;
+            if (baseline[oldBeforeTail] == '\n' && text[newBeforeTail] == '\n'
+                && (oldBeforeTail > 0 && baseline[oldBeforeTail - 1] == '\r')
+                    != (newBeforeTail > 0 && text[newBeforeTail - 1] == '\r'))
+            {
+                return null;
+            }
+        }
 
         // Back off to whole lines. Everything before the head is shared, so the line it lands in
         // starts the same distance back in both - the shorter of the two, when one of them began

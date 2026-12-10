@@ -375,4 +375,28 @@ public class LineDiffTests
         Assert.Equal(LineChange.Window, emptied.Change);
         Assert.Equal(1, emptied.At);
     }
+
+    [Fact]
+    public void LineEndingDifferencesDoNotProduceBogusWindows()
+    {
+        var crlf = string.Join("\r\n", Enumerable.Range(1, 20).Select(i => $"    x = {i}"));
+        var lf = crlf.Replace("\r\n", "\n");
+
+        Assert.Equal(LineChange.Identical, LineDiff.Between(crlf, lf, 5_000).Change);
+
+        var lfEdited = lf.Replace("    x = 1\n", "    x = 999\n");
+        var diff = LineDiff.Between(crlf, lfEdited, 5_000);
+        Assert.Equal(LineChange.Window, diff.Change);
+        Assert.Equal(1, diff.At);
+        Assert.Equal(1, diff.Removing);
+        Assert.Equal(1, diff.Inserting);
+        Assert.Equal("    x = 999", diff.Text);
+
+        var lfMidEdited = lf.Replace("    x = 10\n", "    x = 1000\n");
+        var mid = LineDiff.Between(crlf, lfMidEdited, 5_000);
+        Assert.Equal(LineChange.Window, mid.Change);
+        Assert.Equal(10, mid.At);
+        Assert.Equal(1, mid.Removing);
+        Assert.Equal(1, mid.Inserting);
+    }
 }

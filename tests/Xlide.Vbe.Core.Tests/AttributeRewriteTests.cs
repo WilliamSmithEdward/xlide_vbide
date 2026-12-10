@@ -301,4 +301,23 @@ public class AttributeRewriteTests
 
         Assert.Equal("Attribute VB_Name = \"M\"\n'@Description(\"x\")\nPublic Sub Go()\nAttribute Go.VB_Description = \"x\"\nEnd Sub\n", result.Text);
     }
+
+    [Fact]
+    public void RemovingMemberAttributeFindsItOnLaterPropertyLeg()
+    {
+        var export = Lines(
+            "Attribute VB_Name = \"Box\"",
+            "Public Property Get Value() As Long",
+            "End Property",
+            "Public Property Let Value(ByVal v As Long)",
+            "Attribute Value.VB_Description = \"Sets the value.\"",
+            "End Property",
+            "");
+
+        var result = AttributeRewriter.Remove(export, AnnotationKind.Description, "Value", occurrence: 0);
+
+        Assert.DoesNotContain("VB_Description", result.Text);
+        Assert.Single(result.Changes);
+        Assert.Empty(result.Skipped);
+    }
 }

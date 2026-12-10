@@ -230,5 +230,15 @@ public class AttributeAnnotationTests
     {
         Assert.Equal("'@Description(\"x\")", new Annotation(AnnotationKind.Description, 1, "x", "A", 2).Canonical);
         Assert.Equal("'@PredeclaredId", new Annotation(AnnotationKind.PredeclaredId, 1, null, null, null).Canonical);
+        Assert.Equal(
+            "'@Description(\"He said \"\"hi\"\"\")",
+            new Annotation(AnnotationKind.Description, 1, "He said \"hi\"", "A", 2).Canonical);
+
+        var roundTripped = AttributeAnnotations.Read(Lines(
+            new Annotation(AnnotationKind.Description, 1, "He said \"hi\" (yes)", "A", 2).Canonical,
+            "Public Sub A()",
+            "End Sub"));
+        Assert.Empty(roundTripped.Problems);
+        Assert.Equal("He said \"hi\" (yes)", Assert.Single(roundTripped.Annotations).Argument);
     }
 }

@@ -109,4 +109,22 @@ public class BreakpointLineTests
         Assert.True(Breakpoints.CanCarry(lines, 3));
         Assert.True(Breakpoints.CanCarry(lines, 4));
     }
+
+    [Fact]
+    public void StaticProcedureHeadersWithVisibilityModifiersCanCarryBreakpoints()
+    {
+        string[] lines =
+        [
+            "Public Static Sub First()",
+            "End Sub",
+            "Private Static Function Second() As Long",
+            "End Function",
+            "Friend Static Property Get Third() As Long",
+            "End Property",
+        ];
+
+        Assert.True(Breakpoints.CanCarry(lines, 1));
+        Assert.True(Breakpoints.CanCarry(lines, 3));
+        Assert.True(Breakpoints.CanCarry(lines, 5));
+    }
 }

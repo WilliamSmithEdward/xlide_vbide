@@ -127,8 +127,14 @@ public static class ProcessTree
     {
         ArgumentNullException.ThrowIfNull(root);
 
+        var snapshot = Snapshot();
         var rootId = root.Id;
-        var rest = DescendantsSparing(Snapshot(), rootId, spare);
+        var rest = DescendantsSparing(snapshot, rootId, spare);
+        var startedById = new Dictionary<int, DateTime>(snapshot.Count);
+        foreach (var node in snapshot)
+        {
+            startedById[node.Id] = node.Started;
+        }
 
         try
         {
@@ -144,9 +150,15 @@ public static class ProcessTree
 
         foreach (var id in rest)
         {
+            Process? process = null;
             try
             {
-                using var process = Process.GetProcessById(id);
+                process = Process.GetProcessById(id);
+                if (startedById.TryGetValue(id, out var started) && process.StartTime != started)
+                {
+                    continue;
+                }
+
                 process.Kill();
             }
             catch (ArgumentException)
@@ -155,7 +167,23 @@ public static class ProcessTree
             }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
             {
-                failed?.Invoke(id, ex);
+                var exited = false;
+                try
+                {
+                    exited = process?.HasExited == true;
+                }
+                catch (Exception)
+                {
+                }
+
+                if (!exited)
+                {
+                    failed?.Invoke(id, ex);
+                }
+            }
+            finally
+            {
+                process?.Dispose();
             }
         }
     }

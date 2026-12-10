@@ -35,7 +35,10 @@ public sealed class UserStateStore
     public string? ReadValue(string document, string key)
     {
         using var parsed = JsonDocument.Parse(Read(document));
-        return parsed.RootElement.TryGetProperty(key, out var value) ? value.GetRawText() : null;
+        return parsed.RootElement.ValueKind == JsonValueKind.Object
+            && parsed.RootElement.TryGetProperty(key, out var value)
+            ? value.GetRawText()
+            : null;
     }
 
     public void WriteValue(string document, string key, string json)
@@ -113,7 +116,9 @@ public sealed class UserStateStore
             || after.ValueKind != JsonValueKind.Object)
             throw new JsonException("A preference document must be a JSON object.");
 
-        var values = current.EnumerateObject().ToDictionary(property => property.Name, property => property.Value);
+        var values = new Dictionary<string, JsonElement>();
+        foreach (var property in current.EnumerateObject())
+            values[property.Name] = property.Value;
         foreach (var property in before.EnumerateObject())
             if (!after.TryGetProperty(property.Name, out _)) values.Remove(property.Name);
         foreach (var property in after.EnumerateObject())

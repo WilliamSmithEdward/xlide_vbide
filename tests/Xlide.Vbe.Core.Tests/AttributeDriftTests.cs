@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using Xlide.Vbe.Core.Vba;
 using Xunit;
@@ -101,5 +102,31 @@ public class AttributeDriftTests
         Assert.Equal(DriftKind.AnnotationProblem, one.Kind);
         Assert.Equal("annotation-problem", one.Code);
         Assert.Equal(3, one.Line);
+    }
+
+    [Fact]
+    public void EnumeratorAttributeParsesAndComparesUnderUnicodeMinusLocale()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            var unicodeMinus = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            unicodeMinus.NumberFormat.NegativeSign = "\u2212";
+            CultureInfo.CurrentCulture = unicodeMinus;
+
+            var code = Lines("'@Enumerator", "Public Function NewEnum() As IUnknown", "End Function");
+            var actual = ModuleAttributes.Read(Lines(
+                "Attribute VB_Name = \"Bag\"",
+                "Public Function NewEnum() As IUnknown",
+                "Attribute NewEnum.VB_UserMemId = -4",
+                "End Function"));
+
+            Assert.Equal(-4, actual.Member("NewEnum").UserMemId);
+            Assert.Empty(AttributeDrift.Between(code, AttributeAnnotations.Read(code), actual, "class", "Bag"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 }
