@@ -69,7 +69,7 @@ public static class EventHandlers
     }
 
     private static readonly Regex ModuleAnnotation = new(
-        @"^\s*'@\s*(?:Folder|PredeclaredId|Exposed|ModuleDescription|TestModule|IgnoreModule)\b",
+        @"^\s*'\s*@(?:Folder|PredeclaredId|Exposed|ModuleDescription|TestModule|IgnoreModule)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static bool IsModuleAnnotation(string line) => ModuleAnnotation.IsMatch(line);

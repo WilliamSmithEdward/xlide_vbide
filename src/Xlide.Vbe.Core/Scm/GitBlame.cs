@@ -48,7 +48,7 @@ public static class GitBlame
                 {
                     var known = facts[hash];
                     lines.Add(new BlameLine(
-                        finalLine, hash, hash.Length > 7 ? hash[..7] : hash,
+                        finalLine, hash, known.ShortHash,
                         known.Author, known.When(), known.Summary));
                     hash = null;
                 }
@@ -61,13 +61,13 @@ public static class GitBlame
                 continue;
             }
 
-            if (Header(line) is var (headerHash, headerLine))
+            if (Header(line.AsSpan()) is var (headerHash, headerLine))
             {
                 hash = headerHash;
                 finalLine = headerLine;
                 if (!facts.ContainsKey(hash))
                 {
-                    facts[hash] = new CommitFacts();
+                    facts[hash] = new CommitFacts(hash);
                 }
 
                 continue;
@@ -269,15 +269,22 @@ public static class GitBlame
             : 0;
 
     /// <summary>The hash and final line of a group header, or null for any other line.</summary>
-    private static (string Hash, int FinalLine)? Header(string line)
+    private static (string Hash, int FinalLine)? Header(ReadOnlySpan<char> line)
     {
-        var parts = line.Split(' ');
-        if (parts.Length is not (3 or 4) || parts[0].Length < 40)
+        // Fast-reject metadata lines ("filename ...", "author ...", etc.) without allocating.
+        if (line.Length < 44 || (!char.IsAsciiHexDigitLower(line[0]) && !char.IsAsciiDigit(line[0])))
         {
             return null;
         }
 
-        foreach (var letter in parts[0])
+        var firstSpace = line.IndexOf(' ');
+        if (firstSpace < 40)
+        {
+            return null;
+        }
+
+        var hashSpan = line[..firstSpace];
+        foreach (var letter in hashSpan)
         {
             if (!char.IsAsciiHexDigitLower(letter) && !char.IsAsciiDigit(letter))
             {
@@ -285,21 +292,75 @@ public static class GitBlame
             }
         }
 
+        var rest = line[(firstSpace + 1)..];
+        var secondSpace = rest.IndexOf(' ');
+        if (secondSpace <= 0)
+        {
+            return null;
+        }
+
+        var origSpan = rest[..secondSpace];
+        var afterOrig = rest[(secondSpace + 1)..];
+        var thirdSpace = afterOrig.IndexOf(' ');
+        ReadOnlySpan<char> finalSpan;
+        if (thirdSpace < 0)
+        {
+            finalSpan = afterOrig;
+        }
+        else
+        {
+            finalSpan = afterOrig[..thirdSpace];
+            var fourthPart = afterOrig[(thirdSpace + 1)..];
+            // A header has 3 or 4 space-separated tokens, never 5+.
+            if (fourthPart.IndexOf(' ') >= 0)
+            {
+                return null;
+            }
+        }
+
         var culture = CultureInfo.InvariantCulture;
-        return int.TryParse(parts[1], NumberStyles.None, culture, out _)
-            && int.TryParse(parts[2], NumberStyles.None, culture, out var finalLine)
-            ? (parts[0], finalLine)
+        return int.TryParse(origSpan, NumberStyles.None, culture, out _)
+            && int.TryParse(finalSpan, NumberStyles.None, culture, out var finalLine)
+            ? (new string(hashSpan), finalLine)
             : null;
     }
 
     /// <summary>What the porcelain says about one commit, filled in as its lines arrive.</summary>
-    private sealed class CommitFacts
+    private sealed class CommitFacts(string hash)
     {
+        private long _seconds;
+        private string _zone = "+0000";
+        private string? _cachedWhen;
+
+        public string ShortHash { get; } = hash.Length > 7 ? hash[..7] : hash;
+
         public string Author { get; set; } = string.Empty;
 
-        public long Seconds { get; set; }
+        public long Seconds
+        {
+            get => _seconds;
+            set
+            {
+                if (_seconds != value)
+                {
+                    _seconds = value;
+                    _cachedWhen = null;
+                }
+            }
+        }
 
-        public string Zone { get; set; } = "+0000";
+        public string Zone
+        {
+            get => _zone;
+            set
+            {
+                if (!string.Equals(_zone, value, StringComparison.Ordinal))
+                {
+                    _zone = value;
+                    _cachedWhen = null;
+                }
+            }
+        }
 
         public string Summary { get; set; } = string.Empty;
 
@@ -308,25 +369,30 @@ public static class GitBlame
         /// </summary>
         public string When()
         {
+            if (_cachedWhen is not null)
+            {
+                return _cachedWhen;
+            }
+
             var culture = CultureInfo.InvariantCulture;
             var offset = TimeSpan.Zero;
-            if (Zone.Length == 5
-                && (Zone[0] == '+' || Zone[0] == '-')
-                && int.TryParse(Zone[1..3], NumberStyles.None, culture, out var hours)
-                && int.TryParse(Zone[3..5], NumberStyles.None, culture, out var minutes)
+            if (_zone.Length == 5
+                && (_zone[0] == '+' || _zone[0] == '-')
+                && int.TryParse(_zone.AsSpan(1, 2), NumberStyles.None, culture, out var hours)
+                && int.TryParse(_zone.AsSpan(3, 2), NumberStyles.None, culture, out var minutes)
                 && hours <= 14
                 && minutes < 60
                 && (hours < 14 || minutes == 0))
             {
                 offset = new TimeSpan(hours, minutes, 0);
-                if (Zone[0] == '-')
+                if (_zone[0] == '-')
                 {
                     offset = offset.Negate();
                 }
             }
 
             var clamped = Math.Clamp(
-                Seconds,
+                _seconds,
                 DateTimeOffset.MinValue.ToUnixTimeSeconds(),
                 DateTimeOffset.MaxValue.ToUnixTimeSeconds());
             var utc = DateTimeOffset.FromUnixTimeSeconds(clamped);
@@ -338,11 +404,12 @@ public static class GitBlame
 
             // Z for a zero offset, as git's own %aI spells it, so a commit's date reads the same
             // from the log and from blame.
-            return utc
+            _cachedWhen = utc
                 .ToOffset(offset)
                 .ToString(
                     offset == TimeSpan.Zero ? "yyyy-MM-dd'T'HH:mm:ss'Z'" : "yyyy-MM-dd'T'HH:mm:ssK",
                     CultureInfo.InvariantCulture);
+            return _cachedWhen;
         }
     }
 }

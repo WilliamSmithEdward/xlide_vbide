@@ -539,4 +539,43 @@ public class FormMarkupTests
         var dupFindings = FormMarkup.Lint(duplicates);
         Assert.Equal([4, 5], dupFindings.Select(f => f.Line).OrderBy(n => n).ToArray());
     }
+
+    [Fact]
+    public void LintBlanksMultiLineContainmentAndStopsCascadingOnMisspelledOrEarlyClosedForm()
+    {
+        var badMultiLineChild =
+            "<Form Name=\"F\" Width=200 Height=120>\n"
+            + "    <MultiPage Name=\"MP\" Left=1 Top=1 Width=180 Height=100>\n"
+            + "        <CommandButton\n"
+            + "            Name=\"Bad\"\n"
+            + "            Left=4 Top=4 />\n"
+            + "        <Page Name=\"Page1\" Caption=\"One\" />\n"
+            + "    </MultiPage>\n"
+            + "</Form>\n";
+
+        var containmentFindings = FormMarkup.Lint(badMultiLineChild);
+        var onlyContainment = Assert.Single(containmentFindings);
+        Assert.Equal(3, onlyContainment.Line);
+        Assert.Contains("MultiPage", onlyContainment.Message);
+
+        var misspelledForm =
+            "<Frm Name=\"F\" Width=200 Height=120>\n"
+            + "    <Label Name=\"A\" Left=1 Top=1 Width=40 Height=12 />\n"
+            + "    <Label Name=\"B\" Left=1 Top=20 Width=40 Height=12 />\n"
+            + "    <Label Name=\"C\" Left=1 Top=40 Width=40 Height=12 />\n"
+            + "</Form>\n";
+        var misspelledFindings = FormMarkup.Lint(misspelledForm);
+        Assert.Single(misspelledFindings);
+        Assert.Equal(1, misspelledFindings[0].Line);
+
+        var earlyClose =
+            "<Form Name=\"F\" Width=200 Height=120>\n"
+            + "</Form>\n"
+            + "    <Label Name=\"A\" Left=1 Top=1 Width=40 Height=12 />\n"
+            + "    <Label Name=\"B\" Left=1 Top=20 Width=40 Height=12 />\n"
+            + "    <Label Name=\"C\" Left=1 Top=40 Width=40 Height=12 />\n";
+        var earlyFindings = FormMarkup.Lint(earlyClose);
+        Assert.Single(earlyFindings);
+        Assert.Equal(3, earlyFindings[0].Line);
+    }
 }

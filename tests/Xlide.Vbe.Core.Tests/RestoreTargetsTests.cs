@@ -162,9 +162,7 @@ public sealed class RestoreTargetsTests
         Round(log, 0, "Fleeting", ChangeKind.Added, null, "hello");
         Round(log, 1, "Fleeting", ChangeKind.Removed, "hello", null);
 
-        var target = Assert.Single(log.RestoreTargets(0));
-        Assert.False(target.ExistedAtBoundary);
-        Assert.Null(target.TextKey);
+        Assert.Empty(log.RestoreTargets(0));
     }
 
     [Fact]
@@ -220,9 +218,7 @@ public sealed class RestoreTargetsTests
         log.Record("Scratch", ChangeKind.Removed, "temp", null, "claude", At(1), componentKind: "standard");
         log.Close(null, At(2));
 
-        var target = Assert.Single(log.RestoreTargets(0));
-        Assert.False(target.ExistedAtBoundary);
-        Assert.Null(target.TextKey);
+        Assert.Empty(log.RestoreTargets(0));
     }
 
     [Fact]
@@ -324,5 +320,42 @@ public sealed class RestoreTargetsTests
         Assert.Equal("v1", log.TextOf(original.TextKey));
         var added = Assert.Single(targets, one => !one.ExistedAtBoundary);
         Assert.Equal("class", added.ComponentKind);
+    }
+
+    [Fact]
+    public void RemovedAddedModuleCannotDeleteAnExistingModuleRenamedToItsFreedName()
+    {
+        var log = new ChangeLog();
+        Round(log, 0, "Scratch", ChangeKind.Added, null, "temp", componentKind: "standard");
+        Round(log, 1, "Scratch", ChangeKind.Removed, "temp", null, componentKind: "standard");
+        Round(log, 2, "Scratch", ChangeKind.Renamed, null, null, from: "Ledger", componentKind: "standard");
+
+        var only = Assert.Single(log.RestoreTargets(0));
+        Assert.True(only.ExistedAtBoundary);
+        Assert.Equal("Ledger", only.Module);
+        Assert.Equal("Scratch", only.NameNow);
+        Assert.Null(only.TextKey);
+    }
+
+    [Fact]
+    public void RemovedRenamedModuleDoesNotCollideWithAnotherModuleRenamedToItsFreedName()
+    {
+        var log = new ChangeLog();
+        Round(log, 0, "B", ChangeKind.Renamed, null, null, from: "Zebra", componentKind: "standard");
+        Round(log, 1, "B", ChangeKind.Removed, "zebra-code", null, componentKind: "standard");
+        Round(log, 2, "B", ChangeKind.Renamed, null, null, from: "Alpha", componentKind: "standard");
+
+        var targets = log.RestoreTargets(0);
+        Assert.Equal(2, targets.Count);
+
+        var alpha = Assert.Single(targets, one => one.Module == "Alpha");
+        Assert.True(alpha.ExistedAtBoundary);
+        Assert.Equal("B", alpha.NameNow);
+        Assert.Null(alpha.TextKey);
+
+        var zebra = Assert.Single(targets, one => one.Module == "Zebra");
+        Assert.True(zebra.ExistedAtBoundary);
+        Assert.Equal("Zebra", zebra.NameNow);
+        Assert.Equal("zebra-code", log.TextOf(zebra.TextKey));
     }
 }

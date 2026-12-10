@@ -151,4 +151,33 @@ public class EventHandlerTests
             ""), text);
         Assert.Equal(4, header);
     }
+
+    [Fact]
+    public void SpacedModuleAnnotationsStayAboveInsertedEventHandler()
+    {
+        var source = Text(
+            "' @Folder(\"UI.Dialogs\")",
+            "' @ModuleDescription(\"Entry sheet\")",
+            "",
+            "Private Sub Worksheet_SelectionChange(ByVal Target As Range)",
+            "",
+            "End Sub",
+            "");
+
+        var (text, header) = EventHandlers.Place(source, "Worksheet", "Activate", "", Handlers);
+
+        Assert.Equal(Text(
+            "' @Folder(\"UI.Dialogs\")",
+            "' @ModuleDescription(\"Entry sheet\")",
+            "",
+            "Private Sub Worksheet_Activate()",
+            "",
+            "End Sub",
+            "",
+            "Private Sub Worksheet_SelectionChange(ByVal Target As Range)",
+            "",
+            "End Sub",
+            ""), text);
+        Assert.Equal(4, header);
+    }
 }

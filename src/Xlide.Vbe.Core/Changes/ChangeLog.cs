@@ -154,7 +154,7 @@ public sealed class ChangeLog
         if (_running && (!string.Equals(_author, author, StringComparison.OrdinalIgnoreCase)
             || now - _touched > Silence))
         {
-            Close(null, now);
+            Close(null, _touched);
         }
 
         if (!_running)
@@ -457,15 +457,21 @@ public sealed class ChangeLog
                 // A removal frees the name: whatever answers to it afterwards is a new module.
                 if (entry.Kind == ChangeKind.Removed)
                 {
+                    identity.Removed = true;
                     byCurrentName.Remove(identity.NameNow);
                 }
             }
         }
 
         return [.. identities
+            // An identity added and removed after the boundary never existed there and does not
+            // exist now; emitting its stale NameNow would delete an unrelated module that reused it.
+            .Where(one => one.Existed || !one.Removed)
             .Select(one => new RestoreTarget(
                 one.BoundaryName,
-                one.NameNow,
+                // A removed identity that existed at the boundary has no live component under its
+                // pre-removal name; restore it under BoundaryName so it cannot hijack a live rename.
+                one.Removed ? one.BoundaryName : one.NameNow,
                 one.Existed,
                 // An identity that existed and never settled a text changed only its name.
                 one.Existed ? one.TextKey : null,
@@ -479,6 +485,7 @@ public sealed class ChangeLog
         public required string BoundaryName { get; init; }
         public required string NameNow { get; set; }
         public required bool Existed { get; init; }
+        public bool Removed { get; set; }
         public bool TextSettled { get; set; }
         public string? TextKey { get; set; }
         public string? Kind { get; set; }

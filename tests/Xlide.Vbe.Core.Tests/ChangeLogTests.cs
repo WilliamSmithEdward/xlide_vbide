@@ -217,4 +217,23 @@ public sealed class ChangeLogTests
 
         Assert.Equal(ChangeLog.Unattributed, Assert.Single(log.Rounds()).Author);
     }
+
+    [Fact]
+    public void PassiveRoundClosePreservesLastTouchedTimestampInsteadOfNextEditTime()
+    {
+        var log = Open();
+        var touched = Noon.AddMinutes(1);
+        log.Record("Ledger", ChangeKind.Written, "a", "b", "developer", Noon);
+        log.Record("Ledger", ChangeKind.Written, "b", "c", "developer", touched);
+
+        // Two hours later another edit arrives: the previous round closes at `_touched`, not `now`.
+        var later = Noon.AddHours(2);
+        log.Record("Ledger", ChangeKind.Written, "c", "d", "developer", later);
+
+        var rounds = log.Rounds();
+        Assert.Equal(2, rounds.Count);
+        var closedRound = rounds[1];
+        Assert.False(closedRound.Open);
+        Assert.Equal(touched, closedRound.Ended);
+    }
 }

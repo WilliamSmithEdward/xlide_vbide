@@ -198,9 +198,11 @@ internal static class Program
         }
     }
 
+    private readonly record struct PayloadEntry(string Name, string ResourceName, bool Compressed);
+
     private static int Install(bool silent)
     {
-        var payload = ReadPayload();
+        var payload = ReadPayloadManifest();
         if (payload.Count == 0)
         {
             Console.Error.WriteLine("This installer was built without a payload and cannot install anything.");
@@ -223,19 +225,20 @@ internal static class Program
 
         var self = Environment.ProcessPath;
         var runningFromTarget = self is not null && IsPathUnder(self, target);
+        long installedBytes;
         if (runningFromTarget)
         {
             // Fallback when launched directly from inside the install folder itself: keep the
             // running executable in place while replacing the rest.
             ClearPreviousInstall(target, silent);
             Directory.CreateDirectory(target);
-            WritePayloadFiles(target, payload, silent);
+            installedBytes = WritePayloadFiles(target, payload, silent);
         }
         else
         {
             // Stage into a sibling folder on the same volume, then swap atomically with rollback
             // so a locked DLL or engine binary leaves the existing installation intact.
-            InstallWithStaging(target, payload, silent);
+            installedBytes = InstallWithStaging(target, payload, silent);
         }
 
         // The retained uninstaller lives in the data folder, not among the program files, so that
@@ -256,7 +259,7 @@ internal static class Program
         }
 
         var bothWidths = ApplyRegistration(target);
-        WriteUninstallEntry(target, uninstaller, payload.Sum(p => (long)p.Content.Length));
+        WriteUninstallEntry(target, uninstaller, installedBytes);
 
         Report(silent, string.Empty);
         Report(silent, bothWidths
@@ -349,10 +352,10 @@ internal static class Program
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         ProductIdentity.DataFolderName);
 
-    private static List<(string Name, byte[] Content)> ReadPayload()
+    private static List<PayloadEntry> ReadPayloadManifest()
     {
         var assembly = Assembly.GetExecutingAssembly();
-        var byPath = new Dictionary<string, (string Name, byte[] Content, bool Compressed)>(StringComparer.OrdinalIgnoreCase);
+        var byPath = new Dictionary<string, PayloadEntry>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var resource in assembly.GetManifestResourceNames())
         {
@@ -361,39 +364,25 @@ internal static class Program
                 continue;
             }
 
-            using var stream = assembly.GetManifestResourceStream(resource);
-            if (stream is null)
-            {
-                continue;
-            }
-
             var name = resource[PayloadPrefix.Length..];
             var compressed = name.EndsWith(CompressedSuffix, StringComparison.OrdinalIgnoreCase);
+            if (compressed)
+            {
+                name = name[..^CompressedSuffix.Length];
+            }
 
             // tools\Xlide.Payload.Pack compresses the payload before it is embedded, because most of
             // it is a language runtime and a runtime binary is about seventy per cent air. An
             // uncompressed entry is still honoured, so a payload staged by hand installs too.
             // If both exist for the same path, prefer the compressed entry and ignore the duplicate.
-            using var buffer = new MemoryStream();
-            if (compressed)
-            {
-                name = name[..^CompressedSuffix.Length];
-                using var brotli = new BrotliStream(stream, CompressionMode.Decompress);
-                brotli.CopyTo(buffer);
-            }
-            else
-            {
-                stream.CopyTo(buffer);
-            }
-
             var relative = name.Replace('/', Path.DirectorySeparatorChar);
             if (!byPath.TryGetValue(relative, out var existing) || (compressed && !existing.Compressed))
             {
-                byPath[relative] = (relative, buffer.ToArray(), compressed);
+                byPath[relative] = new PayloadEntry(relative, resource, compressed);
             }
         }
 
-        return byPath.Values.Select(entry => (entry.Name, entry.Content)).ToList();
+        return [.. byPath.Values];
     }
 
     /// <summary>
@@ -622,33 +611,73 @@ internal static class Program
     /// executable image, and catching only the latter is what turned a locked file into an
     /// unhandled failure at the top of the program.
     /// </summary>
+    private static void TryClearReadOnly(string path)
+    {
+        try
+        {
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException)
+        {
+        }
+    }
+
     private static bool TryDeleteDirectory(string path)
     {
-        if (!Directory.Exists(path))
-        {
-            return true;
-        }
-
         // The process that handed this uninstall over may still be exiting, and its image stays
         // mapped until it does. A few short retries cover the handover rather than reporting a
         // failure that would have resolved itself in a fraction of a second.
         for (var attempt = 0; ; attempt++)
         {
-            foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            if (!Directory.Exists(path))
             {
-                try
-                {
-                    File.Delete(file);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // Reported by the directory removal below rather than one line per file.
-                }
+                return true;
             }
 
             try
             {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        TryClearReadOnly(file);
+                        File.Delete(file);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+                    {
+                        // Reported by the directory removal below rather than one line per file.
+                    }
+                }
+
+                foreach (var dir in Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories))
+                {
+                    TryClearReadOnly(dir);
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                if (!Directory.Exists(path))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Transient disappearance or locked child; retry below.
+            }
+
+            try
+            {
+                TryClearReadOnly(path);
                 Directory.Delete(path, recursive: true);
+                return true;
+            }
+            catch (DirectoryNotFoundException)
+            {
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -885,18 +914,45 @@ internal static class Program
     /// an install started from the installed copy cannot delete itself, and that file is replaced
     /// by a fresh copy at the end of the install anyway.
     /// </summary>
-    private static void WritePayloadFiles(string folder, List<(string Name, byte[] Content)> payload, bool silent)
+    private static long WritePayloadFiles(string folder, List<PayloadEntry> payload, bool silent)
     {
-        foreach (var (name, content) in payload)
+        var assembly = Assembly.GetExecutingAssembly();
+        long totalBytes = 0;
+
+        foreach (var entry in payload)
         {
-            var destination = Path.Combine(folder, name);
+            using var stream = assembly.GetManifestResourceStream(entry.ResourceName);
+            if (stream is null)
+            {
+                continue;
+            }
+
+            var destination = Path.Combine(folder, entry.Name);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.WriteAllBytes(destination, content);
-            Report(silent, $"  {name} ({content.Length / 1024.0:N0} KB)");
+            long written;
+            using (var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920))
+            {
+                if (entry.Compressed)
+                {
+                    using var brotli = new BrotliStream(stream, CompressionMode.Decompress);
+                    brotli.CopyTo(output);
+                }
+                else
+                {
+                    stream.CopyTo(output);
+                }
+
+                written = output.Length;
+            }
+
+            totalBytes += written;
+            Report(silent, $"  {entry.Name} ({written / 1024.0:N0} KB)");
         }
+
+        return totalBytes;
     }
 
-    private static void InstallWithStaging(string target, List<(string Name, byte[] Content)> payload, bool silent)
+    private static long InstallWithStaging(string target, List<PayloadEntry> payload, bool silent)
     {
         var parent = Path.GetDirectoryName(target)
             ?? throw new InvalidOperationException($"Invalid installation folder {target}.");
@@ -911,10 +967,11 @@ internal static class Program
 
         var movedPrevious = false;
         var movedNew = false;
+        long totalBytes;
         try
         {
             Directory.CreateDirectory(staged);
-            WritePayloadFiles(staged, payload, silent);
+            totalBytes = WritePayloadFiles(staged, payload, silent);
 
             if (Directory.Exists(target))
             {
@@ -959,8 +1016,17 @@ internal static class Program
 
         if (movedPrevious && Directory.Exists(backup))
         {
-            TryDeleteDirectory(backup);
+            try
+            {
+                TryDeleteDirectory(backup);
+            }
+            catch (Exception)
+            {
+                // Never abort registration of the swapped installation over backup cleanup.
+            }
         }
+
+        return totalBytes;
     }
 
     private static void SweepStaleStagingDirectories(string parent)
@@ -1114,19 +1180,17 @@ internal static class Program
     {
         const string clients = @"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 
-        foreach (var root in new[]
+        foreach (var (hive, subKey) in new (RegistryKey Hive, string SubKey)[]
                  {
-                     Registry.LocalMachine.OpenSubKey($@"SOFTWARE\WOW6432Node\{clients}"),
-                     Registry.LocalMachine.OpenSubKey($@"SOFTWARE\{clients}"),
-                     Registry.CurrentUser.OpenSubKey($@"SOFTWARE\{clients}"),
+                     (Registry.LocalMachine, $@"SOFTWARE\WOW6432Node\{clients}"),
+                     (Registry.LocalMachine, $@"SOFTWARE\{clients}"),
+                     (Registry.CurrentUser, $@"SOFTWARE\{clients}"),
                  })
         {
-            using (root)
+            using var root = hive.OpenSubKey(subKey);
+            if (root?.GetValue("pv") is string version && version.Length > 0 && version != "0.0.0.0")
             {
-                if (root?.GetValue("pv") is string version && version.Length > 0 && version != "0.0.0.0")
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
