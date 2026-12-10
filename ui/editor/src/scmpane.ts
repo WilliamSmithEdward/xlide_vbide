@@ -630,6 +630,8 @@ export class ScmPane {
   }
 
   private forgetProject(): void {
+    this.diffSeq++;
+    this.remoteEditing = false;
     this.showing = null;
     this.shownRows = null;
     this.state = null;
@@ -1109,7 +1111,7 @@ export class ScmPane {
     const state = this.state;
     const branches = state?.state === "ready" ? state.branches : [];
     const current = state?.branch ?? "";
-    const signature = JSON.stringify([branches.map((one) => `${one.remote}/${one.name}`), current]);
+    const signature = JSON.stringify([branches.map((one) => `${one.remote}/${one.name}/${one.upstream ?? ""}`), current]);
     if (this.branch.dataset.signature !== signature) {
       this.branch.dataset.signature = signature;
       this.branch.replaceChildren();
@@ -1558,6 +1560,8 @@ export class ScmPane {
     return box;
   }
 
+  private diffSeq = 0;
+
   /**
    * A Changes row: the live module against the branch head, in the sync dialog's rows. Quiet
    * when it is a re-ask of what is already on screen, which stays up until the answer replaces it.
@@ -1569,9 +1573,10 @@ export class ScmPane {
       this.draw();
     }
 
+    const seq = ++this.diffSeq;
     const askedProject = this.file.value;
     const answer = await this.ask(this.withProject({ action: "diff", module }));
-    if (this.file.value !== askedProject || this.showing?.kind !== "row" || this.showing.module !== module) {
+    if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "row" || this.showing.module !== module) {
       return;
     }
 
@@ -1593,9 +1598,10 @@ export class ScmPane {
       this.draw();
     }
 
+    const seq = ++this.diffSeq;
     const askedProject = this.file.value;
     const answer = await this.ask(this.withProject({ action: "show", module, ref: hash }));
-    if (this.file.value !== askedProject || this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
+    if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
       return;
     }
 
@@ -1759,6 +1765,9 @@ export class ScmPane {
     error: HTMLElement;
     dismiss: () => void;
   }): Promise<void> {
+    if (card.go.disabled) {
+      return;
+    }
     const name = card.input.value.trim();
     if (!name) {
       card.error.textContent = "A branch needs a name.";
@@ -1766,6 +1775,7 @@ export class ScmPane {
       return;
     }
 
+    const askedProject = this.file.value;
     const live = (on: boolean): void => {
       card.go.disabled = !on;
       card.cancel.disabled = !on;
@@ -1782,6 +1792,10 @@ export class ScmPane {
       answer = await this.ask(this.withProject({ action: "branch", name }));
     } catch (failed) {
       answer = { error: failed instanceof Error ? failed.message : String(failed) };
+    }
+
+    if (!card.input.isConnected || this.file.value !== askedProject) {
+      return;
     }
 
     if (typeof answer.error === "string") {

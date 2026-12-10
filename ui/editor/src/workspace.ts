@@ -597,6 +597,7 @@ class EditorGroup {
   }
 
   dispose(): void {
+    this.codeBar?.dispose();
     this.scroller.dispose();
     this.unmountDesigner();
     this.editor.setModel(null);

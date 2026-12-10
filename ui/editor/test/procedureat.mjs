@@ -25,7 +25,7 @@ await build({
   logLevel: "silent",
 });
 
-const { scanProcedures, procedureAt, describeProcedure } = await import(pathToFileURL(compiled).href);
+const { scanProcedures, scanProceduresLines, procedureAt, describeProcedure } = await import(pathToFileURL(compiled).href);
 
 const checks = [];
 function check(name, fn) {
@@ -116,6 +116,12 @@ check("names are not ASCII", () => {
 
 check("any line ending counts a line", () => {
   assert.equal(describeProcedure(procedureAt(scanProcedures("Sub A()\rEnd Sub\rSub B()\rEnd Sub"), 3)), "Sub B");
+});
+
+check("scanProceduresLines matches scanProcedures identically via 1-based line reads", () => {
+  const lines = MODULE.split("\r\n");
+  const fromLines = scanProceduresLines(lines.length, (n) => lines[n - 1]);
+  assert.deepEqual(fromLines, scanProcedures(MODULE));
 });
 
 let failures = 0;

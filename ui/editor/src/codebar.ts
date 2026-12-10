@@ -17,7 +17,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { HostCodeObject } from "./bridge.js";
 import type { DocumentId } from "./documents.js";
-import { procedureAt, scanProcedures, type ProcedureRange } from "./procedureat.js";
+import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
 
 export interface CodeBarDeps {
   /** The objects a module can handle events of, given its text on screen; null when no answer came. */
@@ -47,6 +47,9 @@ export class CodeBar {
    */
   private filledFrom: { object: string; procedures: ProcedureRange[]; objects: HostCodeObject[] } | null = null;
 
+  private readonly disposables: monaco.IDisposable[] = [];
+  private disposed = false;
+
   constructor(private readonly editor: monaco.editor.IStandaloneCodeEditor, private readonly deps: CodeBarDeps) {
     this.root = document.createElement("div");
     this.root.className = "code-bar";
@@ -63,8 +66,35 @@ export class CodeBar {
     this.objectSelect.addEventListener("change", () => this.objectPicked());
     this.procedureSelect.addEventListener("change", () => this.procedurePicked());
 
-    editor.onDidChangeCursorPosition(() => this.followCaret());
-    editor.onDidChangeModelContent(() => this.textChanged());
+    this.disposables.push(
+      editor.onDidChangeCursorPosition(() => this.followCaret()),
+      editor.onDidChangeModelContent(() => this.textChanged()),
+    );
+  }
+
+  private clearTimers(): void {
+    if (this.scanTimer !== null) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+    if (this.objectsTimer !== null) {
+      clearTimeout(this.objectsTimer);
+      this.objectsTimer = null;
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.clearTimers();
+    this.objectsTicket++;
+    this.id = null;
+    for (const one of this.disposables) {
+      one.dispose();
+    }
+    this.disposables.length = 0;
   }
 
   /** What the group shows now: a code document lists, anything else hides the bar. */
@@ -72,6 +102,8 @@ export class CodeBar {
     const code = id !== null && !id.face;
     this.root.hidden = !code;
     if (!code) {
+      this.clearTimers();
+      this.objectsTicket++;
       this.id = null;
       return;
     }
@@ -79,6 +111,7 @@ export class CodeBar {
     const changed = this.id === null || this.id.module !== id.module || this.id.project !== id.project;
     this.id = id;
     if (changed) {
+      this.clearTimers();
       this.objects = [];
       this.scan();
       this.paint(GENERAL);
@@ -116,17 +149,20 @@ export class CodeBar {
   }
 
   private scan(): void {
-    this.procedures = scanProcedures(this.editor.getModel()?.getValue() ?? "");
+    const model = this.editor.getModel();
+    this.procedures = model
+      ? scanProceduresLines(model.getLineCount(), (line) => model.getLineContent(line))
+      : [];
   }
 
   private async loadObjects(): Promise<void> {
     const id = this.id;
-    if (!id) {
+    if (!id || this.disposed) {
       return;
     }
     const ticket = ++this.objectsTicket;
     const objects = await this.deps.objects(id, this.editor.getModel()?.getValue() ?? "");
-    if (ticket !== this.objectsTicket || objects === null || this.id !== id) {
+    if (this.disposed || ticket !== this.objectsTicket || objects === null || this.id !== id) {
       return;
     }
     this.objects = objects;
@@ -134,7 +170,7 @@ export class CodeBar {
   }
 
   private textChanged(): void {
-    if (this.root.hidden) {
+    if (this.disposed || this.root.hidden) {
       return;
     }
     // The procedures after a pause in typing; the objects after a longer one, because only a
@@ -143,13 +179,22 @@ export class CodeBar {
       clearTimeout(this.scanTimer);
     }
     this.scanTimer = setTimeout(() => {
+      this.scanTimer = null;
+      if (this.disposed) {
+        return;
+      }
       this.scan();
       this.followCaret();
     }, 300);
     if (this.objectsTimer) {
       clearTimeout(this.objectsTimer);
     }
-    this.objectsTimer = setTimeout(() => void this.loadObjects(), 1500);
+    this.objectsTimer = setTimeout(() => {
+      this.objectsTimer = null;
+      if (!this.disposed) {
+        void this.loadObjects();
+      }
+    }, 1500);
   }
 
   /** The object a procedure handles an event of, by the longest object name its prefix matches. */
@@ -274,7 +319,7 @@ export class CodeBar {
     const objectName = this.objectSelect.value;
     if (objectName === GENERAL) {
       if (value === DECLARATIONS) {
-        this.goTo(1);
+        this.goToLine(1);
         return;
       }
       const procedure = this.procedures.find((one) => procedureValue(one) === value);
@@ -290,6 +335,18 @@ export class CodeBar {
       return;
     }
     this.deps.eventHandler(this.id, objectName, value);
+  }
+
+  /** Places the caret directly on a 1-based line (used for Declarations). */
+  private goToLine(lineNumber: number): void {
+    const model = this.editor.getModel();
+    if (!model) {
+      return;
+    }
+    const line = Math.min(Math.max(lineNumber, 1), model.getLineCount());
+    this.editor.setPosition({ lineNumber: line, column: 1 });
+    this.editor.revealLineInCenterIfOutsideViewport(line);
+    this.editor.focus();
   }
 
   /** The caret onto a procedure's body, as the native lists leave it. */

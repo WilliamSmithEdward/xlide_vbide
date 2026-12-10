@@ -124,6 +124,7 @@ import { Workspace } from "./workspace.js";
 import { VBA_LANGUAGE_ID, registerVba } from "./vba.js";
 import { isImmediateModel } from "./immediateentry.js";
 import { CodeBar } from "./codebar.js";
+import { hasOpenModal } from "./modal.js";
 
 // Stamped by the build; reported to the host so the log names the running bundle.
 declare const __XLIDE_BUILD__: string;
@@ -789,11 +790,12 @@ function boot(): void {
     addZoomActions(editor);
     // The setting, flipped from the editor. Posted like the dialog's switch: every group follows
     // when the host's echo lands, and the settings file keeps it for the next session.
-    editor.addAction({
+    const minimapAction = editor.addAction({
       id: "xlide.toggleMinimap",
       label: "Toggle Minimap",
       run: () => bridge.changeSetting("minimap", !currentSettings().minimap),
     });
+    editor.onDidDispose(() => minimapAction.dispose());
     installMarginMenu(editor, bridge);
     vimMode.attach(editor);
   };
@@ -1711,7 +1713,16 @@ function boot(): void {
    * Monaco is a real exception and needs nothing: it brings its own menu and claims the event
    * before this ever runs.
    */
+  const NON_TEXT_INPUT_TYPES = new Set([
+    "checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "hidden", "image",
+  ]);
+  const supportsSelectionRange = (field: HTMLInputElement | HTMLTextAreaElement): boolean =>
+    field instanceof HTMLTextAreaElement || (field.type !== "number" && field.type !== "email");
+
   document.addEventListener("contextmenu", (event) => {
+    if (event.defaultPrevented) {
+      return;
+    }
     event.preventDefault();
 
     const field = (event.target as HTMLElement | null)
@@ -1719,8 +1730,14 @@ function boot(): void {
     if (!field || field.disabled || field.readOnly) {
       return;
     }
+    if (field instanceof HTMLInputElement && NON_TEXT_INPUT_TYPES.has(field.type.toLowerCase())) {
+      return;
+    }
 
-    const has = field.selectionStart !== field.selectionEnd;
+    const canSelectRange = supportsSelectionRange(field);
+    const has = canSelectRange
+      ? field.selectionStart !== field.selectionEnd
+      : (window.getSelection()?.toString().length ?? 0) > 0 || field.value.length > 0;
     const run = (command: string): void => {
       field.focus();
       document.execCommand(command);
@@ -1736,9 +1753,13 @@ function boot(): void {
         run: () => {
           field.focus();
           navigator.clipboard.readText().then((text) => {
-            const from = field.selectionStart ?? field.value.length;
-            const to = field.selectionEnd ?? from;
-            field.setRangeText(text, from, to, "end");
+            if (canSelectRange) {
+              const from = field.selectionStart ?? field.value.length;
+              const to = field.selectionEnd ?? from;
+              field.setRangeText(text, from, to, "end");
+            } else if (!document.execCommand("insertText", false, text)) {
+              field.value = text;
+            }
             field.dispatchEvent(new Event("input", { bubbles: true }));
           }, () => {
             shell?.notify("Paste from the menu is blocked here. Use Ctrl+V.");
@@ -1753,7 +1774,7 @@ function boot(): void {
   // hook claims it first when it is listening; this is the page's own answer for every moment
   // it is not, so the shortcut never depends on which corner of the surface has focus.
   document.addEventListener("keydown", (event) => {
-    if (!event.ctrlKey || event.shiftKey || event.altKey) {
+    if (hasOpenModal() || !event.ctrlKey || event.shiftKey || event.altKey) {
       return;
     }
 
@@ -1967,6 +1988,7 @@ function boot(): void {
       if (model !== bridge.hostActiveModel()) {
         return none;
       }
+      const version = model.getVersionId();
 
       // FROM THE EDITOR'S SELECTION, not from the range this was asked over. Monaco hands a
       // provider the word or the line under a bare caret, so reading the argument offers
@@ -2117,6 +2139,11 @@ function boot(): void {
           : bridge.requestRefactorings(offers.map((one) => one.candidate)),
       ]);
 
+      // Discard stale offsets if the model was edited, switched, or disposed while awaiting.
+      if (model.isDisposed() || model.getVersionId() !== version || model !== bridge.hostActiveModel()) {
+        return none;
+      }
+
       /*
        * A FIX THE ENGINE TRIED AND WOULD NOT STAND BEHIND is withheld, like a refactoring its
        * planner refuses (#187). The engine applies each fix to a copy of the text and analyses
@@ -2161,7 +2188,7 @@ function boot(): void {
           edit: {
             edits: action.edits.map((edit) => ({
               resource: model.uri,
-              versionId: model.getVersionId(),
+              versionId: version,
               textEdit: {
                 range: monaco.Range.fromPositions(
                   model.getPositionAt(edit.start),
@@ -2195,23 +2222,28 @@ function boot(): void {
        * renders: an entry that the engine would silently ignore is an entry that teaches people
        * the menu lies. The catalog is fetched once and remembered - it is a build-time table.
        */
-      const turnOffable = await offRules();
-      bridge.trace(`quickFixes: ${markers.length} marker(s), codes `
-        + markers.map((m) => JSON.stringify(m.code)).join(",") + `; offable ${turnOffable.size}`);
-      const offeredCodes = new Set<string>();
-      for (const marker of markers) {
-        const code = typeof marker.code === "string" ? marker.code : marker.code?.value ?? "";
-        if (code.length === 0 || offeredCodes.has(code) || !turnOffable.has(code)) {
-          continue;
+      if (markers.length > 0) {
+        const turnOffable = await offRules();
+        if (model.isDisposed() || model.getVersionId() !== version || model !== bridge.hostActiveModel()) {
+          return none;
         }
+        bridge.trace(`quickFixes: ${markers.length} marker(s), codes `
+          + markers.map((m) => JSON.stringify(m.code)).join(",") + `; offable ${turnOffable.size}`);
+        const offeredCodes = new Set<string>();
+        for (const marker of markers) {
+          const code = typeof marker.code === "string" ? marker.code : marker.code?.value ?? "";
+          if (code.length === 0 || offeredCodes.has(code) || !turnOffable.has(code)) {
+            continue;
+          }
 
-        offeredCodes.add(code);
-        actions.push({
-          title: `Turn off '${code}' on this machine`,
-          kind: "quickfix",
-          diagnostics: [marker],
-          command: { id: TURN_OFF_RULE_COMMAND, title: "Turn off rule", arguments: [code] },
-        });
+          offeredCodes.add(code);
+          actions.push({
+            title: `Turn off '${code}' on this machine`,
+            kind: "quickfix",
+            diagnostics: [marker],
+            command: { id: TURN_OFF_RULE_COMMAND, title: "Turn off rule", arguments: [code] },
+          });
+        }
       }
 
       return { actions, withheld, dispose: () => { } };
@@ -2781,6 +2813,11 @@ function foldPeekIntoTheMenu(): void {
  * not in the name is best practice). Every command here therefore declares its key.
  */
 function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge: EditorBridge): void {
+  const disposables: monaco.IDisposable[] = [];
+  const addAction = (descriptor: monaco.editor.IActionDescriptor): void => {
+    disposables.push(editor.addAction(descriptor));
+  };
+
   // These three keys never reach the page. The browser's accelerator hook claims F5, F8 and F9
   // before the document is offered them, because the surface covers the pane the editor used to
   // receive them through (`AddInSession.OnSurfaceKey`). Declaring them here is therefore a
@@ -2796,7 +2833,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   ];
 
   for (const [id, label, command, key] of hostActions) {
-    editor.addAction({
+    addAction({
       id,
       label,
       contextMenuGroupId: "1_xlide",
@@ -2821,14 +2858,14 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   ];
 
   for (const [id, label, key, run] of paneActions) {
-    editor.addAction({ id, label, keybindings: [key], run });
+    addAction({ id, label, keybindings: [key], run });
   }
 
   // CTRL+Y IS CUT LINE in the native editor, a reflex in every VBA developer's hands; the
   // editor's own Ctrl+Y was Redo, which keeps Ctrl+Shift+Z. The whole line goes, its line
   // break with it, whatever the selection covered; on the last line the break before it goes
   // instead, so the line is gone rather than left blank.
-  editor.addAction({
+  addAction({
     id: "xlide.cutLine",
     label: "Cut Line",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY],
@@ -2855,7 +2892,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   // F7 AND SHIFT+F7 ARE VIEW CODE AND VIEW OBJECT, between a form's code and its designer; the
   // editor's own defaults had the next and previous word highlight on them. From a designer tab
   // the key never reaches this editor, so the designer answers F7 itself (designerview.ts).
-  editor.addAction({
+  addAction({
     id: "xlide.viewCode",
     label: "View Code",
     keybindings: [monaco.KeyCode.F7],
@@ -2867,7 +2904,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     },
   });
 
-  editor.addAction({
+  addAction({
     id: "xlide.viewObject",
     label: "View Object",
     keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F7],
@@ -2939,12 +2976,17 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     // other entry point.
     offableAtCursor.set(marker !== null && (turnOffableCodes?.has(code) ?? false));
   };
-  editor.onDidChangeCursorPosition(refreshFindingAtCursor);
-  editor.onDidChangeModel(refreshFindingAtCursor);
-  const markersSub = monaco.editor.onDidChangeMarkers(refreshFindingAtCursor);
+  disposables.push(
+    editor.onDidChangeCursorPosition(refreshFindingAtCursor),
+    editor.onDidChangeModel(refreshFindingAtCursor),
+    monaco.editor.onDidChangeMarkers(refreshFindingAtCursor),
+  );
   refreshRuleKeys.push(refreshFindingAtCursor);
   editor.onDidDispose(() => {
-    markersSub.dispose();
+    for (const one of disposables) {
+      one.dispose();
+    }
+    disposables.length = 0;
     const index = refreshRuleKeys.indexOf(refreshFindingAtCursor);
     if (index >= 0) {
       refreshRuleKeys.splice(index, 1);
@@ -2955,7 +2997,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   const codeOf = (marker: monaco.editor.IMarker): string =>
     typeof marker.code === "string" ? marker.code : marker.code?.value ?? "";
 
-  editor.addAction({
+  addAction({
     id: "xlide.suppressFinding",
     label: "Suppress Finding Here (inline comment)",
     // Its own group, not "1_xlide": Monaco draws its dividers BETWEEN groups, so a distinct id
@@ -2976,7 +3018,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     },
   });
 
-  editor.addAction({
+  addAction({
     id: "xlide.turnOffRule",
     label: "Turn Off This Rule on This Machine",
     contextMenuGroupId: "1_xlide_suppress",
@@ -2994,7 +3036,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   // steps back through every move rather than only the ones that were jumps. It keeps a menu
   // entry because the editor's own menu has no equivalent to duplicate - and its own name,
   // because "Cursor Undo" is not what a VBA developer is looking for.
-  editor.addAction({
+  addAction({
     id: "xlide.lastPosition",
     label: "Last Position",
     contextMenuGroupId: "1_xlide",
@@ -3030,7 +3072,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   // the rename's text arrives as an ordinary adopted edit, so it sits on each model's undo stack
   // and Ctrl+Z really did half-undo the rename. So the reversal keeps its own command, for the
   // api and for the toolbar, and Ctrl+Z now REACHES it.
-  editor.addAction({
+  addAction({
     id: "xlide.undoRename",
     label: "Undo Rename",
     run: async () => { await bridge.undoRename(); },
@@ -3039,7 +3081,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   // Ctrl+Z, over the surface's own decision rather than monaco's built-in undo. The toolbar
   // button, the wrench menu and the api reach the same one through `runCommand`, because an undo
   // that means one thing on the key and another on the button is worse than either.
-  editor.addAction({
+  addAction({
     id: "xlide.undo",
     label: "Undo",
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ],
@@ -3055,7 +3097,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   // Extract Method, on the menu as well as the lightbulb. The lightbulb is where a developer
   // who knows the editor looks; the right-click menu is where a developer who knows the VBE
   // looks, and the VBE has no lightbulb at all.
-  editor.addAction({
+  addAction({
     id: "xlide.extractMethod",
     label: "Extract Method...",
     contextMenuGroupId: "1_modification",
@@ -3073,7 +3115,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   // lightbulb, so a developer coming from it looks at the right-click menu first. Offered
   // wherever the caret is - the refusal names what is wrong, and it teaches more than a greyed
   // entry that says nothing.
-  editor.addAction({
+  addAction({
     id: "xlide.implementInterface",
     label: "Implement Interface",
     contextMenuGroupId: "1_modification",
@@ -3092,7 +3134,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   // Inline Variable, beside the rest. No selection needed - the caret on the name is the ask.
   // Move to Module, beside the rest.
   // Introduce Parameter, beside the rest. The caret on the local is the ask.
-  editor.addAction({
+  addAction({
     id: "xlide.introduceParameter",
     label: "Introduce Parameter",
     contextMenuGroupId: "1_modification",
@@ -3111,7 +3153,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     },
   });
 
-  editor.addAction({
+  addAction({
     id: "xlide.moveToModule",
     label: "Move to Module...",
     contextMenuGroupId: "1_modification",
@@ -3127,7 +3169,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     },
   });
 
-  editor.addAction({
+  addAction({
     id: "xlide.inlineVariable",
     label: "Inline Variable",
     contextMenuGroupId: "1_modification",
@@ -3145,7 +3187,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     },
   });
 
-  editor.addAction({
+  addAction({
     id: "xlide.extractVariable",
     label: "Extract Variable...",
     contextMenuGroupId: "1_modification",
@@ -3163,7 +3205,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     },
   });
 
-  editor.addAction({
+  addAction({
     id: "xlide.encapsulateField",
     label: "Encapsulate Field",
     contextMenuGroupId: "1_modification",
@@ -3179,7 +3221,7 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
     },
   });
 
-  editor.addAction({
+  addAction({
     id: "xlide.findAllReferences",
     label: "Find All References",
     contextMenuGroupId: "navigation",

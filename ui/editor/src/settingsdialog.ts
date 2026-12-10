@@ -258,6 +258,8 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
     menu.remove();
     document.removeEventListener("pointerdown", onPointerDown, true);
     document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("blur", dismiss);
+    window.removeEventListener("resize", dismiss);
     closePanesMenu = null;
   };
 
@@ -325,6 +327,8 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
 
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKey, true);
+  window.addEventListener("blur", dismiss);
+  window.addEventListener("resize", dismiss);
   closePanesMenu = dismiss;
   menu.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
 }

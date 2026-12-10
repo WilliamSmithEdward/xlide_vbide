@@ -47,6 +47,17 @@ function kindOf(raw: string): string {
 /** The procedures of a module's text, in order, each with the lines it claims. */
 export function scanProcedures(text: string): ProcedureRange[] {
   const lines = linesOf(text);
+  return scanProceduresLines(lines.length, (lineNumber) => lines[lineNumber - 1] ?? "");
+}
+
+/**
+ * Scans procedures directly from a 1-based line reader (such as Monaco's `getLineContent`) so
+ * large modules do not copy and split their entire text on every edit.
+ */
+export function scanProceduresLines(
+  lineCount: number,
+  lineContent: (lineNumber: number) => string,
+): ProcedureRange[] {
   const found: ProcedureRange[] = [];
   let open: ProcedureRange | null = null;
 
@@ -57,9 +68,8 @@ export function scanProcedures(text: string): ProcedureRange[] {
     return range;
   };
 
-  for (let at = 0; at < lines.length; at++) {
-    const line = lines[at] ?? "";
-    const number = at + 1;
+  for (let number = 1; number <= lineCount; number++) {
+    const line = lineContent(number);
 
     if (open === null) {
       const header = HEADER.exec(line);
@@ -86,7 +96,7 @@ export function scanProcedures(text: string): ProcedureRange[] {
 
   // An unclosed last procedure runs to the end of the text.
   if (open !== null) {
-    open.end = lines.length;
+    open.end = lineCount;
   }
 
   // Now the leading comments. The first procedure starts after the last code line of the
@@ -95,7 +105,7 @@ export function scanProcedures(text: string): ProcedureRange[] {
     const procedure = found[i]!;
     if (i === 0) {
       let start = procedure.header;
-      while (start > 1 && BLANK_OR_COMMENT.test(lines[start - 2] ?? "")) {
+      while (start > 1 && BLANK_OR_COMMENT.test(lineContent(start - 1))) {
         start -= 1;
       }
       procedure.start = start;
@@ -108,7 +118,7 @@ export function scanProcedures(text: string): ProcedureRange[] {
   for (let i = 0; i < found.length; i++) {
     const procedure = found[i]!;
     const next = found[i + 1];
-    procedure.end = next ? next.start - 1 : lines.length;
+    procedure.end = next ? next.start - 1 : lineCount;
   }
 
   return found;

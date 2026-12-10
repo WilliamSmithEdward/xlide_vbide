@@ -12,7 +12,7 @@ import type { ToolbarCommand } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 import { markNotTyped, takeFormattingMark } from "./format.js";
 import { applySettings, currentSettings, type EditorSettings, type IncomingSettings } from "./settings.js";
-import { procedureAt, scanProcedures, type ProcedureRange } from "./procedureat.js";
+import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
 import { widenIfEmpty } from "./markerspan.js";
 import { effectiveTheme, showTheme, themeGround, themeIsLight, themeName, type ThemeSetting } from "./theme.js";
 import { updateVbaLanguageFacts } from "./vba.js";
@@ -1007,8 +1007,17 @@ export class EditorBridge {
       editor.onMouseLeave(() => clearHover()),
     ];
 
+    const cancelDragOnBlur = (): void => {
+      if (this.arrowDragFrom !== null) {
+        this.arrowDragFrom = null;
+        clearHover();
+      }
+    };
+    window.addEventListener("blur", cancelDragOnBlur);
+
     const disposeSub = editor.onDidDispose(() => {
       disposeSub.dispose();
+      window.removeEventListener("blur", cancelDragOnBlur);
       for (const one of attached) {
         one.dispose();
         const at = this.disposables.indexOf(one);
@@ -1282,7 +1291,7 @@ export class EditorBridge {
   private applyPendingCaret(): void {
     const pending = this.pendingCaret;
     const model = this.model();
-    if (!pending || !model) {
+    if (!pending || !model || this.workspace?.activeDocument()?.face) {
       return;
     }
 
@@ -2992,7 +3001,10 @@ export class EditorBridge {
     // which is how Ctrl+Z knows to take that back first.
     const renamed = this.renameUndoable;
     const renamedId = renamed ? this.documents.idOf(model) : null;
-    if (renamed && renamedId && renamed.modules.has(renamedId.module.toLowerCase())) {
+    if (renamed
+      && renamedId
+      && (renamed.project ?? null) === (renamedId.project ?? null)
+      && renamed.modules.has(renamedId.module.toLowerCase())) {
       renamed.settled.set(renamedId.module.toLowerCase(), model.getAlternativeVersionId());
     }
 
@@ -3087,9 +3099,10 @@ export class EditorBridge {
     const hostSeq = this.hostSeqs.get(key);
     this.revisions.set(key, revision);
 
-    // The procedure under a still caret can change with the text above it.
+    // The procedure under a still caret can change with the text above it; debounce so typing in
+    // large modules does not rescan every line on each keystroke.
     if (model === this.ed()?.getModel()) {
-      this.announceCaret();
+      this.scheduleCaretRescan();
     }
 
     // Monaco reports changes bottom-up so that earlier ranges stay valid; the order is
@@ -3131,6 +3144,17 @@ export class EditorBridge {
    * than the text changes, and a 65,000-line module is not re-read for each arrow key.
    */
   private readonly procedureIndex = new WeakMap<monaco.editor.ITextModel, { version: number; ranges: ProcedureRange[] }>();
+  private caretRescanTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private scheduleCaretRescan(): void {
+    if (this.caretRescanTimer !== undefined) {
+      clearTimeout(this.caretRescanTimer);
+    }
+    this.caretRescanTimer = setTimeout(() => {
+      this.caretRescanTimer = undefined;
+      this.announceCaret();
+    }, 250);
+  }
 
   /** The procedures of a model's text as it stands, scanned once per text version. */
   proceduresIn(model: monaco.editor.ITextModel): readonly ProcedureRange[] {
@@ -3143,7 +3167,7 @@ export class EditorBridge {
     if (held && held.version === version) {
       return held.ranges;
     }
-    const ranges = scanProcedures(model.getValue());
+    const ranges = scanProceduresLines(model.getLineCount(), (line) => model.getLineContent(line));
     this.procedureIndex.set(model, { version, ranges });
     return ranges;
   }
@@ -3156,6 +3180,10 @@ export class EditorBridge {
    * markup and has no procedures, so it reports none.
    */
   announceCaret(tellHost = false): void {
+    if (this.caretRescanTimer !== undefined) {
+      clearTimeout(this.caretRescanTimer);
+      this.caretRescanTimer = undefined;
+    }
     const editor = this.ed();
     const model = editor?.getModel() ?? null;
     const position = editor?.getPosition() ?? null;
@@ -3193,6 +3221,9 @@ export class EditorBridge {
   }
 
   private onMouseDown(event: monaco.editor.IEditorMouseEvent): void {
+    if (!event.event.leftButton) {
+      return;
+    }
     // A drag released outside the editor never saw its mouse-up; it ends with the next press.
     this.arrowDragFrom = null;
     if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
@@ -3227,6 +3258,9 @@ export class EditorBridge {
     event: monaco.editor.IEditorMouseEvent,
     clearHover: () => void,
   ): void {
+    if (!event.event.leftButton) {
+      return;
+    }
     const from = this.arrowDragFrom;
     if (from === null) {
       return;
@@ -3336,6 +3370,11 @@ export class EditorBridge {
   ): void {
     // While the arrow is being dragged, the preview is the arrow on the line it would land on.
     if (this.arrowDragFrom !== null) {
+      if ((event.event.buttons & 1) === 0) {
+        this.arrowDragFrom = null;
+        clearHover();
+        return;
+      }
       const target = event.target.position?.lineNumber;
       if (target === undefined || target === this.arrowDragFrom) {
         clearHover();
