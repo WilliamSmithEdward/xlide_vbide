@@ -2657,6 +2657,45 @@ body.live-resize .minimap {
   font-size: 12px;
 }
 
+#sync-folder-mismatch-card {
+  width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sync-mismatch-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+/* Explanation prose wraps so no sentence is cut off. */
+.sync-mismatch-body {
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
+.sync-mismatch-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sync-mismatch-list li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sync-mismatch-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .settings-text {
   min-width: 0;
 }

@@ -26,7 +26,10 @@ public sealed record SyncItemRow(
     [property: JsonPropertyName("leftTitle")] string LeftTitle,
     [property: JsonPropertyName("rightTitle")] string RightTitle,
     [property: JsonPropertyName("diff")] SyncDiffRow[] Diff,
-    [property: JsonPropertyName("diffWithHeaders")] SyncDiffRow[] DiffWithHeaders);
+    [property: JsonPropertyName("diffWithHeaders")] SyncDiffRow[] DiffWithHeaders,
+    [property: JsonPropertyName("diskFolder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DiskFolder = null,
+    [property: JsonPropertyName("annotatedFolder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AnnotatedFolder = null,
+    [property: JsonPropertyName("folderAnnotationMismatch")] bool FolderAnnotationMismatch = false);
 
 /// <summary>What an import or export would do, without doing any of it.</summary>
 public sealed record SyncPlanReply(
@@ -44,7 +47,8 @@ public sealed record SyncPlanReply(
     /// </summary>
     [property: JsonPropertyName("planner")] string Planner,
     [property: JsonPropertyName("items")] SyncItemRow[] Items,
-    [property: JsonPropertyName("warnings")] string[] Warnings);
+    [property: JsonPropertyName("warnings")] string[] Warnings,
+    [property: JsonPropertyName("folderLayout")] string FolderLayout = "folders");
 
 /// <summary>What applying it actually did.</summary>
 public sealed record SyncApplyReply(
@@ -59,7 +63,8 @@ public sealed record SyncSettingsReply(
     [property: JsonPropertyName("projectId")] string ProjectId,
     [property: JsonPropertyName("folder")] string Folder,
     [property: JsonPropertyName("exportMode")] string ExportMode,
-    [property: JsonPropertyName("importMode")] string ImportMode);
+    [property: JsonPropertyName("importMode")] string ImportMode,
+    [property: JsonPropertyName("folderLayout")] string FolderLayout = "folders");
 
 /// <summary>Why the request could not be answered.</summary>
 public sealed record SyncErrorReply([property: JsonPropertyName("error")] string Error);

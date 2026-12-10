@@ -31,6 +31,9 @@ interface SyncItem {
   rightTitle: string;
   diff: SyncDiffLine[];
   diffWithHeaders: SyncDiffLine[];
+  diskFolder?: string | null;
+  annotatedFolder?: string | null;
+  folderAnnotationMismatch?: boolean;
 }
 
 interface SyncPlan {
@@ -39,6 +42,7 @@ interface SyncPlan {
   projectId: string;
   folder: string;
   mode: string;
+  folderLayout?: "folders" | "flat";
   items: SyncItem[];
   warnings: string[];
   error?: string;
@@ -64,6 +68,7 @@ export interface SyncDialogProbe {
     direction: string;
     folder: string;
     mode: string;
+    folderLayout: string;
     busy: boolean;
     status: string;
     /** The project this dialog is acting on, and the ones it could be pointed at. */
@@ -113,6 +118,8 @@ export function openSyncDialog(
 
   let direction: "export" | "import" = "export";
   let folder = "";
+  let folderLayout: "folders" | "flat" = "folders";
+  let layoutTouched = false;
   /*
    * WHICH PROJECT, SENT WITH EVERY REQUEST.
    *
@@ -261,6 +268,7 @@ export function openSyncDialog(
     // what the newly chosen project remembers, and the plan puts it back in the box.
     folder = "";
     folderInput.value = "";
+    layoutTouched = false;
     void refresh();
   });
 
@@ -339,6 +347,48 @@ export function openSyncDialog(
   modeHint.className = "sync-row-hint";
 
   modeRow.append(modeLabel, modeSelect, modeHint);
+
+  // ---- folder layout (#347) ---------------------------------------------------------------
+  const layoutRow = document.createElement("div");
+  layoutRow.className = "sync-row";
+
+  const layoutLabel = document.createElement("label");
+  layoutLabel.className = "sync-row-label";
+  layoutLabel.textContent = "Layout";
+  layoutLabel.htmlFor = "sync-layout";
+
+  const layoutSelect = document.createElement("select");
+  layoutSelect.id = "sync-layout";
+  layoutSelect.className = "sync-mode";
+  for (const choice of [
+    { value: "folders", label: "Folders (@Folder)" },
+    { value: "flat", label: "Flat" },
+  ]) {
+    const option = document.createElement("option");
+    option.value = choice.value;
+    option.textContent = choice.label;
+    layoutSelect.appendChild(option);
+  }
+  layoutSelect.value = folderLayout;
+
+  const layoutHint = document.createElement("span");
+  layoutHint.className = "sync-row-hint";
+
+  const drawLayoutHint = (): void => {
+    layoutHint.textContent = layoutSelect.value === "flat"
+      ? "Every module file stays directly in the sync root folder."
+      : "Modules with Rubberduck '@Folder annotations are placed in matching subfolders.";
+  };
+  drawLayoutHint();
+
+  layoutSelect.addEventListener("change", () => {
+    folderLayout = layoutSelect.value === "flat" ? "flat" : "folders";
+    layoutTouched = true;
+    drawLayoutHint();
+    void refresh();
+  });
+
+  layoutRow.append(layoutLabel, layoutSelect, layoutHint);
 
   // ---- list and diff ----------------------------------------------------------------------
   const body = document.createElement("div");
@@ -502,7 +552,7 @@ export function openSyncDialog(
 
   foot.append(status, cancel, apply);
 
-  card.append(head, directions, projectRow, folderRow, modeRow, body, foot);
+  card.append(head, directions, projectRow, folderRow, modeRow, layoutRow, body, foot);
 
   // ---- behaviour --------------------------------------------------------------------------
   const actionable = (item: SyncItem): boolean =>
@@ -718,6 +768,7 @@ export function openSyncDialog(
     folderInput.disabled = locked;
     browse.disabled = locked;
     modeSelect.disabled = locked;
+    layoutSelect.disabled = locked;
     selectAll.disabled = locked;
     selectNone.disabled = locked;
   }
@@ -751,6 +802,7 @@ export function openSyncDialog(
         ...(project ? { project } : {}),
         ...(folder ? { folder } : {}),
         mode: modeSelect.value,
+        ...(layoutTouched ? { folderLayout } : {}),
       });
     } catch (error) {
       answer = { error: error instanceof Error ? error.message : String(error) };
@@ -786,6 +838,11 @@ export function openSyncDialog(
     plan = answer as unknown as SyncPlan;
     folder = plan.folder;
     folderInput.value = plan.folder;
+    if (plan.folderLayout === "flat" || plan.folderLayout === "folders") {
+      folderLayout = plan.folderLayout;
+      layoutSelect.value = folderLayout;
+      drawLayoutHint();
+    }
     title.textContent = `Import and export: ${plan.project}`;
 
     // The plan's own ticks are the starting point, and they are re-read on every refresh: a row
@@ -868,9 +925,100 @@ export function openSyncDialog(
     }
   }
 
+  function promptFolderMismatch(mismatched: SyncItem[]): Promise<"adjust" | "keep" | "cancel"> {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (choice: "adjust" | "keep" | "cancel"): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        dismissPrompt();
+        resolve(choice);
+      };
+
+      const { card: promptCard, dismiss: dismissPrompt } = openModal({
+        backdropId: "sync-folder-mismatch-backdrop",
+        cardId: "sync-folder-mismatch-card",
+        role: "alertdialog",
+        label: "Adjust @Folder annotations on import",
+        closed: () => {
+          if (!settled) {
+            settled = true;
+            resolve("cancel");
+          }
+        },
+      });
+
+      const heading = document.createElement("div");
+      heading.className = "sync-mismatch-title";
+      heading.textContent = "Update '@Folder annotations to match disk folders?";
+
+      const summary = document.createElement("div");
+      summary.className = "sync-mismatch-body";
+      summary.textContent = mismatched.length === 1
+        ? "1 selected module sits in a different subfolder on disk than its '@Folder annotation declares."
+        : `${mismatched.length} selected modules sit in different subfolders on disk than their '@Folder annotations declare.`;
+
+      const examples = document.createElement("ul");
+      examples.className = "sync-mismatch-list";
+      for (const item of mismatched.slice(0, 5)) {
+        const li = document.createElement("li");
+        const disk = item.diskFolder ?? "(root)";
+        const ann = item.annotatedFolder ?? "(none)";
+        li.textContent = `${item.module}: disk ${disk} vs annotation ${ann}`;
+        examples.appendChild(li);
+      }
+      if (mismatched.length > 5) {
+        const more = document.createElement("li");
+        more.textContent = `...and ${mismatched.length - 5} more`;
+        examples.appendChild(more);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "sync-mismatch-actions";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "sync-button";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", () => finish("cancel"));
+
+      const keepBtn = document.createElement("button");
+      keepBtn.type = "button";
+      keepBtn.className = "sync-button";
+      keepBtn.textContent = "Keep As-Is";
+      keepBtn.addEventListener("click", () => finish("keep"));
+
+      const adjustBtn = document.createElement("button");
+      adjustBtn.type = "button";
+      adjustBtn.className = "sync-button sync-primary";
+      adjustBtn.textContent = "Adjust @Folder";
+      adjustBtn.addEventListener("click", () => finish("adjust"));
+
+      actions.append(cancelBtn, keepBtn, adjustBtn);
+      promptCard.append(heading, summary, examples, actions);
+      adjustBtn.focus();
+    });
+  }
+
   async function applyPlan(): Promise<void> {
     if (busy || disposed || ticked.size === 0) {
       return;
+    }
+
+    let adjustFolder: "adjust" | "keep" | undefined;
+    if (direction === "import" && folderLayout === "folders") {
+      const mismatched = (plan?.items ?? []).filter(
+        (item) => ticked.has(item.id) && item.folderAnnotationMismatch === true,
+      );
+      if (mismatched.length > 0) {
+        const choice = await promptFolderMismatch(mismatched);
+        if (choice === "cancel" || disposed) {
+          return;
+        }
+        adjustFolder = choice;
+      }
     }
 
     busy = true;
@@ -883,7 +1031,15 @@ export function openSyncDialog(
       answer = await request(
         // The SAME project the plan above was read for. Without it the apply resolved itself
         // all over again, so a plan drawn for one project could be carried out against another.
-        { action: "apply", direction, ...(project ? { project } : {}), folder, mode: modeSelect.value },
+        {
+          action: "apply",
+          direction,
+          ...(project ? { project } : {}),
+          folder,
+          mode: modeSelect.value,
+          folderLayout,
+          ...(adjustFolder ? { adjustFolder } : {}),
+        },
         [...ticked].join("\n"),
       );
     } catch (error) {
@@ -931,6 +1087,7 @@ export function openSyncDialog(
       direction,
       folder: folderInput.value,
       mode: modeSelect.value,
+      folderLayout: layoutSelect.value,
       busy,
       status: status.textContent ?? "",
       project: projectSelect.value,

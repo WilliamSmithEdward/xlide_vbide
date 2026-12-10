@@ -1,8 +1,19 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Xlide.Vbe.Core.Vba;
 
 namespace Xlide.Vbe.Core.Sync;
+
+/// <summary>How module files are organized on disk during import and export (#347).</summary>
+public enum FolderLayout
+{
+    /// <summary>Honor Rubberduck '@Folder("A.B") annotations as nested subfolders (default).</summary>
+    Folders,
+
+    /// <summary>Place every module file directly at the sync root.</summary>
+    Flat,
+}
 
 /// <summary>Which way the modules are moving.</summary>
 public enum SyncDirection
@@ -145,6 +156,15 @@ public sealed record SyncItem
 
     /// <summary>The text this row would write, which is what an apply actually uses.</summary>
     public required string PayloadSource { get; init; }
+
+    /// <summary>Normalized dotted folder derived from the file's relative path on disk, or null at root.</summary>
+    public string? DiskFolder { get; init; }
+
+    /// <summary>Normalized dotted folder declared by the module's '@Folder annotation, or null when absent.</summary>
+    public string? AnnotatedFolder { get; init; }
+
+    /// <summary>True on import when the file's disk subfolder differs from its '@Folder annotation.</summary>
+    public bool FolderAnnotationMismatch { get; init; }
 }
 
 /// <summary>Everything a developer needs to decide whether to press Apply.</summary>
@@ -161,6 +181,8 @@ public sealed record SyncPlan
     public ExportMode ExportMode { get; init; }
 
     public ImportMode ImportMode { get; init; }
+
+    public FolderLayout FolderLayout { get; init; } = FolderLayout.Folders;
 
     public required IReadOnlyList<SyncItem> Items { get; init; }
 
@@ -221,6 +243,120 @@ public static class ModuleSync
     private static readonly Regex UnsafeFileNameCharacters = new(
         @"[<>:""/\\|?*\x00-\x1F]",
         RegexOptions.Compiled);
+
+    /// <summary>Windows reserved device names that cannot be used as bare folder or file names.</summary>
+    private static readonly Regex WindowsReservedName = new(
+        @"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>Directories skipped when recursively scanning a sync folder.</summary>
+    public static readonly IReadOnlySet<string> SkippedScanDirectories = new HashSet<string>(
+        [".git", ".hg", ".svn", ".vscode", "node_modules"],
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Normalizes a folder-relative path to forward slashes without leading slashes.</summary>
+    public static string NormalizeRelativePath(string path) =>
+        path.Replace('\\', '/').TrimStart('/');
+
+    /// <summary>
+    /// Sanitizes one dotted folder segment: rejects traversal ('.', '..'), strips unsafe characters
+    /// and trailing dots/spaces, and prefixes Windows reserved device names with '_'.
+    /// </summary>
+    public static string SanitizeFolderSegment(string segment)
+    {
+        var trimmed = segment.Trim();
+        if (trimmed.Length == 0 || trimmed is "." or "..")
+        {
+            return string.Empty;
+        }
+
+        var cleaned = UnsafeFileNameCharacters.Replace(trimmed, "_").TrimEnd('.', ' ');
+        if (cleaned.Length == 0 || cleaned is "." or "..")
+        {
+            return string.Empty;
+        }
+
+        return WindowsReservedName.IsMatch(cleaned) ? $"_{cleaned}" : cleaned;
+    }
+
+    /// <summary>Turns a dotted '@Folder path into sanitized filesystem segments.</summary>
+    public static string[] FolderPathToSegments(string? folder)
+    {
+        var normalized = FolderAnnotation.Normalize(folder);
+        if (normalized is null)
+        {
+            return [];
+        }
+
+        var segments = new List<string>();
+        foreach (var part in normalized.Split('.'))
+        {
+            var safe = SanitizeFolderSegment(part);
+            if (safe.Length > 0)
+            {
+                segments.Add(safe);
+            }
+        }
+
+        return [.. segments];
+    }
+
+    /// <summary>Extracts the normalized dotted folder path from a relative file path, or null at root.</summary>
+    public static string? FolderPathFromRelativeName(string relativeName)
+    {
+        var normalized = NormalizeRelativePath(relativeName);
+        var slash = normalized.LastIndexOf('/');
+        if (slash <= 0)
+        {
+            return null;
+        }
+
+        return FolderAnnotation.Normalize(normalized[..slash].Replace('/', '.'));
+    }
+
+    /// <summary>
+    /// Relative export path for a module (using '/' separators), placing annotated modules into
+    /// matching subfolders when <paramref name="folderLayout"/> is <see cref="FolderLayout.Folders"/>.
+    /// </summary>
+    public static string RelativeFileNameFor(
+        string moduleName,
+        string moduleKind,
+        string? source,
+        FolderLayout folderLayout)
+    {
+        var file = FileNameFor(moduleName, moduleKind);
+        if (folderLayout != FolderLayout.Folders)
+        {
+            return file;
+        }
+
+        var segments = FolderPathToSegments(FolderAnnotation.Of(source));
+        return segments.Length == 0 ? file : $"{string.Join('/', segments)}/{file}";
+    }
+
+    /// <summary>Relative export path for a form's `.form` design file.</summary>
+    public static string RelativeDesignFileNameFor(
+        string moduleName,
+        string? source,
+        FolderLayout folderLayout)
+    {
+        var file = DesignFileNameFor(moduleName);
+        if (folderLayout != FolderLayout.Folders)
+        {
+            return file;
+        }
+
+        var segments = FolderPathToSegments(FolderAnnotation.Of(source));
+        return segments.Length == 0 ? file : $"{string.Join('/', segments)}/{file}";
+    }
+
+    /// <summary>Relative path for a sibling file in the same directory as <paramref name="relativeFile"/>.</summary>
+    public static string SiblingRelativePath(string relativeFile, string siblingFileName)
+    {
+        var normalized = NormalizeRelativePath(relativeFile);
+        var slash = normalized.LastIndexOf('/');
+        return slash < 0 ? siblingFileName : $"{normalized[..(slash + 1)]}{siblingFileName}";
+    }
 
     /// <summary>
     /// The extension a module of this kind is written as.
@@ -420,11 +556,13 @@ public static class ModuleSync
         return "class";
     }
 
-    /// <summary>The module a file is about, which is its name without the extension.</summary>
+    /// <summary>The module a file is about, which is its base file name without the extension.</summary>
     public static string ModuleNameFromFileName(string fileName)
     {
-        var dot = fileName.LastIndexOf('.');
-        return dot > 0 ? fileName[..dot] : fileName;
+        var slash = fileName.LastIndexOfAny(['/', '\\']);
+        var baseName = slash >= 0 ? fileName[(slash + 1)..] : fileName;
+        var dot = baseName.LastIndexOf('.');
+        return dot > 0 ? baseName[..dot] : baseName;
     }
 
     /// <summary>True for a line the VBA editor keeps out of sight and the developer never edits.</summary>
@@ -1112,24 +1250,42 @@ public static class ModuleSync
         IReadOnlyList<LiveModule> modules,
         IReadOnlyList<RepoFile> folderFiles,
         ExportMode mode,
-        bool includeDiffs = true)
+        bool includeDiffs = true,
+        FolderLayout folderLayout = FolderLayout.Folders)
     {
-        var byFileName = folderFiles.ToDictionary(f => f.FileName, StringComparer.OrdinalIgnoreCase);
+        var warnings = new List<string>();
+        var byFileName = new Dictionary<string, RepoFile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in folderFiles)
+        {
+            var rel = NormalizeRelativePath(file.FileName);
+            byFileName[rel] = file with { FileName = rel };
+        }
+
         var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var claimedBy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var module in modules)
         {
-            var moduleFile = FileNameFor(module.Name, module.Kind);
+            var moduleFile = RelativeFileNameFor(module.Name, module.Kind, module.Source, folderLayout);
+            if (claimedBy.TryGetValue(moduleFile, out var other))
+            {
+                warnings.Add($"Export path collision: '{other}' and '{module.Name}' both map to '{moduleFile}'.");
+            }
+            else
+            {
+                claimedBy[moduleFile] = module.Name;
+            }
+
             live.Add(moduleFile);
 
             if (string.Equals(module.Kind, "userform", StringComparison.OrdinalIgnoreCase))
             {
                 if (SidecarNamedBy(module.Source) is { Length: > 0 } sidecar)
                 {
-                    live.Add(sidecar);
+                    live.Add(SiblingRelativePath(moduleFile, Path.GetFileName(sidecar)));
                 }
 
-                live.Add(DesignFileNameFor(module.Name));
-                live.Add(Path.ChangeExtension(moduleFile, $".{SidecarExtension}"));
+                live.Add(RelativeDesignFileNameFor(module.Name, module.Source, folderLayout));
+                live.Add(SiblingRelativePath(moduleFile, Path.ChangeExtension(Path.GetFileName(moduleFile), $".{SidecarExtension}")));
             }
         }
 
@@ -1144,7 +1300,7 @@ public static class ModuleSync
         // status is the order the modules arrived in.
         var items = modules.AsParallel().AsOrdered().Select(module =>
         {
-            var fileName = FileNameFor(module.Name, module.Kind);
+            var fileName = RelativeFileNameFor(module.Name, module.Kind, module.Source, folderLayout);
             var existing = byFileName.GetValueOrDefault(fileName);
             var readError = existing?.ReadError;
             var onDisk = existing?.Source ?? string.Empty;
@@ -1189,11 +1345,11 @@ public static class ModuleSync
             };
         }).ToList();
 
-        items.AddRange(DesignRowsForExport(modules, byFileName, live, includeDiffs));
+        items.AddRange(DesignRowsForExport(modules, byFileName, live, includeDiffs, folderLayout));
 
         if (mode == ExportMode.TrueUp)
         {
-            foreach (var file in folderFiles)
+            foreach (var file in byFileName.Values)
             {
                 var isModule = IsModuleFileName(file.FileName);
                 var isDesign = !isModule && IsDesignFileName(file.FileName);
@@ -1233,8 +1389,9 @@ public static class ModuleSync
             ProjectName = projectName,
             Folder = folder,
             ExportMode = mode,
+            FolderLayout = folderLayout,
             Items = Sort(items),
-            Warnings = [],
+            Warnings = warnings,
         };
     }
 
@@ -1252,7 +1409,8 @@ public static class ModuleSync
         IReadOnlyList<LiveModule> modules,
         IReadOnlyDictionary<string, RepoFile> byFileName,
         HashSet<string>? live = null,
-        bool includeDiffs = true)
+        bool includeDiffs = true,
+        FolderLayout folderLayout = FolderLayout.Folders)
     {
         var rows = new List<SyncItem>();
         foreach (var module in modules)
@@ -1262,7 +1420,7 @@ public static class ModuleSync
                 continue;
             }
 
-            var designFile = DesignFileNameFor(module.Name);
+            var designFile = RelativeDesignFileNameFor(module.Name, module.Source, folderLayout);
             live?.Add(designFile);
             var onDisk = byFileName.GetValueOrDefault(designFile);
             var readError = onDisk?.ReadError;
@@ -1430,7 +1588,8 @@ public static class ModuleSync
             return null;
         }
 
-        return folderFiles.Any(one => string.Equals(one.FileName, named, StringComparison.OrdinalIgnoreCase))
+        var expected = SiblingRelativePath(file.FileName, Path.GetFileName(named));
+        return folderFiles.Any(one => string.Equals(NormalizeRelativePath(one.FileName), expected, StringComparison.OrdinalIgnoreCase))
             ? null
             : named;
     }
@@ -1443,15 +1602,37 @@ public static class ModuleSync
         IReadOnlyList<LiveModule> modules,
         IReadOnlyList<RepoFile> folderFiles,
         ImportMode mode,
-        bool includeDiffs = true)
+        bool includeDiffs = true,
+        FolderLayout folderLayout = FolderLayout.Folders)
     {
         var warnings = new List<string>();
+        var normalizedFiles = folderFiles
+            .Select(f => f with { FileName = NormalizeRelativePath(f.FileName) })
+            .ToList();
         var byModuleName = modules.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
         var fromFolder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var incoming = folderFiles.Where(f => IsModuleFileName(f.FileName)).ToList();
+        var incoming = normalizedFiles.Where(f => IsModuleFileName(f.FileName)).ToList();
+        var filesByModule = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in incoming)
         {
-            fromFolder.Add(ModuleNameFromFileName(file.FileName));
+            var modName = ModuleNameFromFileName(file.FileName);
+            fromFolder.Add(modName);
+            if (!filesByModule.TryGetValue(modName, out var list))
+            {
+                list = [];
+                filesByModule[modName] = list;
+            }
+
+            list.Add(file.FileName);
+        }
+
+        var duplicates = filesByModule
+            .Where(pair => pair.Value.Count > 1)
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (dupModule, paths) in duplicates.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            warnings.Add($"Duplicate module '{dupModule}' found in multiple locations: {string.Join(", ", paths)}. Resolve the conflict before importing.");
         }
 
         // As above: one row per file, each independent, each dominated by its own comparison.
@@ -1460,8 +1641,9 @@ public static class ModuleSync
             var moduleName = ModuleNameFromFileName(file.FileName);
             var existing = byModuleName.GetValueOrDefault(moduleName);
             var kind = existing?.Kind ?? ClassifyFile(file.FileName, file.Source);
-            var missingSidecar = existing is null && kind == "userform"
-                ? SidecarMissingFor(file, folderFiles)
+            var isDuplicate = duplicates.TryGetValue(moduleName, out var duplicatePaths);
+            var missingSidecar = !isDuplicate && existing is null && kind == "userform"
+                ? SidecarMissingFor(file, normalizedFiles)
                 : null;
             // A FORM CAN BE CREATED NOW, which is what changed on 2026-08-16. The pair the VBE's
             // own exporter writes - the header text and the binary beside it - is what its
@@ -1469,16 +1651,29 @@ public static class ModuleSync
             // still cannot be created is a form whose SIDECAR is not there (the header names it
             // and the import would find nothing) and a document module, which belongs to the
             // workbook rather than to the project.
-            var cannotBeCreated = existing is null
+            var cannotBeCreated = isDuplicate || (existing is null
                 && (kind == "document"
-                    || (kind == "userform" && (!IsFormText(file.Source) || missingSidecar is not null)));
+                    || (kind == "userform" && (!IsFormText(file.Source) || missingSidecar is not null))));
             var projectSource = existing?.Source ?? string.Empty;
+
+            string? diskFolder = null;
+            string? annotatedFolder = null;
+            var folderMismatch = false;
+            if (!isDuplicate && file.ReadError is null && !cannotBeCreated && folderLayout == FolderLayout.Folders)
+            {
+                diskFolder = FolderPathFromRelativeName(file.FileName);
+                annotatedFolder = FolderAnnotation.Of(file.Source);
+                folderMismatch = !string.Equals(
+                    diskFolder ?? string.Empty,
+                    annotatedFolder ?? string.Empty,
+                    StringComparison.OrdinalIgnoreCase);
+            }
 
             var status = file.ReadError is not null
                 ? SyncStatus.ReadError
                 : cannotBeCreated
                     ? SyncStatus.SkippingImport
-                    : existing is not null && SameText(file.Source, projectSource)
+                    : existing is not null && SameText(file.Source, projectSource) && !folderMismatch
                         ? SyncStatus.Unchanged
                         : existing is not null ? SyncStatus.WillUpdate : SyncStatus.WillCreate;
 
@@ -1486,6 +1681,10 @@ public static class ModuleSync
             if (file.ReadError is not null)
             {
                 warning = file.ReadError;
+            }
+            else if (isDuplicate)
+            {
+                warning = $"Duplicate module '{moduleName}' exists in multiple paths ({string.Join(", ", duplicatePaths!)}). Remove the duplicate file before importing.";
             }
             else if (cannotBeCreated)
             {
@@ -1515,6 +1714,12 @@ public static class ModuleSync
                 warning = "The module already exists, so its code will be replaced. The sheet or form itself is untouched.";
             }
 
+            if (folderMismatch)
+            {
+                var folderNote = $"Disk folder ({diskFolder ?? "root"}) differs from '@Folder ({annotatedFolder ?? "none"}).";
+                warning = warning is null ? folderNote : $"{warning} {folderNote}";
+            }
+
             return new SyncItem
             {
                 Id = $"import:{file.FileName}",
@@ -1523,7 +1728,7 @@ public static class ModuleSync
                 FileName = file.FileName,
                 Status = status,
                 Checked = status is SyncStatus.WillUpdate or SyncStatus.WillCreate,
-                Detail = DetailFor(status),
+                Detail = isDuplicate ? "Duplicate conflict" : DetailFor(status),
                 Warning = warning,
                 ExistsInProject = existing is not null,
                 ExistsInFolder = true,
@@ -1533,7 +1738,7 @@ public static class ModuleSync
                 {
                     SyncStatus.WillCreate => $"{moduleName} (new module)",
                     SyncStatus.WillUpdate => $"{moduleName} (replaced)",
-                    SyncStatus.SkippingImport => $"{moduleName} (cannot be created)",
+                    SyncStatus.SkippingImport => isDuplicate ? $"{moduleName} (duplicate conflict)" : $"{moduleName} (cannot be created)",
                     _ => moduleName,
                 },
                 Diff = !includeDiffs || file.ReadError is not null
@@ -1547,10 +1752,13 @@ public static class ModuleSync
                         ? Identical(file.Source)
                         : Diff(file.Source, projectSource),
                 PayloadSource = file.Source,
+                DiskFolder = diskFolder,
+                AnnotatedFolder = annotatedFolder,
+                FolderAnnotationMismatch = folderMismatch,
             };
         }).ToList();
 
-        items.AddRange(DesignRowsForImport(modules, folderFiles, warnings, includeDiffs));
+        items.AddRange(DesignRowsForImport(modules, normalizedFiles, warnings, includeDiffs));
 
         if (mode == ImportMode.TrueUpStandardClass)
         {
@@ -1566,7 +1774,7 @@ public static class ModuleSync
                     Id = $"import-stale:{module.Name}",
                     ModuleName = module.Name,
                     ModuleKind = module.Kind,
-                    FileName = FileNameFor(module.Name, module.Kind),
+                    FileName = RelativeFileNameFor(module.Name, module.Kind, module.Source, folderLayout),
                     Status = SyncStatus.WillRemove,
                     Checked = true,
                     Detail = "Delete the module",
@@ -1590,6 +1798,7 @@ public static class ModuleSync
             ProjectName = projectName,
             Folder = folder,
             ImportMode = mode,
+            FolderLayout = folderLayout,
             Items = Sort(items),
             Warnings = warnings,
         };
@@ -1645,6 +1854,15 @@ public static class ModuleSync
         || string.Equals(text, "true-up", StringComparison.OrdinalIgnoreCase)
             ? ImportMode.TrueUpStandardClass
             : ImportMode.UpdateOnly;
+
+    /// <summary>Reads a folder layout the way a caller spelled it, defaulting to folders.</summary>
+    public static FolderLayout FolderLayoutFrom(string? text) =>
+        string.Equals(text, "flat", StringComparison.OrdinalIgnoreCase)
+            ? FolderLayout.Flat
+            : FolderLayout.Folders;
+
+    /// <summary>The word a caller spells a folder layout with, over the wire and in settings.</summary>
+    public static string NameOf(FolderLayout layout) => layout == FolderLayout.Flat ? "flat" : "folders";
 
     /// <summary>
     /// Rows that do something come first, then rows that need attention, then the ones already in

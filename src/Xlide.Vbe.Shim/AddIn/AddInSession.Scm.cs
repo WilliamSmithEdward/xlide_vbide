@@ -2142,9 +2142,10 @@ internal sealed partial class AddInSession
             var laps = new ScmLaps();
             var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults, projectId);
             laps.Lap($"read {live.Count} module(s)");
-            var folderFiles = ModuleSyncService.ReadFolder(folder);
+            var layout = ModuleSync.FolderLayoutFrom(LoadSyncSettings().For(projectId).FolderLayout);
+            var folderFiles = ModuleSyncService.ReadFolder(folder, recursive: layout == FolderLayout.Folders);
             laps.Lap("folder");
-            var plan = ModuleSync.PlanExport(projectId, display, folder, live, folderFiles, ExportMode.TrueUp, includeDiffs: false);
+            var plan = ModuleSync.PlanExport(projectId, display, folder, live, folderFiles, ExportMode.TrueUp, includeDiffs: false, folderLayout: layout);
             laps.Lap("plan");
             var chosen = new HashSet<string>(plan.Items.Where(item => item.Checked).Select(item => item.Id), StringComparer.Ordinal);
             var applied = ApplySyncHeld(
@@ -2194,14 +2195,15 @@ internal sealed partial class AddInSession
         }
 
         _editorSurface?.FlushEdits();
-        var folderFiles = ModuleSyncService.ReadFolder(folder);
+        var layout = ModuleSync.FolderLayoutFrom(LoadSyncSettings().For(projectId).FolderLayout);
+        var folderFiles = ModuleSyncService.ReadFolder(folder, recursive: layout == FolderLayout.Folders);
         var designNames = new HashSet<string>(
             folderFiles
                 .Where(one => ModuleSync.IsDesignFileName(one.FileName))
                 .Select(one => ModuleSync.ModuleNameFromFileName(one.FileName)),
             StringComparer.OrdinalIgnoreCase);
         var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults, projectId, designNames);
-        var plan = ModuleSync.PlanImport(projectId, display, folder, live, folderFiles, importMode, includeDiffs: false);
+        var plan = ModuleSync.PlanImport(projectId, display, folder, live, folderFiles, importMode, includeDiffs: false, folderLayout: layout);
 
         // Chosen by FILE NAME, never by composing an id: the built-in planner's ids are its own
         // business. A form's design row rides with its code file, by module name.

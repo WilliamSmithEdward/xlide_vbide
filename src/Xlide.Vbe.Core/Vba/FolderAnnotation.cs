@@ -108,6 +108,114 @@ public static class FolderAnnotation
     /// <summary>The one spelling this product writes: the documented, parenthesised, quoted form.</summary>
     public static string Canonical(string path) => $"'@Folder(\"{path}\")";
 
+    /// <summary>
+    /// Updates, inserts, or removes the module's Rubberduck `'@Folder` annotation in the
+    /// declarations section, preserving existing line endings and leaving VBA header blocks
+    /// (VERSION, BEGIN/END, Attribute VB_*) intact.
+    /// </summary>
+    public static string Set(string source, string? folder)
+    {
+        source ??= string.Empty;
+        var normalized = Normalize(folder);
+        var eol = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+
+        var start = 0;
+        while (start <= source.Length)
+        {
+            var (lineEnd, nextStart, hasBreak) = NextLineBreak(source, start);
+            var line = source[start..lineEnd];
+
+            if (ProcedureHeader.IsMatch(line))
+            {
+                break;
+            }
+
+            var match = Annotation.Match(line);
+            if (match.Success)
+            {
+                if (normalized is not null)
+                {
+                    var quoteIndex = line.IndexOf('\'');
+                    var prefix = quoteIndex > 0 ? line[..quoteIndex] : string.Empty;
+                    return string.Concat(source.AsSpan(0, start), prefix, Canonical(normalized), source.AsSpan(lineEnd));
+                }
+
+                // Removing the annotation: drop the entire line including its line break.
+                return string.Concat(source.AsSpan(0, start), source.AsSpan(nextStart));
+            }
+
+            if (!hasBreak)
+            {
+                break;
+            }
+
+            start = nextStart;
+        }
+
+        if (normalized is null)
+        {
+            return source;
+        }
+
+        var annotationLine = Canonical(normalized);
+        if (source.Length == 0)
+        {
+            return annotationLine + eol;
+        }
+
+        // Insert immediately after any VBA header preamble (VERSION, BEGIN/END) and Attribute lines.
+        var scanner = new Sync.ModuleSync.HeaderPreambleScanner();
+        var insertOffset = 0;
+        var pos = 0;
+        while (pos < source.Length)
+        {
+            var (lineEnd, nextStart, hasBreak) = NextLineBreak(source, pos);
+            var line = source.AsSpan(pos, lineEnd - pos);
+
+            if (scanner.IsHeaderLine(line))
+            {
+                insertOffset = nextStart;
+                if (!hasBreak)
+                {
+                    break;
+                }
+
+                pos = nextStart;
+                continue;
+            }
+
+            break;
+        }
+
+        if (insertOffset >= source.Length)
+        {
+            var endsWithBreak = source.EndsWith('\n') || source.EndsWith('\r');
+            return string.Concat(source, endsWithBreak ? string.Empty : eol, annotationLine, eol);
+        }
+
+        return string.Concat(source.AsSpan(0, insertOffset), annotationLine, eol, source.AsSpan(insertOffset));
+    }
+
+    private static (int LineEnd, int NextStart, bool HasBreak) NextLineBreak(string source, int start)
+    {
+        for (var i = start; i < source.Length; i++)
+        {
+            var c = source[i];
+            if (c == '\r')
+            {
+                var next = i + 1 < source.Length && source[i + 1] == '\n' ? i + 2 : i + 1;
+                return (i, next, true);
+            }
+
+            if (c == '\n')
+            {
+                return (i, i + 1, true);
+            }
+        }
+
+        return (source.Length, source.Length, false);
+    }
+
     private static IEnumerable<string> Lines(string source)
     {
         var start = 0;
