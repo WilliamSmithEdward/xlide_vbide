@@ -233,7 +233,7 @@ export function openAnalysisRulesDialog(
   search.addEventListener("input", draw);
 
   void access.fetch().then((answer) => {
-    if (!document.getElementById("analysis-rules-body")) {
+    if (!body.isConnected) {
       return;
     }
 

@@ -372,14 +372,27 @@ export class ChangesPane {
     }
   }
 
-  private async reload(args: Record<string, string> = {}): Promise<void> {
+  private reload(args: Record<string, string> = {}): Promise<void> {
     if (this.busy) {
       // Remembered, not dropped: the one in flight may be for the file just left, and its
       // answer would be listed under the new file's name with Restore aimed at the new file.
       this.reloadWanted = true;
-      return;
+      return Promise.resolve();
     }
 
+    const task = this.reloadCore(args);
+    this.inFlightReload = task;
+    void task.finally(() => {
+      if (this.inFlightReload === task) {
+        this.inFlightReload = null;
+      }
+    });
+    return task;
+  }
+
+  private inFlightReload: Promise<void> | null = null;
+
+  private async reloadCore(args: Record<string, string> = {}): Promise<void> {
     this.busy = true;
     this.setBusy(true);
     this.reloadWanted = false;
@@ -443,30 +456,40 @@ export class ChangesPane {
     this.title.textContent = projectName;
     this.drawSummaryButton();
 
+    const makeErrorBanner = (text: string): HTMLElement => {
+      const box = document.createElement("div");
+      box.className = "changes-empty";
+      const message = document.createElement("div");
+      message.textContent = text;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "changes-action";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", () => void this.reload());
+      box.append(message, retry);
+      return box;
+    };
+
     if (!state || state.rounds.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "changes-empty";
-      if (!state && this.loadError) {
-        const message = document.createElement("div");
-        message.textContent = this.loadError;
-        const retry = document.createElement("button");
-        retry.type = "button";
-        retry.className = "changes-action";
-        retry.textContent = "Retry";
-        retry.addEventListener("click", () => void this.reload());
-        empty.append(message, retry);
+      if (this.loadError) {
+        this.list.replaceChildren(makeErrorBanner(this.loadError));
       } else {
+        const empty = document.createElement("div");
+        empty.className = "changes-empty";
         empty.textContent = state
           ? "Nothing has been written to this project's modules yet."
           : "Reading the change log...";
+        this.list.replaceChildren(empty);
       }
-      this.list.replaceChildren(empty);
       this.drawFullList();
       this.drawDiff();
       return;
     }
 
     const fragment = document.createDocumentFragment();
+    if (this.loadError) {
+      fragment.appendChild(makeErrorBanner(this.loadError));
+    }
 
     // ABOVE THE NEWEST REVIEWED ROUND, not under it. The list runs newest first and `acceptedAt`
     // names the newest round that WAS reviewed, so the mark belongs in front of it: everything
@@ -935,36 +958,64 @@ export class ChangesPane {
 
     splitter.setAttribute("aria-valuemin", "140");
 
-    let start = 0;
-    let startWidth = 0;
-    const onMove = (event: PointerEvent): void => settle(startWidth + (event.clientX - start));
-
     splitter.addEventListener("pointerdown", (event) => {
       // Dragging a rail that is not there is how a divider becomes a mystery. Bring it back first.
-      if (this.railHidden) {
+      if (event.button !== 0 || this.railHidden) {
         return;
       }
 
-      start = event.clientX;
-      startWidth = this.full?.rail.getBoundingClientRect().width ?? this.railWidth;
+      const pointerId = event.pointerId;
+      const start = event.clientX;
+      const startWidth = this.full?.rail.getBoundingClientRect().width ?? this.railWidth;
+      let finished = false;
+
+      const onMove = (moved: PointerEvent): void => {
+        if (finished || moved.pointerId !== pointerId) {
+          return;
+        }
+        if ((moved.buttons & 1) === 0) {
+          done();
+          return;
+        }
+        settle(startWidth + (moved.clientX - start));
+      };
+
+      const done = (finish?: Event): void => {
+        if (finished) {
+          return;
+        }
+        if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
+          return;
+        }
+        finished = true;
+        splitter.removeEventListener("pointermove", onMove);
+        splitter.removeEventListener("pointerup", done);
+        splitter.removeEventListener("pointercancel", done);
+        splitter.removeEventListener("lostpointercapture", done);
+        window.removeEventListener("blur", done);
+        if (splitter.hasPointerCapture(pointerId)) {
+          try {
+            splitter.releasePointerCapture(pointerId);
+          } catch {
+            /* already released */
+          }
+        }
+      };
 
       // Capture keeps the drag alive when the pointer outruns a 6px divider, but it is a nicety:
       // it throws for a pointer that is no longer down, and taking the listeners with it would
       // turn a lost capture into a dead splitter.
       try {
-        splitter.setPointerCapture(event.pointerId);
+        splitter.setPointerCapture(pointerId);
       } catch {
         /* the drag still tracks through the listeners below */
       }
 
       splitter.addEventListener("pointermove", onMove);
-      const done = (): void => {
-        splitter.removeEventListener("pointermove", onMove);
-        splitter.removeEventListener("pointerup", done);
-        splitter.removeEventListener("pointercancel", done);
-      };
       splitter.addEventListener("pointerup", done);
       splitter.addEventListener("pointercancel", done);
+      splitter.addEventListener("lostpointercapture", done);
+      window.addEventListener("blur", done);
     });
 
     // Arrows only. The divider resizes; putting the rail away is the head's button, and one job
@@ -1331,12 +1382,13 @@ export class ChangesPane {
     // next restore can take back - and danger is reserved for the unrecoverable.
     go.className = "modal-button primary";
     go.textContent = "Restore";
+    const askedProject = this.file.value;
     go.addEventListener("click", () => {
       go.disabled = true;
       cancel.disabled = true;
       // The card stays up while the host works, so the button says so instead of going quiet.
       go.textContent = "Restoring...";
-      void this.runRestore(args, card, dismiss);
+      void this.runRestore(args, askedProject, card, dismiss);
     });
 
     // Cancel is what focus lands on, the same stance the tree's remove takes: the destructive
@@ -1347,12 +1399,21 @@ export class ChangesPane {
   }
 
   private async runRestore(
-    args: Record<string, string>, card: HTMLElement, dismiss: () => void): Promise<void> {
+    args: Record<string, string>, askedProject: string, card: HTMLElement, dismiss: () => void): Promise<void> {
+    while (this.busy && this.inFlightReload) {
+      await this.inFlightReload;
+    }
+
+    this.busy = true;
+    this.setBusy(true);
     let outcome: Record<string, unknown>;
     try {
-      outcome = await this.ask(this.file.value ? { project: this.file.value, ...args } : args);
+      outcome = await this.ask(askedProject ? { project: askedProject, ...args } : args);
     } catch (failed) {
       outcome = { detail: failed instanceof Error ? failed.message : String(failed), outcomes: [] };
+    } finally {
+      this.busy = false;
+      this.setBusy(false);
     }
 
     // The listing is stale the moment the restore lands - it is a new round - so it is re-read
@@ -1362,6 +1423,10 @@ export class ChangesPane {
     // whose handler reads `showing` - so the button went silent after its first use (the owner,
     // 2026-08-30: "after clicking restore... the button no longer fires").
     await this.reload();
+
+    if (!card.isConnected) {
+      return;
+    }
 
     card.replaceChildren();
 

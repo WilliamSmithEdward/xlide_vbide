@@ -347,13 +347,14 @@ let appliedFactsKey = "\0";
 let tokensProviderDisposable: monaco.IDisposable | null = null;
 
 function installVbaMonarch(types: readonly string[], procedures: readonly string[]): void {
-  tokensProviderDisposable?.dispose();
-  // Passing a Thenable routes through Monaco's factory registration so disposing the previous
-  // IDisposable cleanly tears down the prior MonarchTokenizer and its theme/config listeners.
+  // Register synchronously so TokenizationRegistry immediately updates active models; a Thenable
+  // routes through registerFactory, which never re-resolves once the language is already loaded.
+  const prior = tokensProviderDisposable;
   tokensProviderDisposable = monaco.languages.setMonarchTokensProvider(
     VBA_LANGUAGE_ID,
-    Promise.resolve(buildVbaMonarch(types, procedures)),
+    buildVbaMonarch(types, procedures),
   );
+  prior?.dispose();
 }
 
 /**

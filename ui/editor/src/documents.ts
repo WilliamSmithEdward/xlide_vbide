@@ -94,10 +94,10 @@ export function namesTheSameProject(held: string | null | undefined, asked: stri
 const fileNameOf = (path: string): string =>
   path.slice(Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/")) + 1);
 
-/** The model URI for a document. Both parts encoded, so names with slashes cannot forge paths. */
+/** The model URI for a document. Explicit authority keeps an empty project from becoming the host. */
 export function docUriOf(module: string, project: string | null | undefined): monaco.Uri {
   return monaco.Uri.parse(
-    `xlide:/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(module)}`);
+    `xlide://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(module)}`);
 }
 
 /** The scheme a past-version tab's model wears, so nothing mistakes it for a live document. */
@@ -111,7 +111,7 @@ export const HISTORY_URI_SCHEME = "xlide-history";
  */
 export function historyUriOf(module: string, project: string | null | undefined, short: string): monaco.Uri {
   return monaco.Uri.parse(
-    `${HISTORY_URI_SCHEME}:/${encodeURIComponent((project ?? "").toLowerCase())}`
+    `${HISTORY_URI_SCHEME}://history/${encodeURIComponent((project ?? "").toLowerCase())}`
     + `/${encodeURIComponent(module)}/${encodeURIComponent(short)}`);
 }
 

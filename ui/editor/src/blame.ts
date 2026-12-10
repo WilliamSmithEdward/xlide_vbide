@@ -211,11 +211,26 @@ export class Blame {
     this.fetchSeq.set(uri, seq);
 
     const version = model.getVersionId();
-    const answer = await this.ask({
-      action: "blame",
-      module: id.module,
-      ...(id.project ? { project: id.project } : {}),
-    });
+    let answer: Record<string, unknown>;
+    try {
+      answer = await this.ask({
+        action: "blame",
+        module: id.module,
+        ...(id.project ? { project: id.project } : {}),
+      });
+    } catch (error) {
+      if (model.isDisposed() || this.fetchSeq.get(uri) !== seq || !this.on.has(docKeyOf(id.module, id.project))) {
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      this.on.delete(docKeyOf(id.module, id.project));
+      this.clearTimer(model);
+      this.decorate(model, null);
+      this.refusals.set(model.uri.toString(), message);
+      this.onError?.(message);
+      this.onChanged?.();
+      return;
+    }
 
     // Turned off, superseded by a newer fetch (such as after commit/checkout), edited past, or
     // closed while the host was looking: do not paint stale blame.

@@ -20,7 +20,7 @@
  * document's back.
  */
 
-import { findElementEndLine } from "./markupblock.js";
+import { findControlHeaderLine, findElementEndLine, findTagClose, scanTagAttributes } from "./markupblock.js";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupApplied, FormMarkupControl, FormMarkupDraft, FormMarkupKind, FormMarkupLintFinding, FormMarkupPayload } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
@@ -146,12 +146,6 @@ const NUDGE: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowDown: { dx: 0, dy: 1 },
 };
 
-/** A name as a literal inside a pattern: control names are the developer's, and a dot in one
- * must not quietly become "any character". */
-function escapeForRegExp(name: string): string {
-  return name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /** A declaring line in the document, split at its geometry: everything before the clauses, the
  * position and the size each clause spells (null where the line carries none), and whether this
  * is the FORM's line, which takes a size and never a position. The shape a move or a resize
@@ -165,6 +159,8 @@ interface HeaderLine {
   head: string;
   /** How the tag ended: `/>` for a childless element, `>` for one that opens a block. */
   close: string;
+  /** Trailing content after the opening tag's `>` (for example same-line `</Frame>` or comments). */
+  tail: string;
   at: { left: number; top: number } | null;
   size: { width: number; height: number } | null;
   form: boolean;
@@ -199,6 +195,8 @@ interface CanvasDrag {
    * only way to place it that does not depend on how far the last pointer event jumped. */
   grabX: number;
   grabY: number;
+  /** Cached sibling/container snap coordinates for the current parent, avoiding per-move reflows. */
+  neighbours?: { parent: string; x: number[]; y: number[] } | undefined;
 }
 
 /** The smallest a gesture may make something, in points. A control can be tiny - the renderer
@@ -750,7 +748,7 @@ export class DesignerView {
 
     registerMarkupLanguage();
     this.model = monaco.editor.createModel("", FORM_MARKUP_LANGUAGE,
-      monaco.Uri.parse(`xlide-form:/${encodeURIComponent((id.project ?? "").toLowerCase())}/${encodeURIComponent(id.module)}`));
+      monaco.Uri.parse(`xlide-form://form/${encodeURIComponent((id.project ?? "").toLowerCase())}/${encodeURIComponent(id.module)}`));
     this.editor = monaco.editor.create(this.markupHost, {
       model: this.model,
       // The view is BUILT detached - the workspace mounts it a beat later - so the editor's
@@ -1040,22 +1038,9 @@ export class DesignerView {
       return false;
     }
 
-    // Quote-aware, because an attribute value may hold `>` and the tag does not end there.
-    let scan = open + 1;
-    let quoted = false;
-    let end = -1;
-    while (scan < text.length) {
-      const character = text[scan];
-      if (character === '"') {
-        quoted = !quoted;
-      } else if (character === ">" && !quoted) {
-        end = scan;
-        break;
-      }
-      scan += 1;
-    }
-
-    if (end < 0 || quoted) {
+    // Quote-aware, honoring VBA doubled quotes (`""`) and `>` inside quoted attribute values.
+    const end = findTagClose(text, open);
+    if (end < 0) {
       return false;
     }
 
@@ -1070,9 +1055,10 @@ export class DesignerView {
 
     const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
     const spelled = this.isDefaultFor(kind, property, value) ? "" : ` ${property}="${value}"`;
-    const already = new RegExp(`\\s*\\b${escapeForRegExp(property)}\\s*=\\s*"[^"]*"`, "i");
-    const rebuilt = already.test(inner)
-      ? inner.replace(already, () => spelled)
+    const match = scanTagAttributes(inner).find(
+      (attr) => attr.name.toLowerCase() === property.toLowerCase());
+    const rebuilt = match
+      ? inner.slice(0, match.fullStart) + spelled + inner.slice(match.end)
       : inner.trimEnd() + spelled;
 
     const written = text.slice(0, open) + rebuilt.trimEnd()
@@ -1416,6 +1402,8 @@ export class DesignerView {
           insideWidth: worn.insideWidth ?? null,
           insideHeight: worn.insideHeight ?? null,
           tabs: row.tabs ?? worn.tabs ?? null,
+          tabIndex: row.tabIndex ?? worn.tabIndex ?? null,
+          tabStop: row.tabStop ?? worn.tabStop ?? null,
           // The PICTURE is worn like the rest of them, and it has to be: a drag makes the
           // document dirty, the draft renders in place of the applied projection, and a draft
           // that does not carry a picture blanks every image on the form for as long as the
@@ -1710,20 +1698,39 @@ export class DesignerView {
     this.carrying = { kind: tool.kind, width: tool.width, height: tool.height, ghost };
     this.moveGhost(event.clientX, event.clientY);
 
-    const onMove = (moved: PointerEvent): void => this.moveGhost(moved.clientX, moved.clientY);
+    const pointerId = event.pointerId;
+    const onMove = (moved: PointerEvent): void => {
+      if (moved.pointerId !== pointerId) {
+        return;
+      }
+      if ((moved.buttons & 1) === 0) {
+        this.cancelToolboxDrag();
+        return;
+      }
+      this.moveGhost(moved.clientX, moved.clientY);
+    };
     const cleanup = (): void => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("blur", onCancel);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("keydown", onKey, true);
       this.stopToolboxDrag = null;
     };
     const onUp = (dropped: PointerEvent): void => {
+      if (dropped.pointerId !== pointerId) {
+        return;
+      }
       cleanup();
       this.dropTool(dropped.clientX, dropped.clientY, dropped.altKey);
     };
-    const onCancel = (): void => {
+    const onCancel = (cancelled: PointerEvent): void => {
+      if (cancelled.pointerId !== pointerId) {
+        return;
+      }
+      this.cancelToolboxDrag();
+    };
+    const onBlur = (): void => {
       this.cancelToolboxDrag();
     };
     const onKey = (keyEvent: KeyboardEvent): void => {
@@ -1737,7 +1744,7 @@ export class DesignerView {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
-    window.addEventListener("blur", onCancel);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("keydown", onKey, true);
   }
 
@@ -2769,18 +2776,25 @@ export class DesignerView {
     const room = host.getBoundingClientRect();
     const left = event.clientX - drag.grabX - room.left;
     const top = event.clientY - drag.grabY - room.top;
+    // Capture the dragged element's own selection overlay BEFORE moving drag.element into host,
+    // so multi-selection drags never grab another control's `.dc-selection-extra` overlay.
+    const nextSibling = drag.element.nextElementSibling;
+    const overlay = nextSibling instanceof HTMLElement && nextSibling.classList.contains("dc-selection")
+      ? nextSibling
+      : null;
+
     drag.element.style.left = `${left / zoom}px`;
     drag.element.style.top = `${top / zoom}px`;
     host.appendChild(drag.element);
 
     // The overlay is a SIBLING of the control it dresses, so it travels with it or dresses an
     // empty patch of the container the control just left.
-    const overlay = this.canvasScroll.querySelector<HTMLElement>(".dc-selection");
     if (overlay) {
       drag.element.insertAdjacentElement("afterend", overlay);
     }
 
     drag.parent = over.parent;
+    drag.neighbours = undefined;
     drag.origin = { ...drag.origin, left: this.toPoints(left), top: this.toPoints(top) };
     drag.startX = event.clientX;
     drag.startY = event.clientY;
@@ -2857,8 +2871,12 @@ export class DesignerView {
     // the document, because the element has already been carried across the DOM and putting it
     // back by hand would be a second, worse copy of the renderer.
     if (drag.parent.toLowerCase() !== drag.where.toLowerCase()) {
+      // Extras belong to the previous container; clear them so selection never spans two containers.
+      this.extras.clear();
       if (!this.reparentInDocument(drag.name, drag.parent, box)) {
         this.redraw();
+      } else {
+        this.dressSelection();
       }
 
       return;
@@ -2917,6 +2935,7 @@ export class DesignerView {
           ? ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}"`
           : "")
         + (header.close === "/>" ? " />" : ">")
+        + header.tail
       : line.trim().length === 0
         ? ""
         : shift >= 0 ? " ".repeat(shift) + line : line.slice(Math.min(-shift, indent(line))));
@@ -2992,7 +3011,7 @@ export class DesignerView {
         return this.snapped(box, edge, free, band);
       }
 
-      const lined = this.aligned(box, drag.name, edge);
+      const lined = this.aligned(box, drag.name, edge, drag);
       this.showGuides(lined.guides);
       return lined.guides.length > 0
         ? lined.box
@@ -3269,7 +3288,8 @@ export class DesignerView {
         text: header.head
           + (header.form ? "" : ` Left="${box.left}" Top="${box.top}"`)
           + (spellSize ? ` Width="${box.width}" Height="${box.height}"` : "")
-          + (header.close === "/>" ? " />" : ">"),
+          + (header.close === "/>" ? " />" : ">")
+          + header.tail,
       });
       painted.push({ element, box });
     }
@@ -4044,8 +4064,17 @@ export class DesignerView {
    * inside the tolerance wins and the others are ignored: two guides on one axis would be two
    * different answers to where the thing goes.
    */
-  private aligned(box: Box, name: string, edge: string | null): { box: Box; guides: Guide[] } {
-    const near = this.neighbours(name);
+  private aligned(box: Box, name: string, edge: string | null, drag?: CanvasDrag): { box: Box; guides: Guide[] } {
+    let near: { x: number[]; y: number[] };
+    if (drag) {
+      if (!drag.neighbours || drag.neighbours.parent !== drag.parent) {
+        const computed = this.neighbours(name);
+        drag.neighbours = { parent: drag.parent, x: computed.x, y: computed.y };
+      }
+      near = drag.neighbours;
+    } else {
+      near = this.neighbours(name);
+    }
     const guides: Guide[] = [];
     const out = { ...box };
 
@@ -4233,32 +4262,26 @@ export class DesignerView {
       return null;
     }
 
-    let scan = open + 1;
-    let quoted = false;
-    let end = -1;
-    while (scan < text.length) {
-      const character = text[scan];
-      if (character === '"') {
-        quoted = !quoted;
-      } else if (character === ">" && !quoted) {
-        end = scan;
-        break;
-      }
-      scan += 1;
-    }
+    const end = findTagClose(text, open);
 
     // An unclosed tag or an unclosed value: not a line to rewrite.
-    if (end < 0 || quoted) {
+    if (end < 0) {
       return null;
     }
 
     const body = text.slice(open, end);
     const close = body.trimEnd().endsWith("/") ? "/>" : ">";
     const inner = close === "/>" ? body.slice(0, body.lastIndexOf("/")) : body;
+    const tail = text.slice(end + 1);
 
+    const attrs = scanTagAttributes(inner);
     const read = (attribute: string): number | null => {
-      const found = new RegExp(`\\b${attribute}\\s*=\\s*"(-?\\d+(?:\\.\\d+)?)"`, "i").exec(inner);
-      return found === null ? null : Number.parseFloat(found[1]!);
+      const lower = attribute.toLowerCase();
+      const found = attrs.find((attr) => attr.name.toLowerCase() === lower);
+      if (!found || !/^-?\d+(?:\.\d+)?$/.test(found.value)) {
+        return null;
+      }
+      return Number.parseFloat(found.value);
     };
 
     const left = read("Left");
@@ -4266,15 +4289,26 @@ export class DesignerView {
     const width = read("Width");
     const height = read("Height");
 
-    // Everything BUT the geometry, tidied of the gaps taking it out leaves. Anything after the
-    // tag on the same line - a comment, a close - is kept so a rewrite does not eat it.
-    const head = text.slice(0, open)
-      + inner.replace(/\s*\b(?:Left|Top|Width|Height)\s*=\s*"[^"]*"/gi, "").trimEnd();
+    // Everything BUT the geometry, stripped by exact quote-aware attribute spans so attribute-like
+    // text inside Caption values is untouched. Trailing text after `>` stays on `tail`.
+    const geometryNames = new Set(["left", "top", "width", "height"]);
+    let stripped = "";
+    let cursor = 0;
+    for (const attr of attrs) {
+      if (!geometryNames.has(attr.name.toLowerCase())) {
+        continue;
+      }
+      stripped += inner.slice(cursor, attr.fullStart);
+      cursor = attr.end;
+    }
+    stripped += inner.slice(cursor);
+    const head = text.slice(0, open) + stripped.trimEnd();
 
     return {
       line,
       head,
       close,
+      tail,
       at: left === null || top === null ? null : { left, top },
       size: width === null || height === null ? null : { width, height },
       form,
@@ -4285,8 +4319,7 @@ export class DesignerView {
   /** The line an element's opening tag starts on, found by its `Name="..."` - which lands right
    * even when the tag's attributes wrap over several lines, because the Name is on the first. */
   private headerLineOf(name: string): number {
-    const needle = new RegExp(`<[A-Za-z_]\\w*[^>]*\\bName\\s*=\\s*"${escapeForRegExp(name)}"`);
-    return this.model.getLinesContent().findIndex((text) => needle.test(text)) + 1;
+    return findControlHeaderLine(this.model.getLinesContent(), name);
   }
 
   /**
@@ -5493,7 +5526,6 @@ export class DesignerView {
           const height = Math.max(80, startSize - (moved.clientY - start));
           this.markupHalf.style.flex = `0 0 ${height}px`;
         }
-        this.layout();
       };
 
       const done = (): void => {
@@ -5514,6 +5546,7 @@ export class DesignerView {
         window.removeEventListener("pointercancel", onPointerEnd);
         window.removeEventListener("blur", done);
         splitter.removeEventListener("lostpointercapture", done);
+        this.layout();
       };
 
       const onPointerEnd = (ended: PointerEvent): void => {

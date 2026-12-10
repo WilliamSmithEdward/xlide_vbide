@@ -265,19 +265,55 @@ export function bootObjectBrowserPage(): void {
   };
 
   splitter.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
     event.preventDefault();
-    splitter.setPointerCapture(event.pointerId);
+    const pointerId = event.pointerId;
+    try {
+      splitter.setPointerCapture(pointerId);
+    } catch {
+      // Capture can fail if the pointer is already released.
+    }
     const startY = event.clientY;
     const startHeight = detail.getBoundingClientRect().height;
-    const move = (moved: PointerEvent): void => sizeDetail(startHeight + (startY - moved.clientY));
-    const stop = (): void => {
+    let done = false;
+    const move = (moved: PointerEvent): void => {
+      if (done || moved.pointerId !== pointerId) {
+        return;
+      }
+      if ((moved.buttons & 1) === 0) {
+        stop();
+        return;
+      }
+      sizeDetail(startHeight + (startY - moved.clientY));
+    };
+    const stop = (finish?: Event): void => {
+      if (done) {
+        return;
+      }
+      if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
+        return;
+      }
+      done = true;
       splitter.removeEventListener("pointermove", move);
       splitter.removeEventListener("pointerup", stop);
       splitter.removeEventListener("pointercancel", stop);
+      splitter.removeEventListener("lostpointercapture", stop);
+      window.removeEventListener("blur", stop);
+      if (splitter.hasPointerCapture(pointerId)) {
+        try {
+          splitter.releasePointerCapture(pointerId);
+        } catch {
+          // Already released.
+        }
+      }
     };
     splitter.addEventListener("pointermove", move);
     splitter.addEventListener("pointerup", stop);
     splitter.addEventListener("pointercancel", stop);
+    splitter.addEventListener("lostpointercapture", stop);
+    window.addEventListener("blur", stop);
   });
 
   splitter.addEventListener("keydown", (event) => {
@@ -314,9 +350,16 @@ export function bootObjectBrowserPage(): void {
     }
   });
 
-  // The window can be hidden and summoned again; coming back, the search box should be
-  // ready to type into, exactly as it was on first open.
-  window.addEventListener("focus", () => search.focus());
+  // The window can be hidden and summoned again; coming back, put focus in the search box only
+  // when the click/focus did not already target another interactive control inside the browser.
+  window.addEventListener("focus", () => {
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !root.contains(active)) {
+        search.focus();
+      }
+    });
+  });
 
   // --- members pane --------------------------------------------------------------------
 

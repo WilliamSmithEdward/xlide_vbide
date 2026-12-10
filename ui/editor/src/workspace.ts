@@ -641,6 +641,7 @@ export class Workspace {
 
   /** The last active pair announced, so echoes do not restate it. */
   private lastAnnounced = "";
+  private lastAnnouncedGroup: EditorGroup | null = null;
 
   constructor(area: HTMLElement, emptyView: HTMLElement, documents: DocumentStore, handlers: WorkspaceHandlers) {
     this.area = area;
@@ -1060,12 +1061,13 @@ export class Workspace {
 
   private announceActive(): void {
     const id = this.activeGroup.active;
-    const key = `${id ? docKeyOf(id.module, id.project, id.face) : ""}${this.groups.indexOf(this.activeGroup)}`;
-    if (key === this.lastAnnounced) {
+    const key = id ? docKeyOf(id.module, id.project, id.face) : "";
+    if (key === this.lastAnnounced && this.lastAnnouncedGroup === this.activeGroup) {
       return;
     }
 
     this.lastAnnounced = key;
+    this.lastAnnouncedGroup = this.activeGroup;
     this.handlers.activeChanged(id, this.activeGroup.editor);
   }
 
