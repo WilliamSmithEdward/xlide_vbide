@@ -180,6 +180,41 @@ const selfAssign = await inline([
 check('refused: self-referencing assignment',
     /references itself/i.test(String(selfAssign.refused)) && !selfAssign.source, selfAssign.refused);
 
+const staticLocal = await inline([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Static n As Long', '    n = 1', '    Debug.Print n', 'End Sub',
+], 'n');
+check('refused: Static local variable',
+    /Static/i.test(String(staticLocal.refused)) && !staticLocal.source, staticLocal.refused);
+
+const colonDim = await inline([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim n As Long: Debug.Print "keep"', '    n = 1', '    Debug.Print n', 'End Sub',
+], 'n');
+check('refused: colon-joined Dim declaration line',
+    /shares its declaration line/i.test(String(colonDim.refused)) && !colonDim.source, colonDim.refused);
+
+const branchAssign = await inline([
+    'Option Explicit', '', 'Public Sub Post(ByVal flag As Boolean)',
+    '    Dim n As Long', '    If flag Then', '        n = 1', '    End If', '    Debug.Print n', 'End Sub',
+], 'n');
+check('refused: assignment inside conditional block read outside it',
+    /conditional or loop/i.test(String(branchAssign.refused)) && !branchAssign.source, branchAssign.refused);
+
+const mutatedRhs = await inline([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim y As Long', '    Dim x As Long', '    y = 1', '    x = y', '    y = 99', '    Debug.Print x', 'End Sub',
+], 'x');
+check('refused: RHS variable mutated before read',
+    /modified before/i.test(String(mutatedRhs.refused)) && !mutatedRhs.source, mutatedRhs.refused);
+
+const negPow = await inline([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim x As Long', '    x = -2', '    Debug.Print x ^ 2', 'End Sub',
+], 'x');
+check('refused: negative literal before exponentiation operator',
+    /precedence/i.test(String(negPow.refused)) && !negPow.source, negPow.refused);
+
 /* ---- and the result analyses ---------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

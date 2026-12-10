@@ -188,6 +188,13 @@ const empty = await implement(
 check('refused: an interface with only Private, Dim, and Friend members',
     /declares no public members/i.test(String(empty.refused)), empty.refused);
 
+const enumField = await implement(
+    ['Option Explicit', '', 'Public Mode As XlCalculation'],
+    ['Option Explicit', '', 'Implements IStore']);
+check('interface Enum field emits Property Let instead of Property Set',
+    !enumField.refused && enumField.source.includes('Private Property Let IStore_Mode(ByVal RHS As XlCalculation)'),
+    enumField.refused ?? enumField.source);
+
 /* ---- and what it produced still analyses ------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

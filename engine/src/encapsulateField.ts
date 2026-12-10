@@ -15,27 +15,28 @@
  * separates this from Extract Variable (xlide_vscode#61) and is why it could be built first.
  */
 
-import { parseModule, type ProcedureNode, type VariableDeclNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
+import {
+    parseModule,
+    type HostObjectModel,
+    type MemberCompletionContext,
+    type ProcedureNode,
+    type VariableDeclNode,
+    type VariableGroupNode,
+} from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, toLineColumn } from './navigation';
+import { hasSiblingStatementOnLine, isValueTypeName } from './refactorUtils';
 import type { EncapsulateFieldResult } from './protocol';
 
-/**
- * The types whose property pair is a Get and a Let rather than a Get and a Set.
- *
- * Same list and same reason as Implement Interface's: VBA assigns an object with Set and a value
- * without it, and the declared type is the evidence. `Variant` sits with the values because that
- * is how one is nearly always used, and a Variant field that holds an object is a case this
- * refuses rather than guesses at - see the refusal below.
- */
-const VALUE_TYPES = new Set([
-    'boolean', 'byte', 'currency', 'date', 'double', 'integer', 'long', 'longlong', 'longptr',
-    'single', 'string', 'variant',
-]);
+export interface EncapsulateFieldContext {
+    projectClassMembers?: MemberCompletionContext['projectClassMembers'];
+    hostModel?: HostObjectModel;
+}
 
 export function encapsulateFieldFor(
     moduleName: string,
     source: string,
     fieldName: string,
+    context?: EncapsulateFieldContext,
 ): EncapsulateFieldResult {
     const refuse = (why: string): EncapsulateFieldResult => ({ refused: why });
 
@@ -126,8 +127,12 @@ export function encapsulateFieldFor(
         return refuse(`'${field.name}' is declared over more than one line, which this cannot rewrite safely. Put the declaration on one line first.`);
     }
 
+    if (hasSiblingStatementOnLine(source, starts, first, group.span.start, group.span.end)) {
+        return refuse(`'${field.name}' shares its line with another statement. Put the declaration on its own line first.`);
+    }
+
     const indent = /^[ \t]*/.exec(source.slice(starts[first - 1] as number, starts[first - 1] as number + 40))?.[0] ?? '';
-    const writes = VALUE_TYPES.has(type.toLowerCase()) ? 'Let' : 'Set';
+    const writes = isValueTypeName(type, module, context?.projectClassMembers, context?.hostModel) ? 'Let' : 'Set';
     const assigns = writes === 'Let' ? '' : 'Set ';
 
     // The visibility the field had, so a Friend field becomes a Friend property. Public when the

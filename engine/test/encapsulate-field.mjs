@@ -150,6 +150,8 @@ const refusals = [
         ['Option Explicit', '', 'Public Name As String', '', 'Public Sub Name()', 'End Sub'], 'Name', /already declares/i],
     ['a backing name that is taken',
         ['Option Explicit', '', 'Public Name As String', 'Private m_Name As Long'], 'Name', /already declares 'm_Name'/i],
+    ['a colon-joined field declaration',
+        ['Option Explicit', '', 'Public First As Long: Public Second As Long'], 'First', /shares its line/i],
 ];
 
 for (const [what, lines, field, expected] of refusals) {
@@ -158,6 +160,23 @@ for (const [what, lines, field, expected] of refusals) {
         typeof answer.refused === 'string' && expected.test(answer.refused) && !answer.source,
         answer.refused ?? `NOT REFUSED (${(answer.accessors ?? []).join(' / ')})`);
 }
+
+const hostEnum = await encapsulate([
+    'Option Explicit', '', 'Public Mode As XlCalculation',
+], 'Mode');
+check('host Enum field emits Property Let instead of Property Set',
+    !hostEnum.refused && hostEnum.source.includes('Public Property Let Mode(ByVal RHS As XlCalculation)')
+        && !hostEnum.source.includes('Set m_Mode'),
+    hostEnum.refused ?? hostEnum.source);
+
+const localEnum = await encapsulate([
+    'Option Explicit', '', 'Public Enum Status', '    StatusOk = 1', 'End Enum',
+    'Public State As Status',
+], 'State');
+check('project Enum field emits Property Let instead of Property Set',
+    !localEnum.refused && localEnum.source.includes('Public Property Let State(ByVal RHS As Status)')
+        && !localEnum.source.includes('Set m_State'),
+    localEnum.refused ?? localEnum.source);
 
 /* ---- and the result analyses ------------------------------------------------------------------- */
 

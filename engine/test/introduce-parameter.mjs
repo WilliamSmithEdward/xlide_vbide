@@ -250,6 +250,81 @@ const optionalParam = await introduce({
 check('refused: procedure already has Optional parameter',
     /Optional/i.test(String(optionalParam.refused)) && optionalParam.modules.length === 0, optionalParam.refused);
 
+const trailingComment = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Function Compute(ByVal amount As Double) As Double',
+        '    Dim rate As Double',
+        "    rate = 1.2 ' tax rate",
+        '    Compute = amount * rate',
+        'End Function', '',
+        'Public Sub Driver()',
+        '    Debug.Print Compute(10)',
+        'End Sub',
+    ],
+}, 'rate');
+check('trailing comment on assignment is stripped before splicing into parenthesised calls',
+    !trailingComment.refused
+        && trailingComment.modules[0].source.includes('Debug.Print Compute(10, 1.2)'),
+    trailingComment.refused ?? trailingComment.modules[0]?.source);
+
+const colonAssign = await introduce({
+    Source: ['Option Explicit', '', 'Public Sub Post()',
+        '    Dim rate As Long', '    rate = 1: Debug.Print 9', '    Debug.Print rate', 'End Sub'],
+}, 'rate');
+check('refused: colon-joined statement on assignment line',
+    /another statement/i.test(String(colonAssign.refused)) && colonAssign.modules.length === 0, colonAssign.refused);
+
+const subCalls = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Sub Echo(ByVal n As Long)',
+        '    Dim tag As Long',
+        '    tag = 2',
+        '    Debug.Print n, tag',
+        'End Sub', '',
+        'Public Sub Driver()',
+        '    Echo (10)',
+        'End Sub',
+    ],
+}, 'tag');
+check('parenless Sub call with parenthesised first expression appends outside parens',
+    !subCalls.refused && subCalls.modules[0].source.includes('    Echo (10), 2'),
+    subCalls.refused ?? subCalls.modules[0]?.source);
+
+const zeroArgCall = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Sub Ping()',
+        '    Dim n As Long',
+        '    n = 7',
+        '    Debug.Print n',
+        'End Sub', '',
+        'Public Sub Driver()',
+        '    Call Ping',
+        'End Sub',
+    ],
+}, 'n');
+check('zero-arg Call statement gains parentheses when introducing first parameter',
+    !zeroArgCall.refused && zeroArgCall.modules[0].source.includes('    Call Ping(7)'),
+    zeroArgCall.refused ?? zeroArgCall.modules[0]?.source);
+
+const wsEvent = await introduce({
+    Source: ['Option Explicit', '', 'Private Sub Worksheet_Change(ByVal Target As Range)',
+        '    Dim rate As Long', '    rate = 1', '    Debug.Print Target.Address, rate', 'End Sub'],
+}, 'rate');
+check('refused: host event handler Worksheet_Change',
+    /bound by its name/i.test(String(wsEvent.refused)), wsEvent.refused);
+
+const stringWord = await introduce({
+    Source: ['Option Explicit', '', 'Public Sub Say()',
+        '    Dim hello As Long', '    Dim msg As String', '    msg = "hello"',
+        '    hello = 1', '    Debug.Print msg, hello', 'End Sub'],
+}, 'msg');
+check('string literal containing a local name is not falsely rejected as stranded',
+    !stringWord.refused && stringWord.value === '"hello"',
+    stringWord.refused ?? stringWord.value);
+
 /* ---- and what it produced analyses ------------------------------------------------------------------ */
 
 console.log('\nthe result is code the analyzer accepts:\n');

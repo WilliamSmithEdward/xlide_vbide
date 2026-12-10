@@ -326,5 +326,38 @@ check('a variable written before the selection goes ByRef rather than becoming a
     !conditionalWrite.refused && conditionalWrite.signature === 'Private Sub MaybeUpdate(ByVal flag As Boolean, ByRef total As Long)',
     conditionalWrite.refused ?? conditionalWrite.signature);
 
+const constInside = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    Const TAX As Double = 0.2',
+    '    Debug.Print 100 * TAX', 'End Sub',
+], 4, 5, 'PrintTax');
+check('a Const declared inside the selection is kept private, not turned into a parameter',
+    !constInside.refused && constInside.signature === 'Private Sub PrintTax()',
+    constInside.refused ?? constInside.signature);
+
+const sharedLabel = await extract([
+    'Option Explicit', '', 'Public Sub First()',
+    '    On Error GoTo ErrHandler',
+    '    Debug.Print 1',
+    'ErrHandler:',
+    '    Debug.Print 2',
+    'End Sub', '', 'Public Sub Second()',
+    '    On Error GoTo ErrHandler',
+    'ErrHandler:',
+    'End Sub',
+], 4, 7, 'SafeBlock');
+check('a matching label in another procedure does not falsely refuse extraction',
+    !sharedLabel.refused && sharedLabel.signature === 'Private Sub SafeBlock()',
+    sharedLabel.refused ?? sharedLabel.signature);
+
+const remComment = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    Rem Exit Sub',
+    '    Debug.Print 1', 'End Sub',
+], 4, 5, 'WithRem');
+check('a Rem comment mentioning Exit Sub does not refuse extraction',
+    !remComment.refused && remComment.signature === 'Private Sub WithRem()',
+    remComment.refused ?? remComment.signature);
+
 stop();
 done();

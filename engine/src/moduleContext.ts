@@ -16,9 +16,14 @@ import {
     buildVbaProjectIndex,
     moduleKindFromType,
     projectEditorSymbolContextForModule,
+    setVbaProjectModule,
     type VbaProjectAnalysisOptions,
     type VbaProjectModuleInput,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
+import type {
+    ReferencedLookupOrder,
+    ReferencedProjectSurface,
+} from '../../../xlide_vscode/src/analyzer/symbols/referencedProjects';
 import { analyzerInputFor } from './analyzerInput.js';
 import { moduleTypeWithDesign } from './accessDesigns.js';
 import { hostApp, hostModelOverrideWith } from './hostApp.js';
@@ -43,6 +48,7 @@ export interface ModuleEntry {
 
 /** The live module a request is about: its text as the editor shows it right now. */
 export interface LiveModuleRequest {
+    projectId?: string;
     moduleName: string;
     source: string;
     moduleType?: string;
@@ -52,12 +58,18 @@ export interface LiveModuleRequest {
      *
      * Per request rather than process state, unlike the host itself: the engine serves several
      * projects and each one references what it references. It rides the seed, so it can only
-     * change when the seeded module array is replaced - which is what the context cache below
+     * change when the seeded module array is replaced, which is what the context cache below
      * is keyed on, so a cached context can never be a stale answer about these.
      */
     referencedHosts?: readonly string[];
     /** Project conditional compilation arguments (`#If` flags), mirrored from the seed. */
     conditionalConstants?: string;
+    /** Surfaces of other VBA projects referenced by this project (#207). */
+    referencedProjectSurfaces?: readonly ReferencedProjectSurface[];
+    /** Resolution order for referenced libraries and host models. */
+    referencedLookupOrder?: ReferencedLookupOrder;
+    /** Cache token that changes whenever any referenced project surface changes. */
+    referencedProjectsToken?: string;
 }
 
 export interface AssembledContext {
@@ -84,6 +96,8 @@ export interface AssembledContext {
     projectProcedures?: IdentifierCompletionContext['projectProcedures'];
     projectSymbols?: IdentifierCompletionContext['projectSymbols'];
     projectTypes?: VbaProjectAnalysisOptions['projectTypes'];
+    referencedProjectSurfaces?: readonly ReferencedProjectSurface[];
+    referencedLookupOrder?: ReferencedLookupOrder;
 }
 
 /**
@@ -125,9 +139,50 @@ const contextCache = new WeakMap<readonly ModulePayload[], Map<string, Assembled
  */
 const projectIndexCache = new WeakMap<readonly ModulePayload[], Map<string, SharedProjectIndex | null>>();
 
+interface IncrementalProjectIndex {
+    inputs: VbaProjectModuleInput[];
+    constantsKey: string;
+    index: SharedProjectIndex;
+}
+
+const incrementalIndexByProject = new Map<string, IncrementalProjectIndex>();
+
+/** Releases the retained incremental context index when a project closes. */
+export function forgetModuleContextProject(projectId: string): void {
+    incrementalIndexByProject.delete(projectId);
+}
+
+function sameContextInput(a: VbaProjectModuleInput, b: VbaProjectModuleInput): boolean {
+    if (a.source !== b.source
+        || a.moduleName !== b.moduleName
+        || a.moduleKind !== b.moduleKind
+        || a.documentType !== b.documentType
+        || a.predeclaredId !== b.predeclaredId
+        || a.designerClass !== b.designerClass) {
+        return false;
+    }
+
+    const left = a.implicitMembers;
+    const right = b.implicitMembers;
+    if (left === right) {
+        return true;
+    }
+    if (!left || !right || left.length !== right.length) {
+        return false;
+    }
+    for (let i = 0; i < left.length; i += 1) {
+        if (left[i]!.name !== right[i]!.name
+            || left[i]!.type !== right[i]!.type) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function sharedProjectIndex(
     seeded: readonly ModulePayload[],
     conditionalConstants?: string,
+    projectId?: string,
 ): SharedProjectIndex | null {
     const constantsKey = conditionalConstants ?? '';
     let byConstants = projectIndexCache.get(seeded);
@@ -143,14 +198,41 @@ function sharedProjectIndex(
         // class's default-instance bit, so that `Ticket.ChangeTest` is offered against a
         // predeclared class and not against a plain one.
         const inputs: VbaProjectModuleInput[] = seeded.map(analyzerInputFor);
-        const conditionalCompilation = conditionalConstants
-            ? { projectConstants: parseProjectConditionalConstants(conditionalConstants) }
-            : undefined;
-        built = buildVbaProjectIndex(inputs, undefined, {
-            ignoreInvalidModules: true,
-            ...(conditionalCompilation ? { conditionalCompilation } : {}),
-        });
+        const held = projectId ? incrementalIndexByProject.get(projectId) : undefined;
+        if (held
+            && held.constantsKey === constantsKey
+            && held.inputs.length === inputs.length
+            && held.inputs.every((prev, at) => prev.moduleName === inputs[at]!.moduleName)) {
+            try {
+                for (let at = 0; at < inputs.length; at += 1) {
+                    if (!sameContextInput(held.inputs[at]!, inputs[at]!)) {
+                        setVbaProjectModule(held.index, inputs[at]!);
+                    }
+                }
+                held.inputs = inputs;
+                built = held.index;
+            } catch {
+                incrementalIndexByProject.delete(projectId!);
+                built = null;
+            }
+        }
+
+        if (built === null) {
+            const conditionalCompilation = conditionalConstants
+                ? { projectConstants: parseProjectConditionalConstants(conditionalConstants) }
+                : undefined;
+            built = buildVbaProjectIndex(inputs, undefined, {
+                ignoreInvalidModules: true,
+                ...(conditionalCompilation ? { conditionalCompilation } : {}),
+            });
+            if (projectId) {
+                incrementalIndexByProject.set(projectId, { inputs, constantsKey, index: built });
+            }
+        }
     } catch {
+        if (projectId) {
+            incrementalIndexByProject.delete(projectId);
+        }
         built = null;
     }
 
@@ -174,7 +256,9 @@ export function assembleContext(
 
     const hosts = request.referencedHosts ? request.referencedHosts.join(',') : '';
     const constants = request.conditionalConstants ?? '';
-    const key = `${request.moduleName.toLowerCase()}\0${request.moduleType ?? ''}\0${request.documentType ?? ''}\0${hosts}\0${constants}`;
+    const refToken = request.referencedProjectsToken ?? '';
+    const refLibs = request.referencedLookupOrder?.libraries?.join(',') ?? '';
+    const key = `${request.moduleName.toLowerCase()}\0${request.moduleType ?? ''}\0${request.documentType ?? ''}\0${hosts}\0${constants}\0${refToken}\0${refLibs}`;
     const cached = byModule.get(key);
     if (cached) {
         return cached;
@@ -231,13 +315,17 @@ function buildContext(
         // the seed, and a control set that changes without a reseed lags the same way the rest
         // of the project's facts do.
         implicitMembers: seededImplicitMembersOf(seeded, request.moduleName),
+        ...(request.referencedProjectSurfaces?.length ? {
+            referencedProjectSurfaces: request.referencedProjectSurfaces,
+            referencedLookupOrder: request.referencedLookupOrder,
+        } : {}),
     };
 
     // Project facts, from the ONE index this seed carries (see sharedProjectIndex above); only
     // the per-module symbol view is derived here. A project that will not index still answers:
     // members of host receivers and keywords need no index at all.
     try {
-        const project = sharedProjectIndex(seeded, request.conditionalConstants);
+        const project = sharedProjectIndex(seeded, request.conditionalConstants, request.projectId);
         if (project) {
             const symbols = projectEditorSymbolContextForModule(project, current.name);
             context.projectClassMembers = symbols.analysisOptions.projectClassMembers;

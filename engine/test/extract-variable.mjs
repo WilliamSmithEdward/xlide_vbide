@@ -222,6 +222,20 @@ const illegal = await extract(BASE, 'total * 3', '2fast');
 check('refused: a name VBA would not accept',
     /is not a VBA name/i.test(String(illegal.refused)) && !illegal.source, illegal.refused);
 
+const sheetLines = [
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Debug.Print Sheet1.Range("A1").Value', 'End Sub',
+];
+const sheetRange = await extract(sheetLines, 'Sheet1.Range("A1")', 'cell', {
+    modules: [
+        { moduleName: 'Sheet1', type: 'document', documentType: 'worksheet', source: 'Option Explicit' },
+        { moduleName: 'Probe', type: 'standard', source: sheetLines.join(CRLF) },
+    ],
+});
+check('Sheet1.Range("A1") resolves via memberContext and emits Set',
+    !sheetRange.refused && sheetRange.isObject === true && /Set cell = Sheet1\.Range\("A1"\)/.test(sheetRange.source ?? ''),
+    sheetRange.refused ?? `${sheetRange.type} isObject=${sheetRange.isObject}`);
+
 /* ---- and the result analyses --------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

@@ -18,6 +18,7 @@
 
 import { parseModule, type ModuleNode, type ProcedureNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
+import { applyOffsetEdits, blankStringsAndComments } from './refactorUtils';
 import type { MoveToModuleResult } from './protocol';
 
 /**
@@ -387,45 +388,9 @@ function namesIn(text: string): Set<string> {
     return found;
 }
 
-/** The text with comments and string literals blanked, so neither can look like a name. */
+/** The text with comments (apostrophe and Rem) and string literals blanked, so neither looks like a name. */
 function blanked(text: string): string {
-    let out = '';
-    let inString = false;
-    let inComment = false;
-
-    for (const character of text) {
-        if (character === '\n' || character === '\r') {
-            inString = false;
-            inComment = false;
-            out += character;
-            continue;
-        }
-
-        if (inComment || inString) {
-            if (character === '"') {
-                inString = false;
-            }
-
-            out += ' ';
-            continue;
-        }
-
-        if (character === '"') {
-            inString = true;
-            out += ' ';
-            continue;
-        }
-
-        if (character === "'") {
-            inComment = true;
-            out += ' ';
-            continue;
-        }
-
-        out += character;
-    }
-
-    return out;
+    return blankStringsAndComments(text);
 }
 
 /**
@@ -509,22 +474,21 @@ function applyQualifierEdits(
         return { source: text, count: 0 };
     }
 
-    const descending = [...new Set(offsets)].sort((a, b) => b - a);
-    let rewritten = text;
-    let count = 0;
+    const unique = [...new Set(offsets)];
+    const edits: { start: number; end: number; text: string }[] = [];
 
-    for (const at of descending) {
-        // Back from the name, over the dot and any space, to the module's own name.
-        const before = rewritten.slice(0, at);
+    for (const at of unique) {
+        // Slice only a bounded lookbehind window before `at` instead of slicing from 0 on each hit.
+        const windowStart = Math.max(0, at - 256);
+        const before = text.slice(windowStart, at);
         const qualifier = qualifierRe.exec(before);
         if (!qualifier) {
             continue;
         }
 
-        const from = before.length - qualifier[0].length;
-        rewritten = rewritten.slice(0, from) + targetName + (qualifier[1] ?? '.') + rewritten.slice(at);
-        count += 1;
+        const from = at - qualifier[0].length;
+        edits.push({ start: from, end: at, text: targetName + (qualifier[1] ?? '.') });
     }
 
-    return { source: rewritten, count };
+    return { source: applyOffsetEdits(text, edits), count: edits.length };
 }

@@ -24,6 +24,7 @@
 
 import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
+import { applyOffsetEdits, hasSiblingStatementOnLine } from './refactorUtils';
 import type { InlineVariableResult, LocationPayload } from './protocol';
 
 /**
@@ -85,6 +86,10 @@ export function inlineVariableFor(
 
     if (group.isConst) {
         return refuse(`'${declared.name}' is a Const, which is already a name for a value. Removing it is an edit, not a refactoring.`);
+    }
+
+    if (/^static$/i.test(group.modifier ?? '')) {
+        return refuse(`'${declared.name}' is Static, so its value persists across calls and cannot be inlined.`);
     }
 
     if (group.declarations.length > 1) {
@@ -157,7 +162,52 @@ export function inlineVariableFor(
         return refuse(`'${declared.name}' stands for '${value}', which is not a literal or a plain name. Inlining it would need brackets, and in VBA brackets around an argument pass it by value instead of by reference - so this one has to be done by hand.`);
     }
 
-    /* ---- the edits, back to front --------------------------------------------------------------- */
+    // Refuse when the assignment sits inside a branch or loop that does not enclose every read.
+    const assignOffset = lineStart + assignment.column - 1;
+    const enclosing = enclosingBlocksAt(procedure.body, assignOffset);
+    for (const read of reads) {
+        const readOffset = (starts[read.line - 1] as number) + read.column - 1;
+        if (enclosing.some((block) => readOffset < block.span.start || readOffset > block.span.end)) {
+            return refuse(`'${declared.name}' is assigned inside a conditional or loop block that does not enclose all of its reads.`);
+        }
+    }
+
+    // In VBA `^` binds tighter than unary `-`, so inlining `-2` into `x ^ 2` changes 4 to -4.
+    if (value.startsWith('-')) {
+        for (const read of reads) {
+            const afterRead = (starts[read.line - 1] as number) + read.column - 1 + read.length;
+            let probe = afterRead;
+            while (probe < source.length && (source[probe] === ' ' || source[probe] === '\t')) {
+                probe += 1;
+            }
+            if (source[probe] === '^') {
+                return refuse(`'${declared.name}' is negative and raised to a power ('^'), where inlining '${value}' would change operator precedence.`);
+            }
+        }
+    }
+
+    // When inlining a variable or member chain (`x = y` or `x = obj.Prop`), refuse if the root
+    // identifier is written between the assignment and the last read.
+    const isKeywordLiteral = /^(?:true|false|nothing|empty|null)$/i.test(value);
+    if (!isKeywordLiteral && /^[\p{L}_]/u.test(value)) {
+        const rhsOffsetInLine = text.indexOf(value, equals + 1);
+        if (rhsOffsetInLine >= 0) {
+            const rootOffset = lineStart + rhsOffsetInLine;
+            const lastRead = reads[reads.length - 1] as LocationPayload;
+            const rhsUses = referencesFor(symbols, moduleName, source, rootOffset, false)
+                .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase());
+            const mutated = rhsUses.some((one) =>
+                (one.kind === 'write' || one.kind === 'readwrite')
+                && (one.line > assignment.line || (one.line === assignment.line && one.column > assignment.column))
+                && (one.line < lastRead.line || (one.line === lastRead.line && one.column < lastRead.column)));
+            if (mutated) {
+                const rootName = value.split('.')[0] as string;
+                return refuse(`'${rootName}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`);
+            }
+        }
+    }
+
+    /* ---- the edits ------------------------------------------------------------------------------ */
 
     const edits: { start: number; end: number; text: string }[] = [];
 
@@ -176,16 +226,17 @@ export function inlineVariableFor(
         return refuse(`'${declared.name}' is declared over more than one line, which this cannot rewrite safely.`);
     }
 
+    if (hasSiblingStatementOnLine(source, starts, declaredFrom, group.span.start, group.span.end)) {
+        return refuse(`'${declared.name}' shares its declaration line with another statement. Put it on its own line first.`);
+    }
+
     edits.push({
         start: starts[declaredFrom - 1] as number,
         end: declaredFrom < starts.length ? (starts[declaredFrom] as number) : source.length,
         text: '',
     });
 
-    let rewritten = source;
-    for (const edit of edits.sort((a, b) => b.start - a.start)) {
-        rewritten = rewritten.slice(0, edit.start) + edit.text + rewritten.slice(edit.end);
-    }
+    const rewritten = applyOffsetEdits(source, edits);
 
     return {
         module: moduleName,
@@ -238,4 +289,23 @@ function flatten(body: readonly BodyNode[]): BodyNode[] {
     };
     visit(body);
     return out;
+}
+
+/** Control-flow blocks whose spans enclose `offset`. */
+function enclosingBlocksAt(body: readonly BodyNode[], offset: number): BodyNode[] {
+    const blocks: BodyNode[] = [];
+    const visit = (nodes: readonly BodyNode[]): void => {
+        for (const node of nodes) {
+            const nested = (node as { body?: readonly BodyNode[] }).body;
+            if (!nested) {
+                continue;
+            }
+            if (node.span.start <= offset && offset <= node.span.end) {
+                blocks.push(node);
+                visit(nested);
+            }
+        }
+    };
+    visit(body);
+    return blocks;
 }

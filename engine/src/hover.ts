@@ -18,7 +18,7 @@ export function hoverFor(
 ): HoverPayload | null {
     const ctx = assembleContext(seeded, params);
 
-    const hoverCtx: HoverContext & Pick<MemberCompletionContext, 'projectSymbols'> = {
+    const hoverCtx: HoverContext & Pick<MemberCompletionContext, 'projectSymbols' | 'referencedProjectSurfaces' | 'referencedLookupOrder'> = {
         codeNames: ctx.codeNames,
         meType: ctx.meType,
         meProjectType: ctx.meProjectType,
@@ -33,6 +33,10 @@ export function hoverFor(
         projectProcedures: ctx.projectProcedures,
         // The host this engine runs in, when it is not Excel (the resolvers' default).
         model: ctx.hostModel,
+        ...(ctx.referencedProjectSurfaces?.length ? {
+            referencedProjectSurfaces: ctx.referencedProjectSurfaces,
+            referencedLookupOrder: ctx.referencedLookupOrder,
+        } : {}),
     };
     const info = resolveHover(params.source, params.offset, hoverCtx);
 

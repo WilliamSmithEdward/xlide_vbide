@@ -25,6 +25,10 @@ export function signatureHelpFor(
         moduleName: ctx.current.name,
         projectProcedures: ctx.projectProcedures,
         model: ctx.hostModel,
+        ...(ctx.referencedProjectSurfaces?.length ? {
+            referencedProjectSurfaces: ctx.referencedProjectSurfaces,
+            referencedLookupOrder: ctx.referencedLookupOrder,
+        } : {}),
     });
 
     if (!info) {
