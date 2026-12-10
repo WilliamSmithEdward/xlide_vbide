@@ -739,10 +739,10 @@ internal sealed unsafe class DispatchObject : IDisposable
     /// </summary>
     private void SetProperty(string name, ComVariant value, InvokeKind kind = InvokeKind.PropertyPut)
     {
-        ObjectDisposedException.ThrowIf(_dispatch is null, this);
-
         try
         {
+            ObjectDisposedException.ThrowIf(_dispatch is null, this);
+
             var dispId = GetDispId(name);
             if (dispId == DispId.Unknown)
             {
@@ -835,7 +835,8 @@ internal sealed unsafe class DispatchObject : IDisposable
         VarEnum.VT_UI8 => value.As<ulong>().ToString(CultureInfo.InvariantCulture),
         VarEnum.VT_R4 => value.As<float>().ToString(CultureInfo.InvariantCulture),
         VarEnum.VT_R8 => value.As<double>().ToString(CultureInfo.InvariantCulture),
-        VarEnum.VT_CY or VarEnum.VT_DECIMAL => value.As<decimal>().ToString(CultureInfo.InvariantCulture),
+        VarEnum.VT_CY => (value.GetRawDataRef<long>() / 10000m).ToString(CultureInfo.InvariantCulture),
+        VarEnum.VT_DECIMAL => value.As<decimal>().ToString(CultureInfo.InvariantCulture),
         VarEnum.VT_BOOL => value.As<bool>() ? "True" : "False",
         VarEnum.VT_DATE => value.As<DateTime>().ToString(CultureInfo.InvariantCulture),
         VarEnum.VT_ERROR => $"(error 0x{value.As<int>():X8})",

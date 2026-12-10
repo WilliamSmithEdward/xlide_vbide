@@ -162,7 +162,7 @@ internal abstract class GhostWindowReader : IDisposable
         var identity = target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
             ? runtimeId.TakeRuntimeId() : null;
         var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
-            ? kind.AsInt32() : 0;
+            ? kind.TakeInt32() : 0;
         if (target.GetCachedPropertyValue(UiAutomationIds.NameProperty, out var name) < 0 || name.TakeString() is not { } text)
         {
             return null;
@@ -170,10 +170,10 @@ internal abstract class GhostWindowReader : IDisposable
 
         var bounds = target.GetCachedPropertyValue(UiAutomationIds.BoundingRectangleProperty, out var rectangle) >= 0
             ? rectangle.TakeRectangle() : null;
-        var window = target.GetCachedPropertyValue(UiAutomationIds.NativeWindowHandleProperty, out var handle) >= 0
-            ? handle.AsInt32() : 0;
+        nint window = target.GetCachedPropertyValue(UiAutomationIds.NativeWindowHandleProperty, out var handle) >= 0
+            ? (nint)(uint)handle.TakeInt32() : 0;
         var state = target.GetCachedPropertyValue(UiAutomationIds.ExpandCollapseStateProperty, out var expand) >= 0
-            && expand.Type == UiVariant.TypeInt32 ? expand.AsInt32() : -1;
+            ? expand.TakeInt32(-1) : -1;
         return new WalkedElement(controlType, text, depth, bounds, window, identity, pointer, state);
     }
 
@@ -287,7 +287,7 @@ internal abstract class GhostWindowReader : IDisposable
                 }
 
                 var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
-                    ? kind.AsInt32() : 0;
+                    ? kind.TakeInt32() : 0;
                 var walked = controlType != 0 && wants(controlType) ? Describe(element.Pointer, depth) : null;
                 if (walked is { } offered)
                 {

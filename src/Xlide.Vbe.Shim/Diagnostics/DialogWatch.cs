@@ -130,8 +130,10 @@ internal static unsafe class DialogWatch
 
                         Log.Info($"dialog watch: \"{dialog.Caption}\" arrived inside an expected "
                             + $"confirmation; answering with {press}");
-                        Dismiss(dialog.Caption, press);
-                        return;
+                        if (DismissWindow(dialog.Window, press))
+                        {
+                            return;
+                        }
                     }
                 }
                 catch
@@ -446,38 +448,59 @@ internal static unsafe class DialogWatch
     [UnmanagedCallersOnly]
     private static int OnTopLevel(nint window, nint parameter)
     {
-        uint owner;
-        Win32.GetWindowThreadProcessId(window, &owner);
-        if (owner == Win32.GetCurrentProcessId()
-            && Win32.IsWindowVisible(window)
-            && Win32.ReadClassName(window) == DialogClass)
+        try
         {
-            Collected.Add(window);
-        }
+            uint owner;
+            Win32.GetWindowThreadProcessId(window, &owner);
+            if (owner == Win32.GetCurrentProcessId()
+                && Win32.IsWindowVisible(window)
+                && Win32.ReadClassName(window) == DialogClass)
+            {
+                Collected.Add(window);
+            }
 
-        return Collected.Count < 32 ? 1 : 0;
+            return Collected.Count < 32 ? 1 : 0;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static int OnTopLevelForm(nint window, nint parameter)
     {
-        uint owner;
-        Win32.GetWindowThreadProcessId(window, &owner);
-        if (owner == Win32.GetCurrentProcessId()
-            && Win32.IsWindowVisible(window)
-            && Win32.ReadClassName(window) == RunFormClass)
+        try
         {
-            Collected.Add(window);
-        }
+            uint owner;
+            Win32.GetWindowThreadProcessId(window, &owner);
+            if (owner == Win32.GetCurrentProcessId()
+                && Win32.IsWindowVisible(window)
+                && Win32.ReadClassName(window) == RunFormClass)
+            {
+                Collected.Add(window);
+            }
 
-        return Collected.Count < 32 ? 1 : 0;
+            return Collected.Count < 32 ? 1 : 0;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     [UnmanagedCallersOnly]
     private static int OnChild(nint window, nint parameter)
     {
-        Collected.Add(window);
-        return Collected.Count < 128 ? 1 : 0;
+        try
+        {
+            Collected.Add(window);
+            return Collected.Count < 128 ? 1 : 0;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private static string Plain(string text) =>

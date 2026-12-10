@@ -413,7 +413,8 @@ internal static unsafe partial class SelfCheck
 
         const int windowControl = 50032;
         var kind = ReadGuarded(element.Target, UiAutomationIds.ControlTypeProperty, "its control type");
-        Check("its control type is a window", kind.AsInt32() == windowControl, kind.AsInt32().ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var controlType = kind.TakeInt32();
+        Check("its control type is a window", controlType == windowControl, controlType.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         var bounds = ReadGuarded(element.Target, UiAutomationIds.BoundingRectangleProperty, "its bounds");
         var rectangle = bounds.TakeRectangle();

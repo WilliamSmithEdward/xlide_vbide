@@ -504,13 +504,27 @@ internal static partial class TestRunService
         for (var i = 1; i <= count; i++)
         {
             var candidate = components.GetItem(i);
-            if (candidate is not null
-                && string.Equals(candidate.GetString("Name"), name, StringComparison.OrdinalIgnoreCase))
+            if (candidate is null)
             {
-                return candidate;
+                continue;
             }
 
-            candidate?.Dispose();
+            var matched = false;
+            try
+            {
+                if (string.Equals(candidate.GetString("Name"), name, StringComparison.OrdinalIgnoreCase))
+                {
+                    matched = true;
+                    return candidate;
+                }
+            }
+            finally
+            {
+                if (!matched)
+                {
+                    candidate.Dispose();
+                }
+            }
         }
 
         return null;

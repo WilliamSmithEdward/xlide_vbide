@@ -143,10 +143,10 @@ internal static class VbeCommands
             // shown, while the same command sits enabled on the menu bar a pass later. That is
             // the reading issue #9 rests on, and a refusal that cannot say which copy it came
             // from cannot be told from one that is real.
-            var search = new Search(commandId);
+            using var search = new Search(commandId);
             FindRunnable(bars, search);
 
-            using var control = search.Runnable;
+            using var control = search.TakeRunnable();
             if (control is null)
             {
                 if (search.Found == 0)
@@ -196,9 +196,8 @@ internal static class VbeCommands
             return [];
         }
 
-        var search = new Search(commandId) { KeepLooking = true };
+        using var search = new Search(commandId) { KeepLooking = true };
         FindRunnable(bars, search);
-        search.Runnable?.Dispose();
         return [.. search.Places];
     }
 
@@ -206,7 +205,7 @@ internal static class VbeCommands
     /// What a walk of the bars has learned so far: how many copies of the command it met, where
     /// they were, and the first one that could actually run.
     /// </summary>
-    private sealed class Search(int commandId)
+    private sealed class Search(int commandId) : IDisposable
     {
         public int CommandId { get; } = commandId;
 
@@ -227,6 +226,20 @@ internal static class VbeCommands
         public List<CommandPlace> Places { get; } = [];
 
         public bool Done => StopAtFirst ? Found > 0 : Runnable is not null && !KeepLooking;
+
+        /// <summary>Transfers ownership of the runnable control out of this search.</summary>
+        public DispatchObject? TakeRunnable()
+        {
+            var taken = Runnable;
+            Runnable = null;
+            return taken;
+        }
+
+        public void Dispose()
+        {
+            Runnable?.Dispose();
+            Runnable = null;
+        }
 
         /// <summary>The bars the copies were found on, for a refusal that has to be believable.</summary>
         public string Where => string.Join(", ", Places.Select(place =>
@@ -257,9 +270,8 @@ internal static class VbeCommands
             // The first copy is enough: they all carry the host's one answer, measured -1 on all
             // three bars that offer it the moment design mode goes on, and 0 on all three the
             // moment it goes off. A full walk here would run on every refusal.
-            var search = new Search(Command.DesignMode) { StopAtFirst = true };
+            using var search = new Search(Command.DesignMode) { StopAtFirst = true };
             FindRunnable(bars, search);
-            search.Runnable?.Dispose();
             return search.Places.Count > 0 && search.Places[0].State == ButtonDown;
         }
         catch (Exception ex)
@@ -335,68 +347,77 @@ internal static class VbeCommands
                 continue;
             }
 
-            if (control.GetInt32("Id") == search.CommandId)
+            var handedOff = false;
+            try
             {
-                bool enabled;
-                try
+                if (control.GetInt32("Id") == search.CommandId)
                 {
-                    enabled = control.GetBool("Enabled");
-                }
-                catch (Exception)
-                {
-                    // A copy that will not say is not a copy to press. Counted as a place so the
-                    // refusal still names it, never taken as the answer.
-                    enabled = false;
-                }
+                    bool enabled;
+                    try
+                    {
+                        enabled = control.GetBool("Enabled");
+                    }
+                    catch (Exception)
+                    {
+                        // A copy that will not say is not a copy to press. Counted as a place so the
+                        // refusal still names it, never taken as the answer.
+                        enabled = false;
+                    }
 
-                int state;
-                try
-                {
-                    state = control.GetInt32("State");
-                }
-                catch (Exception)
-                {
-                    state = 0;
-                }
+                    int state;
+                    try
+                    {
+                        state = control.GetInt32("State");
+                    }
+                    catch (Exception)
+                    {
+                        state = 0;
+                    }
 
-                search.Found++;
-                search.Places.Add(new CommandPlace(barName, barVisible, enabled, state));
+                    search.Found++;
+                    search.Places.Add(new CommandPlace(barName, barVisible, enabled, state));
 
-                if (enabled && search.Runnable is null)
-                {
-                    search.Runnable = control;
-                    search.RunnableBar = barName;
+                    if (enabled && search.Runnable is null)
+                    {
+                        search.Runnable = control;
+                        search.RunnableBar = barName;
+                        handedOff = true;
+                        continue;
+                    }
+
+                    if (!enabled)
+                    {
+                        search.Skipped++;
+                    }
+
                     continue;
                 }
 
-                if (!enabled)
+                if (depth < deepestMenu)
                 {
-                    search.Skipped++;
+                    int controlType;
+                    try
+                    {
+                        controlType = control.GetInt32("Type");
+                    }
+                    catch (Exception)
+                    {
+                        controlType = 0;
+                    }
+
+                    if (controlType == popupControl)
+                    {
+                        FindOn(control, barName, barVisible, search, depth + 1);
+                    }
                 }
-
-                control.Dispose();
-                continue;
             }
-
-            if (depth < deepestMenu)
+            finally
             {
-                int controlType;
-                try
+                if (!handedOff)
                 {
-                    controlType = control.GetInt32("Type");
-                }
-                catch (Exception)
-                {
-                    controlType = 0;
-                }
-
-                if (controlType == popupControl)
-                {
-                    FindOn(control, barName, barVisible, search, depth + 1);
+                    control.Dispose();
                 }
             }
-
-            control.Dispose();
         }
     }
 

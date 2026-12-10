@@ -1565,6 +1565,11 @@ internal sealed class EditorSurface : IDisposable
         _activeKey = null;
 
         // Squiggles held for a page that never arrived describe models that no longer exist.
+        _lastMarkers.Clear();
+        foreach (var kind in _sentByKind.Keys.Where(k => k.StartsWith("setDiagnostics:", StringComparison.Ordinal)).ToArray())
+        {
+            _sentByKind.Remove(kind);
+        }
         foreach (var kind in _pendingOrder.Where(k => k.StartsWith("setDiagnostics:", StringComparison.Ordinal)).ToArray())
         {
             Drop(kind);
@@ -1605,6 +1610,10 @@ internal sealed class EditorSurface : IDisposable
             }
 
             _docs.Remove(key);
+            var diagKind = DiagnosticsKind(doc.Module, doc.Project);
+            _lastMarkers.Remove(diagKind);
+            _sentByKind.Remove(diagKind);
+            Drop(diagKind);
             if (_activeKey == key)
             {
                 _activeKey = null;
@@ -1864,6 +1873,9 @@ internal sealed class EditorSurface : IDisposable
     public IReadOnlyList<(string Module, string? Project)> OpenDocuments =>
         [.. _docs.Values.Select(doc => (doc.Module, doc.Project))];
 
+    private static string DiagnosticsKind(string moduleName, string? project) =>
+        $"setDiagnostics:{(project ?? string.Empty).ToLowerInvariant()}/{moduleName.ToLowerInvariant()}";
+
     /// <summary>Replaces the squiggles shown on one open document's model.</summary>
     public void ShowDiagnostics(string moduleName, string? project, EditorMarker[] markers)
     {
@@ -1871,7 +1883,7 @@ internal sealed class EditorSurface : IDisposable
 
         // Keyed per document rather than one held slot: with several models live, the newest
         // set for one module must not evict the newest set for another.
-        var docKind = $"setDiagnostics:{(project ?? string.Empty).ToLowerInvariant()}/{moduleName.ToLowerInvariant()}";
+        var docKind = DiagnosticsKind(moduleName, project);
         if (_lastMarkers.TryGetValue(docKind, out var had) && had.AsSpan().SequenceEqual(markers.AsSpan()))
         {
             return;

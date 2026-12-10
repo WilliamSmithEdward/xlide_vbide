@@ -255,30 +255,59 @@ internal struct UiVariant
     /// <summary>The integer inside, or zero when the variant holds something else.</summary>
     public readonly int AsInt32() => Type == TypeInt32 ? (int)Value : 0;
 
+    /// <summary>Releases any COM/OLE payload owned by this variant, including VT_UNKNOWN ReservedNotSupportedValue.</summary>
+    public void Clear()
+    {
+        if (Type != 0)
+        {
+            _ = VariantClear(ref this);
+            Type = 0;
+            Value = 0;
+            ValueRest = 0;
+        }
+    }
+
+    /// <summary>The integer inside, clearing any other payload (such as VT_UNKNOWN), or <paramref name="fallback"/>.</summary>
+    public int TakeInt32(int fallback = 0)
+    {
+        try
+        {
+            return Type == TypeInt32 ? (int)Value : fallback;
+        }
+        finally
+        {
+            Clear();
+        }
+    }
+
     /// <summary>The string inside, freed after reading, or null for anything else.</summary>
     public string? TakeString()
     {
-        if (Type != TypeBstr || Value == 0)
+        try
         {
-            return null;
-        }
+            if (Type != TypeBstr || Value == 0)
+            {
+                return null;
+            }
 
-        var text = System.Runtime.InteropServices.Marshal.PtrToStringBSTR(Value);
-        System.Runtime.InteropServices.Marshal.FreeBSTR(Value);
-        Value = 0;
-        return text;
+            return System.Runtime.InteropServices.Marshal.PtrToStringBSTR(Value);
+        }
+        finally
+        {
+            Clear();
+        }
     }
 
     /// <summary>UIA_BoundingRectanglePropertyId is a SAFEARRAY of four doubles.</summary>
     public (double X, double Y, double Width, double Height)? TakeRectangle()
     {
-        if (Type != TypeDoubleArray || Value == 0)
-        {
-            return null;
-        }
-
         try
         {
+            if (Type != TypeDoubleArray || Value == 0)
+            {
+                return null;
+            }
+
             var values = new double[4];
             for (var index = 0; index < values.Length; index++)
             {
@@ -292,8 +321,7 @@ internal struct UiVariant
         }
         finally
         {
-            _ = SafeArrayDestroy(Value);
-            Value = 0;
+            Clear();
         }
     }
 
@@ -303,13 +331,13 @@ internal struct UiVariant
     /// </summary>
     public string? TakeRuntimeId()
     {
-        if (Type != TypeInt32Array || Value == 0)
-        {
-            return null;
-        }
-
         try
         {
+            if (Type != TypeInt32Array || Value == 0)
+            {
+                return null;
+            }
+
             if (SafeArrayGetLBound(Value, 1, out var lower) < 0 || SafeArrayGetUBound(Value, 1, out var upper) < 0)
             {
                 return null;
@@ -330,10 +358,12 @@ internal struct UiVariant
         }
         finally
         {
-            _ = SafeArrayDestroy(Value);
-            Value = 0;
+            Clear();
         }
     }
+
+    [DllImport("oleaut32.dll")]
+    private static extern int VariantClear(ref UiVariant variant);
 
     [DllImport("oleaut32.dll")]
     private static extern int SafeArrayGetElement(nint array, in int index, out double value);
@@ -346,9 +376,6 @@ internal struct UiVariant
 
     [DllImport("oleaut32.dll")]
     private static extern int SafeArrayGetUBound(nint array, uint dimension, out int bound);
-
-    [DllImport("oleaut32.dll")]
-    private static extern int SafeArrayDestroy(nint array);
 }
 
 /// <summary>Identifiers used with the interfaces above.</summary>
