@@ -1105,7 +1105,7 @@ internal sealed class EngineClient : IAsyncDisposable
     private async Task<bool> SendNotificationAsync(Dictionary<string, object> request)
     {
         var writer = _writer;
-        if (writer is null)
+        if (_disposed || _broken || writer is null)
         {
             return false;
         }
@@ -1115,9 +1115,15 @@ internal sealed class EngineClient : IAsyncDisposable
             // A BARRIER, not a message in a queue: everything asked after this must be answered
             // about the text it carries, so nothing may be let past it. The place in line is
             // taken here, synchronously, on the caller's thread - which is what orders it.
-            await _oneCall.EnterAsync(CallKind.Barrier).ConfigureAwait(false);
+            using var enterDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _oneCall.EnterAsync(CallKind.Barrier, enterDeadline.Token).ConfigureAwait(false);
             try
             {
+                if (_disposed || _broken)
+                {
+                    return false;
+                }
+
                 // SERIALISED ON THE TURN, NOT ON THE CALLER. The caller is the host thread, and a
                 // whole module's text - the first edit to a module sends it (#105) - is 1.5MB of
                 // JSON escaping at VBA's per-module ceiling: 57ms of the developer's keystroke
@@ -1127,7 +1133,23 @@ internal sealed class EngineClient : IAsyncDisposable
                 var line = await Task.Run(
                     () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject))
                     .ConfigureAwait(false);
-                await writer.WriteLineAsync(line.AsMemory()).ConfigureAwait(false);
+
+                var wrote = false;
+                try
+                {
+                    using var writeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await writer.WriteLineAsync(line.AsMemory(), writeDeadline.Token).ConfigureAwait(false);
+                    wrote = true;
+                }
+                catch
+                {
+                    if (!wrote)
+                    {
+                        _broken = true;
+                    }
+
+                    throw;
+                }
             }
             finally
             {

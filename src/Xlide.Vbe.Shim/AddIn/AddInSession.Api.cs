@@ -2777,6 +2777,362 @@ internal sealed partial class AddInSession
                     DebugJsonContext.Default.DebugUserFormsReply));
             }
 
+            case "engine" when request.Query.TryGetValue("module", out var engineModule) && engineModule.Length > 0:
+            {
+                // Pool-side so engine IPC waits never block the Office STA host thread.
+                var wantEngineText = Flag(request, "text");
+                string? surface = null;
+                if (_editorSurface is { } engineHost)
+                {
+                    CrossToHost(engineHost, () =>
+                    {
+                        surface = _editorSurface?.TextOf(engineModule, DisplayFromProjectId(_shownProject));
+                    });
+                }
+
+                try
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    var held = _analysis?.LiveSourceAsync(engineModule, wantEngineText, deadline.Token)
+                        .GetAwaiter().GetResult();
+
+                    var engineHeld = held?.TryGetProperty("held", out var heldValue) == true && heldValue.GetBoolean();
+                    var engineLines = held?.TryGetProperty("lines", out var linesValue) == true ? linesValue.GetInt32() : 0;
+                    var engineSource = held?.TryGetProperty("source", out var sourceValue) == true
+                        && sourceValue.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? sourceValue.GetString() : null;
+
+                    var quick = _analysis?.QuickLaneLiveSourceAsync(engineModule, deadline.Token)
+                        .GetAwaiter().GetResult();
+                    var quickHeld = quick?.TryGetProperty("held", out var quickHeldValue) == true && quickHeldValue.GetBoolean();
+                    var quickSource = quick?.TryGetProperty("source", out var quickSourceValue) == true
+                        && quickSourceValue.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? quickSourceValue.GetString() : null;
+
+                    return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
+                        new DebugEngineSourceReply(
+                            engineModule,
+                            engineHeld,
+                            engineLines,
+                            surface?.Split('\n').Length ?? 0,
+                            ContentKey(engineSource),
+                            ContentKey(surface),
+                            wantEngineText ? engineSource : null,
+                            wantEngineText ? surface : null,
+                            _analysis?.QuickLaneIsUp == true,
+                            quickHeld,
+                            ContentKey(quickSource)),
+                        DebugJsonContext.Default.DebugEngineSourceReply));
+                }
+                catch (Exception ex)
+                {
+                    return ApiError($"the engine's copy could not be read ({ex.GetType().Name})");
+                }
+            }
+
+            case "analysis":
+            {
+                request.Query.TryGetValue("rule", out var analysisRule);
+                request.Query.TryGetValue("severity", out var analysisSeverity);
+                request.Query.TryGetValue("project", out var suppressProject);
+
+                var hasSuppress = request.Query.TryGetValue("module", out var suppressModule)
+                    && suppressModule.Length > 0;
+                var suppressLine = 0;
+                string? suppressCode = null;
+                if (hasSuppress)
+                {
+                    if (!request.Query.TryGetValue("line", out var suppressLineText)
+                        || !int.TryParse(suppressLineText, out suppressLine)
+                        || suppressLine < 1
+                        || !request.Query.TryGetValue("code", out suppressCode)
+                        || suppressCode.Length == 0)
+                    {
+                        return ApiError("suppressing inline takes module=, line= (1-based) and code=");
+                    }
+                }
+
+                if (analysisRule is { Length: > 0 } || analysisSeverity is { Length: > 0 })
+                {
+                    if (analysisRule is not { Length: > 0 } || analysisSeverity is not { Length: > 0 })
+                    {
+                        return ApiError("changing a rule takes both rule= and severity=; a bare GET lists the catalog");
+                    }
+                }
+
+                // Fetch the catalog on the pool thread so engine IPC never stalls the STA host thread.
+                var analysisCatalog = AnalysisRuleCatalogAsync().GetAwaiter().GetResult();
+                if (analysisCatalog is null)
+                {
+                    return ApiError("the analysis engine is not up, so the rule catalog cannot be read");
+                }
+
+                if (_editorSurface is not { } analysisHost)
+                {
+                    return ApiError("The editor is still starting. Try again in a moment.");
+                }
+
+                string? analysisJson = null;
+                var analysisCrossing = CrossToHost(analysisHost, () =>
+                {
+                    string? analysisDetail = null;
+                    if (hasSuppress)
+                    {
+                        analysisDetail = SuppressFinding(
+                            suppressModule!, suppressProject, suppressLine, suppressCode!, analysisCatalog)
+                            ?? $"suppressed {suppressCode} at {suppressModule}({suppressLine}) with an inline directive";
+                    }
+
+                    if (analysisRule is { Length: > 0 } && analysisSeverity is { Length: > 0 })
+                    {
+                        analysisDetail = ApplyRuleSeverity(analysisCatalog, analysisRule, analysisSeverity);
+                    }
+
+                    var standing = _settings.AnalysisRuleSeverityOverrides;
+                    var analysisRows = analysisCatalog.Rules
+                        .Select(rule => new DebugAnalysisRuleRow(
+                            rule.Code,
+                            rule.Title,
+                            rule.Category,
+                            rule.DefaultSeverity,
+                            rule.Allowed,
+                            rule.SuppressionScopes,
+                            standing is not null && standing.TryGetValue(rule.Code, out var held)
+                                ? held
+                                : null))
+                        .ToArray();
+
+                    analysisJson = System.Text.Json.JsonSerializer.Serialize(
+                        new DebugAnalysisReply(analysisDetail, SettingsPath, analysisRows),
+                        DebugJsonContext.Default.DebugAnalysisReply);
+                });
+
+                return analysisCrossing.Answered && analysisJson is not null
+                    ? ApiServer.ApiReply.Json(analysisJson)
+                    : ApiError("the host thread did not answer in time");
+            }
+
+            case "reference" when request.Query.TryGetValue("action", out var referenceAction)
+                && string.Equals(referenceAction, "add", StringComparison.OrdinalIgnoreCase):
+            {
+                if (!request.Query.TryGetValue("module", out var referenceModule) || referenceModule.Length == 0)
+                {
+                    return ApiError("reference?action=add needs module=<name> and line=<n>: "
+                        + "it applies the fix the finding on that line offers");
+                }
+
+                request.Query.TryGetValue("project", out var referenceProject);
+                if (!(request.Query.TryGetValue("line", out var referenceLineText)
+                    && int.TryParse(referenceLineText, out var referenceLine) && referenceLine >= 1))
+                {
+                    return ApiError("reference?action=add needs line=<n>, one-based, naming the line the finding is on");
+                }
+
+                var hasColumn = request.Query.TryGetValue("column", out var referenceColumnText);
+                var referenceColumn = hasColumn && int.TryParse(referenceColumnText, out var parsedColumn)
+                    ? parsedColumn
+                    : 1;
+
+                if (_analysis is not { } referenceAnalysis)
+                {
+                    return ApiError("the engine is not up, so no fix can be asked for");
+                }
+
+                if (_editorSurface is not { } referenceHost)
+                {
+                    return ApiError("The editor is still starting. Try again in a moment.");
+                }
+
+                string? referenceError = null;
+                string? referenceSource = null;
+                var readCrossing = CrossToHost(referenceHost, () =>
+                {
+                    if (ResolveNamedProject(referenceProject, out var referenceUnknown) is null
+                        && referenceUnknown is not null)
+                    {
+                        referenceError = referenceUnknown;
+                        return;
+                    }
+
+                    var referenceOwner = ProjectIdFromDisplay(referenceProject) ?? _shownProject;
+                    referenceSource = _editorSurface?.TextOf(referenceModule, referenceProject);
+                    if (referenceSource is null)
+                    {
+                        using var component = FindComponent(referenceModule, referenceOwner, out _);
+                        referenceSource = component is null ? null : ProjectReader.ReadSource(component);
+                    }
+                });
+
+                if (!readCrossing.Answered)
+                {
+                    return ApiError("the host thread did not answer in time");
+                }
+
+                if (referenceError is not null)
+                {
+                    return ApiError(referenceError);
+                }
+
+                if (referenceSource is null)
+                {
+                    return ApiError($"there is no module named {referenceModule}"
+                        + (referenceProject is null ? "" : $" in {referenceProject}"));
+                }
+
+                var referenceStarts = Xlide.Vbe.Core.Engine.TextPositions.LineStarts(referenceSource);
+                var referenceStart = Xlide.Vbe.Core.Engine.TextPositions.ToOffset(referenceStarts, referenceLine, referenceColumn);
+                var referenceEnd = hasColumn
+                    ? referenceStart
+                    : Xlide.Vbe.Core.Engine.TextPositions.ToOffset(referenceStarts, referenceLine + 1, 1) - 1;
+
+                using var codeActionDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var offered = referenceAnalysis
+                    .CodeActionsAsync(referenceModule, referenceStart, Math.Max(referenceStart, referenceEnd), codeActionDeadline.Token)
+                    .GetAwaiter().GetResult();
+
+                var fix = offered.FirstOrDefault(one =>
+                    string.Equals(one.Command, "addLibraryReference", StringComparison.Ordinal));
+                if (fix?.Arguments is not { Length: >= 3 } fixArguments)
+                {
+                    return ApiError($"no reference fix is offered on {referenceModule} line {referenceLine}. "
+                        + $"Offered there: {(offered.Length == 0 ? "nothing" : string.Join("; ", offered.Select(one => one.Title)))}");
+                }
+
+                string? addResultJson = null;
+                var addCrossing = CrossToHost(referenceHost, () =>
+                {
+                    var referenceRefused = AddLibraryReference(
+                        fixArguments[0], fixArguments[1], fixArguments[2], referenceProject, out var referenceAdded);
+                    addResultJson = referenceRefused is not null
+                        ? HostError(referenceRefused)
+                        : System.Text.Json.JsonSerializer.Serialize(
+                            new DebugReferenceAddedReply(true, fixArguments[1], fixArguments[2], referenceAdded),
+                            DebugJsonContext.Default.DebugReferenceAddedReply);
+                });
+
+                return addCrossing.Answered && addResultJson is not null
+                    ? ApiServer.ApiReply.Json(addResultJson)
+                    : ApiError("the host thread did not answer in time");
+            }
+
+            case "outline" when request.Query.TryGetValue("module", out var outlineModule) && outlineModule.Length > 0:
+            {
+                if (_analysis is not { } outlineAnalysis)
+                {
+                    return ApiError("the analysis engine is not up");
+                }
+
+                if (_editorSurface is not { } outlineHost)
+                {
+                    return ApiError("The editor is still starting. Try again in a moment.");
+                }
+
+                request.Query.TryGetValue("project", out var outlineProject);
+                string? outlineOwner = null;
+                string? outlineUnknown = null;
+                var ownerCrossing = CrossToHost(outlineHost, () =>
+                {
+                    outlineOwner = ResolveNamedProject(outlineProject, out outlineUnknown);
+                });
+
+                if (!ownerCrossing.Answered)
+                {
+                    return ApiError("the host thread did not answer in time");
+                }
+
+                if (outlineUnknown is not null)
+                {
+                    return ApiError(outlineUnknown);
+                }
+
+                try
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    var answered = outlineAnalysis
+                        .OutlineAsync(outlineModule, outlineOwner, source: null, deadline.Token)
+                        .GetAwaiter().GetResult();
+
+                    if (answered is null)
+                    {
+                        return ApiError($"'{outlineModule}' could not be outlined");
+                    }
+
+                    return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
+                        new DebugOutlineReply(
+                            outlineModule,
+                            [.. answered.Select(p => new DebugProcedureRow(p.Name, p.Kind, p.Line))]),
+                        DebugJsonContext.Default.DebugOutlineReply));
+                }
+                catch (Exception ex)
+                {
+                    return ApiError($"outline failed: {ex.Message.Trim()}");
+                }
+            }
+
+            case "sync" when !(request.Query.TryGetValue("action", out var syncRouteAction)
+                && syncRouteAction == "settings"):
+            {
+                // Keep every sync query argument read in the route case for the argument audit.
+                request.Query.TryGetValue("direction", out _);
+                request.Query.TryGetValue("project", out _);
+                request.Query.TryGetValue("folder", out _);
+                request.Query.TryGetValue("mode", out _);
+                request.Query.TryGetValue("select", out _);
+
+                if (_editorSurface is not { } syncHost)
+                {
+                    return ApiError("The editor is still starting. Try again in a moment.");
+                }
+
+                SyncInputs? syncInputs = null;
+                string? syncRefusal = null;
+                HashSet<string>? unwrittenBefore = null;
+                var gatherCrossing = CrossToHost(syncHost, () =>
+                {
+                    unwrittenBefore = CaptureUnwrittenAndFlushForSync();
+                    TryGatherSyncInputs(request.Query, out syncInputs, out syncRefusal);
+                });
+
+                if (!gatherCrossing.Answered)
+                {
+                    return ApiError("the host thread did not answer in time");
+                }
+
+                if (syncRefusal is not null || syncInputs is null)
+                {
+                    return ApiServer.ApiReply.Json(syncRefusal ?? Refuse("No project is open."));
+                }
+
+                try
+                {
+                    var (plan, planner) = BuildPlan(syncInputs);
+                    if (syncRouteAction != "apply")
+                    {
+                        return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
+                            SyncPlanReplyFor(plan, planner),
+                            SyncJsonContext.Default.SyncPlanReply));
+                    }
+
+                    string? appliedJson = null;
+                    var applyCrossing = CrossToHost(syncHost, () =>
+                    {
+                        appliedJson = ApplySyncWithPlan(
+                            request.Query, request.Body, syncInputs, plan, unwrittenBefore!);
+                    });
+
+                    return applyCrossing.Answered && appliedJson is not null
+                        ? ApiServer.ApiReply.Json(appliedJson)
+                        : ApiError("the host thread did not answer in time");
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("sync: the request failed", ex);
+                    return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
+                        new SyncErrorReply($"sync failed: {ex.Message.Trim()}"),
+                        SyncJsonContext.Default.SyncErrorReply));
+                }
+            }
+
             case "stats":
             {
                 var placement = PerfCounters.PlacementSnapshot();
@@ -3807,59 +4163,6 @@ internal sealed partial class AddInSession
                     DebugJsonContext.Default.DebugDoctorReply);
             }
 
-            case "engine" when request.Query.TryGetValue("module", out var engineModule) && engineModule.Length > 0:
-            {
-                // WHAT THE ENGINE IS HOLDING, which nothing could see until 2026-08-08.
-                //
-                // Every finding is computed against this copy and it is maintained incrementally,
-                // so a squiggle drawn in the wrong place is always the same question: does this
-                // match the surface? A finding was seen six columns out after a format and there
-                // was no way to ask which side had drifted.
-                var wantEngineText = Flag(request, "text");
-                var surface = _editorSurface?.TextOf(engineModule, DisplayFromProjectId(_shownProject));
-
-                try
-                {
-                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    var held = _analysis?.LiveSourceAsync(engineModule, wantEngineText, deadline.Token)
-                        .GetAwaiter().GetResult();
-
-                    var engineHeld = held?.TryGetProperty("held", out var heldValue) == true && heldValue.GetBoolean();
-                    var engineLines = held?.TryGetProperty("lines", out var linesValue) == true ? linesValue.GetInt32() : 0;
-                    var engineSource = held?.TryGetProperty("source", out var sourceValue) == true
-                        && sourceValue.ValueKind == System.Text.Json.JsonValueKind.String
-                        ? sourceValue.GetString() : null;
-
-                    // The second engine process (#219) is told what the first is told. Its copy
-                    // is read here so a harness can see that it was.
-                    var quick = _analysis?.QuickLaneLiveSourceAsync(engineModule, deadline.Token)
-                        .GetAwaiter().GetResult();
-                    var quickHeld = quick?.TryGetProperty("held", out var quickHeldValue) == true && quickHeldValue.GetBoolean();
-                    var quickSource = quick?.TryGetProperty("source", out var quickSourceValue) == true
-                        && quickSourceValue.ValueKind == System.Text.Json.JsonValueKind.String
-                        ? quickSourceValue.GetString() : null;
-
-                    return System.Text.Json.JsonSerializer.Serialize(
-                        new DebugEngineSourceReply(
-                            engineModule,
-                            engineHeld,
-                            engineLines,
-                            surface?.Split('\n').Length ?? 0,
-                            ContentKey(engineSource),
-                            ContentKey(surface),
-                            wantEngineText ? engineSource : null,
-                            wantEngineText ? surface : null,
-                            _analysis?.QuickLaneIsUp == true,
-                            quickHeld,
-                            ContentKey(quickSource)),
-                        DebugJsonContext.Default.DebugEngineSourceReply);
-                }
-                catch (Exception ex)
-                {
-                    return HostError($"the engine's copy could not be read ({ex.GetType().Name})");
-                }
-            }
-
             case "native":
             {
                 // THE HOST'S OWN EDITOR, underneath the surface that covers it.
@@ -4019,90 +4322,6 @@ internal sealed partial class AddInSession
                     DebugJsonContext.Default.DebugMenusReply);
             }
 
-            case "analysis":
-            {
-                /*
-                 * MACHINE-WIDE ANALYZER RULE SETTINGS, the same mechanism the rules modal, the
-                 * problems pane's menu and the lightbulb use: one ApplyRuleSeverity for
-                 * all of them, so the api cannot drift from the UI.
-                 *
-                 * GET lists every rule the bundled analyzer ships, each with the override values
-                 * it PERMITS and the override standing on this machine. `rule=` with `severity=`
-                 * changes one: off, warning, error, information, or default to clear. The guard
-                 * is the analyzer's own - an illegal move is refused here in words, because the
-                 * engine would silently ignore it and nothing would say why.
-                 *
-                 * This is policy for the MACHINE, persisted in settings.json in user space. One
-                 * finding at one line wants the inline directives instead, which travel with the
-                 * code; the suppression quick fix writes those.
-                 */
-                request.Query.TryGetValue("rule", out var analysisRule);
-                request.Query.TryGetValue("severity", out var analysisSeverity);
-
-                string? analysisDetail = null;
-
-                // The INLINE half, drivable from the same route: module + line + code writes the
-                // directive the problems pane's menu writes, through the identical mechanism.
-                if (request.Query.TryGetValue("module", out var suppressModule)
-                    && suppressModule.Length > 0)
-                {
-                    if (!request.Query.TryGetValue("line", out var suppressLineText)
-                        || !int.TryParse(suppressLineText, out var suppressLine)
-                        || suppressLine < 1
-                        || !request.Query.TryGetValue("code", out var suppressCode)
-                        || suppressCode.Length == 0)
-                    {
-                        return HostError("suppressing inline takes module=, line= (1-based) "
-                            + "and code=");
-                    }
-
-                    request.Query.TryGetValue("project", out var suppressProject);
-                    analysisDetail = SuppressFinding(
-                        suppressModule, suppressProject, suppressLine, suppressCode)
-                        ?? $"suppressed {suppressCode} at {suppressModule}({suppressLine}) "
-                            + "with an inline directive";
-                }
-
-                if (analysisRule is { Length: > 0 } || analysisSeverity is { Length: > 0 })
-                {
-                    if (analysisRule is not { Length: > 0 } || analysisSeverity is not { Length: > 0 })
-                    {
-                        return HostError("changing a rule takes both rule= and severity=; "
-                            + "a bare GET lists the catalog");
-                    }
-                }
-
-                var analysisCatalog = AnalysisRuleCatalogAsync().GetAwaiter().GetResult();
-                if (analysisCatalog is null)
-                {
-                    return HostError("the analysis engine is not up, so the rule catalog "
-                        + "cannot be read");
-                }
-
-                if (analysisRule is { Length: > 0 } && analysisSeverity is { Length: > 0 })
-                {
-                    analysisDetail = ApplyRuleSeverity(analysisCatalog, analysisRule, analysisSeverity);
-                }
-
-                var standing = _settings.AnalysisRuleSeverityOverrides;
-                var analysisRows = analysisCatalog.Rules
-                    .Select(rule => new DebugAnalysisRuleRow(
-                        rule.Code,
-                        rule.Title,
-                        rule.Category,
-                        rule.DefaultSeverity,
-                        rule.Allowed,
-                        rule.SuppressionScopes,
-                        standing is not null && standing.TryGetValue(rule.Code, out var held)
-                            ? held
-                            : null))
-                    .ToArray();
-
-                return System.Text.Json.JsonSerializer.Serialize(
-                    new DebugAnalysisReply(analysisDetail, SettingsPath, analysisRows),
-                    DebugJsonContext.Default.DebugAnalysisReply);
-            }
-
             case "bars" when request.Query.TryGetValue("name", out var barsName) && barsName.Length > 0:
             {
                 /*
@@ -4218,133 +4437,6 @@ internal sealed partial class AddInSession
                 return described is null
                     ? HostError(describeRefused ?? $"'{attributesModule}' could not be described")
                     : System.Text.Json.JsonSerializer.Serialize(described, DebugJsonContext.Default.DebugAttributesReply);
-            }
-
-            case "reference" when request.Query.TryGetValue("action", out var referenceAction)
-                && string.Equals(referenceAction, "add", StringComparison.OrdinalIgnoreCase):
-            {
-                /*
-                 * ADDS A LIBRARY BY CHOOSING THE FIX THAT ADDS IT, which is the gesture and not
-                 * a second door beside it.
-                 *
-                 * A caller names the finding - the module and the line `missing-library-reference`
-                 * sits on - and this runs the quick fix offered there, with the engine's own
-                 * arguments. So the library, its name and its identity all come from where the
-                 * fix gets them, nothing about type libraries is written down on this side, and
-                 * a caller cannot ask for a reference the product would not have offered.
-                 *
-                 * To see the result, ask `project` and read `references`.
-                 */
-                if (!request.Query.TryGetValue("module", out var referenceModule) || referenceModule.Length == 0)
-                {
-                    return HostError("reference?action=add needs module=<name> and line=<n>: "
-                        + "it applies the fix the finding on that line offers");
-                }
-
-                request.Query.TryGetValue("project", out var referenceProject);
-                if (ResolveNamedProject(referenceProject, out var referenceUnknown) is null && referenceUnknown is not null)
-                {
-                    return HostError(referenceUnknown);
-                }
-
-                if (!(request.Query.TryGetValue("line", out var referenceLineText)
-                    && int.TryParse(referenceLineText, out var referenceLine) && referenceLine >= 1))
-                {
-                    return HostError("reference?action=add needs line=<n>, one-based, naming the line the finding is on");
-                }
-
-                var referenceColumn = request.Query.TryGetValue("column", out var referenceColumnText)
-                    && int.TryParse(referenceColumnText, out var parsedColumn) ? parsedColumn : 1;
-
-                if (_analysis is not { } referenceAnalysis)
-                {
-                    return HostError("the engine is not up, so no fix can be asked for");
-                }
-
-                var referenceOwner = ProjectIdFromDisplay(referenceProject) ?? _shownProject;
-                string? referenceSource = _editorSurface?.TextOf(referenceModule, referenceProject);
-                if (referenceSource is null)
-                {
-                    using var component = FindComponent(referenceModule, referenceOwner, out _);
-                    referenceSource = component is null ? null : ProjectReader.ReadSource(component);
-                }
-
-                if (referenceSource is null)
-                {
-                    return HostError($"there is no module named {referenceModule}"
-                        + (referenceProject is null ? "" : $" in {referenceProject}"));
-                }
-
-                // The whole line, so a caller naming the line rather than the exact column still
-                // meets the finding - the same latitude the lightbulb gives a caret in a word.
-                var referenceStarts = Xlide.Vbe.Core.Engine.TextPositions.LineStarts(referenceSource);
-                var referenceStart = Xlide.Vbe.Core.Engine.TextPositions.ToOffset(referenceStarts, referenceLine, referenceColumn);
-                var referenceEnd = request.Query.ContainsKey("column")
-                    ? referenceStart
-                    : Xlide.Vbe.Core.Engine.TextPositions.ToOffset(referenceStarts, referenceLine + 1, 1) - 1;
-
-                var offered = referenceAnalysis
-                    .CodeActionsAsync(referenceModule, referenceStart, Math.Max(referenceStart, referenceEnd), CancellationToken.None)
-                    .GetAwaiter().GetResult();
-
-                var fix = offered.FirstOrDefault(one =>
-                    string.Equals(one.Command, "addLibraryReference", StringComparison.Ordinal));
-                if (fix?.Arguments is not { Length: >= 3 } fixArguments)
-                {
-                    return HostError($"no reference fix is offered on {referenceModule} line {referenceLine}. "
-                        + $"Offered there: {(offered.Length == 0 ? "nothing" : string.Join("; ", offered.Select(one => one.Title)))}");
-                }
-
-                var referenceRefused = AddLibraryReference(
-                    fixArguments[0], fixArguments[1], fixArguments[2], referenceProject, out var referenceAdded);
-
-                return referenceRefused is not null
-                    ? HostError(referenceRefused)
-                    : System.Text.Json.JsonSerializer.Serialize(
-                        new DebugReferenceAddedReply(true, fixArguments[1], fixArguments[2], referenceAdded),
-                        DebugJsonContext.Default.DebugReferenceAddedReply);
-            }
-
-            case "outline" when request.Query.TryGetValue("module", out var outlineModule) && outlineModule.Length > 0:
-            {
-                // A module's shape, from the analyzer, so a caller can assert on structure rather
-                // than read the text back and parse it a second time - in a second language, with
-                // a second set of bugs.
-                if (_analysis is not { } outlineAnalysis)
-                {
-                    return HostError("the analysis engine is not up");
-                }
-
-                request.Query.TryGetValue("project", out var outlineProject);
-
-                var outlineOwner = ResolveNamedProject(outlineProject, out var outlineUnknown);
-                if (outlineUnknown is not null)
-                {
-                    return HostError(outlineUnknown);
-                }
-
-                try
-                {
-                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                    var answered = outlineAnalysis
-                        .OutlineAsync(outlineModule, outlineOwner, source: null, deadline.Token)
-                        .GetAwaiter().GetResult();
-
-                    if (answered is null)
-                    {
-                        return HostError($"'{outlineModule}' could not be outlined");
-                    }
-
-                    return System.Text.Json.JsonSerializer.Serialize(
-                        new DebugOutlineReply(
-                            outlineModule,
-                            [.. answered.Select(p => new DebugProcedureRow(p.Name, p.Kind, p.Line))]),
-                        DebugJsonContext.Default.DebugOutlineReply);
-                }
-                catch (Exception ex)
-                {
-                    return HostError($"outline failed: {ex.Message.Trim()}");
-                }
             }
 
             case "sync":
@@ -4699,7 +4791,7 @@ internal sealed partial class AddInSession
                             // fixed for. AdoptRename re-keys both, moves the properties target,
                             // reloads the surface when the shown module is the one that moved,
                             // and calls ComponentsChanged itself.
-                            AdoptRename(componentName, readBack);
+                            AdoptRename(componentName, readBack, componentOwner);
 
                             return System.Text.Json.JsonSerializer.Serialize(
                                 new DebugComponentReply(true, readBack, "rename"),
@@ -5181,10 +5273,11 @@ internal sealed partial class AddInSession
                         + $"Open: {string.Join(", ", _projectNames.Values)}");
                 }
 
-                // VT_I4 on the wire: the host coerces 0/1 to SaveChanges' boolean, the same
-                // road every argumented Invoke here takes.
+                // Word Document.Close takes WdSaveOptions (-1 = wdSaveChanges, 0 = wdDoNotSaveChanges);
+                // Excel Workbook.Close takes a boolean (1/0).
                 var saveIt = saveWord is "1" or "true";
-                book.Invoke("Close", saveIt ? 1 : 0);
+                var saveArg = saveIt ? (Engine.HostApp.Name == "word" ? -1 : 1) : 0;
+                book.Invoke("Close", saveArg);
                 Log.Info($"workbook: closed {closeDisplay}, changes {(saveIt ? "saved" : "discarded")}");
 
                 return System.Text.Json.JsonSerializer.Serialize(

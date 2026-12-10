@@ -132,6 +132,9 @@ internal static class ProjectReader
         }
 
         var projectCount = projects.GetInt32("Count");
+        var liveIdentities = new HashSet<nint>();
+        var liveProjectIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var liveSavedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 1; i <= projectCount; i++)
         {
@@ -141,14 +144,73 @@ internal static class ProjectReader
                 continue;
             }
 
+            var comId = ComIdentityOf(project);
+            if (comId != 0)
+            {
+                liveIdentities.Add(comId);
+            }
+
+            if (SavedPathOf(project) is { Length: > 0 } savedPath)
+            {
+                liveSavedPaths.Add(savedPath);
+            }
+
             var snapshot = Read(project, generation);
             if (snapshot is not null)
             {
+                liveProjectIds.Add(snapshot.ProjectId);
                 snapshots.Add(snapshot);
+            }
+            else
+            {
+                try
+                {
+                    liveProjectIds.Add(Identity(project).Id);
+                }
+                catch (Exception)
+                {
+                    // Project would not answer its identity; nothing to retain for it.
+                }
             }
         }
 
+        PruneClosedProjectCaches(liveIdentities, liveProjectIds, liveSavedPaths);
         return snapshots;
+    }
+
+    private static void PruneClosedProjectCaches(
+        HashSet<nint> liveIdentities,
+        HashSet<string> liveProjectIds,
+        HashSet<string> liveSavedPaths)
+    {
+        if (RealNames.Count > 0)
+        {
+            foreach (var key in RealNames.Keys.Where(id => !liveIdentities.Contains(id)).ToArray())
+            {
+                RealNames.Remove(key);
+            }
+        }
+
+        if (ClassesLastPass.Count > 0)
+        {
+            foreach (var key in ClassesLastPass.Keys.Where(path => !liveSavedPaths.Contains(path)).ToArray())
+            {
+                ClassesLastPass.Remove(key);
+            }
+        }
+
+        if (DocumentTypes.Count > 0)
+        {
+            foreach (var key in DocumentTypes.Keys.ToArray())
+            {
+                var sep = key.IndexOf('\0');
+                var projectId = sep >= 0 ? key[..sep] : key;
+                if (!liveProjectIds.Contains(projectId))
+                {
+                    DocumentTypes.Remove(key);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -815,10 +877,22 @@ internal static class ProjectReader
         try
         {
             using var properties = component.GetObject("Properties");
-            var count = properties?.GetInt32("Count") ?? 0;
+            if (properties is null)
+            {
+                Log.Verbose($"project: {moduleName} Properties returned null; skipping classification cache");
+                return null;
+            }
+
+            var count = properties.GetInt32("Count");
+            if (count <= 0)
+            {
+                Log.Verbose($"project: {moduleName} Properties returned Count={count}; skipping classification cache");
+                return null;
+            }
+
             for (var i = 1; i <= count; i++)
             {
-                using var property = properties!.GetItem(i);
+                using var property = properties.GetItem(i);
                 try
                 {
                     if (property?.GetString("Name") is { Length: > 0 } propertyName)
@@ -836,6 +910,12 @@ internal static class ProjectReader
         {
             // Not remembered: a document the editor would not describe this pass may next pass.
             Log.Verbose($"project: {moduleName} could not be classified ({ex.GetType().Name})");
+            return null;
+        }
+
+        if (names.Count == 0)
+        {
+            Log.Verbose($"project: {moduleName} yielded no readable property names; skipping classification cache");
             return null;
         }
 

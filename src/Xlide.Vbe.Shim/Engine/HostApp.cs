@@ -62,7 +62,9 @@ internal static class HostApp
     {
         "access" => procedure,
         "word" => $"{module}.{procedure}",
-        _ => file is null ? $"{module}.{procedure}" : $"'{file}'!{module}.{procedure}",
+        _ => file is null
+            ? $"{module}.{procedure}"
+            : $"'{file.Replace("'", "''", StringComparison.Ordinal)}'!{module}.{procedure}",
     };
 
     private static string FromProcess()
