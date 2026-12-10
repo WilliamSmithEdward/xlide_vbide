@@ -405,6 +405,28 @@ internal sealed unsafe class BrowserPalette : IDisposable
                     // so the next summons presents the same page, state intact.
                     Win32.ShowWindow(window, Win32.SwHide);
                     return 0;
+
+                case Win32.WmNcDestroy:
+                {
+                    var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
+                    if (stored != 0)
+                    {
+                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
+                        var handle = GCHandle.FromIntPtr(stored);
+                        if (handle.IsAllocated)
+                        {
+                            if (handle.Target is BrowserPalette palette)
+                            {
+                                System.Threading.Interlocked.Exchange(ref palette._handle, 0);
+                                palette._self = default;
+                            }
+
+                            handle.Free();
+                        }
+                    }
+
+                    break;
+                }
             }
         }
         catch (Exception ex)
@@ -417,21 +439,25 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
     public void Dispose()
     {
-        _preferences?.Capture(_handle);
+        var handle = System.Threading.Interlocked.Exchange(ref _handle, 0);
+        if (handle != 0)
+        {
+            _preferences?.Capture(handle);
+        }
+
         _browser?.Dispose();
         _browser = null;
 
-        var handle = _handle;
-        _handle = 0;
-
-        if (handle != 0)
+        if (handle != 0 && Win32.IsWindow(handle))
         {
             Win32.DestroyWindow(handle);
         }
 
-        if (_self.IsAllocated)
+        var self = _self;
+        _self = default;
+        if (self.IsAllocated)
         {
-            _self.Free();
+            self.Free();
         }
     }
 }

@@ -231,7 +231,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     {
         ArgumentNullException.ThrowIfNull(action);
 
-        if (_handle == 0)
+        var handle = System.Threading.Volatile.Read(ref _handle);
+        if (handle == 0)
         {
             // Dropped, and said so: a marshal that vanishes silently once cost two days of
             // completions that never arrived.
@@ -243,10 +244,10 @@ internal sealed unsafe class OverlayWindow : IDisposable
         System.Threading.Interlocked.Exchange(ref _lastEnqueueTick, Environment.TickCount64);
 
         // The fast path, and the one that may do nothing.
-        Win32.PostMessage(_handle, Win32.WmApp + 1, 0, 0);
+        Win32.PostMessage(handle, Win32.WmApp + 1, 0, 0);
 
         // The guarantee.
-        Win32.SetTimer(_handle, ActionTimerId, 0, 0);
+        Win32.SetTimer(handle, ActionTimerId, 0, 0);
         return true;
     }
 
@@ -636,18 +637,18 @@ internal sealed unsafe class OverlayWindow : IDisposable
                     var stored = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
                     if (stored != 0)
                     {
+                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
                         var handle = GCHandle.FromIntPtr(stored);
                         if (handle.IsAllocated)
                         {
                             if (handle.Target is OverlayWindow overlay)
                             {
-                                overlay._handle = 0;
+                                System.Threading.Interlocked.Exchange(ref overlay._handle, 0);
+                                overlay._self = default;
                             }
 
                             handle.Free();
                         }
-
-                        Win32.SetWindowLongPtr(window, Win32.GwlpUserData, 0);
                     }
 
                     break;
@@ -801,7 +802,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
     public void Dispose()
     {
-        var handle = _handle;
+        var handle = System.Threading.Interlocked.Exchange(ref _handle, 0);
 
         if (handle != 0)
         {
@@ -818,7 +819,6 @@ internal sealed unsafe class OverlayWindow : IDisposable
         {
         }
 
-        _handle = 0;
         Elapsed = null;
         Polled = null;
         LoaderTicked = null;
@@ -827,12 +827,13 @@ internal sealed unsafe class OverlayWindow : IDisposable
         {
             // Destroying the window frees the handle to this object from its own message handler.
             Win32.DestroyWindow(handle);
-            return;
         }
 
-        if (_self.IsAllocated)
+        var self = _self;
+        _self = default;
+        if (self.IsAllocated)
         {
-            _self.Free();
+            self.Free();
         }
     }
 }
