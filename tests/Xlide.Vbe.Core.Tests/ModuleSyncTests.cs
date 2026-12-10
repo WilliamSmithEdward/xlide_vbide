@@ -713,4 +713,35 @@ public class ModuleSyncTests
         Assert.Contains(diff, row => row.Kind == DiffKind.Equal && row.Left == "B" && row.Right == "B");
         Assert.DoesNotContain(diff, row => row.Kind == DiffKind.Changed);
     }
+
+    [Fact]
+    public void SameTextAndIdenticalMatchAcrossMixedLineEndings()
+    {
+        Assert.True(ModuleSync.SameText("a\r\nb\rc\n", "a\nb\nc\r\n"));
+        Assert.False(ModuleSync.SameText("a\nb", "a\nb\n"));
+        Assert.Empty(ModuleSync.Identical(string.Empty));
+        Assert.Equal("4 identical lines", Assert.Single(ModuleSync.Identical("a\r\nb\rc\n")).Left);
+    }
+
+    [Fact]
+    public void TrueUpExportRemovesStaleFormDesignsAndSidecarsWhileKeepingLiveOnes()
+    {
+        var modules = new[]
+        {
+            new LiveModule("LiveForm", "userform", "VERSION 5.00\r\nOleObjectBlob = \"LiveForm.frx\":0000\r\n", "<Form Name=\"LiveForm\" />\n"),
+        };
+        var folderFiles = new[]
+        {
+            new RepoFile("LiveForm.frm", "VERSION 5.00\r\nOleObjectBlob = \"LiveForm.frx\":0000\r\n"),
+            new RepoFile("LiveForm.form", "<Form Name=\"LiveForm\" />\n"),
+            new RepoFile("LiveForm.frx", string.Empty),
+            new RepoFile("OldForm.frm", "VERSION 5.00\r\n"),
+            new RepoFile("OldForm.form", "<Form Name=\"OldForm\" />\n"),
+            new RepoFile("OldForm.frx", string.Empty),
+        };
+
+        var plan = ModuleSync.PlanExport("p1", "Book1", @"C:\repo", modules, folderFiles, ExportMode.TrueUp);
+        var removed = plan.Items.Where(i => i.Status == SyncStatus.WillRemove).Select(i => i.FileName).OrderBy(n => n).ToArray();
+        Assert.Equal(["OldForm.form", "OldForm.frm", "OldForm.frx"], removed);
+    }
 }

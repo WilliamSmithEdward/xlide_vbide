@@ -316,4 +316,39 @@ public class SavedModulesTests
             File.Delete(copy);
         }
     }
+
+    [Fact]
+    public void DoubtClearsPriorAssertedAttributesForSameModule()
+    {
+        var fixture = Fixture();
+        Assert.SkipWhen(fixture is null, "No LanguageFixture.xlsm; run tools\\New-Fixture.ps1.");
+
+        var copy = Path.Combine(Path.GetTempPath(), $"xlide-doubt-assert-{Guid.NewGuid():N}.xlsm");
+        File.Copy(fixture!, copy);
+        try
+        {
+            var saved = SavedModules.For(copy);
+            Assert.NotNull(saved);
+
+            SavedModules.Assert(copy, "Gadget", new AttributeSet(
+                Name: "Gadget",
+                Description: "Asserted",
+                PredeclaredId: true,
+                Exposed: true,
+                Members: new Dictionary<string, MemberAttributes>(StringComparer.OrdinalIgnoreCase),
+                VariableDescriptions: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)));
+            Assert.True(saved!.PredeclaredIdOf("Gadget"));
+
+            SavedModules.Doubt(copy, "Gadget");
+            Assert.Null(saved.PredeclaredIdOf("Gadget"));
+            Assert.Null(saved.ExposedOf("Gadget"));
+            Assert.Null(saved.AttributesOf("Gadget"));
+            Assert.False(saved.Knows("Gadget"));
+            Assert.Null(SavedModules.AssertedFor(copy, "Gadget"));
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
 }

@@ -675,8 +675,64 @@ public static class ModuleSync
     }
 
     /// <summary>True when the two texts are the same code, whatever their line endings.</summary>
-    public static bool SameText(string left, string right) =>
-        string.Equals(NormaliseEol(left), NormaliseEol(right), StringComparison.Ordinal);
+    public static bool SameText(string left, string right)
+    {
+        if (string.Equals(left, right, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var leftLines = new RawLines(left);
+        var rightLines = new RawLines(right);
+        while (true)
+        {
+            var hasLeft = leftLines.Next(out var lineA);
+            var hasRight = rightLines.Next(out var lineB);
+            if (hasLeft != hasRight)
+            {
+                return false;
+            }
+
+            if (!hasLeft)
+            {
+                return true;
+            }
+
+            if (!lineA.SequenceEqual(lineB))
+            {
+                return false;
+            }
+        }
+    }
+
+    private ref struct RawLines(string text)
+    {
+        private readonly string _text = text;
+        private int _at;
+
+        public bool Next(out ReadOnlySpan<char> line)
+        {
+            if (_at > _text.Length)
+            {
+                line = default;
+                return false;
+            }
+
+            var start = _at;
+            var breakOffset = _text.AsSpan(start).IndexOfAny('\r', '\n');
+            if (breakOffset < 0)
+            {
+                line = _text.AsSpan(start);
+                _at = _text.Length + 1;
+                return true;
+            }
+
+            line = _text.AsSpan(start, breakOffset);
+            var ending = start + breakOffset;
+            _at = ending + (_text[ending] == '\r' && ending + 1 < _text.Length && _text[ending + 1] == '\n' ? 2 : 1);
+            return true;
+        }
+    }
 
     /// <summary>
     /// A side-by-side comparison, longest common subsequence over whole lines.
@@ -899,8 +955,32 @@ public static class ModuleSync
     /// </summary>
     public static IReadOnlyList<SyncDiffLine> Identical(string text)
     {
-        var lines = text.Length == 0 ? 0 : NormaliseEol(text).Split('\n').Length;
-        return lines == 0 ? [] : [GapOf(lines)];
+        if (text.Length == 0)
+        {
+            return [];
+        }
+
+        var lines = 1;
+        var span = text.AsSpan();
+        for (var i = 0; i < span.Length; i++)
+        {
+            var ch = span[i];
+            if (ch == '\r')
+            {
+                if (i + 1 < span.Length && span[i + 1] == '\n')
+                {
+                    i++;
+                }
+
+                lines++;
+            }
+            else if (ch == '\n')
+            {
+                lines++;
+            }
+        }
+
+        return [GapOf(lines)];
     }
 
     /// <summary>Works out what writing the project into the folder would do.</summary>
@@ -916,7 +996,18 @@ public static class ModuleSync
         var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var module in modules)
         {
-            live.Add(FileNameFor(module.Name, module.Kind));
+            var moduleFile = FileNameFor(module.Name, module.Kind);
+            live.Add(moduleFile);
+            if (SidecarNamedBy(module.Source) is { Length: > 0 } sidecar)
+            {
+                live.Add(sidecar);
+            }
+
+            if (string.Equals(module.Kind, "userform", StringComparison.OrdinalIgnoreCase))
+            {
+                live.Add(DesignFileNameFor(module.Name));
+                live.Add(Path.ChangeExtension(moduleFile, $".{SidecarExtension}"));
+            }
         }
 
         // ONE MODULE AT A TIME IS ONE CORE AT A TIME.
@@ -967,11 +1058,16 @@ public static class ModuleSync
             };
         }).ToList();
 
+        items.AddRange(DesignRowsForExport(modules, byFileName, live));
+
         if (mode == ExportMode.TrueUp)
         {
             foreach (var file in folderFiles)
             {
-                if (live.Contains(file.FileName) || !IsModuleFileName(file.FileName))
+                var isModule = IsModuleFileName(file.FileName);
+                var isDesign = !isModule && IsDesignFileName(file.FileName);
+                var isSidecar = !isModule && !isDesign && IsSidecarFileName(file.FileName);
+                if (live.Contains(file.FileName) || !(isModule || isDesign || isSidecar))
                 {
                     continue;
                 }
@@ -989,16 +1085,15 @@ public static class ModuleSync
                     ExistsInProject = false,
                     ExistsInFolder = true,
                     CannotBeCreated = false,
+                    IsDesign = isDesign,
                     LeftTitle = "Not in the project",
                     RightTitle = $"{file.FileName} (deleted)",
-                    Diff = Diff(string.Empty, CodeWithoutHeader(file.Source)),
-                    DiffWithHeaders = Diff(string.Empty, file.Source),
+                    Diff = isSidecar ? [] : Diff(string.Empty, isDesign ? file.Source : CodeWithoutHeader(file.Source)),
+                    DiffWithHeaders = isSidecar ? [] : Diff(string.Empty, file.Source),
                     PayloadSource = string.Empty,
                 });
             }
         }
-
-        items.AddRange(DesignRowsForExport(modules, byFileName, live));
 
         return new SyncPlan
         {

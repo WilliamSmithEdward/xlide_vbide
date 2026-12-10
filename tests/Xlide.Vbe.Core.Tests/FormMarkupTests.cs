@@ -217,7 +217,7 @@ public class FormMarkupTests
     [InlineData("<Label Name=\"Hint\" />\n", 1, "<Form>")]
     [InlineData("<Form Name=\"F\"></Form>\n<Label Name=\"H\" />\n", 2, "one Form per document")]
     [InlineData("<Form Name=\"F\">\n    <Form Name=\"G\" />\n</Form>\n", 2, "holds no Form")]
-    [InlineData("<Form Name=\"F\">\n    <Label Name=\"H\" />\n", 2, "never closed")]
+    [InlineData("<Form Name=\"F\">\n    <Label Name=\"H\" />\n", 1, "never closed")]
     [InlineData("<Form Name=\"F\">\n    <Frame Name=\"B\">\n    </Label>\n</Form>\n", 3, "tags nest")]
     // Inside a Form the stack is never empty, so a stray close is a MISMATCH rather than an
     // orphan - it is closing the Form, just not by that name.
@@ -455,5 +455,29 @@ public class FormMarkupTests
         var findings = FormMarkup.Lint(string.Join("\n", lines));
         var only = Assert.Single(findings);
         Assert.Equal(1, only.Line);
+    }
+
+    [Fact]
+    public void LintStopsOnceOnUnclosedFormOrContainerInsteadOfCascadingBackwards()
+    {
+        var lines = new List<string> { "<Form Name=\"F\" Width=360 Height=200>" };
+        for (var i = 0; i < 40; i++)
+        {
+            lines.Add($"    <Label Name=\"L{i}\" Left=1 Top={i * 10} Width=20 Height=10 />");
+        }
+
+        var unclosedForm = FormMarkup.Lint(string.Join("\n", lines));
+        var only = Assert.Single(unclosedForm);
+        Assert.Equal(1, only.Line);
+        Assert.Contains("never closed", only.Message);
+
+        var unclosedFrame = FormMarkup.Lint(
+            "<Form Name=\"F\" Width=360 Height=200>\n"
+            + "    <Frame Name=\"Box\" Left=1 Top=1 Width=100 Height=100>\n"
+            + "        <Label Name=\"A\" Left=2 Top=2 Width=20 Height=10 />\n"
+            + "        <Label Name=\"B\" Left=2 Top=14 Width=20 Height=10 />\n"
+            + "</Form>\n");
+        Assert.True(unclosedFrame.Count <= 2, $"expected at most 2 findings, got {unclosedFrame.Count}");
+        Assert.Contains(unclosedFrame, f => f.Line == 2 && f.Message.Contains("never closed"));
     }
 }

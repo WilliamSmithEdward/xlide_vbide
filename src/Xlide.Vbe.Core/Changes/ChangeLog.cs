@@ -256,10 +256,9 @@ public sealed class ChangeLog
     {
         for (var i = _open.Count - 1; i >= 0; i--)
         {
-            if (_open[i].Kind != ChangeKind.Removed
-                && string.Equals(_open[i].Module, module, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(_open[i].Module, module, StringComparison.OrdinalIgnoreCase))
             {
-                return i;
+                return _open[i].Kind == ChangeKind.Removed ? -1 : i;
             }
         }
 

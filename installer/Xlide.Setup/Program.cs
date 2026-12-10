@@ -86,6 +86,7 @@ internal static class Program
 
         try
         {
+            CleanupStaleTempInstallers();
             var keepData = args.Contains("--keep-data", StringComparer.OrdinalIgnoreCase);
 
             // A running executable cannot delete itself, so an uninstall started from the copy in
@@ -215,19 +216,26 @@ internal static class Program
             return 3;
         }
 
-        // An install replaces what is there rather than merging with it. Writing each payload file
-        // over the top leaves behind anything an older version shipped that this one does not, and
-        // a folder that is part one version and part another is a support problem nobody can see.
-        ClearPreviousInstall(target, silent);
-
-        Directory.CreateDirectory(target);
-
-        foreach (var (name, content) in payload)
+        if (!payload.Any(entry => string.Equals(entry.Name, ProductIdentity.ShimFileName, StringComparison.OrdinalIgnoreCase)))
         {
-            var destination = Path.Combine(target, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.WriteAllBytes(destination, content);
-            Report(silent, $"  {name} ({content.Length / 1024.0:N0} KB)");
+            throw new InvalidOperationException($"The payload did not contain {ProductIdentity.ShimFileName}.");
+        }
+
+        var self = Environment.ProcessPath;
+        var runningFromTarget = self is not null && IsPathUnder(self, target);
+        if (runningFromTarget)
+        {
+            // Fallback when launched directly from inside the install folder itself: keep the
+            // running executable in place while replacing the rest.
+            ClearPreviousInstall(target, silent);
+            Directory.CreateDirectory(target);
+            WritePayloadFiles(target, payload, silent);
+        }
+        else
+        {
+            // Stage into a sibling folder on the same volume, then swap atomically with rollback
+            // so a locked DLL or engine binary leaves the existing installation intact.
+            InstallWithStaging(target, payload, silent);
         }
 
         // The retained uninstaller lives in the data folder, not among the program files, so that
@@ -235,7 +243,6 @@ internal static class Program
         // list pointing at an executable that is no longer there. Deleting a program folder is a
         // thing people do; the entry has to survive it and still be able to clean up what is left.
         var uninstaller = Path.Combine(DataFolder(), UninstallerFileName);
-        var self = Environment.ProcessPath;
         if (self is not null && !string.Equals(self, uninstaller, StringComparison.OrdinalIgnoreCase))
         {
             Directory.CreateDirectory(DataFolder());
@@ -249,7 +256,7 @@ internal static class Program
         }
 
         var bothWidths = ApplyRegistration(target);
-        WriteUninstallEntry(target, uninstaller, payload.Sum(p => p.Content.Length));
+        WriteUninstallEntry(target, uninstaller, payload.Sum(p => (long)p.Content.Length));
 
         Report(silent, string.Empty);
         Report(silent, bothWidths
@@ -345,7 +352,7 @@ internal static class Program
     private static List<(string Name, byte[] Content)> ReadPayload()
     {
         var assembly = Assembly.GetExecutingAssembly();
-        var files = new List<(string, byte[])>();
+        var byPath = new Dictionary<string, (string Name, byte[] Content, bool Compressed)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var resource in assembly.GetManifestResourceNames())
         {
@@ -361,12 +368,14 @@ internal static class Program
             }
 
             var name = resource[PayloadPrefix.Length..];
+            var compressed = name.EndsWith(CompressedSuffix, StringComparison.OrdinalIgnoreCase);
 
             // tools\Xlide.Payload.Pack compresses the payload before it is embedded, because most of
             // it is a language runtime and a runtime binary is about seventy per cent air. An
             // uncompressed entry is still honoured, so a payload staged by hand installs too.
+            // If both exist for the same path, prefer the compressed entry and ignore the duplicate.
             using var buffer = new MemoryStream();
-            if (name.EndsWith(CompressedSuffix, StringComparison.OrdinalIgnoreCase))
+            if (compressed)
             {
                 name = name[..^CompressedSuffix.Length];
                 using var brotli = new BrotliStream(stream, CompressionMode.Decompress);
@@ -377,10 +386,14 @@ internal static class Program
                 stream.CopyTo(buffer);
             }
 
-            files.Add((name.Replace('/', Path.DirectorySeparatorChar), buffer.ToArray()));
+            var relative = name.Replace('/', Path.DirectorySeparatorChar);
+            if (!byPath.TryGetValue(relative, out var existing) || (compressed && !existing.Compressed))
+            {
+                byPath[relative] = (relative, buffer.ToArray(), compressed);
+            }
         }
 
-        return files;
+        return byPath.Values.Select(entry => (entry.Name, entry.Content)).ToList();
     }
 
     /// <summary>
@@ -552,7 +565,7 @@ internal static class Program
         DeleteKeyIfPresent($@"{RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser)}\{ProductIdentity.AddInProgId}");
     }
 
-    private static void WriteUninstallEntry(string target, string uninstaller, int payloadBytes)
+    private static void WriteUninstallEntry(string target, string uninstaller, long payloadBytes)
     {
         using var key = Registry.CurrentUser.CreateSubKey(UninstallKey, writable: true)
             ?? throw new InvalidOperationException("Could not write the uninstall entry.");
@@ -572,7 +585,7 @@ internal static class Program
         key.SetValue("QuietUninstallString", $"\"{uninstaller}\" --uninstall --silent");
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-        key.SetValue("EstimatedSize", Math.Max(1, payloadBytes / 1024), RegistryValueKind.DWord);
+        key.SetValue("EstimatedSize", (int)Math.Clamp(payloadBytes / 1024L, 1L, int.MaxValue), RegistryValueKind.DWord);
     }
 
     private static void DeleteKeyIfPresent(string path)
@@ -653,6 +666,34 @@ internal static class Program
     /// been handed over, in which case this process must exit at once: while it lives its own
     /// image stays mapped, and the copy trying to remove it is refused.
     /// </summary>
+    private static bool IsPathUnder(string filePath, string folderPath)
+    {
+        var fullFile = Path.GetFullPath(filePath);
+        var fullFolder = Path.GetFullPath(folderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        return fullFile.StartsWith(fullFolder, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void CleanupStaleTempInstallers()
+    {
+        var self = Environment.ProcessPath;
+        try
+        {
+            foreach (var candidate in Directory.EnumerateFiles(Path.GetTempPath(), "xlide-setup-*.exe"))
+            {
+                if (self is not null && string.Equals(Path.GetFullPath(candidate), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                TryDeleteFile(candidate);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     private static bool RelaunchFromTemp(bool silent, bool keepData)
     {
         var self = Environment.ProcessPath;
@@ -661,20 +702,31 @@ internal static class Program
         // lives. Both are removed by an uninstall, so running from inside either one means this
         // process is standing on something it is about to delete.
         if (self is null ||
-            !(self.StartsWith(DefaultInstallFolder(), StringComparison.OrdinalIgnoreCase) ||
-              self.StartsWith(DataFolder(), StringComparison.OrdinalIgnoreCase)))
+            !(IsPathUnder(self, DefaultInstallFolder()) ||
+              IsPathUnder(self, DataFolder())))
         {
             return false;
         }
 
-        var staged = Path.Combine(Path.GetTempPath(), $"xlide-setup-{Environment.ProcessId}.exe");
-        File.Copy(self, staged, overwrite: true);
+        // Reuse one predictable temp path when free so repeated uninstalls do not accumulate
+        // per-PID installer copies in %TEMP%.
+        var staged = Path.Combine(Path.GetTempPath(), "xlide-setup-uninstall.exe");
+        try
+        {
+            File.Copy(self, staged, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            staged = Path.Combine(Path.GetTempPath(), $"xlide-setup-{Environment.ProcessId}.exe");
+            File.Copy(self, staged, overwrite: true);
+        }
 
         var arguments = "--uninstall --relaunched"
             + (silent ? " --silent" : string.Empty)
-            + (keepData ? " --keep-data" : string.Empty);
+            + (keepData ? " --keep-data" : string.Empty)
+            + (_closeHosts ? " --close-hosts" : string.Empty);
 
-        Process.Start(new ProcessStartInfo(staged, arguments) { UseShellExecute = false });
+        using var child = Process.Start(new ProcessStartInfo(staged, arguments) { UseShellExecute = false });
         return true;
     }
 
@@ -817,6 +869,109 @@ internal static class Program
     /// an install started from the installed copy cannot delete itself, and that file is replaced
     /// by a fresh copy at the end of the install anyway.
     /// </summary>
+    private static void WritePayloadFiles(string folder, List<(string Name, byte[] Content)> payload, bool silent)
+    {
+        foreach (var (name, content) in payload)
+        {
+            var destination = Path.Combine(folder, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.WriteAllBytes(destination, content);
+            Report(silent, $"  {name} ({content.Length / 1024.0:N0} KB)");
+        }
+    }
+
+    private static void InstallWithStaging(string target, List<(string Name, byte[] Content)> payload, bool silent)
+    {
+        var parent = Path.GetDirectoryName(target)
+            ?? throw new InvalidOperationException($"Invalid installation folder {target}.");
+        Directory.CreateDirectory(parent);
+
+        var staged = Path.Combine(parent, $"xlide.new-{Environment.ProcessId}");
+        var backup = Path.Combine(parent, $"xlide.old-{Environment.ProcessId}");
+        if (Directory.Exists(staged))
+        {
+            TryDeleteDirectory(staged);
+        }
+
+        if (Directory.Exists(backup))
+        {
+            TryDeleteDirectory(backup);
+        }
+
+        var movedPrevious = false;
+        var movedNew = false;
+        try
+        {
+            Directory.CreateDirectory(staged);
+            WritePayloadFiles(staged, payload, silent);
+
+            if (Directory.Exists(target))
+            {
+                // Directory.Move on the same volume fails cleanly without deleting any files if a
+                // DLL or executable inside target is still mapped or locked by another process.
+                if (!TryMoveDirectoryWithRetry(target, backup, out var moveError))
+                {
+                    throw new InvalidOperationException(
+                        $"{target} has files in use and could not be replaced. Close whatever is using it and run this again.",
+                        moveError);
+                }
+
+                movedPrevious = true;
+            }
+
+            Directory.Move(staged, target);
+            movedNew = true;
+        }
+        catch
+        {
+            if (movedPrevious && !movedNew && !Directory.Exists(target) && Directory.Exists(backup))
+            {
+                try
+                {
+                    Directory.Move(backup, target);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            if (Directory.Exists(staged))
+            {
+                TryDeleteDirectory(staged);
+            }
+
+            throw;
+        }
+
+        if (movedPrevious && Directory.Exists(backup))
+        {
+            TryDeleteDirectory(backup);
+        }
+    }
+
+    private static bool TryMoveDirectoryWithRetry(string source, string destination, out Exception? error)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(source, destination);
+                error = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 20)
+                {
+                    error = ex;
+                    return false;
+                }
+
+                Thread.Sleep(200);
+            }
+        }
+    }
+
     private static void ClearPreviousInstall(string target, bool silent)
     {
         if (!Directory.Exists(target))

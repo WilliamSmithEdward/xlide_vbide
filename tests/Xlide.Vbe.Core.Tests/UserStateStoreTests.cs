@@ -131,6 +131,21 @@ public sealed class UserStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void EmptyDocumentRecoversOnWriteAndMalformedReadValueReturnsNull()
+    {
+        var store = new UserStateStore(_temporary);
+        Directory.CreateDirectory(store.Root);
+        File.WriteAllText(store.PathFor(UserStateStore.UiFile), "   ");
+        Assert.Null(store.ReadValue(UserStateStore.UiFile, "paneLayout"));
+        store.WriteValue(UserStateStore.UiFile, "paneLayout", "{\"dock\":\"left\"}");
+        using var saved = JsonDocument.Parse(store.ReadValue(UserStateStore.UiFile, "paneLayout")!);
+        Assert.Equal("left", saved.RootElement.GetProperty("dock").GetString());
+
+        File.WriteAllText(store.PathFor(UserStateStore.SettingsFile), "{broken");
+        Assert.Null(store.ReadValue(UserStateStore.SettingsFile, "theme"));
+    }
+
+    [Fact]
     public void WindowBoundsFitTheAvailableMonitorWithoutLosingMaximizedState()
     {
         var geometry = new WindowGeometry(-2000, -1000, 3000, 2000, true);
