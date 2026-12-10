@@ -39,10 +39,10 @@ public sealed record Annotation(AnnotationKind Kind, int Line, string? Argument,
     /// <summary>The spelling this product writes for it.</summary>
     public string Canonical => Kind switch
     {
-        AnnotationKind.ModuleDescription => $"'@ModuleDescription(\"{Argument}\")",
-        AnnotationKind.Description => $"'@Description(\"{Argument}\")",
-        AnnotationKind.ExcelHotkey => $"'@ExcelHotkey(\"{Argument}\")",
-        AnnotationKind.VariableDescription => $"'@VariableDescription(\"{Argument}\")",
+        AnnotationKind.ModuleDescription => $"'@ModuleDescription({ModuleAttributes.Literal(Argument ?? string.Empty)})",
+        AnnotationKind.Description => $"'@Description({ModuleAttributes.Literal(Argument ?? string.Empty)})",
+        AnnotationKind.ExcelHotkey => $"'@ExcelHotkey({ModuleAttributes.Literal(Argument ?? string.Empty)})",
+        AnnotationKind.VariableDescription => $"'@VariableDescription({ModuleAttributes.Literal(Argument ?? string.Empty)})",
         _ => $"'@{Kind}",
     };
 }

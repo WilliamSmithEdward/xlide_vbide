@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Xlide.Vbe.Core.Vba;
@@ -96,7 +97,10 @@ public static class ModuleAttributes
                     members[owner] = Member(owner) with { Description = StringValue(value) };
                     break;
                 case "VB_USERMEMID":
-                    members[owner] = Member(owner) with { UserMemId = int.TryParse(value, out var id) ? id : null };
+                    members[owner] = Member(owner) with
+                    {
+                        UserMemId = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null,
+                    };
                     break;
                 case "VB_PROCDATA.VB_INVOKE_FUNC":
                     members[owner] = Member(owner) with { Hotkey = HotkeyOf(StringValue(value)) };

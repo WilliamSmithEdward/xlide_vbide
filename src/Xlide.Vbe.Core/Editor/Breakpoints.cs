@@ -141,6 +141,11 @@ public static class Breakpoints
             if (StartsWithWord(code, modifier))
             {
                 var rest = code[modifier.Length..].TrimStart();
+                if (modifier is "Public" or "Private" or "Friend" && StartsWithWord(rest, "Static"))
+                {
+                    rest = rest[6..].TrimStart();
+                }
+
                 return StartsWithWord(rest, "Sub", "Function", "Property");
             }
         }
