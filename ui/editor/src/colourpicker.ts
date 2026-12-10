@@ -131,6 +131,8 @@ export function closeColourPicker(): void {
   }
   document.removeEventListener("pointerdown", onPointerDown, true);
   document.removeEventListener("keydown", onKeyDown, true);
+  window.removeEventListener("blur", closeColourPicker);
+  window.removeEventListener("resize", closeColourPicker);
   afterClose?.();
 }
 
@@ -164,8 +166,9 @@ export function openColourPicker(options: {
 }): void {
   // Measured BEFORE the close below: closing an earlier picker flushes any deferred panel
   // republish, which rebuilds the rows and detaches this anchor - a rect read after that is
-  // all zeros and the picker lands in the corner. The replacement row keeps this geometry.
+  // all zeros and the picker lands in the corner. Capture returnTo before closeColourPicker too.
   const box = options.anchor.getBoundingClientRect();
+  const returnTo = options.anchor.parentElement?.querySelector<HTMLElement>("input") ?? null;
 
   closeColourPicker();
 
@@ -197,6 +200,9 @@ export function openColourPicker(options: {
     }
 
     cell.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
       event.preventDefault();
       choose(colour);
     });
@@ -243,6 +249,9 @@ export function openColourPicker(options: {
 
     row.append(chip, label, resolved);
     row.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
       event.preventDefault();
       choose(colour.name);
     });
@@ -289,10 +298,12 @@ export function openColourPicker(options: {
 
   open = {
     root, property: options.property, value: options.value, choose: options.onPick,
-    returnTo: options.anchor.parentElement?.querySelector<HTMLElement>("input") ?? null,
+    returnTo,
   };
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("blur", closeColourPicker);
+  window.addEventListener("resize", closeColourPicker);
 
   // Opened from the keyboard, the grid takes focus at whatever is currently set, so the arrows
   // start where the eye already is. Opened by a click, focus stays with the hand.

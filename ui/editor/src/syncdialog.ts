@@ -708,6 +708,17 @@ export function openSyncDialog(
     }
   }
 
+  function setApplyingControls(locked: boolean): void {
+    exportButton.disabled = locked;
+    importButton.disabled = locked;
+    projectSelect.disabled = locked;
+    folderInput.disabled = locked;
+    browse.disabled = locked;
+    modeSelect.disabled = locked;
+    selectAll.disabled = locked;
+    selectNone.disabled = locked;
+  }
+
   async function refresh(): Promise<void> {
     drawDirection();
 
@@ -726,17 +737,23 @@ export function openSyncDialog(
     }
 
     busy = true;
+    wanted = false;
     apply.disabled = true;
     say("Working out what would change...");
 
-    const answer = await request({
-      direction,
-      ...(project ? { project } : {}),
-      ...(folder ? { folder } : {}),
-      mode: modeSelect.value,
-    });
-
-    busy = false;
+    let answer: Record<string, unknown>;
+    try {
+      answer = await request({
+        direction,
+        ...(project ? { project } : {}),
+        ...(folder ? { folder } : {}),
+        mode: modeSelect.value,
+      });
+    } catch (error) {
+      answer = { error: error instanceof Error ? error.message : String(error) };
+    } finally {
+      busy = false;
+    }
 
     // AN ANSWER TO A QUESTION THAT HAS SINCE CHANGED IS NOT APPLIED. It names the folder it was
     // planned against, and adopting that put the old project's folder back in the box after a
@@ -791,14 +808,32 @@ export function openSyncDialog(
   }
 
   async function chooseFolder(): Promise<void> {
+    if (busy) {
+      return;
+    }
+    const askedProject = project;
+    const previousStatus = status.textContent ?? "";
+    const previousTone = (status.dataset.tone as "" | "error" | "good" | undefined) ?? "";
     say("Waiting for a folder...");
-    const answer = await request({ action: "browse", direction, ...(folder ? { folder } : {}) });
+    let answer: Record<string, unknown>;
+    try {
+      answer = await request({ action: "browse", direction, ...(folder ? { folder } : {}) });
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+      return;
+    }
+
+    if (project !== askedProject) {
+      return;
+    }
+
     if (typeof answer.folder === "string" && answer.folder.length > 0) {
       folder = answer.folder;
       folderInput.value = folder;
+      await refresh();
+    } else if (status.textContent === "Waiting for a folder...") {
+      say(previousStatus, previousTone);
     }
-
-    await refresh();
   }
 
   async function applyPlan(): Promise<void> {
@@ -808,20 +843,32 @@ export function openSyncDialog(
 
     busy = true;
     apply.disabled = true;
+    setApplyingControls(true);
     say(direction === "export" ? "Writing the folder..." : "Writing the project...");
 
-    const answer = await request(
-      // The SAME project the plan above was read for. Without it the apply resolved itself
-      // all over again, so a plan drawn for one project could be carried out against another.
-      { action: "apply", direction, ...(project ? { project } : {}), folder, mode: modeSelect.value },
-      [...ticked].join("\n"),
-    );
-
-    busy = false;
+    let answer: Record<string, unknown>;
+    try {
+      answer = await request(
+        // The SAME project the plan above was read for. Without it the apply resolved itself
+        // all over again, so a plan drawn for one project could be carried out against another.
+        { action: "apply", direction, ...(project ? { project } : {}), folder, mode: modeSelect.value },
+        [...ticked].join("\n"),
+      );
+    } catch (error) {
+      answer = { error: error instanceof Error ? error.message : String(error) };
+    } finally {
+      busy = false;
+      setApplyingControls(false);
+    }
 
     if (typeof answer.error === "string") {
+      if (wanted) {
+        wanted = false;
+        await refresh();
+      } else {
+        apply.disabled = ticked.size === 0;
+      }
       say(answer.error, "error");
-      apply.disabled = false;
       return;
     }
 
@@ -830,6 +877,7 @@ export function openSyncDialog(
 
     // Straight back to a fresh plan, which is the honest confirmation: everything that was applied
     // now reads as "same", and anything that did not is still sitting there saying so.
+    wanted = false;
     await refresh();
     say(failed.length > 0 ? `${summary}: ${failed.join("; ")}` : summary, failed.length > 0 ? "error" : "good");
   }

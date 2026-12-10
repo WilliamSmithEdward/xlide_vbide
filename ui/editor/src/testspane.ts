@@ -222,6 +222,9 @@ export class TestsPane {
       // pairing - the same churn that broke the canvas double-click. The down always fires
       // on the pressed node, whatever happens to the DOM after it.
       const press = (event: MouseEvent): void => {
+        if (event.button !== 0) {
+          return;
+        }
         event.preventDefault();
         if (event.ctrlKey || event.metaKey) {
           // SOLO: only this group shows - and soloing the solo brings everything back.
@@ -474,7 +477,7 @@ export class TestsPane {
           : `The XlideAssert in ${wheres} is older than this product's; update it to run tests.`;
       this.install.classList.remove("tests-install-ok");
       this.install.classList.add("tests-install-needed");
-      this.install.disabled = false;
+      this.install.disabled = state.running;
     }
 
     // What the filters leave on screen, decided here because two things below answer to it:
@@ -516,23 +519,11 @@ export class TestsPane {
       : `No filter is on, so this runs all ${showing} in view`;
 
     // Every row is new after this, so the control the keyboard was on is gone: Run pressed by
-    // key on one test left the focus on the page, and the next Tab started from the top. It is
-    // given back to the same control of the same test once the rows are drawn.
+    // key on one test left the focus on the page, and the next Tab started from the top. Capture
+    // the key before teardown and restore synchronously after replaceChildren only when focus fell
+    // to body/null (never via queueMicrotask, which can steal focus back from Monaco).
     const at = document.activeElement;
     const focused = at instanceof HTMLElement && this.list.contains(at) ? focusKeyOf(at) : null;
-    if (focused !== null) {
-      queueMicrotask(() => {
-        if (this.list.contains(document.activeElement)) {
-          return;
-        }
-        for (const one of this.list.querySelectorAll<HTMLElement>("button")) {
-          if (focusKeyOf(one) === focused) {
-            one.focus({ preventScroll: true });
-            return;
-          }
-        }
-      });
-    }
 
     const scrollTop = this.list.scrollTop;
     if (state.rows.length === 0) {
@@ -633,6 +624,15 @@ export class TestsPane {
     if (scrollTop !== 0) {
       this.list.scrollTop = scrollTop;
     }
+
+    if (focused !== null && (document.activeElement === document.body || document.activeElement === null)) {
+      for (const one of this.list.querySelectorAll<HTMLElement>("button")) {
+        if (focusKeyOf(one) === focused) {
+          one.focus({ preventScroll: true });
+          break;
+        }
+      }
+    }
   }
 
   private renderRow(row: TestRow): HTMLElement {
@@ -716,14 +716,16 @@ export class TestsPane {
 
     line.append(glyph, name, meta, time, run, debug);
 
-    if (row.message) {
+    if (row.message || row.output.length > 0) {
       const holder = document.createElement("div");
       holder.className = `tests-row-block ${shape.className}`;
       holder.appendChild(line);
-      const message = document.createElement("div");
-      message.className = "tests-message";
-      message.textContent = row.message;
-      holder.appendChild(message);
+      if (row.message) {
+        const message = document.createElement("div");
+        message.className = "tests-message";
+        message.textContent = row.message;
+        holder.appendChild(message);
+      }
       for (const said of row.output) {
         const output = document.createElement("div");
         output.className = "tests-output";

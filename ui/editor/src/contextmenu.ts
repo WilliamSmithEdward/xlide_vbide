@@ -113,7 +113,10 @@ export function showContextMenu(
     row.appendChild(caption);
 
     row.addEventListener("pointerenter", () => setHighlight(menu, Number(row.dataset.i)));
-    row.addEventListener("pointerup", () => {
+    row.addEventListener("pointerup", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
       if (enabled) {
         closeContextMenu();
         item.run?.();
@@ -167,9 +170,13 @@ export function showContextMenu(
 
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKeyDown, true);
+  window.addEventListener("blur", closeContextMenu);
+  window.addEventListener("resize", closeContextMenu);
   closeListeners = () => {
     document.removeEventListener("pointerdown", onPointerDown, true);
     document.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("blur", closeContextMenu);
+    window.removeEventListener("resize", closeContextMenu);
   };
 }
 

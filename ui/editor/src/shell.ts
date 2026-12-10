@@ -336,13 +336,19 @@ export class Shell {
       },
     });
 
-    this.propertiesList = root.querySelector("#properties-list") as HTMLElement;
-    this.propertiesList.addEventListener("scroll", () => {
-      closeColourPicker();
+    const closeOptionLists = (): void => {
       for (const close of this.optionListClosers) {
         close();
       }
+    };
+
+    this.propertiesList = root.querySelector("#properties-list") as HTMLElement;
+    this.propertiesList.addEventListener("scroll", () => {
+      closeColourPicker();
+      closeOptionLists();
     }, { passive: true });
+    window.addEventListener("blur", closeOptionLists);
+    window.addEventListener("resize", closeOptionLists);
 
     // The republish a colour picker held back paints the moment the picker closes - by a
     // pick, an Escape, a click outside, or the scroll underneath - so the panel never shows
@@ -583,6 +589,9 @@ export class Shell {
     });
 
     this.panelList.addEventListener("keydown", (event) => {
+      if (event.target instanceof HTMLButtonElement) {
+        return;
+      }
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         this.goTo(document.activeElement as HTMLElement | null);
@@ -1002,6 +1011,9 @@ export class Shell {
         }
 
         choice.addEventListener("pointerdown", (event) => {
+          if (event.button !== 0) {
+            return;
+          }
           // Before the field's blur, or the commit races the click.
           event.preventDefault();
           input.value = option;
@@ -1059,6 +1071,9 @@ export class Shell {
     };
 
     caret.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
       event.preventDefault();
       if (list.hidden) {
         input.focus();
@@ -1227,9 +1242,11 @@ export class Shell {
       return;
     }
 
-    // Remembered as sent, so blurring after Enter does not send the same edit twice. The host
-    // answers with the real state either way, which also corrects a refused edit.
+    // Remembered as sent, so blurring after Enter does not send the same edit twice. Clear
+    // propertiesKey so when the host refuses or normalizes the edit back to its previous value,
+    // the next setProperties echo still repaints the real value instead of skipping DOM updates.
     property.value = input.value;
+    this.propertiesKey = "";
     this.handlers.editProperty(this.propertiesComponent, property.name, input.value);
   }
 
@@ -1539,6 +1556,7 @@ export class Shell {
     }
 
     row.value = value;
+    this.propertiesKey = "";
     this.handlers.editProperty(this.propertiesComponent, row.name, value);
     this.renderProperties();
     return true;
