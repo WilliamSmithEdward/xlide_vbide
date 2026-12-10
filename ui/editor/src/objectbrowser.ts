@@ -300,6 +300,9 @@ export function bootObjectBrowserPage(): void {
 
   const typesOf = new Map<string, ObType[]>();
   const membersOf = new Map<string, ObMember[]>();
+  const memberKey = (libraryName: string, typeName: string): string => `${libraryName}\0${typeName}`;
+  const MAX_ALL_MEMBERS = 500;
+  const MAX_CONCURRENT_LOADS = 6;
 
   const query = (): string => search.value.trim().toLowerCase();
 
@@ -326,11 +329,16 @@ export function bootObjectBrowserPage(): void {
     const spanTypes = wanted.length > 0 && mode === "all";
     const fragment = document.createDocumentFragment();
     let shown = 0;
+    let truncated = false;
 
     if (scope) {
       const library = scope;
       const types = typesOf.get(library.name) ?? [];
       for (const type of types) {
+        if (spanTypes && shown >= MAX_ALL_MEMBERS) {
+          truncated = true;
+          break;
+        }
         if (!spanTypes && type.name !== selectedType) {
           continue;
         }
@@ -340,7 +348,7 @@ export function bootObjectBrowserPage(): void {
         // Two characters before loading, or a lone letter fans out across the library.
         const pullWhole = spanTypes && wanted.length >= 2 && type.name.toLowerCase().includes(wanted);
 
-        const held = membersOf.get(`${library.name} ${type.name}`);
+        const held = membersOf.get(memberKey(library.name, type.name));
         if (!held) {
           if (pullWhole) {
             loadMembers(type.name);
@@ -353,6 +361,11 @@ export function bootObjectBrowserPage(): void {
         for (const member of held) {
           if (filterMembers && !pullWhole && !member.name.toLowerCase().includes(wanted)) {
             continue;
+          }
+
+          if (spanTypes && shown >= MAX_ALL_MEMBERS) {
+            truncated = true;
+            break;
           }
 
           shown++;
@@ -404,6 +417,13 @@ export function bootObjectBrowserPage(): void {
       }
     }
 
+    if (truncated) {
+      const more = document.createElement("div");
+      more.className = "objbrowser-empty";
+      more.textContent = `Showing the first ${MAX_ALL_MEMBERS} matching members; refine your search to see more.`;
+      fragment.appendChild(more);
+    }
+
     if (shown === 0) {
       const empty = document.createElement("div");
       empty.className = "objbrowser-empty";
@@ -420,38 +440,81 @@ export function bootObjectBrowserPage(): void {
 
   // --- types pane ----------------------------------------------------------------------
 
-  /** Requests in flight, so a re-render mid-flight does not ask twice. */
+  /** Requests in flight or queued, so a re-render mid-flight does not ask twice. */
   const loadingMembers = new Set<string>();
+  let activeLoads = 0;
+  let loadGeneration = 0;
+  const pendingLoads: { library: ObLibrary; typeName: string; key: string; generation: number }[] = [];
 
-  const loadMembers = (typeName: string): void => {
+  let repaintFrame = 0;
+  const scheduleRepaint = (): void => {
+    if (repaintFrame !== 0) {
+      return;
+    }
+    repaintFrame = window.requestAnimationFrame(() => {
+      repaintFrame = 0;
+      renderTypes();
+      renderMembers();
+    });
+  };
+
+  const cancelQueuedLoads = (): void => {
+    loadGeneration++;
+    for (const queued of pendingLoads) {
+      loadingMembers.delete(queued.key);
+    }
+    pendingLoads.length = 0;
+  };
+
+  const pumpMemberLoads = (): void => {
+    while (activeLoads < MAX_CONCURRENT_LOADS && pendingLoads.length > 0) {
+      const next = pendingLoads.shift()!;
+      if (next.generation !== loadGeneration || scope !== next.library || membersOf.has(next.key)) {
+        loadingMembers.delete(next.key);
+        continue;
+      }
+
+      activeLoads++;
+      void host.members(next.library.name, next.typeName).then((rows) => {
+        loadingMembers.delete(next.key);
+        if (rows) {
+          membersOf.set(next.key, [...rows].sort(byName));
+          if (scope === next.library) {
+            scheduleRepaint();
+          }
+        }
+      }).catch(() => {
+        loadingMembers.delete(next.key);
+      }).finally(() => {
+        activeLoads--;
+        pumpMemberLoads();
+      });
+    }
+  };
+
+  const loadMembers = (typeName: string, priority = false): void => {
     if (!scope) {
       return;
     }
 
-    const key = `${scope.name} ${typeName}`;
+    const key = memberKey(scope.name, typeName);
     if (membersOf.has(key) || loadingMembers.has(key)) {
       return;
     }
 
     loadingMembers.add(key);
-    const library = scope;
-    void host.members(library.name, typeName).then((rows) => {
-      loadingMembers.delete(key);
-      if (rows) {
-        membersOf.set(key, [...rows].sort(byName));
-
-        // Only repaint if the user is still viewing the same library scope.
-        if (scope === library) {
-          renderTypes();
-          renderMembers();
-        }
-      }
-    });
+    const task = { library: scope, typeName, key, generation: loadGeneration };
+    if (priority) {
+      pendingLoads.unshift(task);
+    } else {
+      pendingLoads.push(task);
+    }
+    pumpMemberLoads();
   };
 
   const pickType = (name: string): void => {
     selectedType = name;
-    loadMembers(name);
+    loadMembers(name, true);
     renderTypes();
     renderMembers();
   };
@@ -493,7 +556,7 @@ export function bootObjectBrowserPage(): void {
           continue;
         }
 
-        const held = membersOf.get(`${scope.name} ${type.name}`);
+        const held = membersOf.get(memberKey(scope.name, type.name));
         if (!held || !held.some((member) => member.name.toLowerCase().includes(wanted))) {
           continue;
         }
@@ -541,6 +604,7 @@ export function bootObjectBrowserPage(): void {
   // --- scope switching -----------------------------------------------------------------
 
   const adoptScope = (next: ObLibrary): void => {
+    cancelQueuedLoads();
     scope = next;
     selectedType = null;
     setDetail(next.name, next.description);
@@ -574,12 +638,14 @@ export function bootObjectBrowserPage(): void {
   search.addEventListener("input", () => {
     window.clearTimeout(searchSettled);
     searchSettled = window.setTimeout(() => {
+      cancelQueuedLoads();
       renderTypes();
       renderMembers();
     }, 150);
   });
 
   scopePick.addEventListener("change", () => {
+    cancelQueuedLoads();
     renderTypes();
     renderMembers();
   });
@@ -635,16 +701,18 @@ export function bootObjectBrowserPage(): void {
       const kept = scope?.name ?? null;
       listLibraries(rows);
 
-      // The projects not on screen are forgotten and asked for when they are next chosen.
+      // The projects not on screen and any closed libraries are forgotten and asked for when next chosen.
+      const currentNames = new Set(rows.map((one) => one.name));
       const projects = new Set(rows.filter((one) => one.kind === "project").map((one) => one.name));
       for (const name of [...typesOf.keys()]) {
-        if (name !== kept && (projects.has(name) || !rows.some((one) => one.name === name))) {
+        if (name !== kept && (projects.has(name) || !currentNames.has(name))) {
           typesOf.delete(name);
         }
       }
       for (const key of [...membersOf.keys()]) {
-        const owner = [...projects].find((name) => key.startsWith(`${name} `));
-        if (owner !== undefined && owner !== kept) {
+        const sep = key.indexOf("\0");
+        const owner = sep >= 0 ? key.slice(0, sep) : "";
+        if (owner !== kept && (projects.has(owner) || !currentNames.has(owner))) {
           membersOf.delete(key);
         }
       }
@@ -676,7 +744,7 @@ export function bootObjectBrowserPage(): void {
       }
 
       // The members that were loaded are loaded again, each replaced as its answer lands.
-      const prefix = `${again.name} `;
+      const prefix = `${again.name}\0`;
       const loaded = [...membersOf.keys()].filter((key) => key.startsWith(prefix));
       await Promise.all(loaded.map(async (key) => {
         const typeName = key.slice(prefix.length);
@@ -687,7 +755,7 @@ export function bootObjectBrowserPage(): void {
 
         const members = await host.members(again.name, typeName);
         if (members) {
-          membersOf.set(key, members);
+          membersOf.set(key, [...members].sort(byName));
         }
       }));
 

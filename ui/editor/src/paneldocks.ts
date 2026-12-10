@@ -797,11 +797,14 @@ export class PanelDocks {
         ? root.children[first ? 0 : root.children.length - 1] : root;
       if (adjacent === from) { return; }
     }
-    // Dropping a lone pane onto its own group's compass is the identity, whatever the zone.
-    // A strip drop is NOT: that is a reorder, and a single tab reorders to the same place.
-    if (target.kind === "group") {
+    // Dropping a lone pane onto its own group's compass or tab strip is a no-op:
+    // removing it first would prune the group and collapse a split into its sibling.
+    if (target.kind === "group" || target.kind === "strip") {
       const onto = this.nodeAt(target.side, target.path);
       if (onto === from && from.tabs.length === 1) {
+        if (target.kind === "strip") {
+          this.render();
+        }
         return;
       }
     }

@@ -24,7 +24,7 @@ await build({
   logLevel: "silent",
 });
 
-const { expandReplacement, isValidPattern } = await import(pathToFileURL(compiled).href);
+const { expandReplacement, isValidPattern, positionAfterReplacement } = await import(pathToFileURL(compiled).href);
 
 let failed = 0;
 const check = (name, run) => {
@@ -60,6 +60,13 @@ check("a replacement typed over two lines keeps its lines, whatever the line end
 check("a pattern that does not parse is said to be invalid", () => {
   assert.equal(isValidPattern("Subtotal("), false);
   assert.equal(isValidPattern("Subtotal\\((\\d+)\\)"), true);
+});
+
+check("positionAfterReplacement advances past single-line, empty, and multi-line replacements", () => {
+  assert.deepEqual(positionAfterReplacement(3, 5, "fooBar"), { lineNumber: 3, column: 11 });
+  assert.deepEqual(positionAfterReplacement(3, 5, ""), { lineNumber: 3, column: 5 });
+  assert.deepEqual(positionAfterReplacement(3, 5, "a\nb"), { lineNumber: 4, column: 2 });
+  assert.deepEqual(positionAfterReplacement(3, 5, "a\r\nb\r\n"), { lineNumber: 5, column: 1 });
 });
 
 await rm(scratch, { recursive: true, force: true });

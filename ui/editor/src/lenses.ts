@@ -212,7 +212,8 @@ export class Lenses {
 
     const id = this.deps.idOf(model);
     const askedAt = model.getVersionId();
-    const key = `${id ? docKeyOf(id.module, id.project) : model.uri.toString()}@${askedAt}#${this.epoch}`
+    const askedEpoch = this.epoch;
+    const key = `${id ? docKeyOf(id.module, id.project) : model.uri.toString()}@${askedAt}#${askedEpoch}`
       + `:${planned.line}:${planned.procedure.toLowerCase()}`;
 
     let count = this.counts.get(key);
@@ -221,7 +222,7 @@ export class Lenses {
       count = await this.deps.countReferences(
         model, model.getOffsetAt({ lineNumber: planned.line, column: planned.column }));
 
-      if (model.isDisposed() || model.getVersionId() !== askedAt) {
+      if (model.isDisposed() || model.getVersionId() !== askedAt || this.epoch !== askedEpoch) {
         return lens;
       }
 

@@ -89,7 +89,9 @@ export function refreshOverflowTip(holder: HTMLElement): string | null {
     holder.title = text;
   }
 
-  holder.dataset[OURS] = "";
+  if (!ours) {
+    holder.dataset[OURS] = "";
+  }
   return text;
 }
 
@@ -97,8 +99,14 @@ export function refreshOverflowTip(holder: HTMLElement): string | null {
 export function installOverflowTips(root: Document = document): void {
   root.addEventListener("pointerover", (event) => {
     const holder = ellipsisHolder(event.target instanceof Element ? event.target : null);
-    if (holder !== null) {
-      refreshOverflowTip(holder);
+    if (holder === null) {
+      return;
     }
+    // Moving between descendants inside the same holder cannot change whether it is clipped.
+    // Synthetic pointerover events without relatedTarget still refresh synchronously.
+    if (event.relatedTarget instanceof Node && holder.contains(event.relatedTarget)) {
+      return;
+    }
+    refreshOverflowTip(holder);
   }, { capture: true, passive: true });
 }

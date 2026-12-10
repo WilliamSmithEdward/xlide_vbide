@@ -1535,7 +1535,7 @@ export class Workspace {
         holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
     };
 
-    const end = (): void => {
+    const end = (ended?: Event): void => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
@@ -1544,7 +1544,8 @@ export class Workspace {
       ghost?.remove();
       ghost = null;
 
-      if (!moved) {
+      if (ended?.type === "pointercancel" || !moved) {
+        drop = null;
         return;
       }
 
@@ -1791,7 +1792,7 @@ export class Workspace {
             : []);
       };
 
-      const end = (): void => {
+      const end = (ended?: Event): void => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
         window.removeEventListener("pointercancel", end);
@@ -1800,6 +1801,15 @@ export class Workspace {
         this.clearDropIndicator();
 
         if (!moved) {
+          return;
+        }
+
+        if (ended?.type === "pointercancel") {
+          drop = null;
+          group.redrawTabs();
+          setTimeout(() => {
+            this.dragSuppressesClick = false;
+          }, 0);
           return;
         }
 
