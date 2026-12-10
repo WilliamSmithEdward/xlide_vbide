@@ -478,9 +478,11 @@ export class Dispatcher {
      * Retains the module descriptors directly so repeated hits compare `module.source` by pointer
      * identity instead of allocating concatenated strings for every module on every lookup.
      */
+    private readonly projectNames = new Map<string, string>();
     private readonly symbolsMemo = new Map<string, {
         modules: readonly ModulePayload[];
         conditionalConstants: string | undefined;
+        projectName: string | undefined;
         symbols: ProjectSymbols;
     }>();
 
@@ -756,6 +758,12 @@ export class Dispatcher {
         this.referencedHosts.set(
             params.projectId,
             referencedHostsFor(hostApp(), params.referenceGuids, customLibraries));
+        if (params.projectName) {
+            this.projectNames.set(params.projectId, params.projectName);
+        } else {
+            this.projectNames.delete(params.projectId);
+        }
+
         if (params.referenceNames) {
             this.referencedLibraries.set(params.projectId, { names: params.referenceNames, projectName: params.projectName });
         } else {
@@ -885,6 +893,7 @@ export class Dispatcher {
 
     private closeProject(params: { projectId: string }): null {
         this.generations.delete(params.projectId);
+        this.projectNames.delete(params.projectId);
         this.conditionalConstants.delete(params.projectId);
         this.referencedHosts.delete(params.projectId);
         this.referencedLibraries.delete(params.projectId);
@@ -1130,6 +1139,7 @@ export class Dispatcher {
         return encapsulateFieldFor(params.moduleName, source, params.fieldName, {
             projectClassMembers: context.projectClassMembers,
             hostModel: context.hostModel,
+            projectName: this.projectNames.get(params.projectId),
         });
     }
 
@@ -1178,6 +1188,7 @@ export class Dispatcher {
                     referencedProjectSurfaces: live.referencedProjectSurfaces,
                     referencedLookupOrder: live.referencedLookupOrder,
                     referencedProjectsToken: live.referencedProjectsToken,
+                    projectName: this.projectNames.get(params.projectId),
                     moduleType: params.moduleType,
                     documentType: params.documentType,
                 }),
@@ -1266,6 +1277,7 @@ export class Dispatcher {
     private symbolsFor(projectId: string, moduleName: string, source: string): ProjectSymbols {
         const seeded = this.seededModules.get(projectId) ?? [];
         const conditionalConstants = this.conditionalConstants.get(projectId);
+        const projectName = this.projectNames.get(projectId);
         const wanted = moduleName.toLowerCase();
 
         const modules: ModulePayload[] = seeded.map((module) => ({
@@ -1284,6 +1296,7 @@ export class Dispatcher {
         const memo = this.symbolsMemo.get(projectId);
         if (memo
             && memo.conditionalConstants === conditionalConstants
+            && memo.projectName === projectName
             && memo.modules.length === modules.length
             && memo.modules.every((held, index) => held.moduleName === modules[index]!.moduleName)) {
             const changedIndices: number[] = [];
@@ -1295,15 +1308,15 @@ export class Dispatcher {
             if (changedIndices.length === 0) {
                 return memo.symbols;
             }
-            const updated = updateSymbols(memo.symbols, modules, changedIndices);
+            const updated = updateSymbols(memo.symbols, modules, changedIndices, projectName);
             if (updated !== null) {
-                this.symbolsMemo.set(projectId, { modules, conditionalConstants, symbols: updated });
+                this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols: updated });
                 return updated;
             }
         }
 
-        const symbols = assembleSymbols(modules, conditionalConstants);
-        this.symbolsMemo.set(projectId, { modules, conditionalConstants, symbols });
+        const symbols = assembleSymbols(modules, conditionalConstants, projectName);
+        this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols });
         return symbols;
     }
 
@@ -1808,7 +1821,7 @@ export class Dispatcher {
         const key = liveKey(params.projectId, params.moduleName);
 
         if (params.source !== undefined) {
-            this.liveSources.set(key, params.source);
+            this.liveSources.set(key, this.stableSource(key, params.source));
             return null;
         }
 
@@ -1869,7 +1882,7 @@ export class Dispatcher {
             return null;
         }
 
-        this.liveSources.set(key, updated);
+        this.liveSources.set(key, this.stableSource(key, updated));
         return null;
     }
 

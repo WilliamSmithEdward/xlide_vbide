@@ -186,6 +186,46 @@ check('UDT field emits Property Let with ByRef RHS',
     !udtField.refused && udtField.source.includes('Public Property Let Origin(ByRef RHS As Point)'),
     udtField.refused ?? udtField.source);
 
+// Wave 5 regressions: qualified external types must not be misclassified as local UDTs/enums.
+const qualifiedHostObj = await encapsulate([
+    'Option Explicit', '',
+    'Public Type Range', '    Low As Long', 'End Type',
+    'Public Cell As Excel.Range',
+], 'Cell');
+check('Excel.Range is not misclassified as project UDT Range (emits Property Set with ByVal)',
+    !qualifiedHostObj.refused
+        && qualifiedHostObj.source.includes('Public Property Set Cell(ByVal RHS As Excel.Range)')
+        && qualifiedHostObj.source.includes('Set m_Cell = RHS'),
+    qualifiedHostObj.refused ?? qualifiedHostObj.source);
+
+const qualifiedLocalUdt = await encapsulate([
+    'Option Explicit', '',
+    'Public Type Range', '    Low As Long', 'End Type',
+    'Public Span As Store.Range',
+], 'Span');
+check('module-qualified Store.Range still emits Property Let with ByRef RHS',
+    !qualifiedLocalUdt.refused
+        && qualifiedLocalUdt.source.includes('Public Property Let Span(ByRef RHS As Store.Range)'),
+    qualifiedLocalUdt.refused ?? qualifiedLocalUdt.source);
+
+const qualifiedHostEnum = await encapsulate([
+    'Option Explicit', '',
+    'Public Mode As Excel.XlCalculation',
+], 'Mode');
+check('Excel.XlCalculation emits Property Let',
+    !qualifiedHostEnum.refused
+        && qualifiedHostEnum.source.includes('Public Property Let Mode(ByVal RHS As Excel.XlCalculation)'),
+    qualifiedHostEnum.refused ?? qualifiedHostEnum.source);
+
+const wrongLibEnum = await encapsulate([
+    'Option Explicit', '',
+    'Public Mode As OtherLib.XlCalculation',
+], 'Mode');
+check('OtherLib.XlCalculation is not misclassified as Excel host enum',
+    !wrongLibEnum.refused
+        && wrongLibEnum.source.includes('Public Property Set Mode(ByVal RHS As OtherLib.XlCalculation)'),
+    wrongLibEnum.refused ?? wrongLibEnum.source);
+
 /* ---- and the result analyses ------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

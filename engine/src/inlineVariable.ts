@@ -23,9 +23,15 @@
  */
 
 import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
-import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine } from './refactorUtils';
+import { definitionsFor, lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
+import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine, precededByMemberOp } from './refactorUtils';
 import type { InlineVariableResult, LocationPayload } from './protocol';
+
+/** Zero-arg VBA runtime functions whose value can change across reads or trigger side effects. */
+const IMPURE_RUNTIME_FUNCTIONS = new Set([
+    'command', 'curdir', 'date', 'doevents', 'environ', 'error', 'freefile',
+    'inputbox', 'msgbox', 'now', 'rnd', 'time', 'timer',
+]);
 
 /**
  * An initialiser that can stand anywhere the name stood: a literal, or a single name with an
@@ -59,36 +65,48 @@ export function inlineVariableFor(
         return refuse('There is no name here to inline.');
     }
 
-    if (procedure.params.some((one) => one.name.toLowerCase() === named.toLowerCase())) {
-        return refuse(`'${named}' is a parameter, whose value comes from the caller. Inlining it would mean deciding what every caller passes.`);
+    if (precededByMemberOp(source, named.start)) {
+        return refuse(`'${named.name}' is a member access, not a local variable.`);
     }
 
+    if (procedure.params.some((one) => one.name.toLowerCase() === named.name.toLowerCase())) {
+        return refuse(`'${named.name}' is a parameter, whose value comes from the caller. Inlining it would mean deciding what every caller passes.`);
+    }
+
+    const starts = lineStarts(source);
     let group: VariableGroupNode | undefined;
-    let declared: { name: string; line: number; column: number } | undefined;
+    let declared: { name: string; line: number; column: number; anchor: number; anchorEnd: number } | undefined;
 
     for (const node of flatten(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
         }
 
-        const found = node.declarations.find((one) => one.name.toLowerCase() === named.toLowerCase());
+        const found = node.declarations.find((one) => one.name.toLowerCase() === named.name.toLowerCase());
         if (found?.nameSpan) {
             group = node;
-            const at = toLineColumn(lineStarts(source), found.nameSpan.start);
-            declared = { name: found.name, line: at.line, column: at.column };
+            const at = toLineColumn(starts, found.nameSpan.start);
+            declared = {
+                name: found.name,
+                line: at.line,
+                column: at.column,
+                anchor: found.nameSpan.start,
+                anchorEnd: found.nameSpan.end,
+            };
             break;
         }
     }
 
     if (!group || !declared) {
-        return refuse(`'${named}' is not a local declared in '${procedure.name}'. Only a local can be inlined.`);
+        return refuse(`'${named.name}' is not a local declared in '${procedure.name}'. Only a local can be inlined.`);
     }
 
     if (group.isConst) {
         return refuse(`'${declared.name}' is a Const, which is already a name for a value. Removing it is an edit, not a refactoring.`);
     }
 
-    if (/^static$/i.test(group.modifier ?? '')) {
+    if (/^static$/i.test(group.modifier ?? '')
+        || procedure.modifiers.some((one) => /^static$/i.test(one ?? ''))) {
         return refuse(`'${declared.name}' is Static, so its value persists across calls and cannot be inlined.`);
     }
 
@@ -96,12 +114,28 @@ export function inlineVariableFor(
         return refuse(`'${declared.name}' shares its declaration with other names. Give it a line of its own first.`);
     }
 
-    const starts = lineStarts(source);
     // Built only now: every refusal above is answered from the text alone, and the lightbulb asks
     // about any word under the caret before it knows whether the word is a local.
     const symbols = typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
-    const uses = referencesFor(symbols, moduleName, source, offset, true)
+    const allRefs = referencesFor(symbols, moduleName, source, declared.anchor, true)
         .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase())
+        .filter((one) => {
+            const refOffset = (starts[one.line - 1] as number) + one.column - 1;
+            return refOffset >= procedure.span.start
+                && refOffset < procedure.span.end
+                && !precededByMemberOp(source, refOffset);
+        });
+
+    const caretOnLocal = (offset >= declared.anchor && offset <= declared.anchorEnd)
+        || allRefs.some((one) => {
+            const refOffset = (starts[one.line - 1] as number) + one.column - 1;
+            return offset >= refOffset && offset <= refOffset + one.length;
+        });
+    if (!caretOnLocal) {
+        return refuse(`'${named.name}' here does not refer to the local variable '${declared.name}'.`);
+    }
+
+    const uses = allRefs
         .filter((one) => !(one.line === declared.line && one.column === declared.column))
         .sort((a, b) => a.line - b.line || a.column - b.column);
 
@@ -176,6 +210,28 @@ export function inlineVariableFor(
         }
     }
 
+    // Refuse if any read carries a type-declaration suffix (`s$` -> `"hi"$`).
+    for (const read of reads) {
+        const readEnd = (starts[read.line - 1] as number) + read.column - 1 + read.length;
+        const suffix = source[readEnd];
+        if (suffix !== undefined && ('%&@#$'.includes(suffix)
+            || (suffix === '!' && !/[\p{L}_\[]/u.test(source[readEnd + 1] ?? '')))) {
+            return refuse(`'${declared.name}' is read with a type suffix ('${suffix}'), so inlining '${value}' would produce invalid syntax.`);
+        }
+    }
+
+    // Refuse when a GoTo before the assignment can jump to a label after the assignment, bypassing it.
+    const postLabels = labelsInCode(blankStringsAndComments(source.slice(lineEnd, procedure.span.end)));
+    if (postLabels.size > 0) {
+        const preCode = blankStringsAndComments(source.slice(procedure.span.start, lineStart));
+        for (const match of preCode.matchAll(/\bGoTo\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
+            const target = (match[1] as string).toLowerCase();
+            if (target !== '0' && postLabels.has(target)) {
+                return refuse(`'${declared.name}' can be bypassed by GoTo '${match[1]}', so it cannot be inlined safely.`);
+            }
+        }
+    }
+
     // In VBA `^` binds tighter than unary `-`, so inlining `-2` into `x ^ 2` changes 4 to -4.
     if (value.startsWith('-')) {
         for (const read of reads) {
@@ -198,6 +254,20 @@ export function inlineVariableFor(
     if (!isKeywordLiteral && /^[\p{L}_]/u.test(value)) {
         const rhsOffsetInLine = text.indexOf(value, equals + 1);
         if (rhsOffsetInLine >= 0) {
+            const segments = value.split('.');
+            const lastSeg = (segments[segments.length - 1] as string).toLowerCase();
+            const isImpureRuntime = (segments.length === 1 && IMPURE_RUNTIME_FUNCTIONS.has(lastSeg))
+                || (segments.length === 2 && segments[0]!.toLowerCase() === 'vba' && IMPURE_RUNTIME_FUNCTIONS.has(lastSeg));
+            if (isImpureRuntime) {
+                return refuse(`'${value}' is a function call whose value can change or have side effects across reads, so it cannot be inlined.`);
+            }
+
+            const rhsAbsStart = lineStart + rhsOffsetInLine;
+            const leafAbsStart = rhsAbsStart + value.length - (segments[segments.length - 1] as string).length;
+            if (resolvesToCallable(symbols, moduleName, source, segments, rhsAbsStart, leafAbsStart)) {
+                return refuse(`'${value}' resolves to a Function or Property Get call, so inlining it could repeat side effects or change evaluation count.`);
+            }
+
             const lastRead = reads[reads.length - 1] as LocationPayload;
             let mutationWindowEnd = (starts[lastRead.line - 1] as number) + lastRead.column - 1;
             for (const read of reads) {
@@ -209,8 +279,7 @@ export function inlineVariableFor(
                 }
             }
 
-            const segments = value.split('.');
-            let segPos = lineStart + rhsOffsetInLine;
+            let segPos = rhsAbsStart;
             let memberChainUnresolved = false;
             for (let s = 0; s < segments.length; s += 1) {
                 const segment = segments[s] as string;
@@ -238,7 +307,7 @@ export function inlineVariableFor(
                 const windowCode = blankStringsAndComments(source.slice(lineEnd, mutationWindowEnd));
                 const leaf = segments[segments.length - 1] as string;
                 const writeRe = new RegExp(
-                    `(?:^|[\\r\\n:])[ \\t]*(?:(?:Let|Set)[ \\t]+)?(?:${escaped(value)}|\\.${escaped(leaf)})[ \\t]*=(?!=)`,
+                    `(?:^|[\\r\\n:]|\\bThen(?=[ \\t])|\\bElse(?=[ \\t]))[ \\t]*(?:(?:Let|Set)[ \\t]+)?(?:${escaped(value)}|\\.${escaped(leaf)})[ \\t]*=(?!=)`,
                     'iu',
                 );
                 if (writeRe.test(windowCode)) {
@@ -288,8 +357,8 @@ export function inlineVariableFor(
     };
 }
 
-/** The identifier covering an offset, as the surface's caret lands in the middle of one. */
-function identifierAt(source: string, offset: number): string | null {
+/** The identifier covering an offset, with its span. */
+function identifierAt(source: string, offset: number): { name: string; start: number; end: number } | null {
     const isPart = (at: number): boolean =>
         at >= 0 && at < source.length && /[\p{L}\p{M}\p{N}_]/u.test(source[at] as string);
 
@@ -308,7 +377,63 @@ function identifierAt(source: string, offset: number): string | null {
     }
 
     const word = source.slice(start, end);
-    return /^[\p{L}_]/u.test(word) ? word : null;
+    return /^[\p{L}_]/u.test(word) ? { name: word, start, end } : null;
+}
+
+function labelsInCode(blankedCode: string): Set<string> {
+    const labels = new Set<string>();
+    for (const line of blankedCode.split(/\r\n|\r|\n/)) {
+        const named = /^[ \t]*([\p{L}_][\p{L}\p{M}\p{N}_]*):(?!=)/u.exec(line);
+        if (named) {
+            labels.add((named[1] as string).toLowerCase());
+            continue;
+        }
+        const numeric = /^[ \t]*(\d+)(?::(?!=)|[ \t]+|$)/u.exec(line);
+        if (numeric) {
+            labels.add(numeric[1] as string);
+        }
+    }
+    return labels;
+}
+
+function isCallableKind(kind: string): boolean {
+    return kind === 'function' || kind === 'propertyGet' || kind === 'declare' || kind === 'sub';
+}
+
+function resolvesToCallable(
+    symbols: ProjectSymbols,
+    moduleName: string,
+    source: string,
+    segments: readonly string[],
+    rhsAbsStart: number,
+    leafAbsStart: number,
+): boolean {
+    if (segments.length === 1) {
+        const direct = symbols.project.resolveDefinition(moduleName, segments[0] as string, rhsAbsStart);
+        return direct.some((sym) => isCallableKind(sym.kind));
+    }
+
+    if (segments.length === 2 && symbols.byModule.has(segments[0]!.toLowerCase())) {
+        const qualified = symbols.project.resolveQualifiedDefinition(segments[0] as string, segments[1] as string);
+        if (qualified.some((sym) => isCallableKind(sym.kind))) {
+            return true;
+        }
+    }
+
+    const defs = definitionsFor(symbols, moduleName, source, leafAbsStart);
+    for (const def of defs) {
+        const home = symbols.byModule.get(def.module.toLowerCase());
+        const doc = symbols.project.documentSymbols(def.module);
+        if (!home || !doc?.children) {
+            continue;
+        }
+        const homeStarts = lineStarts(home.source);
+        const defOffset = (homeStarts[def.line - 1] ?? 0) + def.column - 1;
+        if (doc.children.some((child) => isCallableKind(child.kind) && child.nameSpan.start === defOffset)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** A name as a regular expression, so a name with no special characters still matches literally. */

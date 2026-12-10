@@ -44,6 +44,7 @@ export interface RefactoringContext {
     referencedProjectSurfaces?: readonly ReferencedProjectSurface[];
     referencedLookupOrder?: ReferencedLookupOrder;
     referencedProjectsToken?: string;
+    projectName?: string;
     moduleType?: string;
     documentType?: string;
 }
@@ -109,7 +110,11 @@ function refusalOf(
 
         case 'moveToModule': {
             const offset = whole(asked.offset);
-            return offset === null ? missing : moveToModuleOffered(symbolsNow(), moduleName, source, offset);
+            const effectiveModuleType = context?.moduleType
+                ?? seeded.find((one) => one.moduleName.toLowerCase() === moduleName.toLowerCase())?.type;
+            return offset === null
+                ? missing
+                : moveToModuleOffered(symbolsNow, moduleName, source, offset, effectiveModuleType);
         }
 
         case 'extractVariable': {
@@ -153,6 +158,7 @@ function refusalOf(
                 ? missing
                 : encapsulateFieldFor(moduleName, source, fieldName, {
                     hostModel: hostModelOverrideWith(context?.referencedHosts),
+                    projectName: context?.projectName,
                 }).refused ?? null;
         }
 

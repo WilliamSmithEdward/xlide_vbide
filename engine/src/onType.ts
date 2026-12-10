@@ -13,12 +13,10 @@
 import {
     resolveCanonicalCaseEdit,
     resolveCanonicalCaseEdits,
+    tokenizeCached,
     type CanonicalCaseContext,
 } from '../../../xlide_vscode/src/analyzer';
-import {
-    lexerStrippedLine,
-    lexerStrippedLines,
-} from '../../../xlide_vscode/src/analyzer/lexer/strippedLines';
+import { lexerStrippedLine } from '../../../xlide_vscode/src/analyzer/lexer/strippedLines';
 import {
     commentContinuationForLine,
     detectSmartBlockOpener,
@@ -27,6 +25,7 @@ import {
     resolveLoopIteratorSyncEdit,
     smartBlockInsertion,
     withMemberContinuationText,
+    type VbaSmartBlockOpener,
 } from '../../../xlide_vscode/src/vbaSmartEnter';
 import { assembleContext } from './moduleContext';
 import type {
@@ -59,6 +58,9 @@ const DEFAULT_MIRROR_COMMENT_SPACING = true;
 const DEFAULT_INDENT_UNIT = '	';
 const CONTINUE_COMMENT_ON_NEWLINE = true;
 const MIRROR_COMMENT_SPACING = true;
+
+const PROCEDURE_MODIFIERS = '(?:(?:Public|Private|Friend|Global)\\s+(?:Static\\s+)?|Static\\s+(?:(?:Public|Private|Friend|Global)\\s+)?)?';
+const PROCEDURE_OPENER_RE = new RegExp(`^${PROCEDURE_MODIFIERS}(?:Sub|Function|Property)\\b`, 'i');
 
 interface PhysicalLine {
     text: string;
@@ -118,10 +120,7 @@ export function smartEnterFor(params: SmartEnterParams & { source: string }): Sm
         : source.includes('\r\n')
             ? '\r\n'
             : '\n';
-    const openerIndex = lineIndexBefore(source, opener.start);
-    const strippedLines = lexerStrippedLines(source);
-    strippedLines[openerIndex] = lexerStrippedLine(normalized);
-    const closedAhead = isSmartBlockClosedAhead(strippedLines, openerIndex, blockOpener);
+    const closedAhead = isSmartBlockClosedAheadFrom(source, body.start, blockOpener);
 
     const insertion = smartBlockInsertion(normalized, body.text, blockOpener, {
         eol,
@@ -282,4 +281,56 @@ function lineIndexBefore(source: string, offset: number): number {
         line += 1;
     }
     return line;
+}
+
+/**
+ * Strips physical lines lazily forward from `startOffset` until a compatible closer, the next
+ * procedure header, or EOF is reached, avoiding a full-module lex on every Enter keystroke.
+ */
+function isSmartBlockClosedAheadFrom(
+    source: string,
+    startOffset: number,
+    blockOpener: VbaSmartBlockOpener,
+): boolean {
+    let pos = startOffset;
+    let inContinuedComment = false;
+
+    while (pos < source.length) {
+        const nextNl = source.indexOf('\n', pos);
+        const lineEnd = nextNl < 0
+            ? source.length
+            : (nextNl > pos && source[nextNl - 1] === '\r' ? nextNl - 1 : nextNl);
+        const rawLine = source.slice(pos, lineEnd);
+        pos = nextNl < 0 ? source.length : nextNl + 1;
+
+        if (inContinuedComment) {
+            inContinuedComment = /[ \t]_[ \t]*$/.test(rawLine);
+            continue;
+        }
+
+        if (/^[ \t]*$/.test(rawLine)) {
+            continue;
+        }
+
+        const stripped = lexerStrippedLine(rawLine);
+        if (/[ \t]_[ \t]*$/.test(rawLine)) {
+            const tokens = tokenizeCached(rawLine);
+            const last = tokens[tokens.length - 1];
+            inContinuedComment = last?.kind === 'comment' && /[ \t]_[ \t]*$/.test(last.rawText);
+        }
+
+        const trimmed = stripped.trim();
+        if (!trimmed) {
+            continue;
+        }
+
+        if (isSmartBlockClosedAhead([trimmed], -1, blockOpener)) {
+            return true;
+        }
+        if (PROCEDURE_OPENER_RE.test(trimmed)) {
+            return false;
+        }
+    }
+
+    return false;
 }

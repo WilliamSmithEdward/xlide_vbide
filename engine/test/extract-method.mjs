@@ -441,5 +441,108 @@ const keywordName = await extract([
 check('refused: VBA keyword as extracted procedure name',
     /keyword/i.test(String(keywordName.refused)), keywordName.refused);
 
+// Wave 5 regressions
+const crossElse = await extract([
+    'Option Explicit', '', 'Public Sub One(ByVal flag As Boolean)',
+    '    Dim x As Long',
+    '    If flag Then',
+    '        x = 1',
+    '    Else',
+    '        x = 2',
+    '    End If',
+    '    Debug.Print x',
+    'End Sub',
+], 6, 8, 'BadElse');
+check('refused: selection crossing Else branch inside If block',
+    /Else/i.test(String(crossElse.refused)) && !crossElse.source, crossElse.refused);
+
+const crossCase = await extract([
+    'Option Explicit', '', 'Public Sub One(ByVal k As Long)',
+    '    Dim x As Long',
+    '    Select Case k',
+    '        Case 1',
+    '            x = 1',
+    '        Case 2',
+    '            x = 2',
+    '    End Select',
+    '    Debug.Print x',
+    'End Sub',
+], 7, 9, 'BadCase');
+check('refused: selection crossing Case arm inside Select Case block',
+    /Case/i.test(String(crossCase.refused)) && !crossCase.source, crossCase.refused);
+
+const loopCarried = await extract([
+    'Option Explicit', '', 'Public Sub Tally()',
+    '    Dim i As Long',
+    '    Dim total As Long',
+    '    For i = 1 To 5',
+    '        If i Mod 2 = 0 Then',
+    '            total = 10',
+    '        End If',
+    '    Next i',
+    '    Debug.Print total',
+    'End Sub',
+], 7, 9, 'StepTally');
+check('loop-carried local written conditionally inside a For loop goes ByRef, not Function result',
+    !loopCarried.refused
+        && loopCarried.signature === 'Private Sub StepTally(ByVal i As Long, ByRef total As Long)',
+    loopCarried.refused ?? loopCarried.signature);
+
+const withBang = await extract([
+    'Option Explicit', '', 'Public Sub One(ByVal rs As Object)',
+    '    With rs',
+    '        !OrderTotal = 42',
+    '    End With',
+    'End Sub',
+], 5, 5, 'SetBang');
+check('refused: With bang access !OrderTotal extracted without enclosing With block',
+    /With block/i.test(String(withBang.refused)) && !withBang.source, withBang.refused);
+
+const withBracketed = await extract([
+    'Option Explicit', '', 'Public Sub One(ByVal rs As Object)',
+    '    With rs',
+    '        .[Order Total] = 42',
+    '    End With',
+    'End Sub',
+], 5, 5, 'SetBracketed');
+check('refused: With bracketed access .[Order Total] extracted without enclosing With block',
+    /With block/i.test(String(withBracketed.refused)) && !withBracketed.source, withBracketed.refused);
+
+const numericLineLabel = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    GoTo 100',
+    '100 Debug.Print 2',
+    'End Sub',
+], 5, 5, 'NumLabel');
+check('refused: colonless numeric line number jumped to from outside selection',
+    /jumped to from outside/i.test(String(numericLineLabel.refused)) && !numericLineLabel.source,
+    numericLineLabel.refused);
+
+const orphanReturn = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    GoSub Work',
+    '    Exit Sub',
+    'Work:',
+    '    Debug.Print 1',
+    '    Return',
+    'End Sub',
+], 7, 8, 'BadReturn');
+check('refused: Return extracted without its matching GoSub',
+    /Return/i.test(String(orphanReturn.refused)) && !orphanReturn.source, orphanReturn.refused);
+
+const orphanOnErrorReset = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    On Error GoTo Fail',
+    '    Debug.Print 1',
+    '    On Error GoTo 0',
+    '    Exit Sub',
+    'Fail:',
+    '    Debug.Print 2',
+    'End Sub',
+], 5, 6, 'ClearErr');
+check('refused: On Error GoTo 0 extracted without its matching On Error setup',
+    /On Error GoTo 0/i.test(String(orphanOnErrorReset.refused)) && !orphanOnErrorReset.source,
+    orphanOnErrorReset.refused);
+
 stop();
 done();

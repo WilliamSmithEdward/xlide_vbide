@@ -447,6 +447,218 @@ check('UDT local becomes a ByRef parameter',
     !udtParam.refused && udtParam.modules[0].source.includes('Public Sub Draw(ByRef pt As Point)'),
     udtParam.refused ?? udtParam.modules[0]?.source);
 
+// Wave 5 regressions
+{
+    const mod1 = [
+        'Option Explicit', '',
+        'Public Sub Post()',
+        '    Dim x As Long',
+        '    x = 99',
+        '    Debug.Print Module2.x, x',
+        'End Sub',
+    ].join(CRLF);
+    const mod2 = ['Option Explicit', 'Public x As Long'].join(CRLF);
+    opened += 1;
+    const pid = `p${opened}`;
+    await call('project/open', {
+        projectId: pid, generation: 1, host: 'excel',
+        modules: [
+            { moduleName: 'Source', source: mod1, type: 'standard' },
+            { moduleName: 'Module2', source: mod2, type: 'standard' },
+        ],
+    });
+    const qualCaret = await call('workspace/introduceParameter', {
+        projectId: pid, moduleName: 'Source', source: mod1, moduleType: 'standard',
+        offset: mod1.indexOf('Module2.x') + 'Module2.'.length,
+    });
+    check('refused: caret on qualified member Module2.x when local x exists',
+        typeof qualCaret.refused === 'string' && qualCaret.modules.length === 0, qualCaret.refused);
+}
+
+const continuedCommentCall = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Function Calc(ByVal n As Long) As Long',
+        '    Dim factor As Long',
+        '    factor = 10',
+        '    Calc = n * factor',
+        'End Function', '',
+        'Public Sub Driver()',
+        "    Debug.Print Calc(1 _ ' note )",
+        '    )',
+        'End Sub',
+    ],
+}, 'factor');
+check('refused: parenthesised continued call with comment containing paren is not corrupted',
+    typeof continuedCommentCall.refused === 'string' && continuedCommentCall.modules.length === 0,
+    continuedCommentCall.refused ?? continuedCommentCall.modules[0]?.source);
+
+const zeroArgIndexed = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Function GetItems() As Variant',
+        '    Dim cap As Long',
+        '    cap = 10',
+        '    GetItems = Array(cap, 20)',
+        'End Function', '',
+        'Public Sub Driver()',
+        '    Debug.Print GetItems(1)',
+        'End Sub',
+    ],
+}, 'cap');
+check('zero-arg Function indexed call GetItems(1) becomes GetItems(10)(1)',
+    !zeroArgIndexed.refused
+        && has(zeroArgIndexed.byModule.get('Source'), 'Debug.Print GetItems(10)(1)'),
+    zeroArgIndexed.refused ?? zeroArgIndexed.modules[0]?.source);
+
+const complexCallAndLineNum = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Sub Foo(ByVal a As Long)',
+        '    Dim bonus As Long',
+        '    bonus = 10',
+        '    Debug.Print a + bonus',
+        'End Sub', '',
+        'Public Sub Driver()',
+        '100 Foo 1',
+        'End Sub',
+    ],
+}, 'bonus');
+check('line-numbered statement call 100 Foo 1 appends argument without parens',
+    !complexCallAndLineNum.refused
+        && has(complexCallAndLineNum.byModule.get('Source'), '100 Foo 1, 10'),
+    complexCallAndLineNum.refused ?? complexCallAndLineNum.modules[0]?.source);
+
+{
+    const clsSrc = [
+        'Option Explicit',
+        'Public Rate As Double', '',
+        'Public Sub Ping()',
+        '    Dim n As Long',
+        '    n = 10',
+        '    Debug.Print n, Rate',
+        'End Sub',
+    ].join(CRLF);
+    const callerSrc = [
+        'Option Explicit', '',
+        'Public Sub Driver()',
+        '    Dim arr(1 To 1) As Pricing',
+        '    Set arr(1) = New Pricing',
+        '    Call arr(1).Ping',
+        'End Sub',
+    ].join(CRLF);
+    opened += 1;
+    const pid = `p${opened}`;
+    await call('project/open', {
+        projectId: pid, generation: 1, host: 'excel',
+        modules: [
+            { moduleName: 'Pricing', source: clsSrc, type: 'class' },
+            { moduleName: 'Main', source: callerSrc, type: 'standard' },
+        ],
+    });
+    const complexCall = await call('workspace/introduceParameter', {
+        projectId: pid, moduleName: 'Pricing', source: clsSrc, moduleType: 'class',
+        offset: clsSrc.indexOf('Dim n') + 4,
+    });
+    const mainAfter = (complexCall.modules ?? []).find((m) => m.module === 'Main')?.source ?? '';
+    check('explicit Call with indexed receiver Call arr(1).Ping becomes Call arr(1).Ping(10)',
+        !complexCall.refused && mainAfter.includes('Call arr(1).Ping(10)'),
+        complexCall.refused ?? mainAfter);
+}
+
+{
+    const clsMeSrc = [
+        'Option Explicit',
+        'Public Rate As Double', '',
+        'Public Sub Calc(ByVal amount As Double)',
+        '    Dim factor As Double',
+        '    factor = Me.Rate',
+        '    Debug.Print amount * factor',
+        'End Sub',
+    ].join(CRLF);
+    const clsBareSrc = [
+        'Option Explicit',
+        'Public Rate As Double', '',
+        'Public Sub Calc(ByVal amount As Double)',
+        '    Dim factor As Double',
+        '    factor = Rate',
+        '    Debug.Print amount * factor',
+        'End Sub',
+    ].join(CRLF);
+    const mainSrc = [
+        'Option Explicit', '',
+        'Public Sub Driver()',
+        '    Dim p As Pricing',
+        '    Set p = New Pricing',
+        '    p.Calc 100',
+        'End Sub',
+    ].join(CRLF);
+    opened += 1;
+    const pidMe = `p${opened}`;
+    await call('project/open', {
+        projectId: pidMe, generation: 1, host: 'excel',
+        modules: [
+            { moduleName: 'Pricing', source: clsMeSrc, type: 'class' },
+            { moduleName: 'Main', source: mainSrc, type: 'standard' },
+        ],
+    });
+    const usesMe = await call('workspace/introduceParameter', {
+        projectId: pidMe, moduleName: 'Pricing', source: clsMeSrc, moduleType: 'class',
+        offset: clsMeSrc.indexOf('Dim factor') + 4,
+    });
+    check('refused: hoisting Me.Rate to callers',
+        /Me/i.test(String(usesMe.refused)) && usesMe.modules.length === 0, usesMe.refused);
+
+    opened += 1;
+    const pidBare = `p${opened}`;
+    await call('project/open', {
+        projectId: pidBare, generation: 1, host: 'excel',
+        modules: [
+            { moduleName: 'Pricing', source: clsBareSrc, type: 'class' },
+            { moduleName: 'Main', source: mainSrc, type: 'standard' },
+        ],
+    });
+    const usesInstanceMember = await call('workspace/introduceParameter', {
+        projectId: pidBare, moduleName: 'Pricing', source: clsBareSrc, moduleType: 'class',
+        offset: clsBareSrc.indexOf('Dim factor') + 4,
+    });
+    check('refused: hoisting unqualified class member Rate when external callers exist',
+        /'rate'/i.test(String(usesInstanceMember.refused)) && usesInstanceMember.modules.length === 0,
+        usesInstanceMember.refused);
+}
+
+const withDotAssign = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Sub Post(ByVal obj As Object)',
+        '    Dim rate As Double',
+        '    With obj',
+        '        rate = .Rate',
+        '    End With',
+        '    Debug.Print rate',
+        'End Sub',
+    ],
+}, 'rate');
+check('refused: assignment inside With block using leading dot',
+    typeof withDotAssign.refused === 'string' && withDotAssign.modules.length === 0, withDotAssign.refused);
+
+const privateEnumInit = await introduce({
+    Source: [
+        'Option Explicit',
+        'Private Enum Tone',
+        '    ToneLow = 1',
+        'End Enum', '',
+        'Public Sub Post()',
+        '    Dim t As Long',
+        '    t = ToneLow',
+        '    Debug.Print t',
+        'End Sub',
+    ],
+}, 't');
+check('refused: initialiser referencing Private Enum member',
+    /'tonelow'/i.test(String(privateEnumInit.refused)) && privateEnumInit.modules.length === 0,
+    privateEnumInit.refused);
+
 /* ---- and what it produced analyses ------------------------------------------------------------------ */
 
 console.log('\nthe result is code the analyzer accepts:\n');

@@ -202,6 +202,12 @@ export function extractMethodFor(
 
     /* ---- the four decisions ---------------------------------------------------------------- */
 
+    const lineOf = (offset: number): number => toLineColumn(starts, offset).line;
+    const enclosingLoops = nodes.filter((node) =>
+        (node.kind === 'ForBlock' || node.kind === 'DoBlock' || node.kind === 'WhileBlock')
+        && lineOf(node.span.start) < startLine
+        && lineOf(Math.max(node.span.start, node.span.end - 1)) > endLine);
+
     const inputs: Local[] = [];
     const byRef: Local[] = [];
     const moved: Local[] = [];
@@ -227,17 +233,28 @@ export function extractMethodFor(
             continue;
         }
 
+        // A local declared outside an enclosing loop persists across iterations. Promoting it to a
+        // Function result or moving its Dim into the extracted procedure would reset or clobber its
+        // loop-carried state on subsequent iterations, so pass it ByRef instead.
+        const declaredOutsideLoop = enclosingLoops.some((loop) =>
+            local.isParameter
+            || local.declaredAt === undefined
+            || local.declaredAt.line < lineOf(loop.span.start)
+            || local.declaredAt.line > lineOf(Math.max(loop.span.start, loop.span.end - 1)));
+
         const needsIncomingValue = usage.readsBeforeWriting;
         const carriesValueBack = usage.writesInside && usage.readsAfter;
 
         if (carriesValueBack) {
             // One value comes back as the result; VBA has only the one, so the rest go ByRef.
             // A variable that already holds a value before the selection (used before, or a
-            // parameter) cannot be promoted to a return value, because a conditional write inside
-            // the extracted Function would return a default zero/empty value and clobber the caller.
+            // parameter) or persists across an enclosing loop cannot be promoted to a return
+            // value, because a conditional write inside the extracted Function would return a
+            // default zero/empty value and clobber the caller.
             if (!result
                 && !needsIncomingValue
                 && !usage.usedBefore
+                && !declaredOutsideLoop
                 && !local.isParameter
                 && !local.isArray
                 && VALUE_TYPES.has(local.type.toLowerCase())) {
@@ -253,7 +270,12 @@ export function extractMethodFor(
             continue;
         }
 
-        if (usage.writesInside && !usage.usedAfter && !usage.usedBefore && !local.isParameter && !local.isConst) {
+        if (usage.writesInside
+            && !usage.usedAfter
+            && !usage.usedBefore
+            && !declaredOutsideLoop
+            && !local.isParameter
+            && !local.isConst) {
             // Written here, read nowhere else: the variable belongs to the extracted code. When
             // its declaration is already inside the selection, keep that in-place declaration
             // rather than emitting a duplicate Dim at the top of the new procedure.
@@ -280,7 +302,8 @@ export function extractMethodFor(
     const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
     const parameters = [
         ...inputs.map((local) => {
-            const mustByRef = local.isArray || isUserDefinedTypeName(local.type, module, projectClassMembers);
+            const mustByRef = local.isArray
+                || isUserDefinedTypeName(local.type, module, projectClassMembers, moduleName, symbols.projectName);
             return `${mustByRef ? 'ByRef' : 'ByVal'} ${paramDeclarationOf(local)}`;
         }),
         ...byRef.map((local) => `ByRef ${paramDeclarationOf(local)}`),
@@ -465,6 +488,47 @@ function crossings(
         if ((node as { body?: readonly BodyNode[] }).body && opens !== closes) {
             return `The selection starts inside ${blockName(node.kind)} and ends outside it. Select whole blocks.`;
         }
+
+        // Selecting across an ElseIf/Else branch boundary inside an enclosing If block extracts
+        // uncompilable VBA (`Else without If`).
+        if (node.kind === 'IfBlock' && encloses) {
+            for (const branch of node.branches) {
+                if (branch.branchKind === 'if') {
+                    continue;
+                }
+                const headerFirst = lineOf(branch.headerSpan.start);
+                const headerLast = lineOf(Math.max(branch.headerSpan.start, branch.headerSpan.end - 1));
+                if (headerFirst <= endLine && headerLast >= startLine) {
+                    const arm = branch.branchKind === 'elseif' ? 'ElseIf' : 'Else';
+                    return `The selection crosses an ${arm} branch inside an If block. Select statements inside one branch, or select the whole If block.`;
+                }
+            }
+            for (const child of node.body) {
+                if (child.kind !== 'Statement' || !/^\s*(?:ElseIf|Else\s+If|Else)\b/i.test(child.raw)) {
+                    continue;
+                }
+                const childFirst = lineOf(child.span.start);
+                const childLast = lineOf(Math.max(child.span.start, child.span.end - 1));
+                if (childFirst <= endLine && childLast >= startLine) {
+                    return 'The selection crosses an Else or ElseIf branch inside an If block. Select statements inside one branch, or select the whole If block.';
+                }
+            }
+        }
+
+        // Selecting across a Case arm boundary inside an enclosing Select Case block extracts
+        // uncompilable VBA (`Case without Select Case`).
+        if (node.kind === 'SelectBlock' && encloses) {
+            for (const child of node.body) {
+                if (child.kind !== 'Statement' || !/^\s*Case\b/i.test(child.raw)) {
+                    continue;
+                }
+                const childFirst = lineOf(child.span.start);
+                const childLast = lineOf(Math.max(child.span.start, child.span.end - 1));
+                if (childFirst <= endLine && childLast >= startLine) {
+                    return 'The selection crosses a Case arm inside a Select Case block. Select statements inside one Case arm, or select the whole Select Case block.';
+                }
+            }
+        }
     }
 
     if (/\bExit\s+(Sub|Function|Property)\b/i.test(body)) {
@@ -489,6 +553,16 @@ function crossings(
 
     if (/\bResume\b/i.test(body)) {
         return 'The selection carries Resume, which resumes the procedure that handled the error. Extracting it would move where it resumes to.';
+    }
+
+    if (/(?:^|[\r\n:]|\bThen[ \t]+|\bElse[ \t]+)[ \t]*Return(?![\p{L}\p{M}\p{N}_])/imu.test(body)
+        && !/\bGoSub\b/i.test(body)) {
+        return 'The selection carries Return without a matching GoSub inside it. Select the GoSub and its subroutine together.';
+    }
+
+    const onErrorReset = /\bOn\s+(?:Local\s+)?Error\s+GoTo\s+(?:0|-1)\b/i.exec(body);
+    if (onErrorReset && !/\bOn\s+(?:Local\s+)?Error\b/i.test(body.slice(0, onErrorReset.index))) {
+        return 'The selection resets error handling with On Error GoTo 0 without its matching On Error handler. Select the whole error-handling block.';
     }
 
     // A jump whose landing place is not coming with it, and a landing place jumped to from
@@ -530,21 +604,25 @@ function blockName(kind: string): string {
 }
 
 /**
- * A member access with nothing before the dot, which is what a `With` block's receiver supplies.
- * The dot has to follow the start of an expression rather than a name or a closing bracket, or
- * every `Sheet1.Cells` in the selection would read as one.
+ * A member access with nothing before the dot or bang, which is what a `With` block's receiver
+ * supplies (including `.Prop`, `. Prop`, `.[Order Total]`, `!Field`, and `![Order Total]`).
  */
 function hasLeadingDot(text: string): boolean {
-    return /(^|[\s(,=+\-*/&<>^\\:])\.[\p{L}_]/mu.test(text);
+    return /(^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_\[]/mu.test(text);
 }
 
-/** Line labels: `Fail:` and `10` at the head of a line, the two things a GoTo can name. */
+/** Line labels: `Fail:`, `10:`, and colonless numeric line numbers (`100 Debug.Print 2`) at line start. */
 function labelsOf(text: string): string[] {
     const found: string[] = [];
     for (const line of splitLines(text)) {
-        const match = /^[ \t]*([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+):/u.exec(line);
-        if (match) {
-            found.push(match[1] as string);
+        const named = /^[ \t]*([\p{L}_][\p{L}\p{M}\p{N}_]*):(?!=)/u.exec(line);
+        if (named) {
+            found.push(named[1] as string);
+            continue;
+        }
+        const numeric = /^[ \t]*(\d+)(?::(?!=)|[ \t]+|$)/u.exec(line);
+        if (numeric) {
+            found.push(numeric[1] as string);
         }
     }
     return found;

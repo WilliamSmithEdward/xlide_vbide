@@ -18,7 +18,13 @@
 
 import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine, isUserDefinedTypeName } from './refactorUtils';
+import {
+    applyOffsetEdits,
+    blankStringsAndComments,
+    hasSiblingStatementOnLine,
+    isUserDefinedTypeName,
+    precededByMemberOp,
+} from './refactorUtils';
 import type { IntroduceParameterResult, LocationPayload } from './protocol';
 
 const HOST_EVENT_PREFIXES = new Set([
@@ -48,8 +54,12 @@ export function introduceParameterFor(
         return refuse('There is no name here to make a parameter.');
     }
 
-    if (procedure.params.some((one) => one.name.toLowerCase() === named.toLowerCase())) {
-        return refuse(`'${named}' is already a parameter of '${procedure.name}'.`);
+    if (precededByMemberOp(source, named.start)) {
+        return refuse(`'${named.name}' is a member access, not a local variable.`);
+    }
+
+    if (procedure.params.some((one) => one.name.toLowerCase() === named.name.toLowerCase())) {
+        return refuse(`'${named.name}' is already a parameter of '${procedure.name}'.`);
     }
 
     /* ---- whose signature is this to change ------------------------------------------------------ */
@@ -59,9 +69,9 @@ export function introduceParameterFor(
     // binding first also needed the workbook's symbols, which the lightbulb asks without - and
     // building them after every edit was the dearest part of its question (2026-09-10).
     const starts = lineStarts(source);
-    const group = declarationOf(procedure, named, starts);
+    const group = declarationOf(procedure, named.name, starts);
     if (!group) {
-        return refuse(`'${named}' is not a local declared in '${procedure.name}'. Only a local can become a parameter.`);
+        return refuse(`'${named.name}' is not a local declared in '${procedure.name}'. Only a local can become a parameter.`);
     }
 
     if (group.group.isConst) {
@@ -115,8 +125,25 @@ export function introduceParameterFor(
 
     /* ---- what it is assigned, and whether that can travel --------------------------------------- */
 
-    const uses = referencesFor(symbols, moduleName, source, offset, true)
+    const allRefs = referencesFor(symbols, moduleName, source, group.anchor, true)
         .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase())
+        .filter((one) => {
+            const refOffset = (starts[one.line - 1] as number) + one.column - 1;
+            return refOffset >= procedure.span.start
+                && refOffset < procedure.span.end
+                && !precededByMemberOp(source, refOffset);
+        });
+
+    const caretOnLocal = (offset >= group.anchor && offset <= group.anchorEnd)
+        || allRefs.some((one) => {
+            const refOffset = (starts[one.line - 1] as number) + one.column - 1;
+            return offset >= refOffset && offset <= refOffset + one.length;
+        });
+    if (!caretOnLocal) {
+        return refuse(`'${named.name}' here does not refer to the local variable '${group.declared}'.`);
+    }
+
+    const uses = allRefs
         .filter((one) => !(one.line === group.line && one.column === group.column))
         .sort((a, b) => a.line - b.line || a.column - b.column);
 
@@ -146,15 +173,25 @@ export function introduceParameterFor(
         return refuse(value.refused);
     }
 
+    const blankedValue = blankStringsAndComments(value.text!);
+    if (/(?:^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_\[]/u.test(blankedValue)) {
+        return refuse(`'${group.declared}' is assigned from '${value.text}', which depends on an enclosing With block and is not valid at call sites.`);
+    }
+
     // Everything the value names has to be visible from a call site. A local of this procedure is
     // the case that bites: the expression reads perfectly here and means nothing there.
+    const bareNames = bareNamesIn(value.text!);
+    if (bareNames.has('me')) {
+        return refuse(`'${group.declared}' is assigned from '${value.text}', which uses 'Me' and is not valid at call sites.`);
+    }
+
     const local = new Set<string>([
         ...procedure.params.map((one) => one.name.toLowerCase()),
         ...localNamesOf(procedure),
     ]);
     const privateHere = privateNamesOf(module);
 
-    const stranded = [...namesIn(value.text!)]
+    const stranded = [...bareNames]
         .filter((one) => local.has(one) || privateHere.has(one));
 
     if (stranded.length > 0) {
@@ -168,7 +205,13 @@ export function introduceParameterFor(
     }
 
     const type = group.type;
-    const isUdt = isUserDefinedTypeName(type, module, symbols.project.projectMemberSurfaces(moduleName));
+    const isUdt = isUserDefinedTypeName(
+        type,
+        module,
+        symbols.project.projectMemberSurfaces(moduleName),
+        moduleName,
+        symbols.projectName,
+    );
     const parameter = `${isUdt ? 'ByRef' : 'ByVal'} ${group.declared} As ${type}`;
     const header = headerOf(source, starts, procedure);
     if (header.refused) {
@@ -187,6 +230,23 @@ export function introduceParameterFor(
     const callers = passAtCallSites(symbols, moduleName, source, procedure, value.text!);
     if (callers.refused) {
         return refuse(callers.refused);
+    }
+
+    // An unqualified instance member of a class, form, or document module cannot be hoisted to
+    // external call sites (or qualified non-Me calls) where it would be out of scope.
+    const heldMod = symbols.byModule.get(moduleName.toLowerCase());
+    const modType = (heldMod?.type ?? '').toLowerCase();
+    const isObjectMod = modType === 'class'
+        || modType === 'document'
+        || modType === 'userform'
+        || modType === 'accessform'
+        || modType === 'accessreport';
+    if (isObjectMod && (callers.modules.length > 0 || callers.hasNonMeQualifiedLocalCall)) {
+        const instanceMembers = objectInstanceMembersOf(module, heldMod?.implicitMembers);
+        const unreachableMembers = [...bareNames].filter((one) => instanceMembers.has(one));
+        if (unreachableMembers.length > 0) {
+            return refuse(`'${group.declared}' is assigned from '${value.text}', which uses ${unreachableMembers.slice(0, 3).map((one) => `'${one}'`).join(', ')} on '${moduleName}' - not visible at external call sites.`);
+        }
     }
 
     const declCut = cutLine(source, starts, group.line);
@@ -221,7 +281,7 @@ export function introduceParameterFor(
 
 /** The declaration of one local, with where its name sits and what type it carries. */
 function declarationOf(procedure: ProcedureNode, named: string, starts: readonly number[]):
-    { group: VariableGroupNode; declared: string; type: string; isArray: boolean; isStatic: boolean; fixedLength?: string; line: number; column: number } | null {
+    { group: VariableGroupNode; declared: string; type: string; isArray: boolean; isStatic: boolean; fixedLength?: string; line: number; column: number; anchor: number; anchorEnd: number } | null {
     for (const node of flatten(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
@@ -242,13 +302,15 @@ function declarationOf(procedure: ProcedureNode, named: string, starts: readonly
             fixedLength: found.fixedLength,
             line: at.line,
             column: at.column,
+            anchor: found.nameSpan.start,
+            anchorEnd: found.nameSpan.end,
         };
     }
 
     return null;
 }
 
-/** True when `offset` sits inside a conditional or loop block (or a single-line If branch). */
+/** True when `offset` sits inside a conditional, loop, or With block (or a single-line If branch). */
 function isInsideConditionalOrLoop(body: readonly BodyNode[], offset: number): boolean {
     const visit = (nodes: readonly BodyNode[]): boolean => {
         for (const node of nodes) {
@@ -259,7 +321,8 @@ function isInsideConditionalOrLoop(body: readonly BodyNode[], offset: number): b
                 || node.kind === 'ForBlock'
                 || node.kind === 'DoBlock'
                 || node.kind === 'WhileBlock'
-                || node.kind === 'SelectBlock') {
+                || node.kind === 'SelectBlock'
+                || node.kind === 'WithBlock') {
                 return true;
             }
             if ((node.kind === 'Assignment' || node.kind === 'Call' || node.kind === 'Statement')
@@ -376,9 +439,9 @@ function passAtCallSites(
     source: string,
     procedure: ProcedureNode,
     value: string,
-): { modules: { module: string; source: string }[]; here: { start: number; end: number; text: string }[]; count: number; refused?: string } {
+): { modules: { module: string; source: string }[]; here: { start: number; end: number; text: string }[]; count: number; hasNonMeQualifiedLocalCall: boolean; refused?: string } {
     if (!procedure.nameSpan) {
-        return { modules: [], here: [], count: 0 };
+        return { modules: [], here: [], count: 0, hasNonMeQualifiedLocalCall: false };
     }
 
     const uses = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false);
@@ -393,6 +456,8 @@ function passAtCallSites(
     const modules: { module: string; source: string }[] = [];
     let here: { start: number; end: number; text: string }[] = [];
     let count = 0;
+    let hasNonMeQualifiedLocalCall = false;
+    const existingParamCount = procedure.params.length;
 
     for (const [named, rows] of byModule) {
         const mine = named.toLowerCase() === moduleName.toLowerCase();
@@ -402,6 +467,7 @@ function passAtCallSites(
                 modules: [],
                 here: [],
                 count: 0,
+                hasNonMeQualifiedLocalCall: false,
                 refused: `Could not read caller module '${named}', so call sites cannot be updated safely.`,
             };
         }
@@ -421,12 +487,28 @@ function passAtCallSites(
             const lineStart = starts[row.line - 1] as number;
             const at = lineStart + row.column - 1;
             const lineEnd = row.line < starts.length ? (starts[row.line] as number) : text.length;
-            const edit = callEditFor(text, at, procedure.name.length, lineStart, lineEnd, isValueProc, value);
+            if (mine && precededByMemberOp(text, at)) {
+                const qualBefore = text.slice(lineStart, at).trimEnd();
+                if (!/(?:^|[^\p{L}\p{M}\p{N}_])Me\s*\.$/iu.test(qualBefore)) {
+                    hasNonMeQualifiedLocalCall = true;
+                }
+            }
+            const edit = callEditFor(
+                text,
+                at,
+                procedure.name.length,
+                lineStart,
+                lineEnd,
+                isValueProc,
+                existingParamCount,
+                value,
+            );
             if (!edit) {
                 return {
                     modules: [],
                     here: [],
                     count: 0,
+                    hasNonMeQualifiedLocalCall: false,
                     refused: `Call site at '${named}' line ${row.line} uses named arguments, line continuation, or syntax this cannot rewrite safely.`,
                 };
             }
@@ -449,7 +531,7 @@ function passAtCallSites(
         modules.push({ module: named, source: updated });
     }
 
-    return { modules, here, count };
+    return { modules, here, count, hasNonMeQualifiedLocalCall };
 }
 
 /** Inserts `parameter` at the end of the procedure header's balanced parameter list. */
@@ -506,6 +588,7 @@ function callEditFor(
     lineStart: number,
     lineEnd: number,
     isValueProc: boolean,
+    existingParamCount: number,
     value: string,
 ): { start: number; end: number; text: string } | null {
     let contentEnd = lineEnd;
@@ -520,9 +603,7 @@ function callEditFor(
     }
 
     const before = text.slice(lineStart, at);
-    const beforeNoQualifier = before
-        .replace(/(?:[\p{L}_][\p{L}\p{M}\p{N}_]*\s*\.\s*)+$/u, '')
-        .replace(/(^|[\s:])\.\s*$/u, '$1');
+    const beforeNoQualifier = stripTrailingReceiverChain(before).replace(/^\s*\d+[ \t]+/, '');
     if (/(?:^|[\s:(,])AddressOf\s+$/i.test(beforeNoQualifier)) {
         return null;
     }
@@ -556,6 +637,9 @@ function callEditFor(
             if (inString) {
                 continue;
             }
+            if (ch === "'") {
+                break;
+            }
             if (ch === '(') {
                 depth += 1;
             } else if (ch === ')') {
@@ -575,9 +659,18 @@ function callEditFor(
         }
 
         const inside = text.slice(wsEnd + 1, closeParen);
-        return inside.trim().length === 0
-            ? { start: wsEnd + 1, end: closeParen, text: value }
-            : { start: closeParen, end: closeParen, text: `, ${value}` };
+        if (inside.trim().length === 0) {
+            return { start: wsEnd + 1, end: closeParen, text: value };
+        }
+        // When a 0-parameter Function/PropertyGet is followed by non-empty `(...)` (e.g.
+        // `GetItems(1)` indexing the returned array or default member), the new argument belongs
+        // before the indexing parens: `GetItems(10)(1)`.
+        if (existingParamCount === 0) {
+            return isValueProc && !isExplicitCall
+                ? { start: callEnd, end: callEnd, text: `(${value})` }
+                : null;
+        }
+        return { start: closeParen, end: closeParen, text: `, ${value}` };
     }
 
     // `Call Foo` (0 arguments) and 0-arg Function/PropertyGet in an expression both need
@@ -666,6 +759,89 @@ function localNamesOf(procedure: ProcedureNode): string[] {
     return names;
 }
 
+/**
+ * Strips a trailing receiver chain (`obj.`, `arr(1).`, `Sheets("A").Cells(1, 1).`, or leading `.`)
+ * from `before` so `Call` and statement-start classification see the keyword preceding the call.
+ */
+function stripTrailingReceiverChain(before: string): string {
+    let end = before.length;
+    for (;;) {
+        let probe = end;
+        while (probe > 0 && (before[probe - 1] === ' ' || before[probe - 1] === '\t')) {
+            probe -= 1;
+        }
+        if (probe === 0 || (before[probe - 1] !== '.' && before[probe - 1] !== '!')) {
+            break;
+        }
+        const opPos = probe - 1;
+        probe = opPos;
+        while (probe > 0 && (before[probe - 1] === ' ' || before[probe - 1] === '\t')) {
+            probe -= 1;
+        }
+
+        // Handle balanced parenthesised call/index segment before the dot (`arr(1).`, `GetObj("a").`).
+        while (probe > 0 && before[probe - 1] === ')') {
+            let depth = 0;
+            let inString = false;
+            let open = -1;
+            for (let i = probe - 1; i >= 0; i -= 1) {
+                const ch = before[i] as string;
+                if (ch === '"') {
+                    if (inString && i > 0 && before[i - 1] === '"') {
+                        i -= 1;
+                    } else {
+                        inString = !inString;
+                    }
+                    continue;
+                }
+                if (inString) {
+                    continue;
+                }
+                if (ch === ')') {
+                    depth += 1;
+                } else if (ch === '(') {
+                    depth -= 1;
+                    if (depth === 0) {
+                        open = i;
+                        break;
+                    }
+                }
+            }
+            if (open < 0) {
+                return before.slice(0, end);
+            }
+            probe = open;
+            while (probe > 0 && (before[probe - 1] === ' ' || before[probe - 1] === '\t')) {
+                probe -= 1;
+            }
+        }
+
+        const segEnd = probe;
+        if (probe > 0 && before[probe - 1] === ']') {
+            const openBracket = before.lastIndexOf('[', probe - 1);
+            if (openBracket >= 0) {
+                probe = openBracket;
+            }
+        } else {
+            while (probe > 0 && /[\p{L}\p{M}\p{N}_]/u.test(before[probe - 1] as string)) {
+                probe -= 1;
+            }
+        }
+
+        if (probe === segEnd) {
+            // Bare leading dot/bang (inside With): strip only if preceded by start, space, or ':'.
+            if (opPos === 0 || /[\s:]/.test(before[opPos - 1] as string)) {
+                end = opPos;
+            }
+            break;
+        }
+
+        end = probe;
+    }
+
+    return before.slice(0, end);
+}
+
 /** Every name Private to this module, which a caller elsewhere cannot see either. */
 function privateNamesOf(module: ModuleNode): Set<string> {
     const names = new Set<string>();
@@ -674,9 +850,16 @@ function privateNamesOf(module: ModuleNode): Set<string> {
             for (const one of member.declarations) {
                 names.add(one.name.toLowerCase());
             }
-        }
-
-        if (member.kind === 'Procedure' && member.modifiers.some((one) => /^private$/i.test(one))) {
+        } else if (member.kind === 'Procedure' && member.modifiers.some((one) => /^private$/i.test(one))) {
+            names.add(member.name.toLowerCase());
+        } else if (member.kind === 'Type' && /^private$/i.test(member.visibility ?? '')) {
+            names.add(member.name.toLowerCase());
+        } else if (member.kind === 'Enum' && /^private$/i.test(member.visibility ?? '')) {
+            names.add(member.name.toLowerCase());
+            for (const item of member.members) {
+                names.add(item.name.toLowerCase());
+            }
+        } else if (member.kind === 'Declare' && /^private$/i.test(member.visibility ?? '')) {
             names.add(member.name.toLowerCase());
         }
     }
@@ -684,19 +867,43 @@ function privateNamesOf(module: ModuleNode): Set<string> {
     return names;
 }
 
-/** Every identifier a stretch of code mentions (outside strings and comments), lowercased. */
-function namesIn(text: string): Set<string> {
+/** Instance members of an object module (class/form/document) that cannot be referenced bare outside it. */
+function objectInstanceMembersOf(
+    module: ModuleNode,
+    implicitMembers?: readonly { name: string }[],
+): Set<string> {
+    const names = new Set<string>();
+    for (const member of module.members) {
+        if (member.kind === 'VariableGroup') {
+            for (const one of member.declarations) {
+                names.add(one.name.toLowerCase());
+            }
+        } else if (member.kind === 'Procedure' || member.kind === 'Event') {
+            names.add(member.name.toLowerCase());
+        }
+    }
+    for (const member of implicitMembers ?? []) {
+        names.add(member.name.toLowerCase());
+    }
+    return names;
+}
+
+/** Every bare identifier a stretch of code mentions (outside strings, comments, and member accesses), lowercased. */
+function bareNamesIn(text: string): Set<string> {
     const found = new Set<string>();
     const code = blankStringsAndComments(text);
     for (const match of code.matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
-        found.add(match[0].toLowerCase());
+        const at = match.index ?? 0;
+        if (!precededByMemberOp(code, at)) {
+            found.add(match[0].toLowerCase());
+        }
     }
 
     return found;
 }
 
-/** The identifier covering an offset. */
-function identifierAt(source: string, offset: number): string | null {
+/** The identifier covering an offset, with its span. */
+function identifierAt(source: string, offset: number): { name: string; start: number; end: number } | null {
     const isPart = (at: number): boolean =>
         at >= 0 && at < source.length && /[\p{L}\p{M}\p{N}_]/u.test(source[at] as string);
 
@@ -715,7 +922,7 @@ function identifierAt(source: string, offset: number): string | null {
     }
 
     const word = source.slice(start, end);
-    return /^[\p{L}_]/u.test(word) ? word : null;
+    return /^[\p{L}_]/u.test(word) ? { name: word, start, end } : null;
 }
 
 /** Every node in a procedure body, blocks and their contents alike. */

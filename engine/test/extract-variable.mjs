@@ -262,6 +262,75 @@ const midTarget = await extract([
 check('refused: Mid$ assignment target',
     typeof midTarget.refused === 'string' && !midTarget.source, midTarget.refused);
 
+// Wave 5 regressions
+const inString = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Debug.Print "hello world"', 'End Sub',
+], 'hello', 'word');
+check('refused: substring inside string literal',
+    /whole expression/i.test(String(inString.refused)) && !inString.source, inString.refused);
+
+const memberAfterDot = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Debug.Print Sheet1.Name', 'End Sub',
+], 'Name', 'title');
+check('refused: member name after dot in Sheet1.Name',
+    /whole expression/i.test(String(memberAfterDot.refused)) && !memberAfterDot.source, memberAfterDot.refused);
+
+const splitPrecedence = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim a As Long', '    Dim x As Long', '    a = 1', '    x = a + 1 * 2', '    Debug.Print x', 'End Sub',
+], 'a + 1', 'sum');
+check('refused: a + 1 split across higher-precedence * in x = a + 1 * 2',
+    /whole expression/i.test(String(splitPrecedence.refused)) && !splitPrecedence.source, splitPrecedence.refused);
+
+const calleeBeforeParen = await extract([
+    'Option Explicit', '',
+    'Private Function Foo(ByVal a As Long, ByVal b As Long) As Long', '    Foo = a + b', 'End Function', '',
+    'Public Sub Post()', '    Dim x As Long', '    x = Foo(1, 2)', '    Debug.Print x', 'End Sub',
+], 'Foo', 'fn', { at: 2 });
+check('refused: callee Foo before (1, 2)',
+    /whole expression/i.test(String(calleeBeforeParen.refused)) && !calleeBeforeParen.source, calleeBeforeParen.refused);
+
+const setVariantRhs = await extract([
+    'Option Explicit', '', 'Public Sub Post(ByVal dict As Object)',
+    '    Dim item As Object', '    Set item = dict("k")', '    Debug.Print TypeName(item)', 'End Sub',
+], 'dict("k")', 'found');
+check('extracting late-bound Variant RHS of Set assignment emits Set',
+    !setVariantRhs.refused
+        && setVariantRhs.isObject === true
+        && has(setVariantRhs, 'Set found = dict("k")'),
+    setVariantRhs.refused ?? setVariantRhs.source);
+
+const eraseTarget = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim arr(1 To 3) As Long', '    Erase arr', 'End Sub',
+], 'arr', 'copy', { at: 1 });
+check('refused: Erase write target',
+    typeof eraseTarget.refused === 'string' && !eraseTarget.source, eraseTarget.refused);
+
+const redimTarget = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim arr() As Long', '    ReDim arr(1 To 3)', 'End Sub',
+], 'arr', 'copy', { at: 1 });
+check('refused: ReDim write target',
+    typeof redimTarget.refused === 'string' && !redimTarget.source, redimTarget.refused);
+
+const enumCollision = await extract([
+    'Option Explicit',
+    'Private Enum Mode', '    ModeFast = 1', 'End Enum', '',
+    'Public Sub Post()', '    Debug.Print 1 + 2', 'End Sub',
+], '1 + 2', 'ModeFast');
+check('refused: name colliding with module Enum member',
+    /already declared here/i.test(String(enumCollision.refused)) && !enumCollision.source, enumCollision.refused);
+
+const selfShadow = await extract([
+    'Option Explicit', '', 'Public Sub Post(ByVal s As String)',
+    '    Debug.Print Len(s)', 'End Sub',
+], 'Len(s)', 'Len');
+check('refused: new variable name shadowing identifier used in extracted expression',
+    /shadow/i.test(String(selfShadow.refused)) && !selfShadow.source, selfShadow.refused);
+
 /* ---- and the result analyses --------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

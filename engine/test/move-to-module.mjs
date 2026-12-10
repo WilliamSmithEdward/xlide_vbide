@@ -321,5 +321,71 @@ check('refused: moving one accessor of a Property Get/Let pair',
     /sibling Property accessors/i.test(String(splitProperty.refused)) && splitProperty.modules.length === 0,
     splitProperty.refused);
 
+// Wave 5 regressions: Option mismatches, target Private shadowing, and line-continued calls.
+const optionBaseDiff = await move({
+    Source: ['Option Explicit', 'Option Base 1', '', 'Public Sub Go()', '    Debug.Print 1', 'End Sub'],
+    Target: ['Option Explicit'],
+}, 'Go', 'Target');
+check('refused: Option Base mismatch between source and target modules',
+    /Option Base/i.test(String(optionBaseDiff.refused)) && optionBaseDiff.modules.length === 0,
+    optionBaseDiff.refused);
+
+const optionCompareDiff = await move({
+    Source: ['Option Explicit', 'Option Compare Text', '', 'Public Sub Go()', '    Debug.Print "a" = "A"', 'End Sub'],
+    Target: ['Option Explicit'],
+}, 'Go', 'Target');
+check('refused: Option Compare mismatch between source and target modules',
+    /Option Compare/i.test(String(optionCompareDiff.refused)) && optionCompareDiff.modules.length === 0,
+    optionCompareDiff.refused);
+
+const defTypeDiff = await move({
+    Source: ['Option Explicit', 'DefInt A-Z', '', 'Public Sub Go()', '    Dim x', '    Debug.Print x', 'End Sub'],
+    Target: ['Option Explicit'],
+}, 'Go', 'Target');
+check('refused: DefType mismatch between source and target modules',
+    /DefType/i.test(String(defTypeDiff.refused)) && defTypeDiff.modules.length === 0,
+    defTypeDiff.refused);
+
+const explicitOffToOn = await move({
+    Source: ['Public Sub Go()', '    x = 1', '    Debug.Print x', 'End Sub'],
+    Target: ['Option Explicit'],
+}, 'Go', 'Target');
+check('refused: moving from Option Explicit off into Option Explicit on',
+    /Option Explicit/i.test(String(explicitOffToOn.refused)) && explicitOffToOn.modules.length === 0,
+    explicitOffToOn.refused);
+
+const targetPrivateShadow = await move({
+    Source: ['Option Explicit', '', 'Public Sub Helper()', 'End Sub', '', 'Public Sub Go()', '    Helper', 'End Sub'],
+    Target: ['Option Explicit', '', 'Private Sub Helper()', 'End Sub'],
+}, 'Go', 'Target');
+check('refused: target Private declaration would shadow identifier used in moved procedure',
+    /shadow/i.test(String(targetPrivateShadow.refused)) && targetPrivateShadow.modules.length === 0,
+    targetPrivateShadow.refused);
+
+const localShadowsTargetPrivate = await move({
+    Source: ['Option Explicit', '', 'Public Sub Go()', '    Dim x As Long', '    x = 1', '    Debug.Print x', 'End Sub'],
+    Target: ['Option Explicit', '', 'Private x As Long'],
+}, 'Go', 'Target');
+check('local variable in moved procedure is not falsely blocked by target Private of same name',
+    !localShadowsTargetPrivate.refused && localShadowsTargetPrivate.modules.length === 2,
+    localShadowsTargetPrivate.refused ?? 'moved');
+
+const continuedQual = await move({
+    Source: ['Option Explicit', '', 'Public Sub Go()', '    Debug.Print 1', 'End Sub'],
+    Target: ['Option Explicit'],
+    Caller: [
+        'Option Explicit', '',
+        'Public Sub Use()',
+        '    Source _',
+        '        .Go',
+        'End Sub',
+    ],
+}, 'Go', 'Target');
+check('line-continued qualified call Source _ .Go is requalified to Target',
+    !continuedQual.refused
+        && continuedQual.requalified === 1
+        && (continuedQual.modules.find((m) => m.module === 'Caller')?.source ?? '').includes('Target _\r\n        .Go'),
+    continuedQual.refused ?? continuedQual.modules.find((m) => m.module === 'Caller')?.source);
+
 stop();
 done();

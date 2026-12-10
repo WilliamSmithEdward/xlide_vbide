@@ -209,6 +209,38 @@ check('refused: existing procedure with incompatible kind for interface stub',
     /incompatible procedure kind/i.test(String(incompatibleKind.refused)) && !incompatibleKind.source,
     incompatibleKind.refused);
 
+// Wave 5 regression: Public Variant and untyped interface fields require Get + Let(ByRef) + Set(ByRef).
+const variantIface = [
+    'Option Explicit', '',
+    'Public Payload As Variant',
+    'Public Untyped',
+];
+const variantImpl = await implement(variantIface, ['Option Explicit', '', 'Implements IStore']);
+check('interface Variant and untyped fields emit Get, Let(ByRef), and Set(ByRef)',
+    !variantImpl.refused
+        && has(variantImpl, 'Private Property Get IStore_Payload() As Variant')
+        && has(variantImpl, 'Private Property Let IStore_Payload(ByRef RHS As Variant)')
+        && has(variantImpl, 'Private Property Set IStore_Payload(ByRef RHS As Variant)')
+        && has(variantImpl, 'Private Property Get IStore_Untyped() As Variant')
+        && has(variantImpl, 'Private Property Let IStore_Untyped(ByRef RHS As Variant)')
+        && has(variantImpl, 'Private Property Set IStore_Untyped(ByRef RHS As Variant)'),
+    variantImpl.refused ?? headers(variantImpl).join(' | '));
+
+await call('project/open', {
+    projectId: 'variant-clean', generation: 1,
+    modules: [
+        { moduleName: 'IStore', source: variantIface.join(CRLF), type: 'class' },
+        { moduleName: 'Store', source: variantImpl.source, type: 'class' },
+    ],
+});
+const variantFindings = await call('textDocument/diagnostics', {
+    documentKey: 'variant-clean/Store', projectId: 'variant-clean', generation: 1,
+    source: variantImpl.source, moduleName: 'Store', moduleType: 'class',
+});
+check('the generated Variant interface stubs report zero diagnostics',
+    (variantFindings.diagnostics ?? []).length === 0,
+    (variantFindings.diagnostics ?? []).map((one) => `${one.code}@${one.at.startLine}: ${one.message}`).join(', ') || '(none)');
+
 /* ---- and what it produced still analyses ------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');
