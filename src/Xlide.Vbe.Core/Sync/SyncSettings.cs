@@ -7,13 +7,13 @@ namespace Xlide.Vbe.Core.Sync;
 public sealed record SyncChoice
 {
     /// <summary>The folder last used, or empty when the project has never been synced.</summary>
-    public string Folder { get; init; } = string.Empty;
+    public string Folder { get; set; } = string.Empty;
 
     /// <summary>exportAll or trueUp.</summary>
-    public string ExportMode { get; init; } = "exportAll";
+    public string ExportMode { get; set; } = "exportAll";
 
     /// <summary>updateOnly or trueUpStandardClass.</summary>
-    public string ImportMode { get; init; } = "updateOnly";
+    public string ImportMode { get; set; } = "updateOnly";
 
     /// <summary>
     /// The folder the Source Control pane exports to and commits from, or empty when the project
@@ -43,7 +43,7 @@ public sealed record SyncChoice
 public sealed record SyncSettings
 {
     // A missing JSON key must keep the initializer, including the unified store's {} first run.
-    public Dictionary<string, SyncChoice> Projects { get; set; } = [];
+    public Dictionary<string, SyncChoice> Projects { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static SyncSettings Empty { get; } = new();
 
@@ -54,10 +54,12 @@ public sealed record SyncSettings
     /// <summary>The same settings with one project's choice replaced.</summary>
     public SyncSettings With(string projectId, SyncChoice choice)
     {
-        var projects = new Dictionary<string, SyncChoice>(Projects, StringComparer.OrdinalIgnoreCase)
+        var projects = new Dictionary<string, SyncChoice>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in Projects)
         {
-            [projectId] = choice,
-        };
+            projects[key] = value;
+        }
+        projects[projectId] = choice;
         return new SyncSettings { Projects = projects };
     }
 
@@ -72,7 +74,18 @@ public sealed record SyncSettings
         try
         {
             var parsed = JsonSerializer.Deserialize(json, SyncSettingsContext.Default.SyncSettings);
-            return parsed is { Projects: not null } ? parsed : Empty;
+            if (parsed?.Projects is null)
+            {
+                return Empty;
+            }
+
+            var projects = new Dictionary<string, SyncChoice>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, value) in parsed.Projects)
+            {
+                projects[key] = value ?? new SyncChoice();
+            }
+
+            return new SyncSettings { Projects = projects };
         }
         catch (JsonException)
         {

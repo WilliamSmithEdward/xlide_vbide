@@ -84,4 +84,14 @@ public class CodePaneCaptionTests
         var open = new[] { "Sheet1" };
         Assert.Null(CodePaneCaption.MatchComponent("Copy of Sheet1 (Code)", open));
     }
+
+    [Fact]
+    public void DoesNotMatchAPrefixComponentWhenLongerComponentIsAbsent()
+    {
+        var open = new[] { "Sheet1", "Module1" };
+        Assert.Null(CodePaneCaption.MatchComponent("Sheet10 (Code)", open));
+        Assert.Null(CodePaneCaption.MatchComponent("Sheet10 (Code-Fenster)", open));
+        Assert.Null(CodePaneCaption.MatchComponent("Module1_Backup (Code-Fenster)", open));
+        Assert.Equal("Sheet1", CodePaneCaption.MatchComponent("Sheet1 (Code-Fenster)", open));
+    }
 }

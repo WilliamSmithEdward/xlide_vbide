@@ -71,17 +71,29 @@ public static class CodePaneCaption
                     return component;
                 }
             }
+
+            // An unambiguous code-pane caption naming a component that is not in openComponents
+            // (for example, a closing pane or another project's Sheet10 when only Sheet1 is open)
+            // must not fall through and match a prefix component.
+            return null;
         }
 
         // The suffix was not recognised, so fall back to the component name appearing at the start
-        // of the caption. Longest first, so a component named "Sheet1" cannot claim a caption that
-        // belongs to "Sheet10".
+        // of the caption, bounded by end-of-string, whitespace, or '('. Longest first, so a
+        // component named "Sheet1" cannot claim a caption that belongs to "Sheet10".
         var trimmed = caption.Trim();
         string? best = null;
 
         foreach (var component in openComponents)
         {
             if (component.Length == 0 || !trimmed.StartsWith(component, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (trimmed.Length > component.Length
+                && !char.IsWhiteSpace(trimmed[component.Length])
+                && trimmed[component.Length] != '(')
             {
                 continue;
             }

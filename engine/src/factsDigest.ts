@@ -149,7 +149,7 @@ class Fold {
         } else if (value === null || typeof value !== 'object') {
             this.text(2, `${typeof value}:${String(value)}`);
         } else {
-            this.text(3, memberDigest(value));
+            this.text(3, fieldDigest(value));
         }
     }
 

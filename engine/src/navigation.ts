@@ -11,7 +11,12 @@
 // scope- and shadow-aware, understands member access through a receiver, and knows that a bare
 // call to an object module's member only binds inside that module.
 
-import { ProjectIndex, resolveProcedureLabelDefinitionAt, resolveTypeReferenceAt } from '../../../xlide_vscode/src/analyzer';
+import {
+    ProjectIndex,
+    collectTypeNameReferences,
+    resolveProcedureLabelDefinitionAt,
+    resolveTypeReferenceAt,
+} from '../../../xlide_vscode/src/analyzer';
 import {
     collectSymbolReferences,
     projectClassMemberAtDefinition,
@@ -144,6 +149,7 @@ const referencesHeld: {
     offset: number;
     includeDeclaration: boolean;
     found: LocationPayload[];
+    ambiguous: LocationPayload[];
 }[] = [];
 
 /** The symbols every held lookup was made against. */
@@ -169,6 +175,16 @@ export function referencesFor(
     offset: number,
     includeDeclaration: boolean,
 ): LocationPayload[] {
+    return referencesWithAmbiguous(symbols, moduleName, source, offset, includeDeclaration).references;
+}
+
+function referencesWithAmbiguous(
+    symbols: ProjectSymbols,
+    moduleName: string,
+    source: string,
+    offset: number,
+    includeDeclaration: boolean,
+): { references: LocationPayload[]; ambiguous: LocationPayload[] } {
     if (referencesHeldFor !== symbols) {
         referencesHeld.length = 0;
         referencesHeldFor = symbols;
@@ -179,15 +195,27 @@ export function referencesFor(
         && one.moduleName === moduleName
         && one.source === source);
 
-    const found = held?.found ?? referencesForUncached(symbols, moduleName, source, offset, includeDeclaration);
+    const computed = held
+        ? { references: held.found, ambiguous: held.ambiguous }
+        : referencesForUncached(symbols, moduleName, source, offset, includeDeclaration);
     if (!held) {
-        referencesHeld.unshift({ moduleName, source, offset, includeDeclaration, found });
+        referencesHeld.unshift({
+            moduleName,
+            source,
+            offset,
+            includeDeclaration,
+            found: computed.references,
+            ambiguous: computed.ambiguous,
+        });
         if (referencesHeld.length > REFERENCES_HELD) {
             referencesHeld.pop();
         }
     }
 
-    return found.map((row) => ({ ...row }));
+    return {
+        references: computed.references.map((row) => ({ ...row })),
+        ambiguous: computed.ambiguous.map((row) => ({ ...row })),
+    };
 }
 
 function referencesForUncached(
@@ -196,13 +224,13 @@ function referencesForUncached(
     source: string,
     offset: number,
     includeDeclaration: boolean,
-): LocationPayload[] {
+): { references: LocationPayload[]; ambiguous: LocationPayload[] } {
     const { project, modules, byModule } = symbols;
     const current = byModule.get(moduleName.toLowerCase());
 
     const word = identifierAt(source, offset);
     if (!word) {
-        return [];
+        return { references: [], ambiguous: [] };
     }
 
     // A type reference takes precedence over bare value resolution, but only when the cursor is
@@ -224,8 +252,27 @@ function referencesForUncached(
             projectTypes: project.visibleTypeNames(moduleName),
         });
 
-        if (reference && project.resolveTypeDefinitions(moduleName, reference.name).length > 0) {
-            return occurrencesOfTypeName(symbols, reference.name);
+        if (reference) {
+            const defs = project
+                .resolveTypeDefinitions(moduleName, reference.name)
+                .filter((definition) => !reference.qualifier
+                    || definition.moduleName.toLowerCase() === reference.qualifier.toLowerCase());
+            if (defs.length > 0) {
+                return typeReferencesFor(symbols, reference.name, defs, includeDeclaration);
+            }
+        }
+
+        // Cursor directly on a Type or Enum declaration's nameSpan: resolve both type-position
+        // uses (`As Status`) and any value-position enum references (`Status.Active`).
+        const declaredTypes = project
+            .resolveTypeDefinitions(moduleName, word.text)
+            .filter((definition) => definition.kind !== 'class'
+                && definition.moduleName.toLowerCase() === moduleName.toLowerCase()
+                && definition.nameSpan !== undefined
+                && offset >= definition.nameSpan.start
+                && offset <= definition.nameSpan.end);
+        if (declaredTypes.length > 0) {
+            return typeReferencesFor(symbols, word.text, declaredTypes, includeDeclaration);
         }
     }
 
@@ -243,19 +290,22 @@ function referencesForUncached(
     );
 
     if (!found.hasSymbol) {
-        return [];
+        return { references: [], ambiguous: [] };
     }
 
-    return found.references.map((span) => ({
+    const toPayload = (span: { moduleName: string; line: number; column: number; length: number; kind?: LocationPayload['kind'] }): LocationPayload => ({
         module: canonicalName(byModule, span.moduleName),
         line: span.line + 1,
         column: span.column + 1,
         length: span.length,
         preview: lineAt(byModule.get(span.moduleName.toLowerCase())?.source, span.line),
-        // The classification the analyzer now makes (#55), which this map dropped on the floor
-        // for the first day of its existence - Extract Method's whole signature rests on it.
         ...(span.kind !== undefined ? { kind: span.kind } : {}),
-    }));
+    });
+
+    return {
+        references: found.references.map(toPayload),
+        ambiguous: found.ambiguous.map(toPayload),
+    };
 }
 
 /**
@@ -347,7 +397,7 @@ export function renameFor(
     // the word stands where only a module can - before a dot, or after As, New or Implements.
     // A workbook with modules called Log, Config or Data has locals called Log, Config and Data,
     // and renaming one of those renamed the MODULE and left the local untouched (2026-08-07).
-    if (!anchor.at
+    if ((!anchor.at || anchor.isModuleRoot)
         && !anchor.ambiguous
         && symbols.byModule.has(word.text.toLowerCase())
         && (qualifies(source, word.end) || namesAType(source, word.start))) {
@@ -359,27 +409,29 @@ export function renameFor(
         return { modules: [], oldName: word.text, refused: anchor.ambiguous };
     }
 
-    // The new name must not already mean something where the old one does. Nothing else checks:
-    // a rename onto a name the module already declares produced two `Public Sub Beta()` in one
-    // module - a project that no longer compiles, reported as a rename that worked (2026-08-07).
-    const taken = anchor.at
-        ? symbols.project.resolveDefinition(anchor.at.module, newName, anchor.at.offset)
-        : symbols.project.resolveDefinition(moduleName, newName, offset);
+    // The new name must not already mean something where the old one does. Skip this check for a
+    // recasing (same letters, different case), because case-insensitive resolution finds the
+    // symbol being renamed itself.
+    if (newName.toLowerCase() !== word.text.toLowerCase()) {
+        const taken = anchor.at
+            ? symbols.project.resolveDefinition(anchor.at.module, newName, anchor.at.offset)
+            : symbols.project.resolveDefinition(moduleName, newName, offset);
 
-    if (taken.length > 0) {
-        const where = taken[0].moduleName;
-        return {
-            modules: [],
-            oldName: word.text,
-            refused: where && where.toLowerCase() !== (anchor.at?.module ?? moduleName).toLowerCase()
-                ? `'${newName}' is already declared in '${where}' and would be reached from here.`
-                : `'${newName}' is already declared here.`,
-        };
+        if (taken.length > 0) {
+            const where = taken[0].moduleName;
+            return {
+                modules: [],
+                oldName: word.text,
+                refused: where && where.toLowerCase() !== (anchor.at?.module ?? moduleName).toLowerCase()
+                    ? `'${newName}' is already declared in '${where}' and would be reached from here.`
+                    : `'${newName}' is already declared here.`,
+            };
+        }
     }
 
-    const sites = anchor.at
-        ? referencesFor(symbols, anchor.at.module, anchor.at.source, anchor.at.offset, true)
-        : referencesFor(symbols, moduleName, source, offset, true);
+    const { references: sites, ambiguous } = anchor.at
+        ? referencesWithAmbiguous(symbols, anchor.at.module, anchor.at.source, anchor.at.offset, true)
+        : referencesWithAmbiguous(symbols, moduleName, source, offset, true);
 
     if (sites.length === 0) {
         return {
@@ -426,7 +478,7 @@ export function renameFor(
         out.push({ module: module.moduleName, source: rewritten, replaced: locations.length });
     }
 
-    return { modules: out, oldName: word.text, ambiguous: leftAlone(symbols, word.text, sites) };
+    return { modules: out, oldName: word.text, ambiguous };
 }
 
 /**
@@ -766,7 +818,7 @@ function anchorFor(
     moduleName: string,
     source: string,
     offset: number,
-): { at?: { module: string; source: string; offset: number }; ambiguous?: string } {
+): { at?: { module: string; source: string; offset: number }; isModuleRoot?: boolean; ambiguous?: string } {
     const declarations = definitionsFor(symbols, moduleName, source, offset);
 
     if (declarations.length > 1) {
@@ -795,82 +847,10 @@ function anchorFor(
         return {};
     }
 
-    return { at: { module: home.moduleName, source: home.source, offset: line + only.column - 1 } };
-}
-
-/**
- * Every occurrence of the old name the rename did NOT touch.
- *
- * A bare call is only ambiguous when more than one module declares the name: with a single
- * definition in the workbook there is nothing else it could mean, and the resolver renames it.
- * When there IS a collision the resolver leaves it alone, which is right - nothing can prove
- * which one was meant - but leaving it alone SILENTLY is not: the developer is the only one who
- * knows, and they cannot decide about a call they were never told about.
- *
- * So what is left behind is counted and handed back. Warning about it is the surface's job.
- */
-function leftAlone(
-    symbols: ProjectSymbols,
-    oldName: string,
-    renamed: readonly LocationPayload[],
-): LocationPayload[] {
-    const touched = new Set(renamed.map((where) => `${where.module.toLowerCase()}:${where.line}:${where.column}`));
-    const wanted = oldName.toLowerCase();
-    const out: LocationPayload[] = [];
-
-    for (const module of symbols.modules) {
-        // A module that declares the name itself binds a bare use to its own, and that is not a
-        // decision anyone has to make: it is a different symbol that happens to share a spelling.
-        if (symbols.project.resolveDefinition(module.moduleName, oldName, 0)
-            .some((symbol) => symbol.moduleName?.toLowerCase() === module.moduleName.toLowerCase())) {
-            continue;
-        }
-
-        if (!module.source.toLowerCase().includes(wanted)) {
-            continue;
-        }
-
-        const inCode = codePositions(module.source);
-        const starts = lineStarts(module.source);
-        const lines = module.source.split(LINE_BREAK);
-
-        for (let index = 0; index < lines.length; index++) {
-            const start = starts[index];
-            if (start === undefined) {
-                continue;
-            }
-
-            for (const at of identifierPositions(lines[index], wanted)) {
-                const offset = start + at;
-
-                // Only code. The name in a string is data and in a comment it is prose, and
-                // listing either as something to decide about is asking about nothing.
-                if (!inCode[offset]) {
-                    continue;
-                }
-
-                // A qualified use says which one it means, so it is not ambiguous - and it was
-                // either renamed already or belongs to a different module.
-                if (qualifierBefore(module.source, offset) !== undefined) {
-                    continue;
-                }
-
-                if (touched.has(`${module.moduleName.toLowerCase()}:${index + 1}:${at + 1}`)) {
-                    continue;
-                }
-
-                out.push({
-                    module: module.moduleName,
-                    line: index + 1,
-                    column: at + 1,
-                    length: oldName.length,
-                    preview: lines[index].trim(),
-                });
-            }
-        }
-    }
-
-    return out;
+    return {
+        at: { module: home.moduleName, source: home.source, offset: line + only.column - 1 },
+        isModuleRoot: only.length === 0 && only.line === 1 && only.column === 1,
+    };
 }
 
 /**
@@ -1012,46 +992,115 @@ export function toLineColumn(starts: readonly number[], offset: number): { line:
 }
 
 /**
- * Every mention of a type's name across the workbook. A type is named in declarations rather
- * than called, so the scope resolver has nothing to bind; matching the identifier is what the
- * extension does here too.
+ * Scope-aware type references across the workbook using the analyzer's own type-position scanner,
+ * plus any value-position references (such as `EnumName.Member`) for non-class types.
  */
-function occurrencesOfTypeName(symbols: ProjectSymbols, name: string): LocationPayload[] {
-    const wanted = name.toLowerCase();
+function typeReferencesFor(
+    symbols: ProjectSymbols,
+    typeName: string,
+    definitions: readonly { kind: string; moduleName: string; name: string; nameSpan?: { start: number; end: number } }[],
+    includeDeclaration: boolean,
+): { references: LocationPayload[]; ambiguous: LocationPayload[] } {
+    const { project, modules, byModule } = symbols;
+    const lower = typeName.toLowerCase();
+    const keyOfDef = (def: { kind: string; moduleName: string; name: string; nameSpan?: { start: number; end: number } }): string =>
+        `${def.kind}:${def.moduleName.toLowerCase()}:${def.name.toLowerCase()}:${def.nameSpan?.start ?? -1}`;
+    const targetKeys = new Set(definitions.map(keyOfDef));
+
+    const seen = new Set<string>();
     const out: LocationPayload[] = [];
-
-    for (const module of symbols.modules) {
-        if (!module.source.toLowerCase().includes(wanted)) {
-            continue;
+    const push = (loc: LocationPayload | null): void => {
+        if (!loc) {
+            return;
         }
+        const key = `${loc.module.toLowerCase()}:${loc.line}:${loc.column}`;
+        if (!seen.has(key)) {
+            seen.add(key);
+            out.push(loc);
+        }
+    };
 
-        const lines = module.source.split(/\r\n|\n|\r/);
-        for (let index = 0; index < lines.length; index++) {
-            for (const at of identifierPositions(lines[index], wanted)) {
-                out.push({
-                    module: module.moduleName,
-                    line: index + 1,
-                    column: at + 1,
-                    length: name.length,
-                    preview: lines[index].trim(),
-                });
+    if (includeDeclaration) {
+        for (const def of definitions) {
+            if (def.nameSpan && def.nameSpan.end > def.nameSpan.start) {
+                push(locationOf(byModule, def.moduleName, def.nameSpan));
             }
         }
     }
 
-    return out;
-}
+    for (const module of modules) {
+        if (!module.source.toLowerCase().includes(lower)) {
+            continue;
+        }
 
-function* identifierPositions(line: string, wanted: string): Generator<number> {
-    const haystack = line.toLowerCase();
-    let from = 0;
+        for (const ref of collectTypeNameReferences(module.source)) {
+            if (ref.name.toLowerCase() !== lower) {
+                continue;
+            }
 
-    for (let at = haystack.indexOf(wanted, from); at >= 0; at = haystack.indexOf(wanted, from)) {
-        from = at + 1;
-        if (!isIdentifierChar(haystack[at - 1]) && !isIdentifierChar(haystack[at + wanted.length])) {
-            yield at;
+            const visible = project
+                .resolveTypeDefinitions(module.moduleName, ref.name)
+                .filter((def) => !ref.qualifier || def.moduleName.toLowerCase() === ref.qualifier.toLowerCase());
+            if (!visible.some((def) => targetKeys.has(keyOfDef(def)))) {
+                continue;
+            }
+
+            push(locationOf(byModule, module.moduleName, ref.span));
         }
     }
+
+    const ambiguous: LocationPayload[] = [];
+    const seenAmbiguous = new Set<string>();
+    for (const def of definitions) {
+        if (def.kind === 'class' || !def.nameSpan || def.nameSpan.end <= def.nameSpan.start) {
+            continue;
+        }
+        const home = byModule.get(def.moduleName.toLowerCase());
+        if (!home) {
+            continue;
+        }
+        const sym = collectSymbolReferences(
+            byModule,
+            project,
+            modules,
+            home.source,
+            home.moduleName,
+            home,
+            def.name,
+            def.nameSpan.end,
+            def.nameSpan.start,
+            includeDeclaration,
+        );
+        if (!sym.hasSymbol) {
+            continue;
+        }
+        for (const span of sym.references) {
+            push({
+                module: canonicalName(byModule, span.moduleName),
+                line: span.line + 1,
+                column: span.column + 1,
+                length: span.length,
+                preview: lineAt(byModule.get(span.moduleName.toLowerCase())?.source, span.line),
+                ...(span.kind !== undefined ? { kind: span.kind } : {}),
+            });
+        }
+        for (const span of sym.ambiguous) {
+            const loc: LocationPayload = {
+                module: canonicalName(byModule, span.moduleName),
+                line: span.line + 1,
+                column: span.column + 1,
+                length: span.length,
+                preview: lineAt(byModule.get(span.moduleName.toLowerCase())?.source, span.line),
+            };
+            const key = `${loc.module.toLowerCase()}:${loc.line}:${loc.column}`;
+            if (!seenAmbiguous.has(key)) {
+                seenAmbiguous.add(key);
+                ambiguous.push(loc);
+            }
+        }
+    }
+
+    return { references: out, ambiguous };
 }
 
 /**
