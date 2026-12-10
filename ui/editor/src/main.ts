@@ -763,6 +763,7 @@ function boot(): void {
   // Declared before the workspace: its constructor announces the first active group, and the
   // callback below must find an undefined shell, not a const still in its dead zone.
   let shell: Shell | undefined;
+  let testsPane: TestsPane | undefined;
   let changesPane: ChangesPane | undefined;
   let scmPane: ScmPane | undefined;
 
@@ -1029,7 +1030,7 @@ function boot(): void {
           }
 
           bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-        });
+        }, id.face);
         return;
       }
 
@@ -1359,7 +1360,13 @@ function boot(): void {
     removeComponent: (name, project) => bridge.removeComponent(name, project),
     requestOutline: (module, project) => bridge.requestOutline(module, project),
     trace: (text) => bridge.trace(text),
-    testsShown: () => bridge.testsAction("show"),
+    testsShown: () => {
+      if (testsPane) {
+        testsPane.shown();
+      } else {
+        bridge.testsAction("show");
+      }
+    },
     changesShown: () => changesPane?.shown(),
     scmShown: () => scmPane?.shown(),
   });
@@ -1367,14 +1374,14 @@ function boot(): void {
 
   // The Tests pane: a projection of the host's setTests message, its gestures posted back
   // through the same channel the xlide api's tests route drives - one brain, two doors.
-  const testsPane = new TestsPane(document.querySelector("#tests") as HTMLElement, {
+  testsPane = new TestsPane(document.querySelector("#tests") as HTMLElement, {
     act: (action, test, file, tags, outcomes) => bridge.testsAction(action, test, file, tags, outcomes),
     // The file goes with the module: two open files can each hold an InvoiceTests, and a
     // navigation that named only the module would open whichever answered first.
     navigate: (module, line, file) => bridge.navigate(module, line, 1, true, file),
   });
   bridge.testsChanged = (tests) => {
-    testsPane.update(tests);
+    testsPane?.update(tests);
     // Which procedures are tests is the runner's list, so a Run lens follows it.
     lenses.testsMoved();
   };
@@ -1406,28 +1413,36 @@ function boot(): void {
     ids: string[];
     editor: monaco.editor.IStandaloneCodeEditor;
     zones: string[];
+    disposables: monaco.IDisposable[];
   } | null = null;
   const takeDownPaint = (): void => {
     if (!changePaint) {
       return;
     }
 
-    if (!changePaint.model.isDisposed()) {
-      changePaint.model.deltaDecorations(changePaint.ids, []);
-    }
-
-    const ghosts = changePaint.zones;
-    try {
-      changePaint.editor.changeViewZones((zoner) => {
-        for (const id of ghosts) {
-          zoner.removeZone(id);
-        }
-      });
-    } catch {
-      // An editor torn down since takes its zones with it.
-    }
-
+    const current = changePaint;
     changePaint = null;
+
+    for (const disposable of current.disposables) {
+      disposable.dispose();
+    }
+
+    if (!current.model.isDisposed()) {
+      current.model.deltaDecorations(current.ids, []);
+    }
+
+    const ghosts = current.zones;
+    if (ghosts.length > 0) {
+      try {
+        current.editor.changeViewZones((zoner) => {
+          for (const id of ghosts) {
+            zoner.removeZone(id);
+          }
+        });
+      } catch {
+        // An editor torn down since takes its zones with it.
+      }
+    }
   };
 
   let changePaintSeq = 0;
@@ -1602,7 +1617,16 @@ function boot(): void {
       }
     });
 
-    changePaint = { model: arrived, ids: arrived.deltaDecorations([], paint), editor, zones: zoneIds };
+    const disposables: monaco.IDisposable[] = [
+      editor.onDidChangeModel(() => {
+        if (editor.getModel() !== arrived) {
+          takeDownPaint();
+        }
+      }),
+      arrived.onWillDispose(() => takeDownPaint()),
+      editor.onDidDispose(() => takeDownPaint()),
+    ];
+    changePaint = { model: arrived, ids: arrived.deltaDecorations([], paint), editor, zones: zoneIds, disposables };
     return { added, removed };
   };
 
@@ -1658,7 +1682,7 @@ function boot(): void {
   // tab activation both land there. The Blame button follows the tab too, since it says whether
   // blame is on for the module NOW on screen.
   shell.activeModuleChanged = (module, project) => {
-    testsPane.setActiveModule(module, project);
+    testsPane?.setActiveModule(module, project);
     scmPane?.blameChanged();
   };
   // Single-assignment callbacks: a third subscriber chains rather than replaces.

@@ -258,7 +258,7 @@ export class ChangesPane {
       void this.reload();
     });
 
-    this.filesChanged();
+    this.updateFiles(false);
 
     this.snapshot.addEventListener("click", () => void this.reload({ action: "snapshot" }));
     this.accept.addEventListener("click", () => void this.reload({ action: "accept" }));
@@ -314,9 +314,13 @@ export class ChangesPane {
   /** The debounced follow-up to a host stamp, so a burst of writes is one re-read. */
   private followTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** True once the developer has opened the Changes pane at least once. */
+  private asked = false;
+
   /** Asked for when the pane is opened, which is the only time any of this costs anything. */
   shown(): void {
-    this.filesChanged();
+    this.asked = true;
+    this.updateFiles(false);
     void this.reload();
   }
 
@@ -329,6 +333,10 @@ export class ChangesPane {
    * same moment, so opening the project again starts fresh.
    */
   filesChanged(): void {
+    this.updateFiles(true);
+  }
+
+  private updateFiles(allowReload: boolean): void {
     const { names, current } = this.files();
     const signature = JSON.stringify([names, current]);
     if (signature === this.fileSignature) {
@@ -358,7 +366,9 @@ export class ChangesPane {
     if (this.file.value !== chosen) {
       this.showing = null;
       this.state = null;
-      void this.reload();
+      if (allowReload && this.asked && (!this.root.hidden || this.full !== null)) {
+        void this.reload();
+      }
     }
   }
 

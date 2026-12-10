@@ -145,10 +145,11 @@ const SEVERITY_MARK: Record<FindingSeverity, string> = {
   hint: "i",
 };
 
-/** One tab: the module, and the project it belongs to when the host could say. */
+/** One tab: the module, the project it belongs to, and optional non-code face. */
 interface TabIdentity {
   name: string;
   project: string | null;
+  face?: string;
   /** Set for a question the PAGE is asking on its own behalf - a designer tab's unapplied
    * edits - where the answer goes back to the caller rather than to the host's held close. */
   answer?: (chosen: "save" | "discard") => void;
@@ -156,7 +157,7 @@ interface TabIdentity {
 
 /** The identity two tabs are the same by. Case-insensitive, the way the host compares names. */
 function tabKey(tab: TabIdentity): string {
-  return `${(tab.project ?? "").toLowerCase()}\0${tab.name.toLowerCase()}`;
+  return `${(tab.project ?? "").toLowerCase()}\0${tab.name.toLowerCase()}\0${(tab.face ?? "").toLowerCase()}`;
 }
 
 /** What to call a component in a sentence. Falls back to the word that is true of all of them. */
@@ -890,8 +891,9 @@ export class Shell {
           cell.className = "prop-cell";
           cell.appendChild(input);
 
+          let optionsList: HTMLElement | null = null;
           if (options.length > 0) {
-            this.attachOptions(cell, input, property, options);
+            optionsList = this.attachOptions(cell, input, property, options);
           } else if (property.swatch) {
             this.attachColour(cell, input, property);
           }
@@ -913,7 +915,12 @@ export class Shell {
               input.blur();
             }
           });
-          input.addEventListener("blur", () => this.commitProperty(property, input));
+          input.addEventListener("blur", (event) => {
+            if (optionsList && event.relatedTarget instanceof Node && optionsList.contains(event.relatedTarget)) {
+              return;
+            }
+            this.commitProperty(property, input);
+          });
 
           row.appendChild(cell);
           fragment.appendChild(row);
@@ -968,7 +975,7 @@ export class Shell {
     input: HTMLInputElement,
     property: ShellProperty,
     options: string[],
-  ): void {
+  ): HTMLElement {
     const caret = document.createElement("button");
     caret.type = "button";
     caret.className = "prop-caret";
@@ -982,6 +989,7 @@ export class Shell {
     const list = document.createElement("div");
     list.className = "prop-options";
     list.setAttribute("role", "listbox");
+    list.tabIndex = -1;
     list.hidden = true;
 
     input.setAttribute("role", "combobox");
@@ -1116,10 +1124,26 @@ export class Shell {
     input.addEventListener("input", () => {
       if (!list.hidden) {
         paint(input.value);
+        place();
         active = -1;
       }
     });
-    input.addEventListener("blur", () => close());
+    input.addEventListener("blur", (event) => {
+      if (event.relatedTarget instanceof Node && list.contains(event.relatedTarget)) {
+        return;
+      }
+      close();
+    });
+    list.addEventListener("blur", (event) => {
+      if (list.hidden) {
+        return;
+      }
+      if (event.relatedTarget === input || (event.relatedTarget instanceof Node && list.contains(event.relatedTarget))) {
+        return;
+      }
+      close();
+      this.commitProperty(property, input);
+    });
     // The list is fixed to the viewport, so anything that moves the panel moves it out from
     // under the field: closing is honest and costs the developer one click. Through the pane's
     // one scroll listener: a listener a row, added on every republish to a list that outlives
@@ -1127,6 +1151,7 @@ export class Shell {
     this.optionListClosers.push(close);
 
     cell.append(caret, list);
+    return list;
   }
 
   /**
@@ -1651,10 +1676,15 @@ export class Shell {
    * queue one at a time - a Close Others across several dirty modules asks about each in
    * turn, the way answering one file at a time reads everywhere else.
    */
-  confirmClose(name: string, project: string | null, answer?: (chosen: "save" | "discard") => void): void {
+  confirmClose(
+    name: string,
+    project: string | null,
+    answer?: (chosen: "save" | "discard") => void,
+    face?: string,
+  ): void {
     // Asking twice about the same tab answers nothing twice: a repeated Ctrl+W while the
     // question is up would otherwise queue the same question behind itself.
-    const mine = tabKey({ name, project });
+    const mine = tabKey({ name, project, ...(face ? { face } : {}) });
     if ((this.askedCloseConfirm && tabKey(this.askedCloseConfirm) === mine)
       || this.closeConfirms.some((waiting) => tabKey(waiting) === mine)) {
       return;
@@ -1664,7 +1694,12 @@ export class Shell {
     // holds the close and asks back - but a designer document's unapplied edits live in the
     // page, so nothing host-side can know to ask. Same question, same three buttons, and the
     // caller says what Save means for the thing being closed.
-    this.closeConfirms.push(answer ? { name, project, answer } : { name, project });
+    this.closeConfirms.push({
+      name,
+      project,
+      ...(face ? { face } : {}),
+      ...(answer ? { answer } : {}),
+    });
     this.showNextCloseConfirm();
   }
 
@@ -1784,7 +1819,8 @@ export class Shell {
     const title = document.createElement("div");
     title.id = "close-confirm-title";
     title.className = "modal-title";
-    title.textContent = `Do you want to save the changes you made to ${asked.name}?`;
+    const shownName = asked.face === "design" ? `${asked.name} [Design]` : asked.name;
+    title.textContent = `Do you want to save the changes you made to ${shownName}?`;
 
     const detail = document.createElement("div");
     detail.id = "close-confirm-detail";
@@ -2128,7 +2164,7 @@ export class Shell {
     const key = JSON.stringify([
       this.severityFilters,
       this.problemsScope.stateKey(),
-      activeKey ?? "",
+      this.problemsScope.scopeKind() === "current" ? (activeKey ?? "") : "",
       this.findings.map((f) => [f.severity, f.project ?? "", f.module, f.line, f.column, f.code ?? "", f.message]),
     ]);
     if (key === this.lastPanelKey) {
