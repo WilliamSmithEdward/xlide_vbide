@@ -676,7 +676,7 @@ public sealed class SavedDesign
     private static readonly (int, string)[] ScrollBarBits =
     [
         (0, "ForeColor"), (1, "BackColor"), (2, "VariousPropertyBits"), (3, "Size"),
-        (4, "MousePointer"), (5, "Min"), (6, "Max"), (7, "Position"), (9, "PrevEnabled"),
+        (4, "MousePointer"), (5, "Min"), (6, "Max"), (7, "Value"), (9, "PrevEnabled"),
         (10, "NextEnabled"), (11, "SmallChange"), (12, "LargeChange"), (13, "Orientation"),
         (14, "ProportionalThumb"), (15, "Delay"), (16, "MouseIcon"),
     ];
@@ -684,7 +684,7 @@ public sealed class SavedDesign
     private static readonly (int, string)[] SpinButtonBits =
     [
         (0, "ForeColor"), (1, "BackColor"), (2, "VariousPropertyBits"), (3, "Size"),
-        (5, "Min"), (6, "Max"), (7, "Position"), (8, "PrevEnabled"), (9, "NextEnabled"),
+        (5, "Min"), (6, "Max"), (7, "Value"), (8, "PrevEnabled"), (9, "NextEnabled"),
         (10, "SmallChange"), (11, "Orientation"), (12, "Delay"), (13, "MouseIcon"),
         (14, "MousePointer"),
     ];

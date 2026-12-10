@@ -383,11 +383,12 @@ public static class FormMarkup
                 }
 
                 // Blanking a broken root <Form> opening tag makes every subsequent control line
-                // fail with "the document opens with a <Form> tag" (O(L^2) cascade); stop once
-                // the root <Form> itself is refused.
+                // fail with "the document opens with a <Form> tag" (O(L^2) cascade); likewise an
+                // unclosed tag at EOF would cascade backwards through every remaining line.
                 var trimmedFailed = failedLine.TrimStart();
-                if (trimmedFailed.StartsWith("<Form", StringComparison.OrdinalIgnoreCase)
-                    && (trimmedFailed.Length == 5 || char.IsWhiteSpace(trimmedFailed[5]) || trimmedFailed[5] is '>' or '/'))
+                if ((trimmedFailed.StartsWith("<Form", StringComparison.OrdinalIgnoreCase)
+                        && (trimmedFailed.Length == 5 || char.IsWhiteSpace(trimmedFailed[5]) || trimmedFailed[5] is '>' or '/'))
+                    || refused.Reason.EndsWith(" is never closed", StringComparison.Ordinal))
                 {
                     break;
                 }
@@ -500,7 +501,7 @@ public static class FormMarkup
         var controls = new List<ControlSpec>();
 
         // What each open element is, innermost last. [0] is the form.
-        var stack = new List<(string Name, string Type)>();
+        var stack = new List<(string Name, string Type, int Line)>();
         var closed = false;
 
         foreach (var tag in tags)
@@ -544,7 +545,7 @@ public static class FormMarkup
                     continue;
                 }
 
-                stack.Add((formName, "Form"));
+                stack.Add((formName, "Form", tag.Line));
                 continue;
             }
 
@@ -565,7 +566,7 @@ public static class FormMarkup
 
             if (!tag.SelfCloses)
             {
-                stack.Add((name, tag.Name));
+                stack.Add((name, tag.Name, tag.Line));
             }
         }
 
@@ -577,7 +578,7 @@ public static class FormMarkup
         if (stack.Count > 0)
         {
             throw new FormMarkupException(
-                tags[^1].Line, $"<{stack[^1].Type}> is never closed");
+                stack[^1].Line, $"<{stack[^1].Type}> is never closed");
         }
 
         return built;

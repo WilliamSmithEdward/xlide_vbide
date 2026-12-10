@@ -48,9 +48,36 @@ public sealed class UserStateStore
         }
     }
 
+    private static JsonDocument ParseObjectOrEmpty(string raw, out bool recovered)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            recovered = true;
+            return JsonDocument.Parse("{}");
+        }
+
+        try
+        {
+            var parsed = JsonDocument.Parse(raw);
+            if (parsed.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                recovered = false;
+                return parsed;
+            }
+
+            parsed.Dispose();
+        }
+        catch (JsonException)
+        {
+        }
+
+        recovered = true;
+        return JsonDocument.Parse("{}");
+    }
+
     public string? ReadValue(string document, string key)
     {
-        using var parsed = JsonDocument.Parse(Read(document));
+        using var parsed = ParseObjectOrEmpty(Read(document), out _);
         return parsed.RootElement.ValueKind == JsonValueKind.Object
             && parsed.RootElement.TryGetProperty(key, out var value)
             ? value.GetRawText()
@@ -92,7 +119,9 @@ public sealed class UserStateStore
         var path = PathFor(document);
         Directory.CreateDirectory(Root);
         using var gate = Acquire(path + ".lock");
-        using var current = JsonDocument.Parse(Read(document));
+        var raw = Read(document);
+        var recovered = string.IsNullOrWhiteSpace(raw);
+        using var current = JsonDocument.Parse(recovered ? "{}" : raw);
         using var previous = JsonDocument.Parse(before);
         using var updated = JsonDocument.Parse(after);
         using var stream = new MemoryStream();
@@ -101,7 +130,7 @@ public sealed class UserStateStore
 
         var json = Encoding.UTF8.GetString(stream.ToArray());
         using var merged = JsonDocument.Parse(json);
-        if (JsonElement.DeepEquals(current.RootElement, merged.RootElement)) return json;
+        if (!recovered && JsonElement.DeepEquals(current.RootElement, merged.RootElement)) return json;
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

@@ -160,6 +160,10 @@ public static class AttributeRewriter
 
         public ExportText(string exported)
         {
+            if (exported.Length > 0 && exported[0] == '\uFEFF')
+            {
+                exported = exported[1..];
+            }
             newline = exported.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
             lines = [.. exported.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')];
         }
@@ -178,10 +182,11 @@ public static class AttributeRewriter
                     end = at + 1;
                     continue;
                 }
-                if (end > 0)
+                if (end == 0 && string.IsNullOrWhiteSpace(lines[at]))
                 {
-                    break;
+                    continue;
                 }
+                break;
             }
             return end;
         }
@@ -337,31 +342,17 @@ public static class AttributeRewriter
         public void SetMember(Annotation annotation, string attribute, string value, List<AttributeChange> changes, List<string> skipped)
         {
             var owner = annotation.Target!;
-            var header = HeaderIndex(owner, OccurrenceIn(annotation));
+            var occurrence = OccurrenceIn(annotation);
+            var header = HeaderIndex(owner, occurrence);
             if (header < 0)
             {
                 skipped.Add($"no procedure named '{owner}' was found in the export for {AttributeAnnotations.Spelled(annotation.Kind)}.");
                 return;
             }
             SetOwned(header, owner, attribute, value, changes);
-        }
 
-        public void RemoveMember(string owner, int occurrence, string attribute, List<AttributeChange> changes, List<string> skipped)
-        {
-            var header = HeaderIndex(owner, occurrence);
-            if (header < 0)
-            {
-                skipped.Add($"no procedure named '{owner}' was found in the export.");
-                return;
-            }
-            var before = changes.Count;
-            RemoveOwned(header, owner, attribute, changes);
-            if (changes.Count > before)
-            {
-                return;
-            }
-            // Reverse drift reports Occurrence = 0 because ModuleAttributes aggregates all legs
-            // of a property under one name; check the remaining legs when the targeted leg had none.
+            // Property Get/Let/Set legs share one member name; clear stale copies of the same
+            // attribute from other legs so moving an annotation between legs leaves no duplicates.
             for (var other = 0; ; other++)
             {
                 if (other == occurrence)
@@ -374,10 +365,32 @@ public static class AttributeRewriter
                     break;
                 }
                 RemoveOwned(alt, owner, attribute, changes);
-                if (changes.Count > before)
+            }
+        }
+
+        public void RemoveMember(string owner, int occurrence, string attribute, List<AttributeChange> changes, List<string> skipped)
+        {
+            var header = HeaderIndex(owner, occurrence);
+            if (header < 0)
+            {
+                skipped.Add($"no procedure named '{owner}' was found in the export.");
+                return;
+            }
+            RemoveOwned(header, owner, attribute, changes);
+            // Reverse drift reports Occurrence = 0 because ModuleAttributes aggregates all legs
+            // of a property under one name; clear matching attributes from every remaining leg too.
+            for (var other = 0; ; other++)
+            {
+                if (other == occurrence)
                 {
-                    return;
+                    continue;
                 }
+                var alt = HeaderIndex(owner, other);
+                if (alt < 0)
+                {
+                    break;
+                }
+                RemoveOwned(alt, owner, attribute, changes);
             }
         }
 

@@ -320,4 +320,67 @@ public class AttributeRewriteTests
         Assert.Single(result.Changes);
         Assert.Empty(result.Skipped);
     }
+
+    [Fact]
+    public void BomPrefixedAndHeaderlessModulesDoNotScanHeaderIntoProcedureBodies()
+    {
+        var bomExport = "\uFEFF" + Lines(
+            "Attribute VB_Name = \"Mod1\"",
+            "'@ModuleDescription(\"Bom desc\")",
+            "Public Sub Run()",
+            "    End",
+            "End Sub",
+            "");
+        var bomApplied = AttributeRewriter.Apply(bomExport, AttributeAnnotations.Read("'@ModuleDescription(\"Bom desc\")\r\nPublic Sub Run()\r\n    End\r\nEnd Sub\r\n"));
+        Assert.Empty(bomApplied.Skipped);
+        Assert.Contains("Attribute VB_Name = \"Mod1\"\r\nAttribute VB_Description = \"Bom desc\"", bomApplied.Text);
+
+        var headerless = Lines(
+            "Option Explicit",
+            "'@ModuleDescription(\"Should skip\")",
+            "Public Sub Run()",
+            "    End",
+            "End Sub",
+            "");
+        var skipped = AttributeRewriter.Apply(headerless, AttributeAnnotations.Read(headerless));
+        Assert.DoesNotContain("Attribute VB_Description", skipped.Text);
+        Assert.NotEmpty(skipped.Skipped);
+    }
+
+    [Fact]
+    public void MovingOrRemovingPropertyLegAttributesLeavesNoDuplicatesAcrossLegs()
+    {
+        var export = Lines(
+            "Attribute VB_Name = \"Box\"",
+            "Public Property Get Value() As Long",
+            "Attribute Value.VB_Description = \"Old leg\"",
+            "End Property",
+            "'@Description(\"New leg\")",
+            "Public Property Let Value(ByVal v As Long)",
+            "End Property",
+            "");
+        var code = Lines(
+            "Public Property Get Value() As Long",
+            "End Property",
+            "'@Description(\"New leg\")",
+            "Public Property Let Value(ByVal v As Long)",
+            "End Property",
+            "");
+
+        var moved = AttributeRewriter.Apply(export, AttributeAnnotations.Read(code));
+        Assert.DoesNotContain("Old leg", moved.Text);
+        Assert.Contains("Attribute Value.VB_Description = \"New leg\"", moved.Text);
+
+        var duplicated = Lines(
+            "Attribute VB_Name = \"Box\"",
+            "Public Property Get Value() As Long",
+            "Attribute Value.VB_Description = \"Leg 1\"",
+            "End Property",
+            "Public Property Let Value(ByVal v As Long)",
+            "Attribute Value.VB_Description = \"Leg 2\"",
+            "End Property",
+            "");
+        var removed = AttributeRewriter.Remove(duplicated, AnnotationKind.Description, "Value", occurrence: 0);
+        Assert.DoesNotContain("VB_Description", removed.Text);
+    }
 }

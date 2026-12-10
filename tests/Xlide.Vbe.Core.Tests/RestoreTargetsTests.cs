@@ -247,4 +247,20 @@ public sealed class RestoreTargetsTests
         Assert.Equal("B", b.NameNow);
         Assert.Equal("b-orig", log.TextOf(b.TextKey));
     }
+
+    [Fact]
+    public void SameRoundAddRemoveAddAndRenameDoesNotResurrectRemovedEntry()
+    {
+        var log = new ChangeLog();
+        log.Record("Temp", ChangeKind.Added, null, "v1", "claude", At(0), componentKind: "standard");
+        log.Record("Temp", ChangeKind.Removed, "v1", null, "claude", At(1), componentKind: "standard");
+        log.Record("Temp", ChangeKind.Added, null, "v2", "claude", At(2), componentKind: "standard");
+        log.Record("Final", ChangeKind.Renamed, null, null, "claude", At(3), from: "Temp", componentKind: "standard");
+        log.Close(null, At(4));
+
+        var targets = log.RestoreTargets(0);
+        Assert.All(targets, target => Assert.False(target.ExistedAtBoundary));
+        var final = Assert.Single(targets, target => target.NameNow == "Final");
+        Assert.Null(final.TextKey);
+    }
 }

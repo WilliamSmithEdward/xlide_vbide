@@ -65,6 +65,9 @@ public sealed class SavedModules
     private static readonly Dictionary<string, (DateTime Stamp, SavedModules? Modules)> Cache =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Shared gate guarding Doubted and Asserted so doubt and assertion transitions stay atomic.</summary>
+    private static readonly object StateLock = new();
+
     /// <summary>Per document, the module names the saved file can no longer be trusted about,
     /// along with the document's write time when the doubt was recorded.</summary>
     private static readonly Dictionary<string, Dictionary<string, DateTime>> Doubted =
@@ -127,7 +130,7 @@ public sealed class SavedModules
         }
 
         var stamp = SafeWriteTimeUtc(documentPath);
-        lock (Doubted)
+        lock (StateLock)
         {
             if (!Doubted.TryGetValue(documentPath, out var names))
             {
@@ -136,12 +139,21 @@ public sealed class SavedModules
             }
 
             names[moduleName] = stamp;
+
+            if (Asserted.TryGetValue(documentPath, out var byModule))
+            {
+                byModule.Remove(moduleName);
+                if (byModule.Count == 0)
+                {
+                    Asserted.Remove(documentPath);
+                }
+            }
         }
     }
 
     private bool IsDoubted(string moduleName)
     {
-        lock (Doubted)
+        lock (StateLock)
         {
             return Doubted.TryGetValue(path, out var names) && names.ContainsKey(moduleName);
         }
@@ -206,7 +218,7 @@ public sealed class SavedModules
 
     private static void PruneOlderThan(string documentPath, DateTime stamp)
     {
-        lock (Doubted)
+        lock (StateLock)
         {
             if (Doubted.TryGetValue(documentPath, out var names))
             {
@@ -220,10 +232,7 @@ public sealed class SavedModules
                     Doubted.Remove(documentPath);
                 }
             }
-        }
 
-        lock (Asserted)
-        {
             if (Asserted.TryGetValue(documentPath, out var byModule))
             {
                 foreach (var module in byModule.Where(pair => pair.Value.Stamp < stamp).Select(pair => pair.Key).ToList())
@@ -257,7 +266,7 @@ public sealed class SavedModules
         }
 
         var stamp = SafeWriteTimeUtc(documentPath);
-        lock (Asserted)
+        lock (StateLock)
         {
             if (!Asserted.TryGetValue(documentPath, out var byModule))
             {
@@ -265,6 +274,15 @@ public sealed class SavedModules
                 Asserted[documentPath] = byModule;
             }
             byModule[moduleName] = (stamp, attributes);
+
+            if (Doubted.TryGetValue(documentPath, out var names))
+            {
+                names.Remove(moduleName);
+                if (names.Count == 0)
+                {
+                    Doubted.Remove(documentPath);
+                }
+            }
         }
     }
 
@@ -275,7 +293,7 @@ public sealed class SavedModules
         {
             return null;
         }
-        lock (Asserted)
+        lock (StateLock)
         {
             return Asserted.TryGetValue(documentPath, out var byModule) && byModule.TryGetValue(moduleName, out var held)
                 ? held.Attributes
