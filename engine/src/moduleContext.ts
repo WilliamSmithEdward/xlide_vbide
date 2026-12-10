@@ -154,7 +154,8 @@ export function assembleContext(
         contextCache.set(seeded, byModule);
     }
 
-    const key = request.moduleName.toLowerCase();
+    const hosts = request.referencedHosts ? request.referencedHosts.join(',') : '';
+    const key = `${request.moduleName.toLowerCase()}\0${request.moduleType ?? ''}\0${request.documentType ?? ''}\0${hosts}`;
     const cached = byModule.get(key);
     if (cached) {
         return cached;

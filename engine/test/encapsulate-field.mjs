@@ -120,6 +120,11 @@ check('a Friend field keeps its visibility',
     has(friend, 'Friend Property Get Shared() As Long') && has(friend, 'Friend Property Let Shared(ByVal RHS As Long)'),
     friend.refused ?? (friend.accessors ?? []).join(' / '));
 
+const autoNew = await encapsulate(['Option Explicit', '', 'Public Items As New Collection'], 'Items');
+check('an As New field preserves New on the private backing field',
+    !autoNew.refused && has(autoNew, 'Private m_Items As New Collection'),
+    autoNew.refused ?? autoNew.lines.find((one) => one.includes('m_Items')));
+
 /* ---- the refusals ------------------------------------------------------------------------------ */
 
 console.log('\nrefusals:\n');
@@ -129,6 +134,10 @@ const refusals = [
         ['Option Explicit', '', 'Public Name As String'], 'Nothing', /declares no module-level variable/i],
     ['a field that is already Private',
         ['Option Explicit', '', 'Private Name As String'], 'Name', /already Private/i],
+    ['a module-level Dim field (private in VBA)',
+        ['Option Explicit', '', 'Dim Secret As Long'], 'Secret', /already Private/i],
+    ['a fixed-length String field',
+        ['Option Explicit', '', 'Public Code As String * 10'], 'Code', /fixed-length/i],
     ['a Const',
         ['Option Explicit', '', 'Public Const Limit As Long = 3'], 'Limit', /is a Const/i],
     ['a WithEvents field',

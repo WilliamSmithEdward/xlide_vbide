@@ -77,10 +77,31 @@ export function extractVariableFor(
         return refuse('That is part of a declaration, not an expression that can be given a name.');
     }
 
+    // Inserting a declaration above an ElseIf or Case header places it at the tail of the
+    // preceding branch (or before the first Case, which does not compile).
+    if (statement.kind === 'Statement' && /^\s*(?:ElseIf|Else\s+If|Case)\b/i.test(statement.raw)) {
+        return refuse('Cannot extract a variable from an ElseIf or Case header, because a declaration above it would land in the wrong branch.');
+    }
+
+    // Hoisting an expression out of a single-line If branch would evaluate it unconditionally
+    // before the condition runs.
+    if ((statement.kind === 'Assignment' || statement.kind === 'Call' || statement.kind === 'Statement')
+        && statement.singleLineIfTail) {
+        return refuse('Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.');
+    }
+
+    if (statement.kind === 'Statement'
+        && statement.singleLineIfBranches
+        && statement.singleLineIfBranches.length > 0
+        && start >= (statement.singleLineIfBranches[0] as { start: number }).start) {
+        return refuse('Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.');
+    }
+
     // The target of an assignment is the name being written, not a value to be named: extracting
     // it produces a variable holding the OLD value and a line that assigns to it instead.
     const after = source.slice(end, end + 40);
-    if (statement.span.start === start && /^\s*=/.test(after)) {
+    if ((statement.kind === 'Assignment' && start >= statement.lhs.span.start && end <= statement.lhs.span.end)
+        || (statement.span.start === start && /^\s*=/.test(after))) {
         return refuse(`'${source.slice(start, end).trim()}' is the name being assigned to, not a value. Select what is on the right of the '='.`);
     }
 

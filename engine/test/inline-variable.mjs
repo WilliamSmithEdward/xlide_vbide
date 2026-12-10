@@ -173,6 +173,13 @@ const shared = await inline([
 check('refused: a declaration shared with another name',
     /shares its declaration/i.test(String(shared.refused)) && !shared.source, shared.refused);
 
+const selfAssign = await inline([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim x As Object', '    Set x = x.Parent', '    Debug.Print x.Name', 'End Sub',
+], 'x');
+check('refused: self-referencing assignment',
+    /references itself/i.test(String(selfAssign.refused)) && !selfAssign.source, selfAssign.refused);
+
 /* ---- and the result analyses ---------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

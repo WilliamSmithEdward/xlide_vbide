@@ -32,6 +32,13 @@ export type SymbolsWhenNeeded = ProjectSymbols | (() => ProjectSymbols);
 /** The most one caret raises; more is a malformed request rather than a busy line. */
 const MOST_CANDIDATES = 16;
 
+/** Extra request context forwarded to planners that assemble a module context. */
+export interface RefactoringContext {
+    referencedHosts?: readonly string[];
+    moduleType?: string;
+    documentType?: string;
+}
+
 /** Each candidate's verdict, at the candidate's own position in the request. */
 export function refactoringVerdicts(
     symbols: SymbolsWhenNeeded,
@@ -40,6 +47,7 @@ export function refactoringVerdicts(
     moduleName: string,
     source: string,
     candidates: readonly unknown[],
+    context?: RefactoringContext,
 ): RefactoringVerdict[] {
     // Built at most once for the whole request, however many planners reach for them.
     let built: ProjectSymbols | null = typeof symbols === 'function' ? null : symbols;
@@ -51,7 +59,7 @@ export function refactoringVerdicts(
     return candidates.slice(0, MOST_CANDIDATES).map((candidate) => {
         const kind = kindOf(candidate);
         try {
-            return { kind, refused: refusalOf(symbolsNow, seeded, projectId, moduleName, source, candidate) };
+            return { kind, refused: refusalOf(symbolsNow, seeded, projectId, moduleName, source, candidate, context) };
         } catch (error) {
             // A planner that throws here would throw when its entry was chosen, too, and an entry
             // that fails on arrival is exactly what this exists to withhold.
@@ -73,6 +81,7 @@ function refusalOf(
     moduleName: string,
     source: string,
     candidate: unknown,
+    context?: RefactoringContext,
 ): string | null {
     const asked = (candidate ?? {}) as Record<string, unknown>;
     const kind = kindOf(candidate);
@@ -102,8 +111,16 @@ function refusalOf(
             }
 
             return extractVariableFor(seeded, {
-                projectId, moduleName, source, startOffset, endOffset, newName: unusedName(source, 'value'),
-            }).refused ?? null;
+                projectId,
+                moduleName,
+                source,
+                startOffset,
+                endOffset,
+                newName: unusedName(source, 'value'),
+                moduleType: context?.moduleType,
+                documentType: context?.documentType,
+                referencedHosts: context?.referencedHosts,
+            } as Parameters<typeof extractVariableFor>[1]).refused ?? null;
         }
 
         case 'extractMethod': {

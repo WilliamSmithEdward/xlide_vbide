@@ -178,9 +178,14 @@ check('refused: a class that already implements every member',
     already.refused);
 
 const empty = await implement(
-    ['Option Explicit', '', 'Private Sub Hidden()', 'End Sub'],
+    [
+        'Option Explicit', '',
+        'Dim m_secret As Long',
+        'Private Sub Hidden()', 'End Sub',
+        'Friend Sub Internal()', 'End Sub',
+    ],
     ['Option Explicit', '', 'Implements IStore']);
-check('refused: an interface with no public members',
+check('refused: an interface with only Private, Dim, and Friend members',
     /declares no public members/i.test(String(empty.refused)), empty.refused);
 
 /* ---- and what it produced still analyses ------------------------------------------------------- */

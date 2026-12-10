@@ -166,7 +166,7 @@ function requiredOf(source: string): Required[] {
 
     for (const member of parseModule(source).members) {
         if (member.kind === 'Procedure') {
-            if (isPrivate(member.modifiers)) {
+            if (isNonInterfaceProcedure(member.modifiers)) {
                 continue;
             }
 
@@ -179,7 +179,12 @@ function requiredOf(source: string): Required[] {
             continue;
         }
 
-        if (member.kind !== 'VariableGroup' || member.isConst || isPrivate([member.modifier])) {
+        // Only Public/Global non-Const, non-WithEvents fields belong to a class's COM interface;
+        // module-level Dim and Private fields are private and never implemented.
+        if (member.kind !== 'VariableGroup'
+            || member.isConst
+            || member.withEvents
+            || !/^(public|global)$/i.test(member.modifier ?? '')) {
             continue;
         }
 
@@ -205,9 +210,9 @@ function requiredOf(source: string): Required[] {
     return required;
 }
 
-/** `Private` on a member means the interface does not require it. Anything else does. */
-function isPrivate(modifiers: readonly (string | undefined)[]): boolean {
-    return modifiers.some((one) => /^private$/i.test(one ?? ''));
+/** `Private` and `Friend` procedures are not part of a class's COM interface. */
+function isNonInterfaceProcedure(modifiers: readonly (string | undefined)[]): boolean {
+    return modifiers.some((one) => /^(private|friend)$/i.test(one ?? ''));
 }
 
 /**

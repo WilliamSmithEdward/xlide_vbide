@@ -65,8 +65,12 @@ export function encapsulateFieldFor(
         return refuse(`'${field.name}' is a Const, which is already read-only and cannot be assigned through a property.`);
     }
 
-    if (/^private$/i.test(group.modifier ?? '')) {
+    if (!/^(public|global|friend)$/i.test(group.modifier ?? '')) {
         return refuse(`'${field.name}' is already Private, so nothing outside this module can reach it.`);
+    }
+
+    if (field.fixedLength) {
+        return refuse(`'${field.name}' is a fixed-length String, which VBA does not allow as a property type.`);
     }
 
     if (group.withEvents) {
@@ -144,10 +148,11 @@ export function encapsulateFieldFor(
 
     // The declaration in place, so it stays in the declarations section VBA insists it lives in,
     // and the properties at the end where a reader looks for a class's members.
+    const backingType = field.isNew ? `New ${type}` : type;
     const declarationFrom = starts[first - 1] as number;
     const declarationTo = first < starts.length ? (starts[first] as number) : source.length;
     const rewritten = source.slice(0, declarationFrom)
-        + `${indent}Private ${backing} As ${type}${eol}`
+        + `${indent}Private ${backing} As ${backingType}${eol}`
         + source.slice(declarationTo);
 
     const tail = rewritten.endsWith(eol) ? '' : eol;
