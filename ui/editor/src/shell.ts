@@ -338,6 +338,7 @@ export class Shell {
 
     this.propertiesList = root.querySelector("#properties-list") as HTMLElement;
     this.propertiesList.addEventListener("scroll", () => {
+      closeColourPicker();
       for (const close of this.optionListClosers) {
         close();
       }
@@ -1013,9 +1014,17 @@ export class Shell {
 
     const place = (): void => {
       const box = input.getBoundingClientRect();
-      list.style.left = `${box.left}px`;
-      list.style.top = `${box.bottom + 1}px`;
       list.style.minWidth = `${box.width}px`;
+      const width = Math.max(list.offsetWidth, box.width);
+      const height = list.offsetHeight;
+      const margin = 4;
+      const left = Math.max(margin, Math.min(box.left, window.innerWidth - width - margin));
+      const below = box.bottom + 1;
+      const top = below + height + margin <= window.innerHeight
+        ? below
+        : Math.max(margin, box.top - height - 1);
+      list.style.left = `${left}px`;
+      list.style.top = `${top}px`;
     };
 
     const open = (filter = ""): void => {

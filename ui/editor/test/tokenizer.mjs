@@ -122,6 +122,13 @@ check("already right: a code line continued with ' _' goes on as code", () => {
   assert.equal(allComment(types[1]), false, JSON.stringify(types));
 });
 
+check("an unclosed string literal does not bleed string state onto the next line", () => {
+  for (const broken of ['x = "unclosed', 'x = "', 'x = "escaped""']) {
+    const [, next] = tokenTypes(broken, "End Sub");
+    assert.ok(!next.some((type) => type.startsWith("string")), `${broken} -> ${JSON.stringify(next)}`);
+  }
+});
+
 let failures = 0;
 for (const { name, fn } of checks) {
   try {

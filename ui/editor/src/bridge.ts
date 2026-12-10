@@ -962,8 +962,26 @@ export class EditorBridge {
    */
   attachEditor(editor: monaco.editor.IStandaloneCodeEditor): void {
     const hover = editor.createDecorationsCollection([]);
+    const hoverState: GlyphHoverState = {
+      active: false,
+      kind: "none",
+      line: -1,
+      model: null,
+      version: -1,
+      breakable: false,
+    };
+    const clearHover = (): void => {
+      if (hoverState.active) {
+        hover.clear();
+        hoverState.active = false;
+        hoverState.kind = "none";
+        hoverState.line = -1;
+        hoverState.model = null;
+        hoverState.version = -1;
+      }
+    };
 
-    this.disposables.push(
+    const attached: monaco.IDisposable[] = [
       editor.onDidChangeCursorSelection(() => {
         if (editor === this.ed()) {
           this.onSelectionChanged();
@@ -976,18 +994,35 @@ export class EditorBridge {
       }),
       editor.onMouseUp((event) => {
         if (editor === this.ed()) {
-          this.onMouseUp(editor, event, hover);
+          this.onMouseUp(editor, event, clearHover);
         }
       }),
       editor.onMouseMove((event) => {
         if (editor === this.ed()) {
-          this.onMouseMove(event, hover);
+          this.onMouseMove(event, hover, hoverState, clearHover);
         } else {
-          hover.clear();
+          clearHover();
         }
       }),
-      editor.onMouseLeave(() => hover.clear()),
-    );
+      editor.onMouseLeave(() => clearHover()),
+    ];
+
+    const disposeSub = editor.onDidDispose(() => {
+      disposeSub.dispose();
+      for (const one of attached) {
+        one.dispose();
+        const at = this.disposables.indexOf(one);
+        if (at >= 0) {
+          this.disposables.splice(at, 1);
+        }
+      }
+      const subAt = this.disposables.indexOf(disposeSub);
+      if (subAt >= 0) {
+        this.disposables.splice(subAt, 1);
+      }
+    });
+
+    this.disposables.push(...attached, disposeSub);
   }
 
   start(timings?: BootTimings): void {
@@ -1617,7 +1652,8 @@ export class EditorBridge {
     // Held the same way the colouring is, and for the same measurement: a 7,200-procedure module
     // answers 343,317 characters, and the tree asked for it again on every activation.
     const model = this.documents.get(module, project ?? null);
-    const key = model ? `${docKeyOf(module, project ?? null)}@${model.getVersionId()}` : null;
+    const epoch = this.analysisEpoch;
+    const key = model ? `${docKeyOf(module, project ?? null)}@${model.getVersionId()}#${epoch}` : null;
     if (key) {
       const held = this.outlineByDoc.get(key);
       if (held) {
@@ -1628,7 +1664,7 @@ export class EditorBridge {
     return this.pendingOutlines.ask(() => null, 8000, (id) =>
       this.transport.post({ type: "outline", id, module, ...(project ? { project } : {}) }))
       .then((procedures) => {
-        if (key && procedures) {
+        if (key && procedures && this.analysisEpoch === epoch) {
           remember(this.outlineByDoc, key, procedures);
         }
 
@@ -2152,7 +2188,8 @@ export class EditorBridge {
     // Two things change the answer and both are known here: the model's own version, which moves
     // on every edit, and the analysis moving under it, which is exactly what semanticsMayHaveMoved
     // announces - and that clears this.
-    const key = `${docKeyOf(shown.module, shown.project ?? null)}@${model.getVersionId()}`;
+    const epoch = this.analysisEpoch;
+    const key = `${docKeyOf(shown.module, shown.project ?? null)}@${model.getVersionId()}#${epoch}`;
     const held = this.colouringByDoc.get(key);
     if (held) {
       return Promise.resolve(held);
@@ -2167,14 +2204,17 @@ export class EditorBridge {
       })).then((tokens) => {
         // Null is "the host could not answer", which the caller turns into "keep what is
         // painted". Holding on to that would keep the module uncoloured until something else
-        // moved, so only a real answer is kept.
-        if (tokens) {
+        // moved, so only a real answer from the current analysis epoch is kept.
+        if (tokens && this.analysisEpoch === epoch) {
           remember(this.colouringByDoc, key, tokens);
         }
 
         return tokens;
       });
   }
+
+  /** Bumped whenever analysis moves so in-flight pre-analysis replies cannot poison caches. */
+  private analysisEpoch = 0;
 
   /**
    * The colouring last answered for a document at a version. A FEW of them, not one: the whole
@@ -2321,6 +2361,7 @@ export class EditorBridge {
         // And what is held from the last answer goes with it: the analysis moving is the one
         // thing that changes a colouring or an outline without the text changing, so the caches
         // keyed on the model's version have to be told about it.
+        this.analysisEpoch += 1;
         this.colouringByDoc.clear();
         this.outlineByDoc.clear();
         this.semanticsMayHaveMoved?.();
@@ -2769,7 +2810,12 @@ export class EditorBridge {
 
     editor.focus();
 
-    if (id === "undo" || id === "redo") {
+    if (id === "undo") {
+      this.undoOnSurface(editor);
+      return;
+    }
+
+    if (id === "redo") {
       editor.trigger("xlide", id, null);
       return;
     }
@@ -3179,14 +3225,14 @@ export class EditorBridge {
   private onMouseUp(
     editor: monaco.editor.IStandaloneCodeEditor,
     event: monaco.editor.IEditorMouseEvent,
-    hover: monaco.editor.IEditorDecorationsCollection,
+    clearHover: () => void,
   ): void {
     const from = this.arrowDragFrom;
     if (from === null) {
       return;
     }
     this.arrowDragFrom = null;
-    hover.clear();
+    clearHover();
 
     const to = event.target.position?.lineNumber;
     if (to === undefined) {
@@ -3282,18 +3328,29 @@ export class EditorBridge {
       ]);
   }
 
-  private onMouseMove(event: monaco.editor.IEditorMouseEvent, hover: monaco.editor.IEditorDecorationsCollection): void {
+  private onMouseMove(
+    event: monaco.editor.IEditorMouseEvent,
+    hover: monaco.editor.IEditorDecorationsCollection,
+    hoverState: GlyphHoverState,
+    clearHover: () => void,
+  ): void {
     // While the arrow is being dragged, the preview is the arrow on the line it would land on.
     if (this.arrowDragFrom !== null) {
       const target = event.target.position?.lineNumber;
       if (target === undefined || target === this.arrowDragFrom) {
-        hover.clear();
+        clearHover();
+        return;
+      }
+      if (hoverState.active && hoverState.kind === "drag" && hoverState.line === target) {
         return;
       }
       hover.set([{
         range: new monaco.Range(target, 1, target, 1),
         options: { isWholeLine: true, glyphMarginClassName: "xlide-current-line-glyph xlide-current-line-drag" },
       }]);
+      hoverState.active = true;
+      hoverState.kind = "drag";
+      hoverState.line = target;
       return;
     }
 
@@ -3304,14 +3361,24 @@ export class EditorBridge {
     // Nothing under the pointer, or a line that already has one: either way there is nothing
     // useful to preview.
     if (line === undefined || this.breakpointLines.has(line)) {
-      hover.clear();
+      clearHover();
+      return;
+    }
+
+    const model = this.model();
+    const version = model?.getVersionId() ?? -1;
+    if (hoverState.active
+      && hoverState.kind === "breakpoint"
+      && hoverState.line === line
+      && hoverState.model === model
+      && hoverState.version === version) {
       return;
     }
 
     // The preview tells the truth before the click: a dim dot where a breakpoint can go, an
     // orange cross where one cannot - and a click on a refused line does nothing at all, so
     // the red dot only ever appears where it is real (the developer's design, 2026-08-04).
-    const breakable = lineCanCarryBreakpoint(this.model()?.getLinesContent() ?? [], line);
+    const breakable = model ? modelCanCarryBreakpoint(model, line) : false;
 
     hover.set([
       {
@@ -3329,6 +3396,12 @@ export class EditorBridge {
           },
       },
     ]);
+    hoverState.active = true;
+    hoverState.kind = "breakpoint";
+    hoverState.line = line;
+    hoverState.model = model;
+    hoverState.version = version;
+    hoverState.breakable = breakable;
   }
 
   private setBreakpoints(lines: number[]): void {
@@ -3387,49 +3460,64 @@ function safeParse(text: string): unknown {
   }
 }
 
+interface GlyphHoverState {
+  active: boolean;
+  kind: "none" | "drag" | "breakpoint";
+  line: number;
+  model: monaco.editor.ITextModel | null;
+  version: number;
+  breakable: boolean;
+}
+
+const declBlockCache = new WeakMap<monaco.editor.ITextModel, { version: number; blocks: [number, number][] }>();
+
 /**
- * Whether a line can carry a breakpoint. The mirror of the host's `Core.Editor.Breakpoints`, so
- * the hover preview and the host's verdict on the click always agree; a preview that promises
- * what the click then refuses is worse than no preview.
- *
- * IT TAKES THE MODULE, NOT THE LINE, and that is the whole of the fix it carries. A line cannot
- * say whether it sits inside a `Type` or an `Enum`, so the old line-local pair offered every
- * member of every Enum and every field of every Type - the editor answered each with a modal,
- * and the host recorded them as set. Blocks do not nest in VBA, so one flag is the bookkeeping.
+ * Whether a line in `model` can carry a breakpoint, without copying the whole document on every
+ * mousemove pixel. `Type` and `Enum` block intervals are cached per `(model, versionId)` so each
+ * hover query does an O(blocks) interval check plus a single-line inspection.
  */
-function lineCanCarryBreakpoint(lines: readonly string[], line: number): boolean {
-  if (line < 1 || line > lines.length) {
+function modelCanCarryBreakpoint(model: monaco.editor.ITextModel, line: number): boolean {
+  const count = model.getLineCount();
+  if (line < 1 || line > count) {
     return false;
   }
 
-  let insideBlock = false;
-  for (let at = 0; at < line; at++) {
-    const code = (lines[at] ?? "").trim();
+  const version = model.getVersionId();
+  let cached = declBlockCache.get(model);
+  if (!cached || cached.version !== version) {
+    const blocks: [number, number][] = [];
+    let openAt = -1;
+    for (let at = 1; at <= count; at++) {
+      const code = model.getLineContent(at).trim();
+      if (openAt >= 0) {
+        if (/^end\s+(type|enum)\b/i.test(code)) {
+          blocks.push([openAt, at]);
+          openAt = -1;
+        }
+        continue;
+      }
 
-    if (insideBlock) {
-      if (/^end\s+(type|enum)\b/i.test(code)) {
-        insideBlock = false;
+      if (opensDeclarationBlock(code)) {
+        openAt = at;
       }
-      if (at === line - 1) {
-        return false;
-      }
-      continue;
     }
-
-    if (opensDeclarationBlock(code)) {
-      insideBlock = true;
-      if (at === line - 1) {
-        return false;
-      }
-      continue;
+    if (openAt >= 0) {
+      blocks.push([openAt, count]);
     }
+    cached = { version, blocks };
+    declBlockCache.set(model, cached);
+  }
 
-    if (at === line - 1) {
-      return lineCanCarryAlone(code);
+  for (const [start, end] of cached.blocks) {
+    if (line < start) {
+      break;
+    }
+    if (line <= end) {
+      return false;
     }
   }
 
-  return false;
+  return lineCanCarryAlone(model.getLineContent(line).trim());
 }
 
 /** True for a line that opens a `Type` or `Enum` block, with or without modifiers. */
@@ -3458,7 +3546,11 @@ function lineCanCarryAlone(code: string): boolean {
 
   for (const modifier of ["Public", "Private", "Friend", "Static", "Global"]) {
     if (startsWithWord(code, modifier)) {
-      const rest = code.slice(modifier.length).trimStart();
+      let rest = code.slice(modifier.length).trimStart();
+      if ((modifier === "Public" || modifier === "Private" || modifier === "Friend")
+        && startsWithWord(rest, "Static")) {
+        rest = rest.slice(6).trimStart();
+      }
       return startsWithWord(rest, "Sub", "Function", "Property");
     }
   }

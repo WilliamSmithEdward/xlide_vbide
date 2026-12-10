@@ -1018,9 +1018,12 @@ function boot(): void {
         ? designerViews.get(docKeyOf(id.module, id.project, id.face))
         : undefined;
       if (view && !action && view.canvasSnapshot().dirty) {
-        shell?.confirmClose(id.module, id.project ?? null, (chosen) => {
+        shell?.confirmClose(id.module, id.project ?? null, async (chosen) => {
           if (chosen === "save") {
-            view.applyNow();
+            const outcome = await view.saveNow();
+            if (outcome !== null && !outcome.ok) {
+              return;
+            }
           }
 
           bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
@@ -1122,17 +1125,25 @@ function boot(): void {
     if (line < 1 || line > model.getLineCount()) {
       return [];
     }
+    const version = model.getVersionId();
     const word = model.getWordAtPosition({ lineNumber: line, column });
     const start = model.getOffsetAt({ lineNumber: line, column: word?.startColumn ?? column });
     const end = model.getOffsetAt({ lineNumber: line, column: word?.endColumn ?? column });
     // A fix the engine's dry run withheld is not an entry in this menu either (#187).
     const offered = (await bridge.requestCodeActions(start, end, { module, project }))
       .filter((action) => !action.refused);
+    if (model.isDisposed() || model.getVersionId() !== version) {
+      return [];
+    }
     return offered.map((action) => ({
       title: action.title,
       run: () => {
         if (action.command) {
           bridge.hostAction(action.command, action.arguments ?? []);
+          return;
+        }
+        if (model.isDisposed() || model.getVersionId() !== version) {
+          shell?.notify("The module changed before the fix could be applied. Right-click again.");
           return;
         }
         model.pushEditOperations([], action.edits.map((edit) => ({
@@ -1417,11 +1428,18 @@ function boot(): void {
     changePaint = null;
   };
 
+  let changePaintSeq = 0;
+
   const highlightChanges = async (
     module: string, project: string | null, reveal: boolean,
   ): Promise<{ added: number; removed: number } | null> => {
+    const seq = ++changePaintSeq;
     const answer = await bridge.requestChanges({
       action: "diff", since: "accept", module, ...(project ? { project } : {}) });
+    if (seq !== changePaintSeq) {
+      return null;
+    }
+
     const rows = (answer.rows as {
       leftNumber: number | null; rightNumber: number | null; left: string | null; kind: string;
     }[] | undefined) ?? [];
@@ -1437,12 +1455,19 @@ function boot(): void {
     const arrived = await new Promise<monaco.editor.ITextModel | null>((settle) => {
       const began = Date.now();
       const look = (): void => {
+        if (seq !== changePaintSeq) {
+          settle(null);
+          return;
+        }
+
         const model = reveal
           ? workspace.activeEditor().getModel()
-          : monaco.editor.getModels().find((one) =>
-            (one.uri.path.split("/").pop() ?? "").toLowerCase() === module.toLowerCase()) ?? null;
-        const name = model?.uri.path.split("/").pop() ?? "";
-        if (model && name.toLowerCase() === module.toLowerCase()) {
+          : bridge.documents.get(module, project);
+        const identity = model ? bridge.documents.idOf(model) : null;
+        if (model
+          && identity
+          && identity.module.toLowerCase() === module.toLowerCase()
+          && (!project || namesTheSameProject(identity.project, project))) {
           settle(model);
           return;
         }
@@ -1457,7 +1482,11 @@ function boot(): void {
       look();
     });
 
-    if (!arrived) {
+    if (seq !== changePaintSeq) {
+      return null;
+    }
+
+    if (!arrived || arrived.isDisposed()) {
       takeDownPaint();
       return null;
     }
@@ -2912,8 +2941,15 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
   };
   editor.onDidChangeCursorPosition(refreshFindingAtCursor);
   editor.onDidChangeModel(refreshFindingAtCursor);
-  monaco.editor.onDidChangeMarkers(refreshFindingAtCursor);
+  const markersSub = monaco.editor.onDidChangeMarkers(refreshFindingAtCursor);
   refreshRuleKeys.push(refreshFindingAtCursor);
+  editor.onDidDispose(() => {
+    markersSub.dispose();
+    const index = refreshRuleKeys.indexOf(refreshFindingAtCursor);
+    if (index >= 0) {
+      refreshRuleKeys.splice(index, 1);
+    }
+  });
   refreshFindingAtCursor();
 
   const codeOf = (marker: monaco.editor.IMarker): string =>

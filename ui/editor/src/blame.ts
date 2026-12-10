@@ -44,6 +44,9 @@ export class Blame {
    * when the layer was turned on and is off again a moment later. */
   private readonly refusals = new Map<string, string>();
 
+  /** Latest blame fetch sequence per model URI, so a pre-commit reply cannot overwrite a newer one. */
+  private readonly fetchSeq = new Map<string, number>();
+
   /** Told whenever a document's on/off flag moves, so the pane's button can follow. */
   onChanged: (() => void) | null = null;
 
@@ -150,6 +153,7 @@ export class Blame {
       this.ids.delete(uri);
       this.readings.delete(uri);
       this.refusals.delete(uri);
+      this.fetchSeq.delete(uri);
     });
   }
 
@@ -195,6 +199,10 @@ export class Blame {
       return;
     }
 
+    const uri = model.uri.toString();
+    const seq = (this.fetchSeq.get(uri) ?? 0) + 1;
+    this.fetchSeq.set(uri, seq);
+
     const version = model.getVersionId();
     const answer = await this.ask({
       action: "blame",
@@ -202,9 +210,12 @@ export class Blame {
       ...(id.project ? { project: id.project } : {}),
     });
 
-    // Turned off, edited past, or closed while the host was looking: the answer describes a
-    // text that is gone, and painting it would put the wrong author on the wrong line.
-    if (model.isDisposed() || !this.on.has(docKeyOf(id.module, id.project)) || model.getVersionId() !== version) {
+    // Turned off, superseded by a newer fetch (such as after commit/checkout), edited past, or
+    // closed while the host was looking: do not paint stale blame.
+    if (model.isDisposed()
+      || this.fetchSeq.get(uri) !== seq
+      || !this.on.has(docKeyOf(id.module, id.project))
+      || model.getVersionId() !== version) {
       return;
     }
 
