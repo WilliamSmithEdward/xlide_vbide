@@ -231,6 +231,16 @@ const refusals = [
         '    Debug.Print 1', '    Exit Sub', 'Fail:', '    Debug.Print 2', 'End Sub',
     ], 7, 8, /jumped to from outside/i],
 
+    ['a non-ASCII GoTo whose label stayed behind', [
+        'Option Explicit', '', 'Public Sub One()', '    On Error GoTo Étape1',
+        '    Debug.Print 1', '    Exit Sub', 'Étape1:', '    Debug.Print 2', 'End Sub',
+    ], 4, 5, /Étape1/],
+
+    ['a non-ASCII label jumped to from outside', [
+        'Option Explicit', '', 'Public Sub One()', '    On Error GoTo Étape1',
+        '    Debug.Print 1', '    Exit Sub', 'Étape1:', '    Debug.Print 2', 'End Sub',
+    ], 7, 8, /jumped to from outside/i],
+
     ['Resume', [
         'Option Explicit', '', 'Public Sub One()', '    On Error Resume Next',
         '    Debug.Print 1', 'End Sub',

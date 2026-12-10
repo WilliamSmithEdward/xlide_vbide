@@ -62,23 +62,11 @@ internal sealed class UpdateService : IDisposable
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
 
-        HttpResponseMessage response;
         try
         {
-            response = await _http.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+            using var response = await _http.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
-        {
-            throw new UpdateException("the release feed did not answer within 30 seconds");
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new UpdateException($"the release feed could not be reached: {ex.Message.Trim()}");
-        }
 
-        using (response)
-        {
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
             {
                 // Sixty unauthenticated requests an hour per address. A whole office behind one
@@ -112,6 +100,18 @@ internal sealed class UpdateService : IDisposable
             }
 
             return System.Text.Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length);
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        {
+            throw new UpdateException("the release feed did not answer within 30 seconds");
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new UpdateException($"the release feed could not be reached: {ex.Message.Trim()}");
+        }
+        catch (IOException ex)
+        {
+            throw new UpdateException($"the release feed could not be read: {ex.Message.Trim()}");
         }
     }
 

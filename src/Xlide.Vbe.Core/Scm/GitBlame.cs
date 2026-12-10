@@ -212,8 +212,12 @@ public static class GitBlame
             var culture = CultureInfo.InvariantCulture;
             var offset = TimeSpan.Zero;
             if (Zone.Length == 5
+                && (Zone[0] == '+' || Zone[0] == '-')
                 && int.TryParse(Zone[1..3], NumberStyles.None, culture, out var hours)
-                && int.TryParse(Zone[3..5], NumberStyles.None, culture, out var minutes))
+                && int.TryParse(Zone[3..5], NumberStyles.None, culture, out var minutes)
+                && hours <= 14
+                && minutes < 60
+                && (hours < 14 || minutes == 0))
             {
                 offset = new TimeSpan(hours, minutes, 0);
                 if (Zone[0] == '-')
@@ -222,9 +226,20 @@ public static class GitBlame
                 }
             }
 
+            var clamped = Math.Clamp(
+                Seconds,
+                DateTimeOffset.MinValue.ToUnixTimeSeconds(),
+                DateTimeOffset.MaxValue.ToUnixTimeSeconds());
+            var utc = DateTimeOffset.FromUnixTimeSeconds(clamped);
+            if (utc.UtcTicks + offset.Ticks < DateTime.MinValue.Ticks
+                || utc.UtcTicks + offset.Ticks > DateTime.MaxValue.Ticks)
+            {
+                offset = TimeSpan.Zero;
+            }
+
             // Z for a zero offset, as git's own %aI spells it, so a commit's date reads the same
             // from the log and from blame.
-            return DateTimeOffset.FromUnixTimeSeconds(Seconds)
+            return utc
                 .ToOffset(offset)
                 .ToString(
                     offset == TimeSpan.Zero ? "yyyy-MM-dd'T'HH:mm:ss'Z'" : "yyyy-MM-dd'T'HH:mm:ssK",

@@ -312,4 +312,24 @@ public sealed class GitBlameTests
         var line = Assert.Single(GitBlame.ParsePorcelain(porcelain));
         Assert.Equal("2026-09-04T12:00:00Z", line.When);
     }
+
+    [Fact]
+    public void MalformedTimezoneAndOutOfRangeTimestampFallBackSafely()
+    {
+        var badZone = "01571f56966ec45e571e2062667336765c0fdbf0 1 1 1\n"
+            + "author Ada\nauthor-mail <ada@example.test>\n"
+            + "author-time 1788523200\nauthor-tz +1500\n"
+            + "summary bad tz\nfilename Ledger.bas\n\tOption Explicit\n";
+
+        var badZoneLine = Assert.Single(GitBlame.ParsePorcelain(badZone));
+        Assert.Equal("2026-09-04T12:00:00Z", badZoneLine.When);
+
+        var outOfRangeTime = "01571f56966ec45e571e2062667336765c0fdbf0 1 1 1\n"
+            + "author Ada\nauthor-mail <ada@example.test>\n"
+            + "author-time 9999999999999\nauthor-tz +0500\n"
+            + "summary huge time\nfilename Ledger.bas\n\tOption Explicit\n";
+
+        var outOfRangeLine = Assert.Single(GitBlame.ParsePorcelain(outOfRangeTime));
+        Assert.Equal("9999-12-31T23:59:59Z", outOfRangeLine.When);
+    }
 }

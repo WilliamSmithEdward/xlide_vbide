@@ -152,9 +152,10 @@ function named(value: unknown): string | null {
  * suggest a name - so a planner asked about a selection is never answering about a name.
  */
 function unusedName(source: string, stem: string): string {
+    const escapedStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     for (let number = 1; number < 100_000; number += 1) {
         const candidate = `${stem}${number}`;
-        if (!new RegExp(`\\b${candidate}\\b`, 'i').test(source)) {
+        if (!new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedStem}${number}(?![\\p{L}\\p{M}\\p{N}_])`, 'iu').test(source)) {
             return candidate;
         }
     }
