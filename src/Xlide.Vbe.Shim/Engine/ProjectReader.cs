@@ -36,7 +36,7 @@ internal sealed record ProjectSnapshot(
     EngineModule[] Modules,
     string? ConditionalConstants = null,
     string[]? ReferenceGuids = null,
-    EngineReferenceLibrary[]? ReferenceLibraries = null,
+    ProjectReference[]? References = null,
     string[]? ReferenceNames = null,
     string? ProjectName = null,
     EngineReferenceProject[]? ReferenceProjects = null,
@@ -677,7 +677,7 @@ internal static class ProjectReader
             var references = ReferencesOf(project, out var referencesComplete);
             return new ProjectSnapshot(
                 identity.Id, identity.DisplayName, generation, [.. modules], constants,
-                ReferenceGuidsOf(references), ReferenceTypeLibraryModels.For(references),
+                ReferenceGuidsOf(references), references,
                 ReferenceNamesOf(references, referencesComplete), name,
                 ReferenceProjectsOf(references, referencesComplete),
                 DesignsFile.Of(project));

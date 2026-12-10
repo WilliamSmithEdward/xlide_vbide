@@ -218,7 +218,7 @@ internal sealed partial class AddInSession : IDisposable
             // Timed because the plan's cost decides what is worth moving off this thread, and a
             // guess about which half is slow is how the wrong half gets optimised.
             var readingAt = System.Diagnostics.Stopwatch.StartNew();
-            var live = ModuleSyncService.ReadLiveModules(target, _controlDefaults);
+            var live = ModuleSyncService.ReadLiveModules(target, _controlDefaults, projectId);
             Log.Verbose($"sync: read {live.Count} module(s) from the editor in {readingAt.ElapsedMilliseconds}ms");
 
             inputs = new SyncInputs(
@@ -409,7 +409,7 @@ internal sealed partial class AddInSession : IDisposable
                         SyncJsonContext.Default.SyncErrorReply);
                 }
 
-                var live = ModuleSyncService.ReadLiveModules(syncTarget, _controlDefaults);
+                var live = ModuleSyncService.ReadLiveModules(syncTarget, _controlDefaults, syncProjectId);
                 var displayName = DisplayFromProjectId(syncProjectId) ?? syncProjectId;
 
                 // WHICH PLANNER, and only the planner.
@@ -569,6 +569,8 @@ internal sealed partial class AddInSession : IDisposable
         return unwrittenBefore;
     }
 
+    private int _syncApplyInFlight;
+
     /// <summary>
     /// The import/export dialog, asking. It goes through the same call the xlide api's `sync` route
     /// goes through, so the dialog cannot be shown a plan the api would not answer, and Apply
@@ -588,7 +590,20 @@ internal sealed partial class AddInSession : IDisposable
 
         if (isApply)
         {
+            if (Interlocked.CompareExchange(ref _syncApplyInFlight, 1, 0) != 0)
+            {
+                var busyJson = System.Text.Json.JsonSerializer.Serialize(
+                    new SyncErrorReply("An import/export apply is already in progress."),
+                    SyncJsonContext.Default.SyncErrorReply);
+                _editorSurface?.ShowSyncResult(requestId, busyJson);
+                return;
+            }
+
             unwrittenBefore = CaptureUnwrittenAndFlushForSync();
+        }
+        else if (isPlan)
+        {
+            _editorSurface?.FlushEdits();
         }
 
         var offloadPlan = (isPlan || isApply) && TryGatherSyncInputs(arguments, out inputs, out refusal);
@@ -604,11 +619,23 @@ internal sealed partial class AddInSession : IDisposable
                     var (plan, planner) = BuildPlan(inputs!);
                     if (isApply)
                     {
-                        surface?.RunOnHostThread(() =>
+                        var queued = surface?.RunOnHostThread(() =>
                         {
-                            var appliedJson = ApplySyncWithPlan(argsCopy, body, inputs!, plan, unwrittenBefore!);
-                            surface.ShowSyncResult(requestId, appliedJson);
-                        });
+                            try
+                            {
+                                var appliedJson = ApplySyncWithPlan(argsCopy, body, inputs!, plan, unwrittenBefore!);
+                                surface.ShowSyncResult(requestId, appliedJson);
+                            }
+                            finally
+                            {
+                                Volatile.Write(ref _syncApplyInFlight, 0);
+                            }
+                        }) == true;
+                        if (!queued)
+                        {
+                            Volatile.Write(ref _syncApplyInFlight, 0);
+                        }
+
                         return;
                     }
 
@@ -619,6 +646,11 @@ internal sealed partial class AddInSession : IDisposable
                 }
                 catch (Exception ex)
                 {
+                    if (isApply)
+                    {
+                        Volatile.Write(ref _syncApplyInFlight, 0);
+                    }
+
                     Log.Error("sync: the plan could not be worked out", ex);
                     var answer = System.Text.Json.JsonSerializer.Serialize(
                         new SyncErrorReply(ex.Message.Trim()),
@@ -628,6 +660,11 @@ internal sealed partial class AddInSession : IDisposable
             });
 
             return;
+        }
+
+        if (isApply)
+        {
+            Volatile.Write(ref _syncApplyInFlight, 0);
         }
 
         string json;
@@ -2367,6 +2404,23 @@ internal sealed partial class AddInSession : IDisposable
             _editorSurface.Notify(pending);
             return VbeCommands.CommandRun.No(pending);
         }
+
+        if (command is VbeCommands.Command.Run or VbeCommands.Command.StepInto or VbeCommands.Command.StepOver
+            or VbeCommands.Command.StepOut or VbeCommands.Command.RunToCursor
+            && (_pendingBreakpointRestores.Count > 0 || _selectionToPutBack is not null || _breakpointTogglePostedThisTick))
+        {
+            // FlushEdits() or an earlier write posted an asynchronous ToggleBreakpoint; wait one
+            // pump tick before SyncCaretToPane() and execution so the toggle lands on its own line.
+            _deferredDebugCommand = (command, skipDesignerApply);
+            UpdatePolling();
+            return VbeCommands.CommandRun.Ok("waiting for pending breakpoint restore");
+        }
+
+        if (command == VbeCommands.Command.Reset)
+        {
+            _deferredDebugCommand = null;
+        }
+
         SyncCaretToPane();
 
         // Run with a designer tab holding the active slot runs THE FORM - the editor's own F5
@@ -3125,7 +3179,8 @@ internal sealed partial class AddInSession : IDisposable
 
             // THE BREAKPOINT RECORD FOLLOWS THE WRITE, window by window: see
             // ReconcileBreakpointsAfterWrite for the shapes and the issue behind it.
-            ReconcileBreakpointsAfterWrite(component, DisplayFromProjectId(foundOwner ?? owner),
+            var reconciledOwner = foundOwner ?? owner;
+            ReconcileBreakpointsAfterWrite(component, DisplayFromProjectId(reconciledOwner), reconciledOwner,
                 replacedWhole is { } held
                     ? [new Core.Editor.Breakpoints.WrittenWindow(1, held, 0, InPlace: false)]
                     : windows is null ? [] : [.. windows.Select(window => window.Written)],
@@ -4730,7 +4785,7 @@ internal sealed partial class AddInSession : IDisposable
     /// breakpoint it did not have, which SET one that nothing drew.
     /// </summary>
     private void ReconcileBreakpointsAfterWrite(
-        string component, string? projectDisplay,
+        string component, string? projectDisplay, string? projectId,
         IReadOnlyList<Core.Editor.Breakpoints.WrittenWindow> windows, string text)
     {
         if (windows.Count == 0)
@@ -4747,19 +4802,20 @@ internal sealed partial class AddInSession : IDisposable
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var wanted = Core.Editor.Breakpoints.AfterWrite(record.Lines, windows, lines);
         var held = Core.Editor.Breakpoints.LeftByEditor(record.Lines, windows);
+        var ownerProject = projectId ?? ProjectIdFromDisplay(projectDisplay) ?? _shownProject;
         var shown = string.Equals(component, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
             && string.Equals(projectDisplay, DisplayFromProjectId(_shownProject), StringComparison.OrdinalIgnoreCase);
 
         // THE EDITOR FORGOT EVERY BREAKPOINT ON A LINE THE WRITE TOUCHED, replaced in place or
         // not: measured through ReplaceLine from the Immediate window on 2026-10-08, and the run
         // went straight past it. The ones worth keeping - a statement the developer typed on -
-        // are put back through the editor's own toggle, the one way there is to set one. Only on
+        // are put back through the editor's own toggle, the one way there is to set one.
         // Drop stale queued restores for this module before scheduling the fresh set.
         if (_pendingBreakpointRestores.Count > 0)
         {
             var keep = _pendingBreakpointRestores.Where(entry =>
                 !(string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase))).ToList();
+                    && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase))).ToList();
             _pendingBreakpointRestores.Clear();
             foreach (var entry in keep)
             {
@@ -4774,9 +4830,12 @@ internal sealed partial class AddInSession : IDisposable
         var missing = wanted.Where(line => !held.Contains(line)).OrderBy(line => line).ToList();
         if (!shown)
         {
+            _deferredBreakpointRestores.RemoveAll(entry =>
+                string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase));
             foreach (var line in missing)
             {
-                wanted.Remove(line);
+                _deferredBreakpointRestores.Add((component, ownerProject, line));
             }
         }
         else if (missing.Count > 0)
@@ -4791,7 +4850,7 @@ internal sealed partial class AddInSession : IDisposable
                 _pendingBreakpointRestores.Enqueue((component, _shownProject, missing[index]));
             }
 
-            if (_pendingBreakpointRestores.Count > 0 || _selectionToPutBack is not null)
+            if (_pendingBreakpointRestores.Count > 0 || _selectionToPutBack is not null || _breakpointTogglePostedThisTick)
             {
                 UpdatePolling();
             }
@@ -4818,6 +4877,15 @@ internal sealed partial class AddInSession : IDisposable
     private readonly Queue<(string Component, string? ProjectId, int Line)> _pendingBreakpointRestores = new();
 
     /// <summary>
+    /// Breakpoints for modules that were switched away from before their restore queue drained,
+    /// re-enqueued as soon as the module becomes shown again.
+    /// </summary>
+    private readonly List<(string Component, string? ProjectId, int Line)> _deferredBreakpointRestores = [];
+
+    private bool _breakpointTogglePostedThisTick;
+    private (int Command, bool SkipDesignerApply)? _deferredDebugCommand;
+
+    /// <summary>
     /// Dispatches at most one queued breakpoint restore. Returns true when a toggle was posted
     /// on this tick so PutBackMovedSelection waits until the following tick.
     /// </summary>
@@ -4834,7 +4902,20 @@ internal sealed partial class AddInSession : IDisposable
             var stillShown = string.Equals(_editorSurface?.Module, next.Component, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(_shownProject, next.ProjectId, StringComparison.OrdinalIgnoreCase);
 
-            if (!stillShown || !RestoreBreakpoint(next.Component, next.Line))
+            if (!stillShown)
+            {
+                if (!_deferredBreakpointRestores.Any(entry =>
+                    string.Equals(entry.Component, next.Component, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.ProjectId, next.ProjectId, StringComparison.OrdinalIgnoreCase)
+                    && entry.Line == next.Line))
+                {
+                    _deferredBreakpointRestores.Add(next);
+                }
+
+                continue;
+            }
+
+            if (!RestoreBreakpoint(next.Component, next.Line))
             {
                 var display = DisplayFromProjectId(next.ProjectId);
                 var key = WrittenKey(next.Component, display);
@@ -4843,16 +4924,13 @@ internal sealed partial class AddInSession : IDisposable
                     var updated = new SortedSet<int>(rec.Lines);
                     updated.Remove(next.Line);
                     _breakpoints[key] = rec with { Lines = updated };
-                    if (stillShown)
-                    {
-                        PublishBreakpoints();
-                    }
+                    PublishBreakpoints();
                 }
 
                 continue;
             }
 
-            if (_pendingBreakpointRestores.Count == 0 && _selectionToPutBack is null)
+            if (_pendingBreakpointRestores.Count == 0 && _selectionToPutBack is null && !_breakpointTogglePostedThisTick)
             {
                 UpdatePolling();
             }
@@ -4896,6 +4974,11 @@ internal sealed partial class AddInSession : IDisposable
 
             pane.Invoke("SetSelection", line, 1, line, 1);
             var ran = VbeCommands.Execute(_editor, VbeCommands.Command.ToggleBreakpoint).Ran;
+            if (ran)
+            {
+                _breakpointTogglePostedThisTick = true;
+            }
+
             Log.Info($"breakpoint: {component}({line}) put back after the write{(ran ? string.Empty : " - the editor refused")}");
             return ran;
         }
@@ -6147,8 +6230,12 @@ internal sealed partial class AddInSession : IDisposable
         var effectiveProject = projectId ?? _shownProject;
         bool MatchesProject(string? candidate) =>
             effectiveProject is null
-            || candidate is null
-            || string.Equals(candidate, effectiveProject, StringComparison.OrdinalIgnoreCase);
+            || (candidate is null
+                ? string.Equals(effectiveProject, _shownProject, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(candidate, effectiveProject, StringComparison.OrdinalIgnoreCase));
+
+        ModuleSyncService.InvalidateExportedHeaders(effectiveProject, oldName);
+        ModuleSyncService.InvalidateExportedHeaders(effectiveProject, newName);
 
         // EVERY RENAME PATH FUNNELS THROUGH HERE - the strip's, the panel's (Name) row, the
         // component route and the undo - which is why the change log is told here and nowhere
@@ -6179,6 +6266,44 @@ internal sealed partial class AddInSession : IDisposable
         if (_breakpoints.Remove(WrittenKey(oldName, display), out var moving))
         {
             _breakpoints[WrittenKey(newName, display)] = moving with { Module = newName };
+        }
+
+        if (display is not null
+            && MatchesProject(_shownProject)
+            && _breakpoints.Remove(WrittenKey(oldName, null), out var bareBreakpoints))
+        {
+            _breakpoints[WrittenKey(newName, null)] = bareBreakpoints with { Module = newName };
+        }
+
+        if (_pendingBreakpointRestores.Count > 0)
+        {
+            var rekeyed = _pendingBreakpointRestores.Select(entry =>
+                string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
+                && MatchesProject(entry.ProjectId)
+                    ? (newName, entry.ProjectId, entry.Line)
+                    : entry).ToList();
+            _pendingBreakpointRestores.Clear();
+            foreach (var entry in rekeyed)
+            {
+                _pendingBreakpointRestores.Enqueue(entry);
+            }
+        }
+
+        for (var index = 0; index < _deferredBreakpointRestores.Count; index++)
+        {
+            var entry = _deferredBreakpointRestores[index];
+            if (string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
+                && MatchesProject(entry.ProjectId))
+            {
+                _deferredBreakpointRestores[index] = (newName, entry.ProjectId, entry.Line);
+            }
+        }
+
+        if (_selectionToPutBack is { } sel
+            && string.Equals(sel.Component, oldName, StringComparison.OrdinalIgnoreCase)
+            && MatchesProject(_shownProject))
+        {
+            _selectionToPutBack = sel with { Component = newName };
         }
 
         if (string.Equals(_propertiesTarget, oldName, StringComparison.OrdinalIgnoreCase)
@@ -6235,7 +6360,7 @@ internal sealed partial class AddInSession : IDisposable
         if (string.Equals(_editorSurface?.Module, oldName, StringComparison.OrdinalIgnoreCase)
             && MatchesProject(_shownProject))
         {
-            ShowModuleInSurface(newName);
+            ShowModuleInSurface(newName, effectiveProject);
         }
         else
         {
@@ -6887,6 +7012,7 @@ internal sealed partial class AddInSession : IDisposable
         // nobody can see. The comparison is with what the tree last showed, not with the last
         // tick, so whatever changed while it was away is still a difference once it is back.
         var interval = _resyncPanePolls > 0 || _pendingBreakpointRestores.Count > 0 || _selectionToPutBack is not null
+            || _breakpointTogglePostedThisTick || _deferredDebugCommand is not null
             ? ClosingPollMilliseconds
             : _pollsRemaining > 0 ? DebugPollMilliseconds
             : _watchingImmediate ? ImmediatePollMilliseconds
@@ -7130,6 +7256,13 @@ internal sealed partial class AddInSession : IDisposable
         if (!PumpPendingBreakpointRestore())
         {
             PutBackMovedSelection();
+            _breakpointTogglePostedThisTick = false;
+            if (_deferredDebugCommand is { } deferred)
+            {
+                _deferredDebugCommand = null;
+                UpdatePolling();
+                ExecuteEditorCommand(deferred.Command, deferred.SkipDesignerApply);
+            }
         }
 
         /*
@@ -11243,6 +11376,33 @@ internal sealed partial class AddInSession : IDisposable
         _writtenModules[written] = source;
         _editorSurface?.Show(component, display, source);
 
+        if (_deferredBreakpointRestores.Count > 0)
+        {
+            var toResume = new List<(string Component, string? ProjectId, int Line)>();
+            for (var i = 0; i < _deferredBreakpointRestores.Count; i++)
+            {
+                var entry = _deferredBreakpointRestores[i];
+                if (string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))
+                {
+                    toResume.Add(entry);
+                }
+            }
+
+            if (toResume.Count > 0)
+            {
+                _deferredBreakpointRestores.RemoveAll(entry =>
+                    string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+                foreach (var entry in toResume.OrderBy(e => e.Line))
+                {
+                    _pendingBreakpointRestores.Enqueue(entry);
+                }
+
+                UpdatePolling();
+            }
+        }
+
         // The engine's live copy starts from what is being shown; the keystrokes stream from
         // here as edits.
         //
@@ -14521,6 +14681,9 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         _stopped = true;
+        _deferredDebugCommand = null;
+        _pendingBreakpointRestores.Clear();
+        _deferredBreakpointRestores.Clear();
         _framePreferences?.Capture(_frame);
         Log.Info("session stopping");
 

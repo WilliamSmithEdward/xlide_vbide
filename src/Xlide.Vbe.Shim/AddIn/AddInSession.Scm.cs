@@ -502,6 +502,7 @@ internal sealed partial class AddInSession
         _editorSurface?.FlushEdits();
 
         var savedHere = false;
+        List<ScmLiveModule>? exportedLive = null;
         if (action == "commit" && commitPrepared && folder.Length > 0 && !unsaved)
         {
             // COMMIT IS PRE-FLIGHT (pool), THEN SAVE + EXPORT (here), THEN COMMIT (pool).
@@ -524,7 +525,7 @@ internal sealed partial class AddInSession
             }
             else
             {
-                ExportForSourceControl(projectId);
+                ExportForSourceControl(projectId, out exportedLive);
             }
         }
 
@@ -538,14 +539,17 @@ internal sealed partial class AddInSession
         // reached them. The object model is apartment bound, so this walk is the reason the
         // gather runs here at all; everything after it is strings.
         //
-        // THE WHOLE PROJECT ONLY WHEN THE ANSWER NEEDS IT. The status compares every module with
-        // the branch head, so every action that answers it - and commit, import and undo - reads
-        // them all. log, diff, show, blame and restore are about one module at most, and reading
-        // the rest through COM on the host thread for them made the pane's history read, which
-        // follows every status, cost as much as the status.
+        // THE WHOLE PROJECT ONLY WHEN THE ANSWER NEEDS IT. Pass 1 of commit only checks git
+        // identity and conflicts on the pool thread before asking the host to save and export,
+        // and Pass 2 reuses the live sources ExportForSourceControl just read when available.
         var oneModuleAtMost = action is "log" or "diff" or "show" or "blame" or "restore";
+        var skipWalkForCommitPreflight = action == "commit" && !commitPrepared;
         var live = new List<ScmLiveModule>();
-        if (folder.Length > 0 && !unsaved && !(oneModuleAtMost && string.IsNullOrEmpty(module)))
+        if (exportedLive is not null)
+        {
+            live.AddRange(exportedLive);
+        }
+        else if (folder.Length > 0 && !unsaved && !skipWalkForCommitPreflight && !(oneModuleAtMost && string.IsNullOrEmpty(module)))
         {
             var walkBegan = Stopwatch.GetTimestamp();
             using var project = FindProjectByDisplayName(projectId);
@@ -563,6 +567,7 @@ internal sealed partial class AddInSession
                 using var component = components!.GetItem(i);
                 var componentName = component?.GetString("Name");
                 if (component is null || string.IsNullOrEmpty(componentName)
+                    || TestRunService.IsGeneratedModule(componentName)
                     || (oneModuleAtMost && !string.Equals(componentName, module, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
@@ -1506,7 +1511,12 @@ internal sealed partial class AddInSession
     {
         if (repo.Identity.Value is null)
         {
-            return Answer(g, ScmStatusJson(ReadStatus(g, repo, "set the name and email commits are signed with first")), repo.Root);
+            return Answer(
+                g,
+                g.CommitPrepared
+                    ? ScmStatusJson(ReadStatus(g, repo, "set the name and email commits are signed with first"))
+                    : ScmError("set the name and email commits are signed with first"),
+                repo.Root);
         }
 
         // Only what the commit needs before it acts: the merge state, and the rows. The status
@@ -2014,8 +2024,9 @@ internal sealed partial class AddInSession
                 var said = new StringBuilder(work.Detail);
                 foreach (var project in work.Projects)
                 {
-                    var (imported, skipped) = ImportFromFolder(project.ProjectId, project.Display, project.Repository, null,
-                        g.UnwrittenBefore);
+                    var (imported, skipped) = ImportFromFolder(
+                        project.ProjectId, project.Display, project.Repository, null,
+                        g.UnwrittenBefore, ImportMode.TrueUpStandardClass);
                     said.Append("; imported ").Append(imported.Count).Append(" into ").Append(project.Display);
                     if (skipped.Count > 0)
                     {
@@ -2075,6 +2086,7 @@ internal sealed partial class AddInSession
         {
             _scm[id].Dispose();
             _scm.Remove(id);
+            ModuleSyncService.InvalidateExportedHeaders(id);
         }
     }
 
@@ -2093,8 +2105,12 @@ internal sealed partial class AddInSession
     /// has no repository. Idempotent: an unchanged module is not written. Answers what it did,
     /// or null when there was no folder to write.
     /// </summary>
-    private string? ExportForSourceControl(string? projectId)
+    private string? ExportForSourceControl(string? projectId) =>
+        ExportForSourceControl(projectId, out _);
+
+    private string? ExportForSourceControl(string? projectId, out List<ScmLiveModule>? liveSnapshot)
     {
+        liveSnapshot = null;
         if (string.IsNullOrEmpty(projectId))
         {
             return null;
@@ -2124,17 +2140,21 @@ internal sealed partial class AddInSession
             // source control: the modules through COM, the folder from disk, the plan, the
             // files written.
             var laps = new ScmLaps();
-            var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults);
+            var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults, projectId);
             laps.Lap($"read {live.Count} module(s)");
             var folderFiles = ModuleSyncService.ReadFolder(folder);
             laps.Lap("folder");
-            var plan = ModuleSync.PlanExport(projectId, display, folder, live, folderFiles, ExportMode.TrueUp);
+            var plan = ModuleSync.PlanExport(projectId, display, folder, live, folderFiles, ExportMode.TrueUp, includeDiffs: false);
             laps.Lap("plan");
             var chosen = new HashSet<string>(plan.Items.Where(item => item.Checked).Select(item => item.Id), StringComparer.Ordinal);
             var applied = ApplySyncHeld(
                 project, plan, chosen,
                 (component, text, owner) => WriteModule(component, text, owner, hostRewrite: true, keepEveryCharacter: true));
             laps.Lap("apply");
+
+            liveSnapshot = live
+                .Select(m => new ScmLiveModule(m.Name, m.Kind, ModuleSync.BodyForImport(m.Source)))
+                .ToList();
 
             var detail = $"exported {display}: {applied.Changed.Count} written, {applied.Removed.Count} removed, "
                 + $"{applied.Failed.Count} failed";
@@ -2156,7 +2176,12 @@ internal sealed partial class AddInSession
     /// and the attributes, exactly as HandleSync does. Null files means every row the plan ticks.
     /// </summary>
     private (List<string> Imported, List<ScmSkippedReply> Skipped) ImportFromFolder(
-        string projectId, string display, string folder, List<string>? files, HashSet<string> unwrittenBefore)
+        string projectId,
+        string display,
+        string folder,
+        List<string>? files,
+        HashSet<string> unwrittenBefore,
+        ImportMode importMode = ImportMode.UpdateOnly)
     {
         var imported = new List<string>();
         var skipped = new List<ScmSkippedReply>();
@@ -2169,8 +2194,14 @@ internal sealed partial class AddInSession
         }
 
         _editorSurface?.FlushEdits();
-        var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults);
-        var plan = ModuleSync.PlanImport(projectId, display, folder, live, ModuleSyncService.ReadFolder(folder), ImportMode.UpdateOnly);
+        var folderFiles = ModuleSyncService.ReadFolder(folder);
+        var designNames = new HashSet<string>(
+            folderFiles
+                .Where(one => ModuleSync.IsDesignFileName(one.FileName))
+                .Select(one => ModuleSync.ModuleNameFromFileName(one.FileName)),
+            StringComparer.OrdinalIgnoreCase);
+        var live = ModuleSyncService.ReadLiveModules(project, _controlDefaults, projectId, designNames);
+        var plan = ModuleSync.PlanImport(projectId, display, folder, live, folderFiles, importMode, includeDiffs: false);
 
         // Chosen by FILE NAME, never by composing an id: the built-in planner's ids are its own
         // business. A form's design row rides with its code file, by module name.

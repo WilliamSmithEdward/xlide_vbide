@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Xlide.Vbe.Core.Sync;
 using Xlide.Vbe.Core.Vba;
@@ -55,10 +56,53 @@ internal static class ModuleSyncService
     /// <summary>Files are written as UTF-8 with no mark, which is what the companion editor writes.</summary>
     private static readonly UTF8Encoding FileEncoding = new(encoderShouldEmitUTF8Identifier: false);
 
+    /// <summary>
+    /// Cached exported headers for class and document modules (whose attribute headers change only
+    /// on explicit attribute re-import, rename, or project close), avoiding a temporary file Export
+    /// round-trip per module on every save, sync, or SCM operation.
+    /// </summary>
+    private static readonly ConcurrentDictionary<(string ProjectKey, string ModuleName, string Kind), string> ExportedHeaderCache = new();
+
+    public static void InvalidateExportedHeaders(string? projectKey = null, string? moduleName = null)
+    {
+        if (string.IsNullOrEmpty(projectKey) && string.IsNullOrEmpty(moduleName))
+        {
+            ExportedHeaderCache.Clear();
+            return;
+        }
+
+        var normalizedProject = projectKey?.ToLowerInvariant();
+        var normalizedModule = moduleName?.ToLowerInvariant();
+        foreach (var key in ExportedHeaderCache.Keys)
+        {
+            var projectMatches = normalizedProject is null || string.Equals(key.ProjectKey, normalizedProject, StringComparison.Ordinal);
+            var moduleMatches = normalizedModule is null || string.Equals(key.ModuleName, normalizedModule, StringComparison.Ordinal);
+            if (projectMatches && moduleMatches)
+            {
+                ExportedHeaderCache.TryRemove(key, out _);
+            }
+        }
+    }
+
+    private static string HeaderProjectKey(DispatchObject project, string? explicitKey)
+    {
+        if (!string.IsNullOrEmpty(explicitKey))
+        {
+            return explicitKey.ToLowerInvariant();
+        }
+
+        var saved = ProjectReader.SavedPathOf(project);
+        return (saved is { Length: > 0 } ? saved : project.GetString("Name") ?? string.Empty).ToLowerInvariant();
+    }
+
     /// <summary>Reads every module of a project, with the full text a file needs - and for a
     /// UserForm, its DESIGN as markup, which is the half of a form that code alone cannot carry.
     /// The inventory is optional: without it the walk is the code-only one it always was.</summary>
-    public static List<LiveModule> ReadLiveModules(DispatchObject project, ControlDefaults? defaults = null)
+    public static List<LiveModule> ReadLiveModules(
+        DispatchObject project,
+        ControlDefaults? defaults = null,
+        string? projectCacheKey = null,
+        IReadOnlySet<string>? formDesignsOnlyFor = null)
     {
         var modules = new List<LiveModule>();
 
@@ -68,6 +112,7 @@ internal static class ModuleSyncService
             return modules;
         }
 
+        var cacheKey = HeaderProjectKey(project, projectCacheKey);
         var count = components.GetInt32("Count");
         for (var i = 1; i <= count; i++)
         {
@@ -78,7 +123,7 @@ internal static class ModuleSyncService
             }
 
             var name = component.GetString("Name");
-            if (string.IsNullOrEmpty(name))
+            if (string.IsNullOrEmpty(name) || TestRunService.IsGeneratedModule(name))
             {
                 continue;
             }
@@ -90,7 +135,8 @@ internal static class ModuleSyncService
             // the product's own - the same text the designer tab holds - so a file written here
             // and a document edited there are the same thing.
             string? design = null;
-            if (string.Equals(kind, "userform", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(kind, "userform", StringComparison.OrdinalIgnoreCase)
+                && (formDesignsOnlyFor is null || formDesignsOnlyFor.Contains(name)))
             {
                 try
                 {
@@ -105,7 +151,7 @@ internal static class ModuleSyncService
                     + (design is null ? "not available" : $"{design.Length} char(s)"));
             }
 
-            modules.Add(new LiveModule(name, kind, FullSourceFor(component, name, kind, body), design));
+            modules.Add(new LiveModule(name, kind, FullSourceFor(component, cacheKey, name, kind, body), design));
         }
 
         return modules;
@@ -381,11 +427,29 @@ internal static class ModuleSyncService
     /// saves a temporary file per module on the common case. Everything else is exported once, for
     /// its VB_Base, VB_PredeclaredId and VB_Exposed, none of which the object model will tell us.
     /// </summary>
-    private static string FullSourceFor(DispatchObject component, string name, string kind, string body)
+    private static string FullSourceFor(DispatchObject component, string projectCacheKey, string name, string kind, string body)
     {
-        var header = kind == "standard"
-            ? $"Attribute VB_Name = \"{name}\""
-            : ExportedHeader(component, name);
+        string header;
+        if (kind == "standard")
+        {
+            header = $"Attribute VB_Name = \"{name}\"";
+        }
+        else if (kind is "class" or "document" && projectCacheKey.Length > 0)
+        {
+            var key = (projectCacheKey, name.ToLowerInvariant(), kind);
+            if (!ExportedHeaderCache.TryGetValue(key, out header!))
+            {
+                header = ExportedHeader(component, name, out var succeeded);
+                if (succeeded)
+                {
+                    ExportedHeaderCache[key] = header;
+                }
+            }
+        }
+        else
+        {
+            header = ExportedHeader(component, name, out _);
+        }
 
         var text = new StringBuilder(header.Length + body.Length + 4);
         text.Append(header);
@@ -410,8 +474,9 @@ internal static class ModuleSyncService
     /// it comes back as the characters the developer typed; the name is rewritten from the one
     /// the editor gave us.
     /// </summary>
-    private static string ExportedHeader(DispatchObject component, string name)
+    private static string ExportedHeader(DispatchObject component, string name, out bool succeeded)
     {
+        succeeded = false;
         var temporary = Path.Combine(Path.GetTempPath(), $"xlide-sync-{Guid.NewGuid():N}.cls");
         try
         {
@@ -443,6 +508,7 @@ internal static class ModuleSyncService
                 }
             }
 
+            succeeded = header.Count > 0;
             return string.Join("\r\n", header);
         }
         catch (Exception ex)

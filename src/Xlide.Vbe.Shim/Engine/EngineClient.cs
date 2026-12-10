@@ -1452,30 +1452,40 @@ internal sealed class EngineClient : IAsyncDisposable
             using var pipeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             JsonDocument? document = null;
 
-            while (document is null)
+            try
             {
-                var response = await reader.ReadLineAsync(pipeDeadline.Token).ConfigureAwait(false);
-                if (response is null)
+                while (document is null)
                 {
-                    throw new IOException("The engine closed the connection.");
+                    var response = await reader.ReadLineAsync(pipeDeadline.Token).ConfigureAwait(false);
+                    if (response is null)
+                    {
+                        throw new IOException("The engine closed the connection.");
+                    }
+
+                    var candidate = JsonDocument.Parse(response);
+                    var answered = candidate.RootElement.TryGetProperty("id", out var answeredId)
+                        && answeredId.ValueKind == JsonValueKind.Number
+                        && answeredId.TryGetInt32(out var number)
+                            ? number
+                            : (int?)null;
+
+                    if (answered is null || answered == id)
+                    {
+                        document = candidate;
+                        continue;
+                    }
+
+                    candidate.Dispose();
+                    Log.Warn($"engine: an answer to request {answered} arrived while waiting for {id} ({method}); "
+                             + "it belonged to a call that gave up, and was dropped rather than read as this one's");
                 }
-
-                var candidate = JsonDocument.Parse(response);
-                var answered = candidate.RootElement.TryGetProperty("id", out var answeredId)
-                    && answeredId.ValueKind == JsonValueKind.Number
-                    && answeredId.TryGetInt32(out var number)
-                        ? number
-                        : (int?)null;
-
-                if (answered is null || answered == id)
-                {
-                    document = candidate;
-                    continue;
-                }
-
-                candidate.Dispose();
-                Log.Warn($"engine: an answer to request {answered} arrived while waiting for {id} ({method}); "
-                         + "it belonged to a call that gave up, and was dropped rather than read as this one's");
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or JsonException or InvalidOperationException)
+            {
+                // A timed-out, closed, or malformed read leaves the pipe framing unknown (or the
+                // child process wedged), so flip IsRunning to false and let AnalysisService restart it.
+                _broken = true;
+                throw;
             }
 
             using (document)

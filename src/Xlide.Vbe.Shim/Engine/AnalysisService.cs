@@ -547,6 +547,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         var dead = Interlocked.Exchange(ref _engine, null);
         _seeded.Clear();
         _openProjects.Clear();
+        _colouring.Clear();
+        _liveVersions.Clear();
         EngineRestarting?.Invoke();
 
         _ = Task.Run(async () =>
@@ -682,6 +684,28 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// tell two spellings of one name apart, and neither may this.</summary>
     private static (string Project, string Module) TokenKey(string projectId, string moduleName) =>
         (projectId.ToLowerInvariant(), moduleName.ToLowerInvariant());
+
+    private void PruneModuleCaches(string projectId, HashSet<string>? keepModulesLower = null)
+    {
+        var projectKey = projectId.ToLowerInvariant();
+        foreach (var key in _colouring.Keys)
+        {
+            if (string.Equals(key.Project, projectKey, StringComparison.Ordinal)
+                && (keepModulesLower is null || !keepModulesLower.Contains(key.Module)))
+            {
+                _colouring.TryRemove(key, out _);
+            }
+        }
+
+        foreach (var key in _liveVersions.Keys)
+        {
+            if (string.Equals(key.Project, projectKey, StringComparison.Ordinal)
+                && (keepModulesLower is null || !keepModulesLower.Contains(key.Module)))
+            {
+                _liveVersions.TryRemove(key, out _);
+            }
+        }
+    }
 
     /// <summary>
     /// The engine's own copy of a module, for comparing against the surface's. Null when there
@@ -1637,10 +1661,16 @@ internal sealed class AnalysisService : IAsyncDisposable
                     Log.Warn($"engine: a snapshot observer failed, {ex.Message}");
                 }
 
+                // Build COM type-library models on this background pool thread rather than the
+                // Office STA host thread, and only when the project actually needs re-seeding.
+                var referenceLibraries = snapshot.References is { Length: > 0 } refs
+                    ? ReferenceTypeLibraryModels.For(refs)
+                    : null;
+
                 var opened = await engine.OpenProjectAsync(
                     snapshot.ProjectId, snapshot.Generation, snapshot.Modules,
                     snapshot.ConditionalConstants, snapshot.ReferenceGuids,
-                    snapshot.ReferenceLibraries, snapshot.ReferenceNames, snapshot.ProjectName,
+                    referenceLibraries, snapshot.ReferenceNames, snapshot.ProjectName,
                     snapshot.ReferenceProjects, snapshot.Designs?.Path, _stoppingToken)
                     .ConfigureAwait(false);
 
@@ -1687,6 +1717,9 @@ internal sealed class AnalysisService : IAsyncDisposable
                 }
 
                 _moduleHomes = rehomed;
+                PruneModuleCaches(
+                    snapshot.ProjectId,
+                    snapshot.Modules.Select(m => m.ModuleName.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal));
 
                 var findings = new List<Finding>();
 
@@ -1814,6 +1847,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // against the sources of the session before it and never seeded again.
                 _seeded.TryRemove(known, out _);
                 _seedEditions.TryRemove(known, out _);
+                PruneModuleCaches(known);
 
                 try
                 {

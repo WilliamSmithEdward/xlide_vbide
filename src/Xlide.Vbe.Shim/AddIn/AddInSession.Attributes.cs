@@ -665,8 +665,8 @@ internal sealed partial class AddInSession
 
         var owner = foundIn ?? projectId;
         var display = DisplayFromProjectId(owner);
-        using var project = FindProjectByDisplayName(display) ?? _editor.GetObject("ActiveVBProject");
-        using var components = project?.GetObject("VBComponents");
+        using var components = component.GetObject("Collection");
+        using var project = components?.GetObject("Parent");
         if (project is null || components is null)
         {
             return $"{module}'s project would not open its component list.";
@@ -766,6 +766,7 @@ internal sealed partial class AddInSession
                     return $"{module} could not take its attributes ({ex.Message}). Its code was put back as it was.";
                 }
                 removed = false;
+                Sync.ModuleSyncService.InvalidateExportedHeaders(owner, module);
 
                 using var imported = FindComponent(module, owner, out _);
                 if (imported is null)
