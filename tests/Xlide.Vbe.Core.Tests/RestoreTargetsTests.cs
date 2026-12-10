@@ -191,4 +191,60 @@ public sealed class RestoreTargetsTests
         Assert.Equal("class", entry.ComponentKind);
         Assert.Equal("Accounts", entry.Module);
     }
+
+    [Fact]
+    public void SameRoundRemoveThenAddPreservesBothIdentities()
+    {
+        var log = new ChangeLog();
+        log.Record("Ledger", ChangeKind.Removed, "original", null, "claude", At(0), componentKind: "standard");
+        log.Record("Ledger", ChangeKind.Added, null, "reborn", "claude", At(1), componentKind: "class");
+        log.Close(null, At(2));
+
+        var targets = log.RestoreTargets(0);
+        Assert.Equal(2, targets.Count);
+
+        var original = Assert.Single(targets, one => one.ExistedAtBoundary);
+        Assert.Equal("original", log.TextOf(original.TextKey));
+        Assert.Equal("standard", original.ComponentKind);
+
+        var reborn = Assert.Single(targets, one => !one.ExistedAtBoundary);
+        Assert.Null(reborn.TextKey);
+        Assert.Equal("class", reborn.ComponentKind);
+    }
+
+    [Fact]
+    public void SameRoundAddThenRemoveNeverCreatesAPhantomModuleOnRestore()
+    {
+        var log = new ChangeLog();
+        log.Record("Scratch", ChangeKind.Added, null, "temp", "claude", At(0), componentKind: "standard");
+        log.Record("Scratch", ChangeKind.Removed, "temp", null, "claude", At(1), componentKind: "standard");
+        log.Close(null, At(2));
+
+        var target = Assert.Single(log.RestoreTargets(0));
+        Assert.False(target.ExistedAtBoundary);
+        Assert.Null(target.TextKey);
+    }
+
+    [Fact]
+    public void SameRoundRemoveThenRenameIntoFreedNamePreservesBothIdentities()
+    {
+        var log = new ChangeLog();
+        log.Record("A", ChangeKind.Written, "a-orig", "a-new", "claude", At(0), componentKind: "standard");
+        log.Record("B", ChangeKind.Removed, "b-orig", null, "claude", At(1), componentKind: "standard");
+        log.Record("B", ChangeKind.Renamed, null, null, "claude", At(2), from: "A", componentKind: "standard");
+        log.Close(null, At(3));
+
+        var targets = log.RestoreTargets(0);
+        Assert.Equal(2, targets.Count);
+
+        var a = Assert.Single(targets, one => one.Module == "A");
+        Assert.True(a.ExistedAtBoundary);
+        Assert.Equal("B", a.NameNow);
+        Assert.Equal("a-orig", log.TextOf(a.TextKey));
+
+        var b = Assert.Single(targets, one => one.Module == "B");
+        Assert.True(b.ExistedAtBoundary);
+        Assert.Equal("B", b.NameNow);
+        Assert.Equal("b-orig", log.TextOf(b.TextKey));
+    }
 }

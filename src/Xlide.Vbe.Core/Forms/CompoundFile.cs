@@ -31,8 +31,8 @@ public sealed class CompoundFile
     private readonly uint[] miniFat;
     private readonly byte[] miniStream;
 
-    /// <summary>Every stream and storage by path, `/EntryForm/f` style.</summary>
-    public Dictionary<string, Entry> Paths { get; } = new(StringComparer.Ordinal);
+    /// <summary>Every stream and storage by path, `/EntryForm/f` style (case-insensitive per MS-CFB 2.6.4).</summary>
+    public Dictionary<string, Entry> Paths { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public readonly record struct Entry(byte Type, uint Start, int Size);
 
@@ -128,7 +128,11 @@ public sealed class CompoundFile
                 continue;
             }
 
-            var rawSize = BinaryPrimitives.ReadUInt64LittleEndian(directory.AsSpan(at + 120));
+            // MS-CFB 2.6.1: version 3 directory entries store a 32-bit stream size; the upper
+            // 32 bits may hold uninitialized garbage in older writers and must be ignored.
+            var rawSize = version == 3
+                ? BinaryPrimitives.ReadUInt32LittleEndian(directory.AsSpan(at + 120))
+                : BinaryPrimitives.ReadUInt64LittleEndian(directory.AsSpan(at + 120));
             found.Add(new DirEntry(
                 System.Text.Encoding.Unicode.GetString(directory, at, nameLength - 2),
                 directory[at + 66],
@@ -149,7 +153,7 @@ public sealed class CompoundFile
             miniFat[i] = BinaryPrimitives.ReadUInt32LittleEndian(miniFatBytes.AsSpan(i * 4));
         }
 
-        Walk(found, root.Child, string.Empty, 0, new HashSet<uint>());
+        Walk(found, root.Child);
     }
 
     private readonly record struct DirEntry(
@@ -281,32 +285,47 @@ public sealed class CompoundFile
     }
 
     /// <summary>
-    /// Paths, by walking the red-black sibling trees under each storage. Both depth and visited
-    /// indices are bounded: depth guards the stack, and visited guards against cycles or shared
-    /// DAG nodes that would otherwise fan out exponentially (2^64 calls) on a damaged file.
+    /// Paths, by walking the red-black sibling trees iteratively. Storage nesting is bounded to
+    /// 64 levels, while sibling links stay at the same storage depth so unbalanced sibling trees
+    /// with more than 64 entries are walked in full without stack recursion.
     /// </summary>
-    private void Walk(List<DirEntry> found, uint index, string prefix, int depth, HashSet<uint> visited)
+    private void Walk(List<DirEntry> found, uint rootChild)
     {
-        if (index == FreeSector || index >= found.Count || depth > 64 || !visited.Add(index))
+        var visited = new HashSet<uint>();
+        var stack = new Stack<(uint Index, string Prefix, int StorageDepth)>();
+        stack.Push((rootChild, string.Empty, 0));
+
+        while (stack.Count > 0)
         {
-            return;
+            var (index, prefix, storageDepth) = stack.Pop();
+            if (index == FreeSector || index >= found.Count || storageDepth > 64 || !visited.Add(index))
+            {
+                continue;
+            }
+
+            var entry = found[(int)index];
+            if (entry.Name is null)
+            {
+                continue;
+            }
+
+            var path = $"{prefix}/{entry.Name}";
+            Paths[path] = new Entry(entry.Type, entry.Start, entry.Size);
+
+            if (entry.Right != FreeSector)
+            {
+                stack.Push((entry.Right, prefix, storageDepth));
+            }
+
+            if (entry.Type == StorageType && entry.Child != FreeSector)
+            {
+                stack.Push((entry.Child, path, storageDepth + 1));
+            }
+
+            if (entry.Left != FreeSector)
+            {
+                stack.Push((entry.Left, prefix, storageDepth));
+            }
         }
-
-        var entry = found[(int)index];
-        if (entry.Name is null)
-        {
-            return;
-        }
-
-        Walk(found, entry.Left, prefix, depth + 1, visited);
-
-        var path = $"{prefix}/{entry.Name}";
-        Paths[path] = new Entry(entry.Type, entry.Start, entry.Size);
-        if (entry.Type == StorageType)
-        {
-            Walk(found, entry.Child, path, depth + 1, visited);
-        }
-
-        Walk(found, entry.Right, prefix, depth + 1, visited);
     }
 }

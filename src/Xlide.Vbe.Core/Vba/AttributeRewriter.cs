@@ -170,9 +170,10 @@ public static class AttributeRewriter
         private int HeaderEnd()
         {
             var end = 0;
+            var header = new ModuleSync.HeaderPreambleScanner();
             for (var at = 0; at < lines.Count; at++)
             {
-                if (ModuleSync.IsAttributeLine(lines[at]) || ModuleSync.IsHeaderPreamble(lines[at]))
+                if (header.IsHeaderLine(lines[at]))
                 {
                     end = at + 1;
                     continue;
@@ -417,7 +418,7 @@ public static class AttributeRewriter
             var headerEnd = HeaderEnd();
             for (var at = 0; at < lines.Count; at++)
             {
-                if (ModuleSync.IsAttributeLine(lines[at]) || (at < headerEnd && ModuleSync.IsHeaderPreamble(lines[at])))
+                if (at < headerEnd || ModuleSync.IsAttributeLine(lines[at]))
                 {
                     continue;
                 }

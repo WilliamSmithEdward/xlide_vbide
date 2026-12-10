@@ -17,6 +17,9 @@ public sealed class ActiveLineHold
     /// <summary>The module whose line is held, or null while nothing is.</summary>
     public string? Module { get; private set; }
 
+    /// <summary>The project owning <see cref="Module"/>, or null when unspecified.</summary>
+    public string? Project { get; private set; }
+
     /// <summary>The held 1-based line. Meaningless while Module is null.</summary>
     public int Line { get; private set; }
 
@@ -27,14 +30,15 @@ public sealed class ActiveLineHold
     /// this changed the hold - the caller republishes so verdicts already on screen about the
     /// line's previous text retire immediately.
     /// </summary>
-    public bool Begin(string module, int line)
+    public bool Begin(string module, int line, string? project = null)
     {
-        if (IsSame(module, line))
+        if (IsSame(module, line, project))
         {
             return false;
         }
 
         Module = module;
+        Project = project;
         Line = line;
         return true;
     }
@@ -43,14 +47,15 @@ public sealed class ActiveLineHold
     /// The caret settled here. Releases the hold when "here" is anywhere but the held line;
     /// true when a hold was released, which is the caller's cue to republish.
     /// </summary>
-    public bool Release(string? module, int line)
+    public bool Release(string? module, int line, string? project = null)
     {
-        if (Module is null || (module is not null && IsSame(module, line)))
+        if (Module is null || (module is not null && IsSame(module, line, project)))
         {
             return false;
         }
 
         Module = null;
+        Project = null;
         return true;
     }
 
@@ -63,16 +68,21 @@ public sealed class ActiveLineHold
         }
 
         Module = null;
+        Project = null;
         return true;
     }
 
     /// <summary>True when a finding spanning these lines is held out of the current publish.</summary>
-    public bool Hides(string module, int startLine, int endLine) =>
+    public bool Hides(string module, int startLine, int endLine, string? project = null) =>
         Module is not null
         && startLine <= Line
         && Line <= endLine
-        && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase);
+        && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase)
+        && (Project is null || project is null
+            || string.Equals(Project, project, StringComparison.OrdinalIgnoreCase));
 
-    private bool IsSame(string module, int line) =>
-        line == Line && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase);
+    private bool IsSame(string module, int line, string? project) =>
+        line == Line
+        && string.Equals(Module, module, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Project, project, StringComparison.OrdinalIgnoreCase);
 }

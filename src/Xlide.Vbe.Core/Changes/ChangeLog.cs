@@ -114,10 +114,11 @@ public sealed class ChangeLog
     public const long LargestHeldBytes = 64L * 1024 * 1024;
 
     private readonly List<ChangeRound> _rounds = [];
-    private readonly Dictionary<string, ChangeEntry> _open = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<ChangeEntry> _open = [];
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
 
     private long _held;
+    private long _supersededBytes;
     private int _agedThrough;
     private int _number;
     private string _author = Unattributed;
@@ -168,29 +169,45 @@ public sealed class ChangeLog
 
         _touched = now;
 
-        // A RENAME MOVES THE ENTRY RATHER THAN STARTING ANOTHER. The round's entries are keyed by
-        // the module's name, and a rename changes it - so without this a module renamed and then
-        // written reads as two modules, one of which no longer exists. The entry moves to the new
-        // name and remembers what it was called when the round began, which is the honest answer
-        // to "what happened to Ledger": it is called Accounts now.
-        if (kind == ChangeKind.Renamed && from is { Length: > 0 } && _open.Remove(from, out var moved))
+        // A RENAME MOVES THE ENTRY RATHER THAN STARTING ANOTHER. The open list preserves
+        // chronological order across removals and rebirths; only active (non-removed) entries
+        // coalesce, so a removed module's original identity and text are never overwritten by a
+        // later add or rename reusing its name.
+        if (kind == ChangeKind.Renamed && from is { Length: > 0 })
         {
-            _open[module] = moved with
+            var fromIndex = FindActiveOpenIndex(from);
+            if (fromIndex >= 0)
             {
-                Module = module,
-                From = moved.From ?? from,
-                ComponentKind = moved.ComponentKind ?? componentKind,
-            };
+                var moved = _open[fromIndex];
+                _open.RemoveAt(fromIndex);
+                _open.Add(moved with
+                {
+                    Module = module,
+                    // A module added in this round had no boundary name, so renaming it before
+                    // the round closes keeps From null.
+                    From = moved.Kind == ChangeKind.Added ? null : moved.From ?? from,
+                    ComponentKind = moved.ComponentKind ?? componentKind,
+                });
+                return;
+            }
+        }
+
+        // Only coalesce with an active (non-removed) entry of the same name. A removed entry
+        // freed the name, so a subsequent add or rename starts a fresh identity after it.
+        var activeIndex = FindActiveOpenIndex(module);
+        var already = activeIndex >= 0 ? _open[activeIndex] : null;
+
+        // Added then removed in the same round: keep both entries in order so RestoreTargets sees
+        // Existed = false (preventing a phantom module) while the audit trail stays accurate.
+        if (already is { Kind: ChangeKind.Added } && kind == ChangeKind.Removed)
+        {
+            var removedBefore = Keep(before) ?? already.After;
+            _open.Add(new ChangeEntry(
+                module, ChangeKind.Removed, removedBefore, null, null,
+                componentKind ?? already.ComponentKind));
             return;
         }
 
-        // THE FIRST BEFORE THAT IS KNOWN - and knowing the difference between an absence and a
-        // gap. A module that ARRIVED in this round had no text before it, and that null is the
-        // answer rather than something to fill in. A RENAME's null is a gap: a rename carries no
-        // text of its own, and a removal later in the same round used to inherit that emptiness
-        // instead of recording what the module actually held - which is the one text a removal
-        // can never get back afterwards.
-        _open.TryGetValue(module, out var already);
         var beforeKey = already switch
         {
             null => Keep(before),
@@ -198,6 +215,13 @@ public sealed class ChangeLog
             _ => already.Before ?? Keep(before),
         };
         var afterKey = Keep(after);
+        if (already?.After is { Length: > 0 } oldAfter
+            && !string.Equals(oldAfter, afterKey, StringComparison.Ordinal)
+            && _texts.TryGetValue(oldAfter, out var oldText))
+        {
+            _supersededBytes += oldText.Length * 2L;
+        }
+
         var was = already?.Kind ?? kind;
 
         // Added then written in one round is still an add; written then removed is a removal; and
@@ -207,10 +231,39 @@ public sealed class ChangeLog
             : was == ChangeKind.Renamed ? ChangeKind.Renamed
             : kind;
 
-        _open[module] = new ChangeEntry(
+        var updated = new ChangeEntry(
             module, settled, beforeKey, afterKey,
             already?.From ?? (kind == ChangeKind.Renamed ? from : null),
             already?.ComponentKind ?? componentKind);
+
+        if (activeIndex >= 0)
+        {
+            _open[activeIndex] = updated;
+        }
+        else
+        {
+            _open.Add(updated);
+        }
+
+        if (_held > LargestHeldBytes && _supersededBytes >= LargestHeldBytes / 4)
+        {
+            _supersededBytes = 0;
+            SweepDeadTexts();
+        }
+    }
+
+    private int FindActiveOpenIndex(string module)
+    {
+        for (var i = _open.Count - 1; i >= 0; i--)
+        {
+            if (_open[i].Kind != ChangeKind.Removed
+                && string.Equals(_open[i].Module, module, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -226,10 +279,11 @@ public sealed class ChangeLog
 
         _label = string.IsNullOrWhiteSpace(label) ? _label : label.Trim();
         _rounds.Add(new ChangeRound(
-            _number, _started, now, _author, _label, false, false, [.. _open.Values]));
+            _number, _started, now, _author, _label, false, false, [.. _open]));
 
         _running = false;
         _open.Clear();
+        _supersededBytes = 0;
         Age();
     }
 
@@ -261,7 +315,7 @@ public sealed class ChangeLog
         if (_running)
         {
             all.Add(new ChangeRound(
-                _number, _started, _touched, _author, _label, true, false, [.. _open.Values]));
+                _number, _started, _touched, _author, _label, true, false, [.. _open]));
         }
 
         for (var at = _rounds.Count - 1; at >= 0 && all.Count < limit; at--)
@@ -325,7 +379,7 @@ public sealed class ChangeLog
 
         var rounds = includeOpen && _running
             ? _rounds.Append(new ChangeRound(
-                _number, _started, _touched, _author, _label, true, false, [.. _open.Values]))
+                _number, _started, _touched, _author, _label, true, false, [.. _open]))
             : _rounds.AsEnumerable();
 
         foreach (var round in rounds)
@@ -431,37 +485,17 @@ public sealed class ChangeLog
     /// </summary>
     private void Age()
     {
-        if (_held <= LargestHeldBytes || _agedThrough >= _rounds.Count - 1)
+        if (_held <= LargestHeldBytes)
         {
             return;
         }
 
-        // Count references across the still-live rounds and the open round once, then retire
-        // rounds forward from _agedThrough in O(R) total rather than rebuilding a HashSet per
-        // round from index 0 on every subsequent write.
-        var refs = new Dictionary<string, int>(StringComparer.Ordinal);
-        void Count(string? key)
-        {
-            if (key is { Length: > 0 })
-            {
-                refs[key] = refs.GetValueOrDefault(key) + 1;
-            }
-        }
+        var refs = BuildLiveRefCounts();
 
-        for (var at = _agedThrough; at < _rounds.Count; at++)
-        {
-            foreach (var entry in _rounds[at].Entries)
-            {
-                Count(entry.Before);
-                Count(entry.After);
-            }
-        }
-
-        foreach (var entry in _open.Values)
-        {
-            Count(entry.Before);
-            Count(entry.After);
-        }
+        // Sweep any keys no longer referenced by any live or open round (for example intermediate
+        // texts superseded within a coalesced open round) before retiring closed rounds, even when
+        // only one round exists and cannot itself be retired.
+        SweepDeadTexts(refs);
 
         void Release(string? key)
         {
@@ -484,14 +518,6 @@ public sealed class ChangeLog
             }
         }
 
-        // Sweep any keys no longer referenced by any live or open round (for example intermediate
-        // texts superseded within a coalesced open round) before retiring closed rounds.
-        foreach (var key in _texts.Keys.Where(key => !refs.ContainsKey(key)).ToList())
-        {
-            _held -= _texts[key].Length * 2L;
-            _texts.Remove(key);
-        }
-
         while (_held > LargestHeldBytes && _agedThrough < _rounds.Count - 1)
         {
             foreach (var entry in _rounds[_agedThrough].Entries)
@@ -501,6 +527,45 @@ public sealed class ChangeLog
             }
 
             _agedThrough++;
+        }
+    }
+
+    private Dictionary<string, int> BuildLiveRefCounts()
+    {
+        var refs = new Dictionary<string, int>(StringComparer.Ordinal);
+        void Count(string? key)
+        {
+            if (key is { Length: > 0 })
+            {
+                refs[key] = refs.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        for (var at = _agedThrough; at < _rounds.Count; at++)
+        {
+            foreach (var entry in _rounds[at].Entries)
+            {
+                Count(entry.Before);
+                Count(entry.After);
+            }
+        }
+
+        foreach (var entry in _open)
+        {
+            Count(entry.Before);
+            Count(entry.After);
+        }
+
+        return refs;
+    }
+
+    private void SweepDeadTexts(Dictionary<string, int>? liveRefs = null)
+    {
+        var refs = liveRefs ?? BuildLiveRefCounts();
+        foreach (var key in _texts.Keys.Where(key => !refs.ContainsKey(key)).ToList())
+        {
+            _held -= _texts[key].Length * 2L;
+            _texts.Remove(key);
         }
     }
 }

@@ -36,10 +36,56 @@ internal static class DeclarationSyntax
     public static int LastLineOf(System.Collections.Generic.IReadOnlyList<string> lines, int at)
     {
         var last = at;
-        while (last < lines.Count - 1 && lines[last].TrimEnd().EndsWith('_'))
+        while (last < lines.Count - 1 && HasLineContinuation(lines[last]))
         {
             last++;
         }
         return last;
+    }
+
+    /// <summary>
+    /// True when the code portion of <paramref name="line"/> (outside string literals and
+    /// trailing comments) ends with a VBA line continuation (<c> _</c>, MS-VBAL 3.2.2).
+    /// </summary>
+    private static bool HasLineContinuation(string line)
+    {
+        var inString = false;
+        var codeEnd = line.Length;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (inString)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < line.Length && line[i + 1] == '"')
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        inString = false;
+                    }
+                }
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = true;
+            }
+            else if (ch == '\'')
+            {
+                codeEnd = i;
+                break;
+            }
+        }
+
+        while (codeEnd > 0 && char.IsWhiteSpace(line[codeEnd - 1]))
+        {
+            codeEnd--;
+        }
+
+        return codeEnd >= 2 && line[codeEnd - 1] == '_' && char.IsWhiteSpace(line[codeEnd - 2]);
     }
 }

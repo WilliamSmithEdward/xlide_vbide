@@ -250,4 +250,42 @@ public class SavedModulesTests
         Assert.False(saved!.PredeclaredIdOf("gadget"));
         Assert.False(saved.PredeclaredIdOf("GADGET"));
     }
+
+    [Fact]
+    public void ColdCacheAssertAndDoubtSurviveInitialForAndSettleOnSave()
+    {
+        var fixture = Fixture();
+        Assert.SkipWhen(fixture is null, "No LanguageFixture.xlsm; run tools\\New-Fixture.ps1.");
+
+        var copy = Path.Combine(Path.GetTempPath(), $"xlide-cold-{Guid.NewGuid():N}.xlsm");
+        File.Copy(fixture!, copy);
+        try
+        {
+            // Assert and Doubt BEFORE the first SavedModules.For(copy) populates Cache.
+            SavedModules.Assert(copy, "Gadget", new AttributeSet(
+                Name: "Gadget",
+                Description: null,
+                PredeclaredId: true,
+                Exposed: false,
+                Members: new Dictionary<string, MemberAttributes>(StringComparer.OrdinalIgnoreCase),
+                VariableDescriptions: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)));
+            SavedModules.Doubt(copy, "ThisWorkbook");
+
+            var saved = SavedModules.For(copy);
+            Assert.NotNull(saved);
+            Assert.True(saved!.PredeclaredIdOf("Gadget"));
+            Assert.Null(saved.PredeclaredIdOf("ThisWorkbook"));
+
+            // Advancing the file's write time settles both once re-read.
+            File.SetLastWriteTimeUtc(copy, File.GetLastWriteTimeUtc(copy).AddSeconds(5));
+            var afterSave = SavedModules.For(copy);
+            Assert.NotNull(afterSave);
+            Assert.False(afterSave!.PredeclaredIdOf("Gadget"));
+            Assert.True(afterSave.PredeclaredIdOf("ThisWorkbook"));
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
 }

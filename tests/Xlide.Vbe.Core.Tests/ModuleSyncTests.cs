@@ -675,4 +675,42 @@ public class ModuleSyncTests
         // And a file with no terminator at all is written as it is.
         Assert.Equal("Sub A()\nEnd Sub", ModuleSync.BodyForImport("Attribute VB_Name = \"L\"\r\nSub A()\r\nEnd Sub"));
     }
+
+    [Fact]
+    public void ModelessUserFormHeaderPropertiesAndTrailingSpaceEndAreStripped()
+    {
+        var exported = string.Join("\r\n",
+            "VERSION 5.00",
+            "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} ModelessForm ",
+            "   Caption         =   \"Progress\"",
+            "   ClientHeight    =   1200",
+            "   ClientLeft      =   120",
+            "   ClientTop       =   465",
+            "   ClientWidth     =   3600",
+            "   OleObjectBlob   =   \"ModelessForm.frx\":0000",
+            "   ShowModal       =   0   'False",
+            "   TypeInfoVer     =   12",
+            "   StartUpPosition =   1  'CenterOwner",
+            "End ",
+            "Attribute VB_Name = \"ModelessForm\"",
+            "Attribute VB_GlobalNameSpace = False",
+            "Attribute VB_Creatable = False",
+            "Attribute VB_PredeclaredId = True",
+            "Attribute VB_Exposed = False",
+            "Option Explicit",
+            "Private Sub UserForm_Initialize()",
+            "End Sub",
+            "");
+
+        Assert.Equal("Option Explicit\nPrivate Sub UserForm_Initialize()\nEnd Sub", ModuleSync.BodyForImport(exported));
+        Assert.True(ModuleSync.SameCode(exported, "Option Explicit\r\nPrivate Sub UserForm_Initialize()\r\nEnd Sub"));
+    }
+
+    [Fact]
+    public void DiffPreservesOptimalLcsOnEqualScoreTies()
+    {
+        var diff = ModuleSync.Diff("A\nB", "B\nA");
+        Assert.Contains(diff, row => row.Kind == DiffKind.Equal && row.Left == "B" && row.Right == "B");
+        Assert.DoesNotContain(diff, row => row.Kind == DiffKind.Changed);
+    }
 }

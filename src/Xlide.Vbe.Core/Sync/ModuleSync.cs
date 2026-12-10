@@ -409,17 +409,62 @@ public static class ModuleSync
     /// </summary>
     public static bool IsHeaderPreamble(string line) => IsHeaderPreamble(line.AsSpan());
 
+    private static bool IsBeginLine(ReadOnlySpan<char> trimmed) =>
+        trimmed.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase)
+        && (trimmed.Length == 5 || char.IsWhiteSpace(trimmed[5]));
+
+    private static bool IsEndLine(ReadOnlySpan<char> trimmed) =>
+        trimmed.TrimEnd().Equals("END", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsHeaderPreamble(ReadOnlySpan<char> line)
     {
         var trimmed = line.TrimStart();
         return trimmed.StartsWith("VERSION", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase)
-            || trimmed.Equals("END", StringComparison.OrdinalIgnoreCase)
+            || IsBeginLine(trimmed)
+            || IsEndLine(trimmed)
             || trimmed.StartsWith("MultiUse", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("Caption", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("Client", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("OleObjectBlob", StringComparison.OrdinalIgnoreCase)
             || trimmed.StartsWith("StartUpPosition", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Stateful header preamble scanner that tracks nested <c>BEGIN ... END</c> blocks in
+    /// exported <c>.cls</c>/<c>.frm</c> headers, so arbitrary designer properties inside a
+    /// UserForm header (such as <c>ShowModal</c>, <c>TypeInfoVer</c>, <c>Tag</c>,
+    /// <c>HelpContextID</c>, or <c>RightToLeft</c>) never leak into VBA code.
+    /// </summary>
+    public struct HeaderPreambleScanner
+    {
+        private int _beginDepth;
+
+        /// <summary>True when <paramref name="line"/> belongs to the header preamble or an attribute line.</summary>
+        public bool IsHeaderLine(ReadOnlySpan<char> line)
+        {
+            var trimmed = line.TrimStart();
+            if (_beginDepth > 0)
+            {
+                if (IsBeginLine(trimmed))
+                {
+                    _beginDepth++;
+                }
+                else if (IsEndLine(trimmed))
+                {
+                    _beginDepth--;
+                }
+
+                return true;
+            }
+
+            if (IsBeginLine(trimmed))
+            {
+                _beginDepth = 1;
+                return true;
+            }
+
+            return IsAttributeLine(line) || IsHeaderPreamble(line);
+        }
     }
 
     /// <summary>Line endings differ between the code store and a file; neither side means anything by it.</summary>
@@ -512,6 +557,7 @@ public static class ModuleSync
         private readonly string _text = text;
         private int _at;
         private bool _stillInHeader = true;
+        private HeaderPreambleScanner _header;
 
         public bool Next(out ReadOnlySpan<char> line)
         {
@@ -532,7 +578,7 @@ public static class ModuleSync
                     _at = ending + (_text[ending] == '\r' && ending + 1 < _text.Length && _text[ending + 1] == '\n' ? 2 : 1);
                 }
 
-                if (_stillInHeader && (IsAttributeLine(raw) || IsHeaderPreamble(raw)))
+                if (_stillInHeader && _header.IsHeaderLine(raw))
                 {
                     continue;
                 }
@@ -711,7 +757,8 @@ public static class ModuleSync
             }
             else if (table[i + 1, j] >= table[i, j + 1])
             {
-                if (table[i + 1, j] == table[i, j + 1])
+                // Only take a diagonal Changed step when it preserves the optimal LCS score.
+                if (table[i + 1, j] == table[i, j + 1] && table[i + 1, j + 1] == table[i, j])
                 {
                     // Neither side is longer, so this is one line rewritten rather than a line
                     // taken away and a different one put back.
