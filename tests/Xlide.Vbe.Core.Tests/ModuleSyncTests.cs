@@ -834,4 +834,77 @@ public class ModuleSyncTests
         Assert.All(importFull.Items, item => Assert.NotEmpty(item.Diff));
         Assert.All(importLight.Items, item => Assert.Empty(item.Diff));
     }
+
+    [Fact]
+    public void MergeExportedWithBodyPreservesClassModuleAndMemberAttributes()
+    {
+        var exported =
+            "VERSION 1.0 CLASS\r\n"
+            + "BEGIN\r\n"
+            + "  MultiUse = -1  'True\r\n"
+            + "END\r\n"
+            + "Attribute VB_Name = \"CalculationItem\"\r\n"
+            + "Attribute VB_GlobalNameSpace = False\r\n"
+            + "Attribute VB_Creatable = False\r\n"
+            + "Attribute VB_PredeclaredId = False\r\n"
+            + "Attribute VB_Exposed = False\r\n"
+            + "Attribute VB_Description = \"Class details\"\r\n"
+            + "'@ModuleDescription \"Class details\"\r\n"
+            + "Option Explicit\r\n"
+            + "\r\n"
+            + "'@VariableDescription \"Whether included.\"\r\n"
+            + "Private IncludeAnalysis As Boolean\r\n"
+            + "Attribute IncludeAnalysis.VB_VarDescription = \"Whether included.\"\r\n"
+            + "\r\n"
+            + "'@Description \"Gets whether included.\"\r\n"
+            + "Public Property Get Include() As Boolean\r\n"
+            + "Attribute Include.VB_Description = \"Gets whether included.\"\r\n"
+            + "    Include = IncludeAnalysis\r\n"
+            + "End Property\r\n";
+
+        var body =
+            "'@ModuleDescription \"Class details\"\r\n"
+            + "Option Explicit\r\n"
+            + "\r\n"
+            + "'@VariableDescription \"Whether included.\"\r\n"
+            + "Private IncludeAnalysis As Boolean\r\n"
+            + "\r\n"
+            + "'@Description \"Gets whether included.\"\r\n"
+            + "Public Property Get Include() As Boolean\r\n"
+            + "    Include = IncludeAnalysis\r\n"
+            + "End Property";
+
+        var merged = ModuleSync.MergeExportedWithBody(exported, body, "CalculationItem");
+
+        Assert.Equal(exported, merged);
+    }
+
+    [Fact]
+    public void MergeExportedWithBodyPreservesStandardModuleDescriptionMemberAttributesAndUnicode()
+    {
+        var exported =
+            "Attribute VB_Name = \"ExampleModule\"\r\n"
+            + "Attribute VB_Description = \"Example Description\"\r\n"
+            + "Option Explicit\r\n"
+            + "\r\n"
+            + "Public Sub Greet()\r\n"
+            + "Attribute Greet.VB_Description = \"Says hello\"\r\n"
+            + "    Debug.Print \"???\"\r\n"
+            + "End Sub\r\n";
+
+        var body =
+            "Option Explicit\r\n"
+            + "\r\n"
+            + "Public Sub Greet()\r\n"
+            + "    Debug.Print \"こんにちは\"\r\n"
+            + "End Sub";
+
+        var merged = ModuleSync.MergeExportedWithBody(exported, body, "ExampleModule");
+
+        Assert.Contains("Attribute VB_Name = \"ExampleModule\"\r\n", merged);
+        Assert.Contains("Attribute VB_Description = \"Example Description\"\r\n", merged);
+        Assert.Contains("Attribute Greet.VB_Description = \"Says hello\"\r\n", merged);
+        Assert.Contains("Debug.Print \"こんにちは\"", merged);
+        Assert.DoesNotContain("???", merged);
+    }
 }

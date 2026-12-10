@@ -68,6 +68,8 @@ export interface ExplorerProject {
   components: ExplorerComponent[];
   /** The VBE will not expose components until its own password prompt unlocks this project. */
   locked?: boolean;
+  /** Excluded from linting, Problems, and Tests (#344). Rendered muted in the explorer. */
+  ignored?: boolean;
 }
 
 /** One procedure of a module: the kind as the tree spells it, and its 1-based line. */
@@ -94,6 +96,7 @@ export interface ExplorerSnapshot {
   projects: {
     name: string;
     locked: boolean;
+    ignored: boolean;
     expanded: boolean;
     /** Every folder the project's annotations make, parents first, whether the folder view is showing or not. */
     folders: { path: string; expanded: boolean; modules: number }[];
@@ -860,6 +863,7 @@ export class Explorer {
       projects: this.projects.map((project) => ({
         name: project.name,
         locked: project.locked === true,
+      ignored: project.ignored === true,
         expanded: !project.locked && (this.expandedProjects.get(project.name) ?? false),
         folders: allFolders(this.folderTreeOf(project)).map((folder) => ({
           path: folder.path,
@@ -1061,6 +1065,10 @@ export class Explorer {
 
   isProjectLocked(named: string): boolean {
     return this.projects.find((project) => project.name === named)?.locked === true;
+  }
+
+  isProjectIgnored(named: string): boolean {
+    return this.projects.find((project) => project.name === named)?.ignored === true;
   }
 
   /** Unfolds a module's procedures the way its chevron does. */
@@ -1317,14 +1325,23 @@ export class Explorer {
   private projectRow(project: ExplorerProject, isOpen: boolean): HTMLElement {
     const { name } = project;
     const locked = project.locked === true;
+    const ignored = project.ignored === true;
     const row = document.createElement("div");
-    row.className = `tree-project${locked ? " locked" : ""}`;
+    row.className = `tree-project${locked ? " locked" : ""}${ignored ? " ignored" : ""}`;
     row.dataset.project = name;
     row.tabIndex = 0;
-    row.title = locked ? `${name} is locked. Activate to enter its password.` : name;
+    row.title = locked
+      ? (ignored ? `${name} is locked and ignored. Activate to enter its password.` : `${name} is locked. Activate to enter its password.`)
+      : (ignored ? `${name} (ignored)` : name);
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-expanded", String(isOpen));
-    if (locked) row.setAttribute("aria-label", `${name}, locked. Press Enter to unlock.`);
+    if (locked) {
+      row.setAttribute("aria-label", ignored
+        ? `${name}, locked, ignored. Press Enter to unlock.`
+        : `${name}, locked. Press Enter to unlock.`);
+    } else if (ignored) {
+      row.setAttribute("aria-label", `${name}, ignored`);
+    }
 
     const chevron = document.createElement("span");
     chevron.className = `codicon codicon-${locked ? "lock" : `chevron-${isOpen ? "down" : "right"}`}`;
@@ -1355,8 +1372,13 @@ export class Explorer {
     if (locked) {
       const badge = document.createElement("span");
       badge.className = "tree-kind";
-      badge.textContent = "locked";
+      badge.textContent = ignored ? "locked, ignored" : "locked";
       row.append(chevron, icon, label, badge);
+    } else if (ignored) {
+      const badge = document.createElement("span");
+      badge.className = "tree-kind";
+      badge.textContent = "ignored";
+      row.append(chevron, icon, label, badge, add);
     } else {
       row.append(chevron, icon, label, add);
     }

@@ -119,6 +119,38 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>
+    /// Drops cached attribute findings, drift items, and annotation shapes for any project that
+    /// is now ignored (#344), republishing the Problems pane and editor markers if anything cleared.
+    /// </summary>
+    private void ForgetIgnoredAttributeState()
+    {
+        var kept = new List<string>();
+        lock (_attributeFindings)
+        {
+            foreach (var id in _attributeFindings.Keys)
+            {
+                if (!IsProjectIgnored(id, DisplayFromProjectId(id)))
+                {
+                    kept.Add(id);
+                }
+            }
+        }
+
+        lock (_annotationShapes)
+        {
+            foreach (var id in _annotationShapes.Keys)
+            {
+                if (!IsProjectIgnored(id, DisplayFromProjectId(id)) && !kept.Contains(id, StringComparer.OrdinalIgnoreCase))
+                {
+                    kept.Add(id);
+                }
+            }
+        }
+
+        ForgetAttributeState(kept);
+    }
+
+    /// <summary>
     /// The drift of a whole project, from the snapshot an analysis pass just read. Runs on the
     /// pass's worker thread; the saved package is read through SavedModules' own guarded cache.
     /// Republishes the findings through a hop to the host thread only when they changed.

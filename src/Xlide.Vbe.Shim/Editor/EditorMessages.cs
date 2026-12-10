@@ -305,7 +305,9 @@ public sealed record SetSettingsMessage(
     /// <summary>The size of the text outside the code, in pixels.</summary>
     [property: JsonPropertyName("uiFontSize")] int UiFontSize = 12,
     /// <summary>Whether the code editors show the minimap.</summary>
-    [property: JsonPropertyName("minimap")] bool Minimap = true);
+    [property: JsonPropertyName("minimap")] bool Minimap = true,
+    /// <summary>Projects ignored by linting, Problems, and Tests (#344).</summary>
+    [property: JsonPropertyName("ignoredProjects")] string[]? IgnoredProjects = null);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(
@@ -469,7 +471,8 @@ public sealed record SurfaceComponent(
 public sealed record SurfaceProject(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("components")] SurfaceComponent[] Components,
-    [property: JsonPropertyName("locked")] bool Locked = false);
+    [property: JsonPropertyName("locked")] bool Locked = false,
+    [property: JsonPropertyName("ignored")] bool Ignored = false);
 
 /// <summary>
 /// The whole project tree, for the explorer - and WHICH APPLICATION the tree belongs to, so the

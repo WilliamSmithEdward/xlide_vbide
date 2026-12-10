@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Xlide.Vbe.Core.Editor;
 using Xlide.Vbe.Shim.Com;
 using Xlide.Vbe.Shim.Diagnostics;
 using Xlide.Vbe.Shim.Interop;
@@ -420,31 +421,11 @@ internal static partial class TestRunService
     /// comment VBA never rewrites, which both products spell the same way.
     /// </summary>
     internal static string SupportStateOf(string? held) =>
-        held is null
-            ? "missing"
-            : RevisionOf(held) != RevisionOf(AssertModuleSource)
-                ? "outdated"
-                : string.Equals(Normalized(held), Normalized(AssertModuleSource), StringComparison.OrdinalIgnoreCase)
-                    ? "installed"
-                    : "outdated";
+        AssertSupport.SupportStateOf(held, AssertModuleSource);
 
     /// <summary>
-    /// The revision the module's own stamp claims, or 0 for a copy from before stamps existed -
-    /// which is exactly the copy that needs replacing. Read from the comment rather than from
-    /// the code, because a comment is the one thing in a VBA module the editor leaves alone.
-    /// </summary>
-    private static int RevisionOf(string source)
-    {
-        var stamp = SupportRevision().Match(source);
-        return stamp.Success && int.TryParse(stamp.Groups["revision"].Value, out var revision) ? revision : 0;
-    }
-
-    [GeneratedRegex(@"^'\s*XLIDE test support module,\s*revision\s*(?<revision>\d+)\.",
-        RegexOptions.Multiline | RegexOptions.IgnoreCase)]
-    private static partial Regex SupportRevision();
-
-    /// <summary>
-    /// Writes XlideAssert into the project, replacing an out-of-date copy. This is a REAL
+    /// Writes XlideAssert into the project, replacing an out-of-date copy while preserving any
+    /// comment or annotation front-matter above the generated revision banner. This is a REAL
     /// module the developer's tests compile against, so it is installed once and saved with
     /// the workbook, not injected per run the way the runner is.
     /// </summary>
@@ -461,12 +442,14 @@ internal static partial class TestRunService
         {
             using var code = existing.GetObject("CodeModule");
             var lineCount = code?.GetInt32("CountOfLines") ?? 0;
+            var existingSource = lineCount > 0 ? code!.CallToString("Lines", 1, lineCount) : string.Empty;
+            var toWrite = AssertSupport.MergeFrontMatter(existingSource, AssertModuleSource);
             if (lineCount > 0)
             {
                 code!.Invoke("DeleteLines", 1, lineCount);
             }
 
-            code!.Invoke("AddFromString", AssertModuleSource);
+            code!.Invoke("AddFromString", toWrite);
             return "installed";
         }
 
@@ -481,23 +464,6 @@ internal static partial class TestRunService
         fresh?.Invoke("AddFromString", AssertModuleSource);
         return "installed";
     }
-
-    /// <summary>EOL-normalized, attribute lines dropped, trimmed: the same equality the sibling product uses.</summary>
-    private static string Normalized(string source) =>
-        string.Join('\n', source
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .Split('\n')
-            .Where(line => !line.TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
-                // ACCESS WRITES A LINE OF ITS OWN into every module it creates: a new module
-                // there opens `Option Compare Database`, which this product never wrote and
-                // cannot remove. Compared verbatim, the support module Access itself had just
-                // installed read as somebody's edited copy, so the pane said "outdated" for ever
-                // and the runner refused to run against it (2026-09-06). No host's Option Compare
-                // is part of what this product generates, so dropping it from both sides compares
-                // what was actually written.
-                && !line.TrimStart().StartsWith("Option Compare", StringComparison.OrdinalIgnoreCase)))
-        .Trim();
 
     private static DispatchObject? Find(DispatchObject? components, string name)
     {

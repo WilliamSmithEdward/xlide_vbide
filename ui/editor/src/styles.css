@@ -1352,6 +1352,10 @@ span.prop-value.readonly {
   opacity: 0.8;
 }
 
+.tree-project.ignored {
+  opacity: 0.55;
+}
+
 /* The plus, on the workbook the pointer is over (the developer, 2026-08-09). 24px square, the
    smallest target this product ships.
 
@@ -2577,6 +2581,80 @@ body.live-resize .minimap {
 
 .settings-row + .settings-row {
   border-top: 1px solid rgba(128, 128, 128, 0.12);
+}
+
+.settings-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.settings-list-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-list-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+  border-radius: 3px;
+  background: var(--vscode-input-background, transparent);
+  color: inherit;
+  font: inherit;
+}
+
+.settings-list-add,
+.settings-list-remove {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
+  border-radius: 3px;
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.16));
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-list-add:hover,
+.settings-list-remove:hover {
+  background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.28));
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.settings-list-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.settings-list-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-list-empty {
+  opacity: 0.65;
+  font-size: 12px;
 }
 
 .settings-text {

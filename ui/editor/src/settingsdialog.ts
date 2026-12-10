@@ -578,6 +578,108 @@ export function openSettingsDialog(
     card.appendChild(row);
   }
 
+  // Ignored projects (#344): a list of project paths or file names excluded from Problems,
+  // linting, and the Tests pane. Right-clicking a project in the explorer edits the same list.
+  {
+    const row = document.createElement("div");
+    row.className = "settings-row settings-row-stack";
+
+    const text = document.createElement("div");
+    text.className = "settings-text";
+
+    const label = document.createElement("label");
+    label.className = "settings-label";
+    label.textContent = "Ignored projects";
+    label.htmlFor = "setting-ignoredProjects-input";
+
+    const description = document.createElement("div");
+    description.className = "settings-description";
+    description.textContent = "Projects excluded from linting, Problems, and the Tests pane. Enter a full path or file name (for example FUNCRES.XLAM), or right-click a project in the explorer.";
+
+    text.append(label, description);
+
+    const addRow = document.createElement("div");
+    addRow.className = "settings-list-add-row";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.id = "setting-ignoredProjects-input";
+    input.className = "settings-list-input";
+    input.placeholder = "Full path or file name (e.g. FUNCRES.XLAM)";
+
+    const addButton = document.createElement("button");
+    addButton.type = "button";
+    addButton.className = "settings-list-add";
+    addButton.textContent = "Add";
+
+    const addEntry = (): void => {
+      const value = input.value.trim();
+      if (value.length === 0) {
+        return;
+      }
+      const existing = currentSettings().ignoredProjects;
+      if (!existing.some((entry) => entry.toLowerCase() === value.toLowerCase())) {
+        update("ignoredProjects", [...existing, value]);
+      }
+      input.value = "";
+      input.focus();
+    };
+
+    addButton.addEventListener("click", addEntry);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addEntry();
+      }
+    });
+
+    addRow.append(input, addButton);
+
+    const list = document.createElement("div");
+    list.className = "settings-list";
+    list.id = "setting-ignoredProjects-list";
+
+    const renderIgnored = (): void => {
+      list.replaceChildren();
+      const entries = currentSettings().ignoredProjects;
+      if (entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "settings-list-empty";
+        empty.textContent = "No ignored projects.";
+        list.appendChild(empty);
+        return;
+      }
+
+      for (const entry of entries) {
+        const item = document.createElement("div");
+        item.className = "settings-list-item";
+
+        const caption = document.createElement("span");
+        caption.className = "settings-list-value";
+        caption.textContent = entry;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "settings-list-remove";
+        remove.textContent = "Remove";
+        remove.setAttribute("aria-label", `Stop ignoring ${entry}`);
+        remove.addEventListener("click", () => {
+          const next = currentSettings().ignoredProjects.filter(
+            (existing) => existing.toLowerCase() !== entry.toLowerCase(),
+          );
+          update("ignoredProjects", next);
+        });
+
+        item.append(caption, remove);
+        list.appendChild(item);
+      }
+    };
+
+    refreshers.push(renderIgnored);
+    row.append(text, addRow, list);
+    card.appendChild(row);
+  }
+
   // NO FOOTER. "Changes are saved as you make them" was a line of chrome under every row saying
   // what the rows already do: a checkbox that takes effect as it is ticked has told the
   // developer that itself (the owner, 2026-09-13).

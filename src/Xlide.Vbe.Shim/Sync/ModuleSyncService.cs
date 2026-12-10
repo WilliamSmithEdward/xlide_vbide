@@ -57,11 +57,11 @@ internal static class ModuleSyncService
     private static readonly UTF8Encoding FileEncoding = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>
-    /// Cached exported headers for class and document modules (whose attribute headers change only
-    /// on explicit attribute re-import, rename, or project close), avoiding a temporary file Export
-    /// round-trip per module on every save, sync, or SCM operation.
+    /// Cached full exported source (header + member-level attributes merged with UTF-16 body) keyed
+    /// by project, module, and kind, avoiding a temporary file Export round-trip per module when
+    /// the module body and attributes have not changed.
     /// </summary>
-    private static readonly ConcurrentDictionary<(string ProjectKey, string ModuleName, string Kind), string> ExportedHeaderCache = new();
+    private static readonly ConcurrentDictionary<(string ProjectKey, string ModuleName, string Kind), (string Body, string FullSource)> ExportedHeaderCache = new();
 
     public static void InvalidateExportedHeaders(string? projectKey = null, string? moduleName = null)
     {
@@ -441,100 +441,71 @@ internal static class ModuleSyncService
     }
 
     /// <summary>
-    /// The header the editor would write for this module, spliced onto the body COM gave us.
+    /// The complete exported source for a module: every module-level and member-level Attribute
+    /// line from the editor's own Export merged with the lossless UTF-16 body COM gave us.
     ///
-    /// A standard module's header is one attribute and is written here rather than exported, which
-    /// saves a temporary file per module on the common case. Everything else is exported once, for
-    /// its VB_Base, VB_PredeclaredId and VB_Exposed, none of which the object model will tell us.
+    /// Standard, class, and document modules all carry attributes the object model cannot read
+    /// (module VB_Description, member VB_Description, VB_VarDescription, VB_UserMemId,
+    /// VB_PredeclaredId, VB_Exposed, VB_Base), so every kind exports through the same merge and
+    /// caches by body text until the body or attributes change.
     /// </summary>
     private static string FullSourceFor(DispatchObject component, string projectCacheKey, string name, string kind, string body)
     {
-        string header;
-        if (kind == "standard")
-        {
-            header = $"Attribute VB_Name = \"{name}\"";
-        }
-        else if (kind is "class" or "document" && projectCacheKey.Length > 0)
+        if (projectCacheKey.Length > 0)
         {
             var key = (projectCacheKey, name.ToLowerInvariant(), kind);
-            if (!ExportedHeaderCache.TryGetValue(key, out header!))
+            if (ExportedHeaderCache.TryGetValue(key, out var cached)
+                && string.Equals(cached.Body, body, StringComparison.Ordinal))
             {
-                header = ExportedHeader(component, name, out var succeeded);
-                if (succeeded)
-                {
-                    ExportedHeaderCache[key] = header;
-                }
+                return cached.FullSource;
             }
-        }
-        else
-        {
-            header = ExportedHeader(component, name, out _);
+
+            var merged = ExportedFullSource(component, name, kind, body, out var succeeded);
+            if (succeeded)
+            {
+                ExportedHeaderCache[key] = (body, merged);
+            }
+
+            return merged;
         }
 
-        var text = new StringBuilder(header.Length + body.Length + 4);
-        text.Append(header);
-        if (!header.EndsWith('\n'))
-        {
-            text.Append("\r\n");
-        }
-
-        text.Append(body);
-        if (body.Length > 0 && !body.EndsWith('\n'))
-        {
-            text.Append("\r\n");
-        }
-
-        return text.ToString();
+        return ExportedFullSource(component, name, kind, body, out _);
     }
 
     /// <summary>
-    /// The header lines of a temporary export: everything before the first line that is code.
-    ///
-    /// Read in the code page the editor wrote it in, the system's ANSI page, so a description in
-    /// it comes back as the characters the developer typed; the name is rewritten from the one
-    /// the editor gave us.
+    /// Exports a component to a temporary file in the system ANSI code page and merges its
+    /// module-level and member-level Attribute lines with the UTF-16 <paramref name="body"/>.
     /// </summary>
-    private static string ExportedHeader(DispatchObject component, string name, out bool succeeded)
+    private static string ExportedFullSource(
+        DispatchObject component,
+        string name,
+        string kind,
+        string body,
+        out bool succeeded)
     {
         succeeded = false;
-        var temporary = Path.Combine(Path.GetTempPath(), $"xlide-sync-{Guid.NewGuid():N}.cls");
+        var extension = ModuleSync.ExtensionFor(kind);
+        var temporary = Path.Combine(Path.GetTempPath(), $"xlide-sync-{Guid.NewGuid():N}.{extension}");
         try
         {
             component.Invoke("Export", temporary);
-            var lines = File.ReadAllText(temporary, AnsiText.For((int)Interop.Win32.GetACP()))
-                .Replace("\r\n", "\n", StringComparison.Ordinal)
-                .Split('\n');
-
-            var header = new List<string>();
-            var scanner = new ModuleSync.HeaderPreambleScanner();
-            foreach (var line in lines)
-            {
-                if (scanner.IsHeaderLine(line))
-                {
-                    header.Add(RewriteName(line, name));
-                    continue;
-                }
-
-                if (line.Trim().Length == 0 && header.Count > 0)
-                {
-                    // A blank line inside the header block is part of it; one after the last
-                    // attribute is where the code starts.
-                    break;
-                }
-
-                if (header.Count > 0)
-                {
-                    break;
-                }
-            }
-
-            succeeded = header.Count > 0;
-            return string.Join("\r\n", header);
+            var exported = File.ReadAllText(temporary, AnsiText.For((int)Interop.Win32.GetACP()));
+            var merged = ModuleSync.MergeExportedWithBody(exported, body, name);
+            succeeded = true;
+            return merged;
         }
         catch (Exception ex)
         {
-            Log.Warn($"sync: {name} would not export its header ({ex.Message}); writing a plain one");
-            return $"Attribute VB_Name = \"{name}\"";
+            Log.Warn($"sync: {name} would not export its attributes ({ex.Message}); writing a plain header");
+            var fallback = new StringBuilder(name.Length + body.Length + 32);
+            fallback.Append($"Attribute VB_Name = \"{name}\"\r\n");
+            fallback.Append(body);
+            if (body.Length > 0 && !body.EndsWith('\n'))
+            {
+                fallback.Append("\r\n");
+            }
+
+            return fallback.ToString();
         }
         finally
         {
@@ -545,11 +516,6 @@ internal static class ModuleSyncService
             TryDelete(Path.ChangeExtension(temporary, ".frx"));
         }
     }
-
-    private static string RewriteName(string line, string name) =>
-        line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
-            ? $"Attribute VB_Name = \"{name}\""
-            : line;
 
     /// <summary>
     /// Writes an exported file so it is either the old one or the new one, never half of either.

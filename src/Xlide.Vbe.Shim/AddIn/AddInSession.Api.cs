@@ -5267,6 +5267,9 @@ internal sealed partial class AddInSession
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
                             && int.TryParse(uiSize, out var uiSizeAsked) ? uiSizeAsked : settings.UiFontSize,
                         Minimap = Flag("minimap", settings.Minimap),
+                        IgnoredProjects = request.Query.TryGetValue("ignoredProjects", out var ignoredRaw)
+                            ? [.. ignoredRaw.Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
+                            : settings.IgnoredProjects,
                     }).Normalized();
 
                     OnSettingsChanged(settings);
@@ -5292,7 +5295,8 @@ internal sealed partial class AddInSession
                         settings.VimMode,
                         settings.EditorZoom,
                         settings.UiFontSize,
-                        settings.Minimap),
+                        settings.Minimap,
+                        settings.IgnoredProjects?.ToArray() ?? []),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

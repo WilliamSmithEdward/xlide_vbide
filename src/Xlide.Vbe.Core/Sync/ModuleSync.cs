@@ -713,6 +713,88 @@ public static class ModuleSync
         return body.EndsWith('\n') ? body[..^1] : body;
     }
 
+    /// <summary>
+    /// Combines a temporary VBE <c>Export</c> (which carries every module-level and member-level
+    /// <c>Attribute</c> line in the system ANSI code page) with the lossless UTF-16 <paramref name="body"/>
+    /// read from <c>CodeModule.Lines</c> over COM.
+    ///
+    /// Module header lines (VERSION, BEGIN/END, module-level Attributes) and interleaved member-level
+    /// Attribute lines (<c>VB_Description</c>, <c>VB_VarDescription</c>, <c>VB_UserMemId</c>, etc.)
+    /// are preserved verbatim at their exact positions, <c>Attribute VB_Name</c> is rewritten from
+    /// <paramref name="moduleName"/>, and every code line comes from <paramref name="body"/> so
+    /// non-ASCII characters never suffer ANSI code-page loss.
+    /// </summary>
+    public static string MergeExportedWithBody(string exported, string body, string moduleName)
+    {
+        ArgumentNullException.ThrowIfNull(exported);
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(moduleName);
+
+        var exportedLines = SplitLinesTrimOneTrailing(exported);
+        var bodyLines = body.Length == 0 ? [] : SplitLinesTrimOneTrailing(body);
+
+        var merged = new List<string>(exportedLines.Length + 4);
+        var scanner = new HeaderPreambleScanner();
+        var i = 0;
+
+        while (i < exportedLines.Length && scanner.IsHeaderLine(exportedLines[i]))
+        {
+            merged.Add(RewriteVbName(exportedLines[i], moduleName));
+            i++;
+        }
+
+        if (merged.Count == 0)
+        {
+            merged.Add($"Attribute VB_Name = \"{moduleName}\"");
+        }
+
+        var bodyIndex = 0;
+        for (; i < exportedLines.Length; i++)
+        {
+            var expLine = exportedLines[i];
+            if (IsAttributeLine(expLine))
+            {
+                merged.Add(expLine);
+                continue;
+            }
+
+            if (bodyIndex < bodyLines.Length)
+            {
+                merged.Add(bodyLines[bodyIndex++]);
+            }
+            else if (expLine.Length > 0)
+            {
+                merged.Add(expLine);
+            }
+        }
+
+        while (bodyIndex < bodyLines.Length)
+        {
+            merged.Add(bodyLines[bodyIndex++]);
+        }
+
+        return string.Join("\r\n", merged) + "\r\n";
+    }
+
+    private static string[] SplitLinesTrimOneTrailing(string text)
+    {
+        var normalized = text
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+        var lines = normalized.Split('\n');
+        if (lines.Length > 0 && lines[^1].Length == 0)
+        {
+            return lines[..^1];
+        }
+
+        return lines;
+    }
+
+    private static string RewriteVbName(string line, string moduleName) =>
+        line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)
+            ? $"Attribute VB_Name = \"{moduleName}\""
+            : line;
+
     /// <summary>True when the two texts are the same code, whatever their line endings.</summary>
     public static bool SameText(string left, string right)
     {
