@@ -56,7 +56,16 @@ internal static class HostApplication
             }
 
             using var window = DispatchObject.Attach(pointer);
-            var application = window?.GetObject("Application");
+            DispatchObject? application = null;
+            try
+            {
+                application = window?.GetObject("Application");
+            }
+            catch (Exception ex)
+            {
+                Log.Verbose($"host: candidate window {tried} refused Application ({ex.GetType().Name})");
+            }
+
             if (application is not null)
             {
                 if (tried > 1)
@@ -100,6 +109,7 @@ internal static class HostApplication
     {
         "excel" => ExcelWorksheetWindows(),
         "word" => WordDocumentPanes(),
+        "powerpoint" => PowerPointDocumentWindows(),
 
         // ACCESS ANSWERS ON ITS FRAME, and answers with the Application ITSELF rather than with a
         // window object - `Name` on it reads "Microsoft Access" (measured 2026-09-06 against a
@@ -170,6 +180,39 @@ internal static class HostApplication
                     yield return sheet;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// PowerPoint's presentation panes: every `paneClassDC` under `MDIClient` under each
+    /// `PPTFrameClass` frame of this process, then the frames themselves.
+    /// </summary>
+    private static IEnumerable<nint> PowerPointDocumentWindows()
+    {
+        var frames = new List<nint>();
+
+        nint frame = 0;
+        while ((frame = NextProcessFrame("PPTFrameClass", frame)) != 0)
+        {
+            frames.Add(frame);
+            nint mdi = 0;
+            while ((mdi = Win32.FindWindowEx(frame, mdi, "MDIClient", null)) != 0)
+            {
+                foreach (var pane in DescendantsByClass(mdi, "paneClassDC", 0))
+                {
+                    yield return pane;
+                }
+            }
+
+            foreach (var pane in DescendantsByClass(frame, "paneClassDC", 0))
+            {
+                yield return pane;
+            }
+        }
+
+        foreach (var bare in frames)
+        {
+            yield return bare;
         }
     }
 

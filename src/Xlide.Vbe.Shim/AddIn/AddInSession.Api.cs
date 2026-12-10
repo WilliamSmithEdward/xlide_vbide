@@ -511,7 +511,7 @@ internal sealed partial class AddInSession
     /// <summary><paramref name="Queued"/> is false when the work never reached the host thread's
     /// queue at all - a different thing from work that was queued and did not finish, and the
     /// caller must answer them differently.</summary>
-    private readonly record struct HostCrossing(bool Answered, Task Done, bool Queued);
+    private readonly record struct HostCrossing(bool Answered, Task Done, bool Queued, Exception? Error = null);
 
     /// <summary>The route whose marshaled work is ON the host thread right now - the lane's
     /// current holder - and the tick it took the lane. Written from the host thread, read by
@@ -715,19 +715,33 @@ internal sealed partial class AddInSession
         // because no marshal happened and a flood of zero-cost samples would flatter the stats.
         if (Environment.CurrentManagedThreadId == _hostThreadId)
         {
-            work();
-            return new HostCrossing(true, Task.CompletedTask, Queued: true);
+            Exception? inlineError = null;
+            try
+            {
+                work();
+            }
+            catch (Exception ex)
+            {
+                inlineError = ex;
+            }
+
+            return new HostCrossing(true, Task.CompletedTask, Queued: true, Error: inlineError);
         }
 
         // TaskCompletionSource needs no disposal, so a host callback that finishes after a
         // timeout still completes harmlessly instead of throwing ObjectDisposedException.
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Exception? marshaledError = null;
         var began = Environment.TickCount64;
         var queued = host.RunOnHostThread(() =>
         {
             try
             {
                 work();
+            }
+            catch (Exception ex)
+            {
+                marshaledError = ex;
             }
             finally
             {
@@ -745,7 +759,98 @@ internal sealed partial class AddInSession
 
         var answered = done.Task.Wait(TimeSpan.FromSeconds(3));
         PerfCounters.Marshal(Environment.TickCount64 - began);
-        return new HostCrossing(answered, done.Task, Queued: true);
+        return new HostCrossing(answered, done.Task, Queued: true, Error: answered ? marshaledError : null);
+    }
+
+    /// <summary>
+    /// Runs a pool-side route's STA host callback with consistent lane tracking, optional
+    /// change attribution and raised-dialog tracking, and full error/unqueued/timeout reporting.
+    /// Returns null on success or an error reply to return immediately.
+    /// </summary>
+    private ApiServer.ApiReply? CrossPoolRouteToHost(
+        EditorSurface host,
+        ApiServer.ApiRequest request,
+        Action work,
+        bool trackDialogs)
+    {
+        var standingBefore = trackDialogs
+            ? DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal)
+            : null;
+        if (trackDialogs && request.Query.ContainsKey("keep"))
+        {
+            System.Threading.Interlocked.Exchange(ref _keepAskedAt, Environment.TickCount64);
+        }
+
+        request.Query.TryGetValue("by", out var by);
+        var crossing = CrossToHost(host, () =>
+        {
+            _laneHolder = request.Route;
+            System.Threading.Interlocked.Exchange(ref _laneHeldSince, Environment.TickCount64);
+            try
+            {
+                if (trackDialogs || by is { Length: > 0 })
+                {
+                    AttributedTo(by, () =>
+                    {
+                        work();
+                        return 0;
+                    });
+                }
+                else
+                {
+                    work();
+                }
+            }
+            finally
+            {
+                var heldMs = Environment.TickCount64
+                    - System.Threading.Interlocked.Read(ref _laneHeldSince);
+                if (heldMs > 5000)
+                {
+                    Log.Info($"marshal: '{request.Route}' held the host lane for {heldMs}ms");
+                }
+
+                _laneHolder = null;
+            }
+        });
+
+        if (standingBefore is not null)
+        {
+            RememberRaisedDialogs(standingBefore, keep: request.Query.ContainsKey("keep"));
+        }
+
+        if (!crossing.Queued)
+        {
+            Log.Info($"marshal: '{request.Route}' was not queued - the surface has no overlay");
+            return ApiError("the editor surface has no window to run work on, so nothing was run - "
+                + "the session is shutting down or the surface is being rebuilt");
+        }
+
+        if (!crossing.Answered)
+        {
+            if (standingBefore is not null)
+            {
+                var holderNow = _laneHolder;
+                return AnswerBlockedRequest(
+                    standingBefore,
+                    crossing.Done,
+                    () => null,
+                    request.Query.ContainsKey("keep"),
+                    holderNow,
+                    holderNow is null
+                        ? 0
+                        : Environment.TickCount64 - System.Threading.Interlocked.Read(ref _laneHeldSince));
+            }
+
+            return ApiError("the host thread did not answer in time");
+        }
+
+        if (crossing.Error is { } error)
+        {
+            return ApiError($"{error.GetType().Name}: {error.Message}");
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -2784,10 +2889,13 @@ internal sealed partial class AddInSession
                 string? surface = null;
                 if (_editorSurface is { } engineHost)
                 {
-                    CrossToHost(engineHost, () =>
+                    if (CrossPoolRouteToHost(engineHost, request, () =>
                     {
                         surface = _editorSurface?.TextOf(engineModule, DisplayFromProjectId(_shownProject));
-                    });
+                    }, trackDialogs: false) is { } engineHostError)
+                    {
+                        return engineHostError;
+                    }
                 }
 
                 try
@@ -2873,7 +2981,9 @@ internal sealed partial class AddInSession
                 }
 
                 string? analysisJson = null;
-                var analysisCrossing = CrossToHost(analysisHost, () =>
+                var analysisMutates = hasSuppress
+                    || (analysisRule is { Length: > 0 } && analysisSeverity is { Length: > 0 });
+                if (CrossPoolRouteToHost(analysisHost, request, () =>
                 {
                     string? analysisDetail = null;
                     if (hasSuppress)
@@ -2905,9 +3015,12 @@ internal sealed partial class AddInSession
                     analysisJson = System.Text.Json.JsonSerializer.Serialize(
                         new DebugAnalysisReply(analysisDetail, SettingsPath, analysisRows),
                         DebugJsonContext.Default.DebugAnalysisReply);
-                });
+                }, trackDialogs: analysisMutates) is { } analysisHostError)
+                {
+                    return analysisHostError;
+                }
 
-                return analysisCrossing.Answered && analysisJson is not null
+                return analysisJson is not null
                     ? ApiServer.ApiReply.Json(analysisJson)
                     : ApiError("the host thread did not answer in time");
             }
@@ -2945,7 +3058,7 @@ internal sealed partial class AddInSession
 
                 string? referenceError = null;
                 string? referenceSource = null;
-                var readCrossing = CrossToHost(referenceHost, () =>
+                if (CrossPoolRouteToHost(referenceHost, request, () =>
                 {
                     if (ResolveNamedProject(referenceProject, out var referenceUnknown) is null
                         && referenceUnknown is not null)
@@ -2961,11 +3074,9 @@ internal sealed partial class AddInSession
                         using var component = FindComponent(referenceModule, referenceOwner, out _);
                         referenceSource = component is null ? null : ProjectReader.ReadSource(component);
                     }
-                });
-
-                if (!readCrossing.Answered)
+                }, trackDialogs: false) is { } readHostError)
                 {
-                    return ApiError("the host thread did not answer in time");
+                    return readHostError;
                 }
 
                 if (referenceError is not null)
@@ -2999,7 +3110,7 @@ internal sealed partial class AddInSession
                 }
 
                 string? addResultJson = null;
-                var addCrossing = CrossToHost(referenceHost, () =>
+                if (CrossPoolRouteToHost(referenceHost, request, () =>
                 {
                     var referenceRefused = AddLibraryReference(
                         fixArguments[0], fixArguments[1], fixArguments[2], referenceProject, out var referenceAdded);
@@ -3008,9 +3119,12 @@ internal sealed partial class AddInSession
                         : System.Text.Json.JsonSerializer.Serialize(
                             new DebugReferenceAddedReply(true, fixArguments[1], fixArguments[2], referenceAdded),
                             DebugJsonContext.Default.DebugReferenceAddedReply);
-                });
+                }, trackDialogs: true) is { } addHostError)
+                {
+                    return addHostError;
+                }
 
-                return addCrossing.Answered && addResultJson is not null
+                return addResultJson is not null
                     ? ApiServer.ApiReply.Json(addResultJson)
                     : ApiError("the host thread did not answer in time");
             }
@@ -3030,14 +3144,12 @@ internal sealed partial class AddInSession
                 request.Query.TryGetValue("project", out var outlineProject);
                 string? outlineOwner = null;
                 string? outlineUnknown = null;
-                var ownerCrossing = CrossToHost(outlineHost, () =>
+                if (CrossPoolRouteToHost(outlineHost, request, () =>
                 {
                     outlineOwner = ResolveNamedProject(outlineProject, out outlineUnknown);
-                });
-
-                if (!ownerCrossing.Answered)
+                }, trackDialogs: false) is { } outlineHostError)
                 {
-                    return ApiError("the host thread did not answer in time");
+                    return outlineHostError;
                 }
 
                 if (outlineUnknown is not null)
@@ -3087,15 +3199,13 @@ internal sealed partial class AddInSession
                 SyncInputs? syncInputs = null;
                 string? syncRefusal = null;
                 HashSet<string>? unwrittenBefore = null;
-                var gatherCrossing = CrossToHost(syncHost, () =>
+                if (CrossPoolRouteToHost(syncHost, request, () =>
                 {
                     unwrittenBefore = CaptureUnwrittenAndFlushForSync();
                     TryGatherSyncInputs(request.Query, out syncInputs, out syncRefusal);
-                });
-
-                if (!gatherCrossing.Answered)
+                }, trackDialogs: false) is { } gatherHostError)
                 {
-                    return ApiError("the host thread did not answer in time");
+                    return gatherHostError;
                 }
 
                 if (syncRefusal is not null || syncInputs is null)
@@ -3114,13 +3224,16 @@ internal sealed partial class AddInSession
                     }
 
                     string? appliedJson = null;
-                    var applyCrossing = CrossToHost(syncHost, () =>
+                    if (CrossPoolRouteToHost(syncHost, request, () =>
                     {
                         appliedJson = ApplySyncWithPlan(
                             request.Query, request.Body, syncInputs, plan, unwrittenBefore!);
-                    });
+                    }, trackDialogs: true) is { } applyHostError)
+                    {
+                        return applyHostError;
+                    }
 
-                    return applyCrossing.Answered && appliedJson is not null
+                    return appliedJson is not null
                         ? ApiServer.ApiReply.Json(appliedJson)
                         : ApiError("the host thread did not answer in time");
                 }

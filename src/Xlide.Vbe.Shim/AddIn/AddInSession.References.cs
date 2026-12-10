@@ -49,9 +49,22 @@ internal sealed partial class AddInSession
             return $"'{library}' is not a library this editor can add.";
         }
 
-        using var project = FindProjectByDisplayName(projectDisplay)
-            ?? _editor.GetObject("ActiveVBProject");
-        if (project is null)
+        DispatchObject? project;
+        if (!string.IsNullOrWhiteSpace(projectDisplay))
+        {
+            project = FindProjectByDisplayName(projectDisplay);
+            if (project is null)
+            {
+                return $"There is no open VBA project named '{projectDisplay}', so {displayName} was not added.";
+            }
+        }
+        else
+        {
+            project = _editor.GetObject("ActiveVBProject");
+        }
+
+        using var ownedProject = project;
+        if (ownedProject is null)
         {
             return "No VBA project is active, so there is nothing to add a reference to.";
         }
@@ -60,7 +73,7 @@ internal sealed partial class AddInSession
         // after: adding a second time raises "Name conflicts with existing module, project, or
         // object library" (error 32813, measured), which is a true statement about COM and says
         // nothing a developer would act on.
-        if (ProjectReader.ReferencesOf(project)
+        if (ProjectReader.ReferencesOf(ownedProject)
             .Any(one => string.Equals(one.LibraryId, guid, StringComparison.OrdinalIgnoreCase)))
         {
             return null;
@@ -68,7 +81,7 @@ internal sealed partial class AddInSession
 
         try
         {
-            using var references = project.GetObject("References");
+            using var references = ownedProject.GetObject("References");
             if (references is null)
             {
                 return $"This project does not expose a reference list, so {displayName} cannot be added.";

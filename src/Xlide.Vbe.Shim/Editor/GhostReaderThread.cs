@@ -34,6 +34,8 @@ internal sealed class GhostReaderThread : IDisposable
     private volatile bool _stopping;
     private volatile bool _disposed;
 
+    private readonly Lock _stateGate = new();
+    private long _generation;
     private LocalsReader.LocalsSnapshot? _locals;
     private IReadOnlyList<WatchReader.WatchRow>? _watches;
     private sealed record ToggleRequest(int Index, string Expression, int Depth, string? Context);
@@ -112,9 +114,13 @@ internal sealed class GhostReaderThread : IDisposable
     /// </summary>
     public void ClearReadings()
     {
-        Volatile.Write(ref _locals, null);
-        Volatile.Write(ref _watches, null);
-        Interlocked.Exchange(ref _pendingToggle, null);
+        lock (_stateGate)
+        {
+            _generation++;
+            Volatile.Write(ref _locals, null);
+            Volatile.Write(ref _watches, null);
+            Interlocked.Exchange(ref _pendingToggle, null);
+        }
     }
 
     private void Run()
@@ -165,17 +171,35 @@ internal sealed class GhostReaderThread : IDisposable
                     Log.Verbose($"locals: toggle '{toggle.Expression}' row {toggle.Index} posted in {Environment.TickCount64 - toggleStarted}ms");
                 }
 
+                long generation;
+                lock (_stateGate)
+                {
+                    generation = _generation;
+                }
+
                 var readStarted = Environment.TickCount64;
                 if (locals?.Read() is { } snapshot)
                 {
                     var elapsed = Environment.TickCount64 - readStarted;
                     if (elapsed > 100) Log.Verbose($"locals: read {snapshot.Rows.Count} row(s) in {elapsed}ms");
-                    Volatile.Write(ref _locals, snapshot);
+                    lock (_stateGate)
+                    {
+                        if (_generation == generation)
+                        {
+                            Volatile.Write(ref _locals, snapshot);
+                        }
+                    }
                 }
 
                 if (watches?.Read() is { } reading)
                 {
-                    Volatile.Write(ref _watches, reading);
+                    lock (_stateGate)
+                    {
+                        if (_generation == generation)
+                        {
+                            Volatile.Write(ref _watches, reading);
+                        }
+                    }
                 }
             }
         }
