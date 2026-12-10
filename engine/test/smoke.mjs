@@ -1719,6 +1719,107 @@ try {
         assert.ok(typeCollision.refused && /type/i.test(typeCollision.refused), JSON.stringify(typeCollision));
     });
 
+    // Wave 5 rename regressions: predeclared class bare references, Access forms, external/module
+    // qualified types (`Excel.Range`, `Types.Range`), `Name ... As`, `Private Type` shadow, and
+    // line-continued member access (`obj. _\r\n Data.Value`).
+    const W5_SINGLETON = ['Option Explicit', 'Public Sub Ping()', 'End Sub', ''].join('\r\n');
+    const W5_RANGE = ['Option Explicit', 'Public Sub Touch()', 'End Sub', ''].join('\r\n');
+    const W5_TYPES = ['Option Explicit', 'Public Type Range', '    Lo As Long', 'End Type', ''].join('\r\n');
+    const W5_DATA = ['Option Explicit', 'Public Value As Long', ''].join('\r\n');
+    const W5_ACCESS_FORM = ['Option Explicit', ''].join('\r\n');
+    const W5_MAIN = [
+        'Option Explicit',
+        'Private Type Data',
+        '    Id As Long',
+        'End Type',
+        'Public Type Box',
+        '    Singleton As Long',
+        'End Type',
+        'Public Sub UseAll(ByVal obj As Object, ByVal oldPath As String)',
+        '    Dim s As Object',
+        '    Dim r1 As Excel.Range',
+        '    Dim r2 As Types.Range',
+        '    Dim r3 As MyProj.Range',
+        '    Dim r4 As Range',
+        '    Dim d As Data',
+        '    Dim f As Object',
+        '    Set s = Singleton',
+        '    Set f = Form_Orders',
+        '    Name oldPath As Data',
+        '    Debug.Print obj. _',
+        '        Data.Value, r1.Address, r2.Lo, r3, r4, d.Id, s, f',
+        'End Sub',
+        '',
+    ].join('\r\n');
+
+    await call('project/open', {
+        projectId: 'Wave5Rename',
+        generation: 1,
+        projectName: 'MyProj',
+        modules: [
+            { moduleName: 'Singleton', source: W5_SINGLETON, type: 'class', predeclaredId: true },
+            { moduleName: 'Range', source: W5_RANGE, type: 'class' },
+            { moduleName: 'Types', source: W5_TYPES, type: 'standard' },
+            { moduleName: 'Data', source: W5_DATA, type: 'class' },
+            { moduleName: 'Form_Orders', source: W5_ACCESS_FORM, type: 'accessform' },
+            { moduleName: 'Main', source: W5_MAIN, type: 'standard' },
+        ],
+    });
+
+    const renamedPredeclared = await call('textDocument/rename', {
+        projectId: 'Wave5Rename',
+        moduleName: 'Main',
+        source: W5_MAIN,
+        moduleType: 'standard',
+        offset: W5_MAIN.indexOf('Set s = Singleton') + 'Set s = Sing'.length,
+        newName: 'Registry',
+    });
+    const mainAfterPredeclared = renamedPredeclared.modules.find((m) => m.module === 'Main')?.source ?? '';
+    check('renaming bare predeclared class rewrites Set s = Singleton while leaving UDT field alone', () => {
+        assert.equal(renamedPredeclared.refused, undefined, JSON.stringify(renamedPredeclared));
+        assert.equal(renamedPredeclared.module, 'Singleton');
+        assert.ok(mainAfterPredeclared.includes('Set s = Registry'), mainAfterPredeclared);
+        assert.ok(mainAfterPredeclared.includes('Singleton As Long'), mainAfterPredeclared);
+    });
+
+    const renamedAccessForm = await call('workspace/renameModule', {
+        projectId: 'Wave5Rename',
+        moduleName: 'Form_Orders',
+        newName: 'Form_Invoices',
+    });
+    const mainAfterAccessForm = renamedAccessForm.modules.find((m) => m.module === 'Main')?.source ?? '';
+    check('renaming an Access form module rewrites bare default-instance references', () => {
+        assert.equal(renamedAccessForm.refused, undefined, JSON.stringify(renamedAccessForm));
+        assert.ok(mainAfterAccessForm.includes('Set f = Form_Invoices'), mainAfterAccessForm);
+    });
+
+    const renamedRange = await call('workspace/renameModule', {
+        projectId: 'Wave5Rename',
+        moduleName: 'Range',
+        newName: 'MyRange',
+    });
+    const mainAfterRange = renamedRange.modules.find((m) => m.module === 'Main')?.source ?? '';
+    check('module rename leaves Excel.Range and Types.Range untouched while updating MyProj.Range and bare Range', () => {
+        assert.equal(renamedRange.refused, undefined, JSON.stringify(renamedRange));
+        assert.ok(mainAfterRange.includes('Dim r1 As Excel.Range'), mainAfterRange);
+        assert.ok(mainAfterRange.includes('Dim r2 As Types.Range'), mainAfterRange);
+        assert.ok(mainAfterRange.includes('Dim r3 As MyProj.MyRange'), mainAfterRange);
+        assert.ok(mainAfterRange.includes('Dim r4 As MyRange'), mainAfterRange);
+    });
+
+    const renamedDataW5 = await call('workspace/renameModule', {
+        projectId: 'Wave5Rename',
+        moduleName: 'Data',
+        newName: 'Record',
+    });
+    const mainAfterDataW5 = renamedDataW5.modules.find((m) => m.module === 'Main')?.source ?? W5_MAIN;
+    check('module rename skips Name...As, local Private Type shadows, and line-continued member access', () => {
+        assert.equal(renamedDataW5.refused, undefined, JSON.stringify(renamedDataW5));
+        assert.ok(mainAfterDataW5.includes('Dim d As Data'), mainAfterDataW5);
+        assert.ok(mainAfterDataW5.includes('Name oldPath As Data'), mainAfterDataW5);
+        assert.ok(mainAfterDataW5.includes('obj. _\r\n        Data.Value'), mainAfterDataW5);
+    });
+
     // Analysis against sources the engine was never given must be refused, not answered from
     // whatever it happens to hold.
     let refused = false;

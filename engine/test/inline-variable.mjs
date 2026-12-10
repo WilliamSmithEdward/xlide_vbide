@@ -253,6 +253,97 @@ const memberMutated = await inline([
 check('refused: dotted member chain mutated before read',
     /modified before/i.test(String(memberMutated.refused)) && !memberMutated.source, memberMutated.refused);
 
+// Wave 5 regressions
+{
+    const mod1 = [
+        'Option Explicit', '',
+        'Public Sub Post()',
+        '    Dim x As Long',
+        '    x = 99',
+        '    Debug.Print Module2.x',
+        '    Debug.Print x',
+        'End Sub',
+    ].join(CRLF);
+    const mod2 = ['Option Explicit', 'Public x As Long'].join(CRLF);
+    opened += 1;
+    const pid = `p${opened}`;
+    await call('project/open', {
+        projectId: pid, generation: 1, host: 'excel',
+        modules: [
+            { moduleName: 'Probe', source: mod1, type: 'standard' },
+            { moduleName: 'Module2', source: mod2, type: 'standard' },
+        ],
+    });
+    const qualCaret = await call('textDocument/inlineVariable', {
+        projectId: pid, moduleName: 'Probe', source: mod1, moduleType: 'standard',
+        offset: mod1.indexOf('Module2.x') + 'Module2.'.length,
+    });
+    check('refused: caret on qualified member Module2.x when local x exists',
+        typeof qualCaret.refused === 'string' && !qualCaret.source, qualCaret.refused);
+}
+
+const impureFn = await inline([
+    'Option Explicit', '',
+    'Private Function NextId() As Long', '    NextId = 1', 'End Function', '',
+    'Public Sub Post()',
+    '    Dim id As Long', '    id = NextId', '    Debug.Print id, id',
+    'End Sub',
+], 'id');
+check('refused: zero-arg Function RHS cannot be inlined',
+    /Function or Property Get/i.test(String(impureFn.refused)) && !impureFn.source, impureFn.refused);
+
+const impureRnd = await inline([
+    'Option Explicit', '',
+    'Public Sub Post()',
+    '    Dim r As Double', '    r = Rnd', '    Debug.Print r, r',
+    'End Sub',
+], 'r');
+check('refused: impure VBA runtime function Rnd cannot be inlined',
+    /side effects|change/i.test(String(impureRnd.refused)) && !impureRnd.source, impureRnd.refused);
+
+const suffixedRead = await inline([
+    'Option Explicit', '',
+    'Public Sub Post()',
+    '    Dim s As String', '    s = "hi"', '    Debug.Print s$',
+    'End Sub',
+], 's');
+check('refused: type-suffixed read s$ cannot be inlined with a literal',
+    /type suffix/i.test(String(suffixedRead.refused)) && !suffixedRead.source, suffixedRead.refused);
+
+const staticProcInline = await inline([
+    'Option Explicit', '',
+    'Public Static Sub Post()',
+    '    Dim n As Long', '    n = 1', '    Debug.Print n',
+    'End Sub',
+], 'n');
+check('refused: local inside a Static Sub cannot be inlined',
+    /Static/i.test(String(staticProcInline.refused)) && !staticProcInline.source, staticProcInline.refused);
+
+const gotoBypass = await inline([
+    'Option Explicit', '',
+    'Public Sub Post(ByVal skip As Boolean)',
+    '    Dim n As Long',
+    '    If skip Then GoTo AfterAssign',
+    '    n = 42',
+    'AfterAssign:',
+    '    Debug.Print n',
+    'End Sub',
+], 'n');
+check('refused: GoTo jumping past assignment blocks inlining',
+    /bypassed by GoTo/i.test(String(gotoBypass.refused)) && !gotoBypass.source, gotoBypass.refused);
+
+const singleLineIfMut = await inline([
+    'Option Explicit', '',
+    'Public Sub Post(ByVal obj As Object, ByVal flag As Boolean)',
+    '    Dim c As Variant',
+    '    c = obj.Count',
+    '    If flag Then obj.Count = 99',
+    '    Debug.Print c',
+    'End Sub',
+], 'c');
+check('refused: late-bound mutation inside single-line If Then branch',
+    /modified before/i.test(String(singleLineIfMut.refused)) && !singleLineIfMut.source, singleLineIfMut.refused);
+
 /* ---- and the result analyses ---------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

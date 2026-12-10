@@ -16,33 +16,24 @@
  * about differently.
  */
 
-import { parseModule, type ModuleNode, type ProcedureNode } from '../../../xlide_vscode/src/analyzer';
+import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments } from './refactorUtils';
+import { applyOffsetEdits, blankStringsAndComments, precededByMemberOp } from './refactorUtils';
 import type { MoveToModuleResult } from './protocol';
 
-/**
- * Whether the procedure at the caret could move ANYWHERE, which is what the lightbulb asks before
- * it offers the move.
- *
- * The entry opens a dialog for the destination, so the question it owes an answer to is whether
- * some destination would take the procedure - never whether one the developer has not typed yet
- * would. Every other standard module is tried with the whole planner, the qualified call sites
- * included, and the first that would take it settles it. Null when one would; otherwise the
- * procedure's own refusal when no destination could help, or the first destination's when every
- * one of them refuses.
- */
 export function moveToModuleOffered(
-    symbols: ProjectSymbols,
+    symbolsWhenNeeded: ProjectSymbols | (() => ProjectSymbols),
     moduleName: string,
     source: string,
     offset: number,
+    moduleType?: string,
 ): string | null {
-    const leaving = leavingFrom(symbols, moduleName, source, offset);
+    const leaving = leavingFrom(symbolsWhenNeeded, moduleName, source, offset, undefined, moduleType);
     if ('refused' in leaving) {
         return leaving.refused;
     }
 
+    const { symbols, module, procedure } = leaving;
     let first: string | null = null;
     for (const held of symbols.modules) {
         if (held.moduleName.toLowerCase() === moduleName.toLowerCase()
@@ -50,7 +41,7 @@ export function moveToModuleOffered(
             continue;
         }
 
-        const arriving = arrivingAt(symbols, moduleName, leaving.procedure, held.moduleName);
+        const arriving = arrivingAt(symbols, moduleName, source, module, procedure, held.moduleName);
         if (!('refused' in arriving)) {
             return null;
         }
@@ -61,7 +52,7 @@ export function moveToModuleOffered(
     }
 
     return first
-        ?? `There is no other standard module in this project for '${leaving.procedure.name}' to move into.`;
+        ?? `There is no other standard module in this project for '${procedure.name}' to move into.`;
 }
 
 export function moveToModuleFor(
@@ -80,8 +71,8 @@ export function moveToModuleFor(
         return refuse(leaving.refused);
     }
 
-    const { procedure } = leaving;
-    const arriving = arrivingAt(symbols, moduleName, procedure, targetName);
+    const { module, procedure } = leaving;
+    const arriving = arrivingAt(symbols, moduleName, source, module, procedure, targetName);
     if ('refused' in arriving) {
         return refuse(arriving.refused);
     }
@@ -197,12 +188,19 @@ const PRIVATE_MODULE = 'One of these modules declares Option Private Module, whi
  * one, only words the refusal.
  */
 function leavingFrom(
-    symbols: ProjectSymbols,
+    symbolsWhenNeeded: ProjectSymbols | (() => ProjectSymbols),
     moduleName: string,
     source: string,
     offset: number,
     targetName?: string,
-): { module: ModuleNode; procedure: ProcedureNode } | { refused: string } {
+    moduleType?: string,
+): { symbols: ProjectSymbols; module: ModuleNode; procedure: ProcedureNode } | { refused: string } {
+    // Reject non-standard modules before parsing or building project symbols when the caller knows
+    // the module type, and reject out-of-procedure carets before building project symbols.
+    if (moduleType !== undefined && !isStandardType(moduleType)) {
+        return { refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.` };
+    }
+
     const module = parseModule(source);
     const procedure = module.members.find(
         (member): member is ProcedureNode => member.kind === 'Procedure'
@@ -216,21 +214,8 @@ function leavingFrom(
         return { refused: `'${procedure.name}' has no closing End, so there is nothing whole to move.` };
     }
 
-    // Standard modules both ways. A procedure in a class or a form is a MEMBER of that type -
-    // moving it changes what the type can do, which is a design change rather than a relocation -
-    // and a document module's procedures are the document's.
-    if (!isStandard(symbols, moduleName)) {
-        return { refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.` };
-    }
-
     if (hasPrivateModuleOption(module)) {
         return { refused: PRIVATE_MODULE };
-    }
-
-    // An event handler belongs to whatever raises the event, and its name is the binding.
-    if (/^[\p{L}_][\p{L}\p{M}\p{N}_]*_[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(procedure.name)
-        && symbols.byModule.has(procedure.name.slice(0, procedure.name.indexOf('_')).toLowerCase())) {
-        return { refused: `'${procedure.name}' reads as an event handler for '${procedure.name.slice(0, procedure.name.indexOf('_'))}', and a handler is bound to the thing that raises it.` };
     }
 
     // A Property Get/Let/Set pair shares one symbol name; moving only one accessor would split the
@@ -260,6 +245,22 @@ function leavingFrom(
         return { refused: `'${procedure.name}' uses ${names}${more}, which ${stranded.length === 1 ? 'is' : 'are'} Private to '${moduleName}' and would not be reachable from ${elsewhere}.` };
     }
 
+    // Build project symbols only after every local guard has passed.
+    const symbols = typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
+
+    // Standard modules both ways. A procedure in a class or a form is a MEMBER of that type -
+    // moving it changes what the type can do, which is a design change rather than a relocation -
+    // and a document module's procedures are the document's.
+    if (!isStandard(symbols, moduleName)) {
+        return { refused: `'${moduleName}' is not a standard module, and a procedure in a class, form or document belongs to it. Only a standard module's procedures can move.` };
+    }
+
+    // An event handler belongs to whatever raises the event, and its name is the binding.
+    if (/^[\p{L}_][\p{L}\p{M}\p{N}_]*_[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(procedure.name)
+        && symbols.byModule.has(procedure.name.slice(0, procedure.name.indexOf('_')).toLowerCase())) {
+        return { refused: `'${procedure.name}' reads as an event handler for '${procedure.name.slice(0, procedure.name.indexOf('_'))}', and a handler is bound to the thing that raises it.` };
+    }
+
     // A Private procedure that still has callers in this module cannot leave without breaking them.
     if (procedure.modifiers.some((one) => /^private$/i.test(one ?? '')) && procedure.nameSpan) {
         const starts = lineStarts(source);
@@ -279,17 +280,19 @@ function leavingFrom(
         }
     }
 
-    return { module, procedure };
+    return { symbols, module, procedure };
 }
 
 /**
  * The half of a move the destination decides: that it is another module the project has, a
- * standard one without Option Private Module, that does not already declare a procedure of the
- * same name.
+ * standard one without Option Private Module, with compatible Option/DefType directives, no name
+ * collision, and no Private declaration that would shadow an identifier the procedure uses.
  */
 function arrivingAt(
     symbols: ProjectSymbols,
     moduleName: string,
+    source: string,
+    sourceModule: ModuleNode,
     procedure: ProcedureNode,
     targetName: string,
 ): { targetSource: string } | { refused: string } {
@@ -313,12 +316,34 @@ function arrivingAt(
         return { refused: PRIVATE_MODULE };
     }
 
+    const optionConflict = moduleOptionConflict(sourceModule, targetModule, moduleName, targetName);
+    if (optionConflict) {
+        return { refused: optionConflict };
+    }
+
     const collision = targetDeclarationCollision(targetModule, procedure.name.toLowerCase());
     if (collision === 'procedure') {
         return { refused: `'${targetName}' already declares a procedure called '${procedure.name}'.` };
     }
     if (collision === 'declaration') {
         return { refused: `'${targetName}' already declares '${procedure.name}'.` };
+    }
+
+    // Refuse if any Private declaration in the target module would shadow a non-local identifier
+    // referenced by the moved procedure.
+    const targetPrivates = privateNamesOf(targetModule);
+    if (targetPrivates.size > 0) {
+        const localNames = localAndParamNamesOf(procedure);
+        const usedBare = bareNamesIn(source.slice(procedure.span.start, procedure.span.end));
+        const shadowed = [...targetPrivates.keys()]
+            .filter((one) => !localNames.has(one) && usedBare.has(one));
+        if (shadowed.length > 0) {
+            const names = shadowed.slice(0, 4).map((one) => `'${targetPrivates.get(one)}'`).join(', ');
+            const more = shadowed.length > 4 ? `, and ${shadowed.length - 4} more` : '';
+            return {
+                refused: `'${targetName}' declares Private ${names}${more}, which would shadow what '${procedure.name}' references.`,
+            };
+        }
     }
 
     return { targetSource };
@@ -357,11 +382,15 @@ function targetDeclarationCollision(module: ModuleNode, lower: string): 'procedu
     return null;
 }
 
+function isStandardType(type: string | undefined): boolean {
+    const lower = (type ?? '').toLowerCase();
+    return lower === '' || lower === 'standard' || lower === 'module';
+}
+
 /** Whether a module is a standard one, which is the only kind whose procedures can move. */
 function isStandard(symbols: ProjectSymbols, moduleName: string): boolean {
     const held = symbols.byModule.get(moduleName.toLowerCase());
-    const type = (held?.type ?? '').toLowerCase();
-    return type === '' || type === 'standard' || type === 'module';
+    return isStandardType(held?.type);
 }
 
 function hasPrivateModuleOption(module: ModuleNode): boolean {
@@ -369,14 +398,139 @@ function hasPrivateModuleOption(module: ModuleNode): boolean {
         && /^private\s+module\b/i.test(member.optionText.trim()));
 }
 
+function moduleOptionsOf(module: ModuleNode): {
+    explicit: boolean;
+    base: 0 | 1;
+    compare: 'binary' | 'text' | 'database';
+    defTypes: Map<string, string>;
+} {
+    let explicit = false;
+    let base: 0 | 1 = 0;
+    let compare: 'binary' | 'text' | 'database' = 'binary';
+    const defTypes = new Map<string, string>();
+
+    for (const member of module.members) {
+        if (member.kind === 'Option') {
+            const text = member.optionText.trim().replace(/\s+/g, ' ').toLowerCase();
+            if (text === 'explicit') {
+                explicit = true;
+            } else if (text === 'base 1') {
+                base = 1;
+            } else if (text === 'base 0') {
+                base = 0;
+            } else if (text === 'compare text') {
+                compare = 'text';
+            } else if (text === 'compare database') {
+                compare = 'database';
+            } else if (text === 'compare binary') {
+                compare = 'binary';
+            }
+            continue;
+        }
+
+        if (member.kind === 'Statement') {
+            const defMatch = /^\s*(Def(?:Bool|Byte|Int|LngLng|LngPtr|Lng|Cur|Sng|Dbl|Dec|Date|Str|Obj|Var))\s+(.+)$/i.exec(member.raw.trim());
+            if (!defMatch) {
+                continue;
+            }
+            const defKind = (defMatch[1] as string).toLowerCase();
+            const spec = defMatch[2] as string;
+            for (const part of spec.split(',')) {
+                const rangeMatch = /^\s*([A-Za-z])(?:\s*-\s*([A-Za-z]))?\s*$/.exec(part);
+                if (!rangeMatch) {
+                    continue;
+                }
+                const from = (rangeMatch[1] as string).toLowerCase().charCodeAt(0);
+                const to = (rangeMatch[2] ?? rangeMatch[1] as string).toLowerCase().charCodeAt(0);
+                for (let ch = Math.min(from, to); ch <= Math.max(from, to); ch += 1) {
+                    defTypes.set(String.fromCharCode(ch), defKind);
+                }
+            }
+        }
+    }
+
+    return { explicit, base, compare, defTypes };
+}
+
+function sameDefTypes(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): boolean {
+    if (a.size !== b.size) {
+        return false;
+    }
+    for (const [letter, kind] of a) {
+        if (b.get(letter) !== kind) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function moduleOptionConflict(
+    sourceModule: ModuleNode,
+    targetModule: ModuleNode,
+    sourceName: string,
+    targetName: string,
+): string | null {
+    const src = moduleOptionsOf(sourceModule);
+    const dst = moduleOptionsOf(targetModule);
+
+    if (src.base !== dst.base) {
+        return `'${sourceName}' uses Option Base ${src.base} while '${targetName}' uses Option Base ${dst.base}, which changes array bounds.`;
+    }
+    if (src.compare !== dst.compare) {
+        return `'${sourceName}' uses Option Compare ${src.compare} while '${targetName}' uses Option Compare ${dst.compare}, which changes string comparisons.`;
+    }
+    if (!sameDefTypes(src.defTypes, dst.defTypes)) {
+        return `'${sourceName}' and '${targetName}' declare different DefType rules, which changes implicit variable and parameter types.`;
+    }
+    if (!src.explicit && dst.explicit) {
+        return `'${sourceName}' does not declare Option Explicit while '${targetName}' does, so moving a procedure there may introduce undeclared variable errors.`;
+    }
+    return null;
+}
+
+function localAndParamNamesOf(procedure: ProcedureNode): Set<string> {
+    const names = new Set<string>([procedure.name.toLowerCase()]);
+    for (const param of procedure.params) {
+        names.add(param.name.toLowerCase());
+    }
+    const visit = (nodes: readonly BodyNode[]): void => {
+        for (const node of nodes) {
+            if (node.kind === 'VariableGroup') {
+                for (const decl of node.declarations) {
+                    names.add(decl.name.toLowerCase());
+                }
+            }
+            const nested = (node as { body?: readonly BodyNode[] }).body;
+            if (nested) {
+                visit(nested);
+            }
+        }
+    };
+    visit(procedure.body);
+    return names;
+}
+
+function bareNamesIn(text: string): Set<string> {
+    const found = new Set<string>();
+    const code = blanked(text);
+    for (const match of code.matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
+        const at = match.index ?? 0;
+        if (!precededByMemberOp(code, at)) {
+            found.add(match[0].toLowerCase());
+        }
+    }
+    return found;
+}
+
 /**
- * Everything Private to this module that a moved procedure would leave behind, by lowercase name.
+ * Everything Private to this module that a moved procedure would leave behind (or that a target
+ * module would shadow), by lowercase name.
  *
  * A Public member is not here, deliberately: VBA resolves an unqualified name across the project,
  * so the moved procedure goes on reaching it. What cannot survive the move is what nothing outside
  * this module can see.
  */
-function privateNamesOf(module: ModuleNode, moving: ProcedureNode): Map<string, string> {
+function privateNamesOf(module: ModuleNode, moving?: ProcedureNode): Map<string, string> {
     const names = new Map<string, string>();
     const isPrivate = (modifiers: readonly (string | undefined)[]): boolean =>
         modifiers.some((one) => /^private$/i.test(one ?? ''));
@@ -462,8 +616,10 @@ function requalifiedHits(
     qualifierRe: RegExp;
 } {
     const escapedModule = moduleName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // Unicode-aware identifier boundary (matching VBA identifiers) compiled once outside the loops.
-    const qualifierRe = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedModule}(\\s*\\.\\s*)$`, 'iu');
+    const wsOrCont = '(?:[ \\t]+_[ \\t]*(?:\\r\\n|\\r|\\n)|[ \\t])*';
+    // Unicode-aware identifier boundary (matching VBA identifiers) with optional line continuations
+    // between module qualifier, dot, and member name.
+    const qualifierRe = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedModule}(${wsOrCont}\\.${wsOrCont})$`, 'iu');
     const offsetsByModule = new Map<string, number[]>();
     const namesByKey = new Map<string, string>();
 
@@ -499,7 +655,7 @@ function requalifiedHits(
         const key = use.module.toLowerCase();
         const starts = startsFor(key, text);
         const at = (starts[use.line - 1] as number) + use.column - 1;
-        const before = text.slice(Math.max(0, at - moduleName.length - 16), at);
+        const before = text.slice(Math.max(0, at - Math.max(256, moduleName.length + 64)), at);
         if (!qualifierRe.test(before)) {
             continue;
         }

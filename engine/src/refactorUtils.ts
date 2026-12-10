@@ -172,6 +172,70 @@ const VBA_RUNTIME_VALUE_ENUMS = new Set([
     'vbmsgboxstyle', 'vbqueryclose', 'vbstrconv', 'vbtristate', 'vbvartype',
 ]);
 
+/** Skips horizontal whitespace and VBA line continuations (`_` + newline) backwards. */
+export function skipSpaceAndContinuationBackward(source: string, pos: number): number {
+    let at = pos;
+    for (;;) {
+        while (at > 0 && (source[at - 1] === ' ' || source[at - 1] === '\t')) {
+            at -= 1;
+        }
+        let nl = at;
+        if (nl > 0 && source[nl - 1] === '\n') {
+            nl -= 1;
+            if (nl > 0 && source[nl - 1] === '\r') {
+                nl -= 1;
+            }
+        } else if (nl > 0 && source[nl - 1] === '\r') {
+            nl -= 1;
+        } else {
+            break;
+        }
+        while (nl > 0 && (source[nl - 1] === ' ' || source[nl - 1] === '\t')) {
+            nl -= 1;
+        }
+        if (nl > 0 && source[nl - 1] === '_' && (nl === 1 || source[nl - 2] === ' ' || source[nl - 2] === '\t')) {
+            at = nl - 1;
+            continue;
+        }
+        break;
+    }
+    return at;
+}
+
+/** True when `start` is immediately preceded by a member-access `.` or `!` (across spaces or line continuations). */
+export function precededByMemberOp(source: string, start: number): boolean {
+    const at = skipSpaceAndContinuationBackward(source, start);
+    if (at <= 0) {
+        return false;
+    }
+    const ch = source[at - 1];
+    return ch === '.' || ch === '!';
+}
+
+function matchesProjectQualifier(
+    qualifier: string | undefined,
+    declaringModuleName: string | undefined,
+    projectName: string | undefined,
+): boolean {
+    if (qualifier === undefined) {
+        return true;
+    }
+    const modLower = declaringModuleName?.toLowerCase();
+    if (modLower !== undefined && qualifier === modLower) {
+        return true;
+    }
+    const projLower = projectName?.toLowerCase();
+    if (projLower !== undefined) {
+        if (qualifier === projLower) {
+            return true;
+        }
+        if (modLower !== undefined && qualifier === `${projLower}.${modLower}`) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
  * True when `typeName` names a VBA value type (primitive, Variant, Enum, or user-defined Type)
  * that assigns with `Property Let` rather than `Property Set`.
@@ -181,17 +245,23 @@ export function isValueTypeName(
     module?: ModuleNode,
     projectClassMembers?: MemberCompletionContext['projectClassMembers'],
     hostModel?: HostObjectModel,
+    moduleName?: string,
+    projectName?: string,
 ): boolean {
     const trimmed = typeName.trim();
     const lower = trimmed.toLowerCase();
     const dot = lower.lastIndexOf('.');
+    const qualifier = dot >= 0 ? lower.slice(0, dot) : undefined;
     const bare = dot >= 0 ? lower.slice(dot + 1) : lower;
 
-    if (PRIMITIVE_VALUE_TYPES.has(bare) || VBA_RUNTIME_VALUE_ENUMS.has(bare)) {
+    if (qualifier === undefined && PRIMITIVE_VALUE_TYPES.has(bare)) {
+        return true;
+    }
+    if ((qualifier === undefined || qualifier === 'vba') && VBA_RUNTIME_VALUE_ENUMS.has(bare)) {
         return true;
     }
 
-    if (module) {
+    if (module && matchesProjectQualifier(qualifier, moduleName, projectName)) {
         for (const member of module.members) {
             if ((member.kind === 'Enum' || member.kind === 'Type')
                 && member.name.toLowerCase() === bare) {
@@ -203,15 +273,23 @@ export function isValueTypeName(
     if (projectClassMembers) {
         for (const candidate of projectClassMembers) {
             if ((candidate.kind === 'enum' || candidate.kind === 'userType')
-                && candidate.name.toLowerCase() === bare) {
+                && candidate.name.toLowerCase() === bare
+                && matchesProjectQualifier(qualifier, candidate.moduleName, projectName)) {
                 return true;
             }
         }
     }
 
     const model = hostModel ?? getExcelObjectModel();
-    if (resolveHostEnum(bare, model) !== undefined) {
-        return true;
+    const hostEnum = resolveHostEnum(bare, model);
+    if (hostEnum !== undefined) {
+        if (qualifier === undefined) {
+            return true;
+        }
+        const enumLib = (hostEnum.library ?? model.hostName ?? 'Excel').toLowerCase();
+        if (qualifier === enumLib) {
+            return true;
+        }
     }
 
     return false;
@@ -225,13 +303,16 @@ export function isUserDefinedTypeName(
     typeName: string,
     module?: ModuleNode,
     projectClassMembers?: MemberCompletionContext['projectClassMembers'],
+    moduleName?: string,
+    projectName?: string,
 ): boolean {
     const trimmed = typeName.trim();
     const lower = trimmed.toLowerCase();
     const dot = lower.lastIndexOf('.');
+    const qualifier = dot >= 0 ? lower.slice(0, dot) : undefined;
     const bare = dot >= 0 ? lower.slice(dot + 1) : lower;
 
-    if (module) {
+    if (module && matchesProjectQualifier(qualifier, moduleName, projectName)) {
         for (const member of module.members) {
             if (member.kind === 'Type' && member.name.toLowerCase() === bare) {
                 return true;
@@ -241,7 +322,9 @@ export function isUserDefinedTypeName(
 
     if (projectClassMembers) {
         for (const candidate of projectClassMembers) {
-            if (candidate.kind === 'userType' && candidate.name.toLowerCase() === bare) {
+            if (candidate.kind === 'userType'
+                && candidate.name.toLowerCase() === bare
+                && matchesProjectQualifier(qualifier, candidate.moduleName, projectName)) {
                 return true;
             }
         }

@@ -101,7 +101,7 @@ export function implementInterfaceFor(
         }
 
         const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
-        const members = requiredOf(held.source ?? '', projectClassMembers, hostModel);
+        const members = requiredOf(held.source ?? '', name, projectClassMembers, hostModel, symbols.projectName);
         if (members.length === 0) {
             return refuse(`'${name}' declares no public members, so there is nothing to implement.`);
         }
@@ -184,8 +184,10 @@ function list(names: readonly string[]): string {
  */
 function requiredOf(
     source: string,
+    interfaceModuleName: string,
     projectClassMembers?: MemberCompletionContext['projectClassMembers'],
     hostModel?: HostObjectModel,
+    projectName?: string,
 ): Required[] {
     const required: Required[] = [];
     const parsed = parseModule(source);
@@ -217,23 +219,39 @@ function requiredOf(
         for (const declared of member.declarations) {
             const type = declared.asType ?? 'Variant';
             const array = declared.isArray ? '()' : '';
-            const isValue = isValueTypeName(type, parsed, projectClassMembers, hostModel);
-            const isUdt = isUserDefinedTypeName(type, parsed, projectClassMembers);
+            const isVariant = !declared.isArray && type.toLowerCase() === 'variant';
+            const isValue = isValueTypeName(type, parsed, projectClassMembers, hostModel, interfaceModuleName, projectName);
+            const isUdt = isUserDefinedTypeName(type, parsed, projectClassMembers, interfaceModuleName, projectName);
             required.push({
                 name: declared.name,
                 kind: 'PropertyGet',
                 parameters: '',
                 returns: `${type}${array}`,
             });
-            required.push({
-                name: declared.name,
-                kind: isValue ? 'PropertyLet' : 'PropertySet',
-                // RHS is VBA's own name for the value on the right of the assignment; arrays and
-                // user-defined Types must be passed ByRef.
-                parameters: declared.isArray
-                    ? `ByRef RHS() As ${type}`
-                    : `${isUdt ? 'ByRef' : 'ByVal'} RHS As ${type}`,
-            });
+            if (isVariant) {
+                // A Public Variant (or untyped) field on a VBA interface exposes Get, Let(ByRef),
+                // and Set(ByRef) so callers can assign either values or object references.
+                required.push({
+                    name: declared.name,
+                    kind: 'PropertyLet',
+                    parameters: `ByRef RHS As ${type}`,
+                });
+                required.push({
+                    name: declared.name,
+                    kind: 'PropertySet',
+                    parameters: `ByRef RHS As ${type}`,
+                });
+            } else {
+                required.push({
+                    name: declared.name,
+                    kind: isValue ? 'PropertyLet' : 'PropertySet',
+                    // RHS is VBA's own name for the value on the right of the assignment; arrays and
+                    // user-defined Types must be passed ByRef.
+                    parameters: declared.isArray
+                        ? `ByRef RHS() As ${type}`
+                        : `${isUdt ? 'ByRef' : 'ByVal'} RHS As ${type}`,
+                });
+            }
         }
     }
 

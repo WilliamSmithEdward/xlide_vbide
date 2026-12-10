@@ -30,6 +30,7 @@ import type { EncapsulateFieldResult } from './protocol';
 export interface EncapsulateFieldContext {
     projectClassMembers?: MemberCompletionContext['projectClassMembers'];
     hostModel?: HostObjectModel;
+    projectName?: string;
 }
 
 export function encapsulateFieldFor(
@@ -132,9 +133,9 @@ export function encapsulateFieldFor(
     }
 
     const indent = /^[ \t]*/.exec(source.slice(starts[first - 1] as number, starts[first - 1] as number + 40))?.[0] ?? '';
-    const writes = isValueTypeName(type, module, context?.projectClassMembers, context?.hostModel) ? 'Let' : 'Set';
+    const writes = isValueTypeName(type, module, context?.projectClassMembers, context?.hostModel, moduleName, context?.projectName) ? 'Let' : 'Set';
     const assigns = writes === 'Let' ? '' : 'Set ';
-    const passing = isUserDefinedTypeName(type, module, context?.projectClassMembers) ? 'ByRef' : 'ByVal';
+    const passing = isUserDefinedTypeName(type, module, context?.projectClassMembers, moduleName, context?.projectName) ? 'ByRef' : 'ByVal';
 
     // The visibility the field had, so a Friend field becomes a Friend property. Public when the
     // declaration said nothing, which is what a bare `Dim` at module level means.
