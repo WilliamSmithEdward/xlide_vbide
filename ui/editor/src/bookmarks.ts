@@ -234,12 +234,14 @@ export class Bookmarks {
     if (model) {
       this.adopt(model);
     }
-    editor.onDidChangeModel(() => {
-      const next = editor.getModel();
-      if (next) {
-        this.adopt(next);
-      }
-    });
+    const disposables: monaco.IDisposable[] = [
+      editor.onDidChangeModel(() => {
+        const next = editor.getModel();
+        if (next) {
+          this.adopt(next);
+        }
+      }),
+    ];
 
     const jump = (line: number): void => {
       editor.setPosition({ lineNumber: line, column: 1 });
@@ -247,73 +249,78 @@ export class Bookmarks {
       editor.focus();
     };
 
-    editor.addAction({
-      id: "xlide.bookmark.toggle",
-      label: "Toggle Bookmark",
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyK],
-      contextMenuGroupId: Bookmarks.menuGroup,
-      contextMenuOrder: 1,
-      run: () => {
-        const target = editor.getModel();
-        const at = editor.getPosition()?.lineNumber;
-        if (!target || at === undefined) {
-          return;
-        }
+    disposables.push(
+      editor.addAction({
+        id: "xlide.bookmark.toggle",
+        label: "Toggle Bookmark",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyK],
+        contextMenuGroupId: Bookmarks.menuGroup,
+        contextMenuOrder: 1,
+        run: () => {
+          const target = editor.getModel();
+          const at = editor.getPosition()?.lineNumber;
+          if (!target || at === undefined) {
+            return;
+          }
 
-        const marks = this.lines(target);
-        this.decorate(target, marks.includes(at) ? marks.filter((line) => line !== at) : [...marks, at]);
-      },
-    });
+          const marks = this.lines(target);
+          this.decorate(target, marks.includes(at) ? marks.filter((line) => line !== at) : [...marks, at]);
+        },
+      }),
+      editor.addAction({
+        id: "xlide.bookmark.next",
+        label: "Next Bookmark",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyN],
+        contextMenuGroupId: Bookmarks.menuGroup,
+        contextMenuOrder: 2,
+        run: () => {
+          const target = editor.getModel();
+          if (!target) {
+            return;
+          }
 
-    editor.addAction({
-      id: "xlide.bookmark.next",
-      label: "Next Bookmark",
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyN],
-      contextMenuGroupId: Bookmarks.menuGroup,
-      contextMenuOrder: 2,
-      run: () => {
-        const target = editor.getModel();
-        if (!target) {
-          return;
-        }
+          const marks = this.lines(target);
+          const at = editor.getPosition()?.lineNumber ?? 0;
+          const next = marks.find((line) => line > at) ?? marks[0];
+          if (next !== undefined) {
+            jump(next);
+          }
+        },
+      }),
+      editor.addAction({
+        id: "xlide.bookmark.previous",
+        label: "Previous Bookmark",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyP],
+        contextMenuGroupId: Bookmarks.menuGroup,
+        contextMenuOrder: 3,
+        run: () => {
+          const target = editor.getModel();
+          if (!target) {
+            return;
+          }
 
-        const marks = this.lines(target);
-        const at = editor.getPosition()?.lineNumber ?? 0;
-        const next = marks.find((line) => line > at) ?? marks[0];
-        if (next !== undefined) {
-          jump(next);
-        }
-      },
-    });
+          const marks = this.lines(target);
+          const at = editor.getPosition()?.lineNumber ?? 0;
+          const previous = [...marks].reverse().find((line) => line < at) ?? marks[marks.length - 1];
+          if (previous !== undefined) {
+            jump(previous);
+          }
+        },
+      }),
+      editor.addAction({
+        id: "xlide.bookmark.clearAll",
+        label: "Clear All Bookmarks",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
+        contextMenuGroupId: Bookmarks.menuGroup,
+        contextMenuOrder: 4,
+        run: () => this.clearAll(),
+      }),
+    );
 
-    editor.addAction({
-      id: "xlide.bookmark.previous",
-      label: "Previous Bookmark",
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyP],
-      contextMenuGroupId: Bookmarks.menuGroup,
-      contextMenuOrder: 3,
-      run: () => {
-        const target = editor.getModel();
-        if (!target) {
-          return;
-        }
-
-        const marks = this.lines(target);
-        const at = editor.getPosition()?.lineNumber ?? 0;
-        const previous = [...marks].reverse().find((line) => line < at) ?? marks[marks.length - 1];
-        if (previous !== undefined) {
-          jump(previous);
-        }
-      },
-    });
-
-    editor.addAction({
-      id: "xlide.bookmark.clearAll",
-      label: "Clear All Bookmarks",
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
-      contextMenuGroupId: Bookmarks.menuGroup,
-      contextMenuOrder: 4,
-      run: () => this.clearAll(),
+    editor.onDidDispose(() => {
+      for (const one of disposables) {
+        one.dispose();
+      }
     });
   }
 }

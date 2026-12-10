@@ -58,21 +58,33 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
     strip.scrollBy({ left: direction * STEP, behavior: "smooth" });
   };
 
-  const held: Array<() => void> = [];
+  const held = new Set<() => void>();
 
   for (const [button, direction] of [[back, -1], [forward, 1]] as const) {
     button.addEventListener("click", () => slide(direction));
     button.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
-      const timer = window.setInterval(() => slide(direction), REPEAT_MILLISECONDS);
+      let active = true;
       const stop = (): void => {
+        if (!active) return;
+        active = false;
         window.clearInterval(timer);
         window.removeEventListener("pointerup", stop);
         window.removeEventListener("pointercancel", stop);
+        window.removeEventListener("blur", stop);
+        held.delete(stop);
       };
+      const timer = window.setInterval(() => {
+        if (button.hidden) {
+          stop();
+          return;
+        }
+        slide(direction);
+      }, REPEAT_MILLISECONDS);
       window.addEventListener("pointerup", stop);
       window.addEventListener("pointercancel", stop);
-      held.push(stop);
+      window.addEventListener("blur", stop);
+      held.add(stop);
     });
   }
 
@@ -133,7 +145,7 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
       }
       strip.removeEventListener("wheel", onWheel);
       strip.removeEventListener("scroll", update);
-      for (const stop of held) stop();
+      for (const stop of [...held]) stop();
       back.remove();
       forward.remove();
     },

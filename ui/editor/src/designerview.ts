@@ -466,6 +466,12 @@ export class DesignerView {
   private readonly toolboxEdges: EdgeScroll;
   private carrying: { kind: string; width: number; height: number; ghost: HTMLElement } | null = null;
   private stopToolboxDrag: (() => void) | null = null;
+  private endSplitterDrag: (() => void) | null = null;
+  private readonly disposables: monaco.IDisposable[] = [];
+  private readonly onWindowBlur = (): void => {
+    this.cancelDrag();
+    this.cancelToolboxDrag();
+  };
 
   /** The grid's switch, at the end of the palette, and the unsubscribe for the setting it
    * follows: the button shows what the setting says rather than what it was last clicked to. */
@@ -672,11 +678,9 @@ export class DesignerView {
     this.canvasScroll.className = "designer-canvas-scroll";
     canvasHalf.appendChild(this.canvasScroll);
 
-    // The wheel scrolls the canvas wherever it lands on it, unconditionally - and this is
-    // also what gives the harness a wheel it can drive, because a synthesised WheelEvent
-    // never triggers native scrolling (the owner, 2026-08-15: "need to be able to scroll
-    // form designer window, currently cant").
-    canvasHalf.addEventListener("wheel", (event) => {
+    // The wheel scrolls the canvas when it lands over the canvas area (not the toolbox row,
+    // which has its own horizontal wheel scroll), and also gives the harness a wheel it can drive.
+    this.canvasScroll.addEventListener("wheel", (event) => {
       this.canvasScroll.scrollTop += event.deltaY;
       this.canvasScroll.scrollLeft += event.deltaX;
       event.preventDefault();
@@ -696,8 +700,10 @@ export class DesignerView {
     this.canvasScroll.addEventListener("pointermove", (event) => this.onCanvasDragMove(event));
     this.canvasScroll.addEventListener("pointerup", (event) => this.onCanvasDrop(event));
     this.canvasScroll.addEventListener("pointercancel", () => this.cancelDrag());
+    this.canvasScroll.addEventListener("lostpointercapture", () => this.cancelDrag());
     this.canvasScroll.addEventListener("keydown", (event) => this.onCanvasKey(event));
     this.canvasScroll.addEventListener("contextmenu", (event) => this.onCanvasMenu(event));
+    window.addEventListener("blur", this.onWindowBlur);
     // No dblclick listener: the press handler detects the double itself, by name and clock,
     // because the browser's dblclick never fires when the first click's selection re-render
     // replaces the element under the second. One detector, or a surviving element stubs twice.
@@ -781,9 +787,16 @@ export class DesignerView {
     // took Ctrl+S from the code editors and from every other designer (#103 found the pattern).
     // The context key is set on this editor and is true only while the focus is inside it.
     const markupKey = `xlideMarkup${++markupEditors}`;
+    const applyCommand = `xlide.designer.apply.${markupKey}`;
     this.editor.createContextKey(markupKey, true);
-    this.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => this.applyNow(),
-      `${markupKey} && editorTextFocus`);
+    this.disposables.push(
+      monaco.editor.registerCommand(applyCommand, () => this.applyNow()),
+      monaco.editor.addKeybindingRule({
+        keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
+        command: applyCommand,
+        when: `${markupKey} && editorTextFocus`,
+      }),
+    );
 
     /*
      * THE CARET PICKS THE CONTROL, which is the canvas-to-markup link run backwards.
@@ -2365,19 +2378,38 @@ export class DesignerView {
 
     const lines = this.model.getLinesContent();
     const indent = (text: string): number => text.length - text.trimStart().length;
-    const level = indent(lines[host.line - 1] ?? "");
-    let after = host.line;
-    while (after < lines.length && indent(lines[after] ?? "") > level) {
-      after += 1;
-    }
-
+    const hostText = lines[host.line - 1] ?? "";
+    const level = indent(hostText);
     const name = this.freeName(what);
-    const column = this.model.getLineMaxColumn(after);
+    const childLine = `${" ".repeat(level + 4)}<${what} Name="${name}" Caption="${name}" />`;
+
     this.model.pushStackElement();
-    this.model.pushEditOperations([], [{
-      range: new monaco.Range(after, column, after, column),
-      text: `\n${" ".repeat(level + 4)}<${what} Name="${name}" Caption="${name}" />`,
-    }], () => null);
+    if (host.close === "/>") {
+      // Expand a self-closing MultiPage or TabStrip so the new child lands inside its body.
+      const opened = hostText.replace(/\s*\/>\s*$/, ">");
+      const tagName = /^\s*<([A-Za-z_]\w*)/.exec(hostText)?.[1] ?? kind;
+      this.model.pushEditOperations([], [{
+        range: new monaco.Range(host.line, 1, host.line, this.model.getLineMaxColumn(host.line)),
+        text: `${opened}\n${childLine}\n${" ".repeat(level)}</${tagName}>`,
+      }], () => null);
+    } else {
+      const span = this.blockOf(container);
+      const closeLine = span && span.to > host.line ? span.to : 0;
+      let after: number;
+      if (closeLine > 0 && /^\s*<\//.test(lines[closeLine - 1] ?? "")) {
+        after = closeLine - 1;
+      } else {
+        after = host.line;
+        while (after < lines.length && indent(lines[after] ?? "") > level) {
+          after += 1;
+        }
+      }
+      const column = this.model.getLineMaxColumn(after);
+      this.model.pushEditOperations([], [{
+        range: new monaco.Range(after, column, after, column),
+        text: `\n${childLine}`,
+      }], () => null);
+    }
 
     // Marked open before it is drawn: the child does not exist in the picture until the lint
     // round trip brings the parsed draft back, and the render then finds it already chosen. A
@@ -2549,13 +2581,14 @@ export class DesignerView {
       band.host.appendChild(band.element);
     }
 
+    const zoom = this.drawnZoom();
     const room = band.host.getBoundingClientRect();
-    const left = Math.min(band.startX, event.clientX) - room.left;
-    const top = Math.min(band.startY, event.clientY) - room.top;
+    const left = (Math.min(band.startX, event.clientX) - room.left) / zoom;
+    const top = (Math.min(band.startY, event.clientY) - room.top) / zoom;
     band.element.style.left = `${left}px`;
     band.element.style.top = `${top}px`;
-    band.element.style.width = `${Math.abs(event.clientX - band.startX)}px`;
-    band.element.style.height = `${Math.abs(event.clientY - band.startY)}px`;
+    band.element.style.width = `${Math.abs(event.clientX - band.startX) / zoom}px`;
+    band.element.style.height = `${Math.abs(event.clientY - band.startY) / zoom}px`;
     event.preventDefault();
   }
 
@@ -2673,10 +2706,10 @@ export class DesignerView {
       return;
     }
 
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
+    const initialDx = event.clientX - drag.startX;
+    const initialDy = event.clientY - drag.startY;
     if (!drag.moved) {
-      if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) {
+      if (Math.abs(initialDx) < DRAG_THRESHOLD && Math.abs(initialDy) < DRAG_THRESHOLD) {
         return;
       }
 
@@ -2693,6 +2726,9 @@ export class DesignerView {
     // away (every control box hides its overflow) and the developer drags something invisible.
     this.carryInto(drag, event);
 
+    // Recompute travel after carryInto, which rebases drag.startX/startY when crossing containers.
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
     this.paintBox(drag.element, this.proposal(drag, this.toPoints(dx), this.toPoints(dy), event.altKey));
     event.preventDefault();
   }
@@ -2728,11 +2764,12 @@ export class DesignerView {
     // move is the edge it was pressed against - the control would land at the boundary instead of
     // under the hand. This is the same arithmetic a hand feels: the control stays where it was
     // picked up, relative to the pointer.
+    const zoom = this.drawnZoom();
     const room = host.getBoundingClientRect();
     const left = event.clientX - drag.grabX - room.left;
     const top = event.clientY - drag.grabY - room.top;
-    drag.element.style.left = `${left}px`;
-    drag.element.style.top = `${top}px`;
+    drag.element.style.left = `${left / zoom}px`;
+    drag.element.style.top = `${top / zoom}px`;
     host.appendChild(drag.element);
 
     // The overlay is a SIBLING of the control it dresses, so it travels with it or dresses an
@@ -2850,18 +2887,17 @@ export class DesignerView {
    */
   private reparentInDocument(name: string, parent: string, box: Box): boolean {
     const header = this.headerOf(name);
+    const span = this.blockOf(name);
     const host = this.headerOf(parent);
-    if (!header || !host || parent.toLowerCase() === name.toLowerCase()) {
+    if (!header || !span || !host || parent.toLowerCase() === name.toLowerCase()) {
       return false;
     }
 
     const lines = this.model.getLinesContent();
     const indent = (text: string): number => text.length - text.trimStart().length;
     const own = indent(lines[header.line - 1] ?? "");
-    let last = header.line;
-    while (last < lines.length && indent(lines[last] ?? "") > own) {
-      last += 1;
-    }
+    // Use balanced tag span so container closing tags (such as </Frame> or </MultiPage>) move too.
+    const last = span.to;
 
     // Refused rather than mangled: a container cannot move inside its own block, and the lines
     // that would have to move are the ones it would move into.
@@ -2880,29 +2916,61 @@ export class DesignerView {
           ? ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}"`
           : "")
         + (header.close === "/>" ? " />" : ">")
-      : shift >= 0 ? " ".repeat(shift) + line : line.slice(Math.min(-shift, indent(line))));
+      : line.trim().length === 0
+        ? ""
+        : shift >= 0 ? " ".repeat(shift) + line : line.slice(Math.min(-shift, indent(line))));
 
     // The whole document, spliced, as ONE edit: the block leaves and arrives in the same
-    // operation, which is one undo step. Two ranges would be fewer characters and would collide
-    // the moment the block being moved is the last one in the document - the end of the host's
-    // block and the start of the deletion are then the same line.
+    // operation, which is one undo step.
+    const removedCount = last - (header.line - 1);
     const rest = [...lines.slice(0, header.line - 1), ...lines.slice(last)];
+    const hostIndex = host.line > last ? (host.line - 1) - removedCount : host.line - 1;
+    const hostText = rest[hostIndex] ?? "";
 
-    // Where it goes: the end of the new parent's block, which is where the model appends. Found
-    // in the text WITHOUT the block, so the arithmetic cannot be thrown by lines that are on
-    // their way out.
-    const hostLine = parent === ""
-      ? 0
-      : rest.findIndex((line) => line === lines[host.line - 1]);
-    let after = hostLine + 1;
-    while (after < rest.length && (parent === "" || indent(rest[after] ?? "") > level)) {
-      after += 1;
+    let nextLines: string[];
+    if (host.close === "/>") {
+      // Expand a self-closing container (e.g. empty Frame or Page) into an open/close pair.
+      const opened = hostText.replace(/\s*\/>\s*$/, ">");
+      const tagName = /^\s*<([A-Za-z_]\w*)/.exec(hostText)?.[1] ?? (parent === "" ? "Form" : (this.kindOf(parent) || "Page"));
+      nextLines = [
+        ...rest.slice(0, hostIndex),
+        opened,
+        ...block,
+        `${" ".repeat(level)}</${tagName}>`,
+        ...rest.slice(hostIndex + 1),
+      ];
+    } else {
+      // Find the matching closing tag of the target container (including </Form> for root) and
+      // insert right before it.
+      let depth = 0;
+      let opened = false;
+      let closingIndex = -1;
+      for (let at = hostIndex; at < rest.length; at += 1) {
+        const text = rest[at] ?? "";
+        for (const tag of text.matchAll(/<(\/?)([A-Za-z_][\w]*)((?:[^>"]|"[^"]*")*)>/g)) {
+          if (tag[1] === "/") {
+            depth -= 1;
+          } else if (!(tag[3] ?? "").trimEnd().endsWith("/")) {
+            depth += 1;
+            opened = true;
+          } else {
+            opened = true;
+          }
+        }
+        if (opened && depth <= 0) {
+          closingIndex = at;
+          break;
+        }
+      }
+
+      const after = closingIndex >= 0 ? closingIndex : rest.length;
+      nextLines = [...rest.slice(0, after), ...block, ...rest.slice(after)];
     }
 
     this.model.pushStackElement();
     this.model.pushEditOperations([], [{
       range: this.model.getFullModelRange(),
-      text: [...rest.slice(0, after), ...block, ...rest.slice(after)].join("\n"),
+      text: nextLines.join("\n"),
     }], () => null);
 
     this.lintNow();
@@ -3045,6 +3113,17 @@ export class DesignerView {
   /** Abandons a gesture in flight - Escape, or the pointer taken away - and puts the thing back
    * the way the document still describes it, because nothing was written yet. */
   private cancelDrag(): void {
+    if (this.band) {
+      const band = this.band;
+      this.band = null;
+      band.element?.remove();
+      try {
+        this.canvasScroll.releasePointerCapture(band.pointerId);
+      } catch {
+        // Nothing captured; nothing to release.
+      }
+    }
+
     const drag = this.drag;
     if (!drag) {
       return;
@@ -3053,7 +3132,10 @@ export class DesignerView {
     // An abandoned gesture is not a click; nothing should pair with its press.
     this.lastPress = null;
     this.releaseDrag(drag);
-    if (drag.moved) {
+    if (drag.parent !== drag.where) {
+      // carryInto moved the DOM element into another container; restore it from the untouched payload.
+      this.redraw();
+    } else if (drag.moved) {
       this.paintBox(drag.element, drag.origin);
     }
   }
@@ -4985,6 +5067,7 @@ export class DesignerView {
       endColumn: this.model.getLineMaxColumn(line),
     });
 
+    const lastNewline = text.lastIndexOf("\n");
     const stack: string[] = [];
     let last = "";
     let at = 0;
@@ -5022,8 +5105,8 @@ export class DesignerView {
       const named = /\bName\s*=\s*"([^"]*)"/.exec(body)?.[1] ?? "";
 
       // An element that OPENS on the caret's own line is what the caret is on, self-closing or
-      // not - that is the click-on-a-control case, and it beats whatever encloses it.
-      const onCaretLine = text.slice(0, open).split("\n").length === line;
+      // not: since `text` ends at `line`, every offset past `lastNewline` is on `line`.
+      const onCaretLine = open > lastNewline;
       if (!body.startsWith("/") && named !== "" && onCaretLine) {
         last = named;
       }
@@ -5455,34 +5538,71 @@ export class DesignerView {
   }
 
   private installSplitter(splitter: HTMLElement): void {
-    let start = 0;
-    let startSize = 0;
-
-    const onMove = (event: PointerEvent) => {
-      if (this.orientation === "beside") {
-        const width = Math.max(160, startSize + (event.clientX - start));
-        this.markupHalf.style.flex = `0 0 ${width}px`;
-      } else {
-        // The markup sits BELOW the divider when stacked: dragging down shrinks it.
-        const height = Math.max(80, startSize - (event.clientY - start));
-        this.markupHalf.style.flex = `0 0 ${height}px`;
-      }
-      this.layout();
-    };
-
     splitter.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+
       const box = this.markupHalf.getBoundingClientRect();
-      start = this.orientation === "beside" ? event.clientX : event.clientY;
-      startSize = this.orientation === "beside" ? box.width : box.height;
-      splitter.setPointerCapture(event.pointerId);
-      splitter.addEventListener("pointermove", onMove);
-      const done = () => {
-        splitter.removeEventListener("pointermove", onMove);
-        splitter.removeEventListener("pointerup", done);
-        splitter.removeEventListener("pointercancel", done);
+      const pointerId = event.pointerId;
+      const start = this.orientation === "beside" ? event.clientX : event.clientY;
+      const startSize = this.orientation === "beside" ? box.width : box.height;
+      let finished = false;
+
+      const onMove = (moved: PointerEvent): void => {
+        if (moved.pointerId !== pointerId) {
+          return;
+        }
+        if (this.orientation === "beside") {
+          const width = Math.max(160, startSize + (moved.clientX - start));
+          this.markupHalf.style.flex = `0 0 ${width}px`;
+        } else {
+          // The markup sits BELOW the divider when stacked: dragging down shrinks it.
+          const height = Math.max(80, startSize - (moved.clientY - start));
+          this.markupHalf.style.flex = `0 0 ${height}px`;
+        }
+        this.layout();
       };
-      splitter.addEventListener("pointerup", done);
-      splitter.addEventListener("pointercancel", done);
+
+      const done = (): void => {
+        if (finished) {
+          return;
+        }
+        finished = true;
+        if (this.endSplitterDrag === done) {
+          this.endSplitterDrag = null;
+        }
+        try {
+          splitter.releasePointerCapture(pointerId);
+        } catch {
+          /* never captured; nothing to release */
+        }
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onPointerEnd);
+        window.removeEventListener("pointercancel", onPointerEnd);
+        window.removeEventListener("blur", done);
+        splitter.removeEventListener("lostpointercapture", done);
+      };
+
+      const onPointerEnd = (ended: PointerEvent): void => {
+        if (ended.pointerId !== pointerId) {
+          return;
+        }
+        done();
+      };
+
+      this.endSplitterDrag?.();
+      this.endSplitterDrag = done;
+      try {
+        splitter.setPointerCapture(pointerId);
+      } catch {
+        /* still tracked on window */
+      }
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onPointerEnd);
+      window.addEventListener("pointercancel", onPointerEnd);
+      window.addEventListener("blur", done);
+      splitter.addEventListener("lostpointercapture", done);
     });
 
     // The switch: a double-click on the divider flips the split. No extra chrome to learn,
@@ -5524,6 +5644,8 @@ export class DesignerView {
     this.pendingFinish = null;
     this.cancelToolboxDrag();
     this.cancelDrag();
+    this.endSplitterDrag?.();
+    window.removeEventListener("blur", this.onWindowBlur);
     clearTimeout(this.lintTimer);
     this.unwatch();
     this.unwatchApplied();
@@ -5532,6 +5654,10 @@ export class DesignerView {
     this.unwatchVocabulary();
     this.unwatchSettings();
     this.toolboxEdges.dispose();
+    for (const one of this.disposables) {
+      one.dispose();
+    }
+    this.disposables.length = 0;
     this.editor.dispose();
     this.model.dispose();
     this.root.remove();

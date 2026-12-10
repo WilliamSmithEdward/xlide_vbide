@@ -212,6 +212,11 @@ function continues(text: string): boolean {
   return /(^|\s)_$/.test(text.replace(/\s+$/, ""));
 }
 
+/** Drops the trailing line-continuation marker so continued lines can be joined into one statement. */
+function withoutContinuation(text: string): string {
+  return text.replace(/\s+$/, "").replace(/(^|\s)_$/, "").trimEnd();
+}
+
 /**
  * `commentAt` is where the lexer found this line's comment, so a Rem is text as an apostrophe is;
  * `isName` says the lexer reads the word at a column as a name though it spells a keyword.
@@ -294,9 +299,12 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
   const lexed = lexLines(text);
 
   let depth = 0;
-  // While a statement is continued, its following lines are indented one further and none of
-  // them are examined for block structure: they are the middle of one statement.
+  // While a statement is continued, its following lines are indented one further. Accumulate the
+  // logical statement across continuations so split block openers (such as `If a _\n And b Then`)
+  // still increment depth once the continuation finishes.
   let continuing = false;
+  let continuedCode = "";
+  let continuedSkipOpen = false;
 
   for (const [index, original] of lines.entries()) {
     // A line a comment carries on to is the comment's text: not indented, not respelled, and not
@@ -305,6 +313,8 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
     if (lexed.carried.has(index)) {
       formatted.push(original);
       continuing = false;
+      continuedCode = "";
+      continuedSkipOpen = false;
       continue;
     }
 
@@ -330,7 +340,19 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
 
     if (continuing) {
       formatted.push(unit.repeat(depth + 1) + respelled);
-      continuing = continues(code);
+      const more = continues(code);
+      const part = more ? withoutContinuation(code) : code;
+      if (part.length > 0) {
+        continuedCode = continuedCode.length > 0 ? `${continuedCode} ${part}` : part;
+      }
+      if (!more) {
+        if (!continuedSkipOpen && OPENS.some((pattern) => pattern.test(continuedCode))) {
+          depth += 1;
+        }
+        continuing = false;
+        continuedCode = "";
+        continuedSkipOpen = false;
+      }
       continue;
     }
 
@@ -338,6 +360,8 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
       // Labels and directives sit at the margin, and neither changes the depth.
       formatted.push(respelled);
       continuing = continues(code);
+      continuedCode = "";
+      continuedSkipOpen = true;
       continue;
     }
 
@@ -350,11 +374,19 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
 
     formatted.push(unit.repeat(depth) + respelled);
 
-    if (middle || OPENS.some((pattern) => pattern.test(code))) {
+    const opened = middle || OPENS.some((pattern) => pattern.test(code));
+    if (opened) {
       depth += 1;
     }
 
     continuing = continues(code);
+    if (continuing) {
+      continuedCode = withoutContinuation(code);
+      continuedSkipOpen = opened || closes;
+    } else {
+      continuedCode = "";
+      continuedSkipOpen = false;
+    }
   }
 
   // The line ending is preserved: a module written with one convention should not change to the

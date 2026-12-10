@@ -274,6 +274,64 @@ check("a selection past the module's lines is refused rather than guessed at", (
   assert.equal(formatVbaLines("Sub T()\r\nEnd Sub", 0, 1), null);
 });
 
+check("a line-continued block If indents its body and balances End If", () => {
+  assert.deepEqual(format(
+    "Sub T(a As Long, b As Long)",
+    "If a = 1 _",
+    "And b = 2 Then",
+    "Debug.Print a",
+    "ElseIf a = 2 _",
+    "And b = 3 Then",
+    "Debug.Print b",
+    "End If",
+    "Debug.Print \"after\"",
+    "End Sub",
+  ), [
+    "Sub T(a As Long, b As Long)",
+    "    If a = 1 _",
+    "        And b = 2 Then",
+    "        Debug.Print a",
+    "    ElseIf a = 2 _",
+    "            And b = 3 Then",
+    "        Debug.Print b",
+    "    End If",
+    "    Debug.Print \"after\"",
+    "End Sub",
+  ]);
+});
+
+check("a line-continued single-line If does not open a block", () => {
+  assert.deepEqual(format(
+    "Sub T(a As Long, b As Long)",
+    "If a = 1 _",
+    "And b = 2 Then Debug.Print a",
+    "Debug.Print \"after\"",
+    "End Sub",
+  ), [
+    "Sub T(a As Long, b As Long)",
+    "    If a = 1 _",
+    "        And b = 2 Then Debug.Print a",
+    "    Debug.Print \"after\"",
+    "End Sub",
+  ]);
+});
+
+check("a line-continued Function signature does not double-indent its body", () => {
+  assert.deepEqual(format(
+    "Public Function Add( _",
+    "ByVal a As Long, _",
+    "ByVal b As Long) As Long",
+    "Add = a + b",
+    "End Function",
+  ), [
+    "Public Function Add( _",
+    "        ByVal a As Long, _",
+    "        ByVal b As Long) As Long",
+    "    Add = a + b",
+    "End Function",
+  ]);
+});
+
 check("the editor outdents a line as it becomes EndIf, and End If as before", () => {
   const outdents = vbaLanguageConfiguration.indentationRules.decreaseIndentPattern;
   assert.equal(outdents.test("    EndIf"), true, "EndIf");

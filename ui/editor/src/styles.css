@@ -1582,6 +1582,7 @@ body.live-resize .minimap {
   min-width: 200px;
   max-width: 420px;
   max-height: 75vh;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 4px 0;
   background: var(--vscode-menu-background, #252526);
@@ -1679,9 +1680,13 @@ body.live-resize .minimap {
 
 .menu-caption {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .menu-shortcut {
+  flex: 0 0 auto;
   margin-left: 24px;
   opacity: 0.6;
   font-size: 12px;
@@ -3534,9 +3539,13 @@ body.live-resize .minimap {
 
 .tag-select-name {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tag-select-count {
+  flex: 0 0 auto;
   opacity: 0.65;
 }
 
