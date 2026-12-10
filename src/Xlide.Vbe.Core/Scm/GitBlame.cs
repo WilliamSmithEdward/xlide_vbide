@@ -128,15 +128,16 @@ public static class GitBlame
         var lines = new List<BlameLine>();
         var uncommitted = new List<int>();
 
-        // TRAILING NEWLINES OFF BOTH SIDES, as the rows' comparison takes them: the exported file
-        // ends with one and the module's text does not, and left in, that phantom last line
-        // stopped the comparison's common-tail trim from engaging, so a module past 2,000 lines
-        // fell into the diff's over-cap path and read as uncommitted from its first line
-        // (found in review, 2026-09-08). Only lines after the last content line go, so the
-        // blame numbering is untouched.
-        var comparison = ModuleSync.Diff(
+        // Strip exported headers and hidden in-body Attribute lines before diffing against the
+        // live editor text, keeping a 1-based line map back into fileText. Leaving those lines in
+        // stops ModuleSync.Diff's common-head trim at line 0, so edits past line 2,000 fall into
+        // the over-cap path and mark the whole module uncommitted.
+        var normalisedLive = ModuleSync.NormaliseEol(liveText).TrimEnd('\n');
+        var (strippedFile, originalLines) = StripHiddenLines(
             ModuleSync.NormaliseEol(fileText).TrimEnd('\n'),
-            ModuleSync.NormaliseEol(liveText).TrimEnd('\n'));
+            FirstLineIsBlank(normalisedLive));
+
+        var comparison = ModuleSync.Diff(strippedFile, normalisedLive);
         foreach (var pair in comparison)
         {
             if (pair.RightNumber is not int live)
@@ -145,8 +146,10 @@ public static class GitBlame
             }
 
             if (pair.Kind == DiffKind.Equal
-                && pair.LeftNumber is int file
-                && byFileLine.TryGetValue(file, out var blame))
+                && pair.LeftNumber is int strippedLine
+                && strippedLine >= 1
+                && strippedLine <= originalLines.Count
+                && byFileLine.TryGetValue(originalLines[strippedLine - 1], out var blame))
             {
                 lines.Add(blame with { Line = live });
             }
@@ -159,6 +162,102 @@ public static class GitBlame
         lines.Sort((left, right) => left.Line.CompareTo(right.Line));
         uncommitted.Sort();
         return new BlameMap(lines, uncommitted);
+    }
+
+    private static bool FirstLineIsBlank(string normalisedText)
+    {
+        if (normalisedText.Length == 0)
+        {
+            return false;
+        }
+
+        var newline = normalisedText.IndexOf('\n');
+        var first = newline < 0 ? normalisedText.AsSpan() : normalisedText.AsSpan(0, newline);
+        return first.Trim().IsEmpty;
+    }
+
+    /// <summary>
+    /// Drops exported header preambles, header-gap blanks, and hidden Attribute lines while
+    /// recording each surviving line's 1-based line number in <paramref name="normalisedFile"/>.
+    /// </summary>
+    private static (string Text, List<int> OriginalLines) StripHiddenLines(string normalisedFile, bool liveStartsWithBlank)
+    {
+        if (normalisedFile.Length == 0)
+        {
+            return (string.Empty, []);
+        }
+
+        var kept = new List<string>();
+        var numbers = new List<int>();
+        var leadingBlanks = new List<(string Text, int Number)>();
+        var stillInHeader = true;
+        var header = new ModuleSync.HeaderPreambleScanner();
+
+        var lineNumber = 0;
+        var start = 0;
+        while (start <= normalisedFile.Length)
+        {
+            var end = normalisedFile.IndexOf('\n', start);
+            string line;
+            if (end < 0)
+            {
+                line = normalisedFile[start..];
+                start = normalisedFile.Length + 1;
+            }
+            else
+            {
+                line = normalisedFile[start..end];
+                start = end + 1;
+            }
+
+            lineNumber++;
+
+            if (stillInHeader)
+            {
+                if (header.IsHeaderLine(line.AsSpan()))
+                {
+                    leadingBlanks.Clear();
+                    continue;
+                }
+
+                if (ModuleSync.IsAttributeLine(line))
+                {
+                    leadingBlanks.Clear();
+                    continue;
+                }
+
+                if (line.AsSpan().Trim().IsEmpty)
+                {
+                    leadingBlanks.Add((line, lineNumber));
+                    continue;
+                }
+
+                stillInHeader = false;
+                if (liveStartsWithBlank && leadingBlanks.Count > 0)
+                {
+                    foreach (var blank in leadingBlanks)
+                    {
+                        kept.Add(blank.Text);
+                        numbers.Add(blank.Number);
+                    }
+                }
+
+                leadingBlanks.Clear();
+                kept.Add(line);
+                numbers.Add(lineNumber);
+                continue;
+            }
+
+            if (ModuleSync.IsAttributeLine(line))
+            {
+                continue;
+            }
+
+            kept.Add(line);
+            numbers.Add(lineNumber);
+        }
+
+        return (kept.Count == 0 ? string.Empty : string.Join('\n', kept), numbers);
     }
 
     /// <summary>

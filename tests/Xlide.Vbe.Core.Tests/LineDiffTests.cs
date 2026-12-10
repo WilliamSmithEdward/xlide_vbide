@@ -399,4 +399,47 @@ public class LineDiffTests
         Assert.Equal(1, mid.Removing);
         Assert.Equal(1, mid.Inserting);
     }
+
+    [Fact]
+    public void InsertingOrDeletingALineDoesNotSwallowTheUnchangedLineBelow()
+    {
+        // Shared leading indentation and line-start tails must not pull the unchanged line below
+        // into the window, because rewriting that line destroys breakpoints and fails in break mode.
+        var was = Module("Public Sub One()", "    y = 2", "End Sub");
+        var insertedIndented = Module("Public Sub One()", "    x = 1", "    y = 2", "End Sub");
+
+        var addIndented = LineDiff.Between(was, insertedIndented, Window);
+        Assert.Equal(LineChange.Window, addIndented.Change);
+        Assert.Equal((2, 0, 1, "    x = 1"), (addIndented.At, addIndented.Removing, addIndented.Inserting, addIndented.Text));
+        Assert.Equal(insertedIndented, Apply(was, addIndented));
+
+        var removeIndented = LineDiff.Between(insertedIndented, was, Window);
+        Assert.Equal(LineChange.Window, removeIndented.Change);
+        Assert.Equal((2, 1, 0, string.Empty, "    x = 1"), (removeIndented.At, removeIndented.Removing, removeIndented.Inserting, removeIndented.Text, removeIndented.Removed));
+        Assert.Equal(was, Apply(insertedIndented, removeIndented));
+
+        var bare = Module("Public Sub One()", "End Sub");
+        var insertedAboveEnd = Module("Public Sub One()", "x = 1", "End Sub");
+        var addAboveEnd = LineDiff.Between(bare, insertedAboveEnd, Window);
+        Assert.Equal(LineChange.Window, addAboveEnd.Change);
+        Assert.Equal((2, 0, 1, "x = 1"), (addAboveEnd.At, addAboveEnd.Removing, addAboveEnd.Inserting, addAboveEnd.Text));
+        Assert.Equal(insertedAboveEnd, Apply(bare, addAboveEnd));
+    }
+
+    [Fact]
+    public void PureEndOfFileAppendAndDeleteLeaveTheLastUnchangedLineUntouched()
+    {
+        var was = Module("Public Sub One()", "End Sub");
+        var appended = Module("Public Sub One()", "End Sub", "", "Public Sub Two()", "End Sub");
+
+        var add = LineDiff.Between(was, appended, Window);
+        Assert.Equal(LineChange.Window, add.Change);
+        Assert.Equal((3, 0, 3), (add.At, add.Removing, add.Inserting));
+        Assert.Equal(appended, Apply(was, add));
+
+        var del = LineDiff.Between(appended, was, Window);
+        Assert.Equal(LineChange.Window, del.Change);
+        Assert.Equal((3, 3, 0), (del.At, del.Removing, del.Inserting));
+        Assert.Equal(was, Apply(appended, del));
+    }
 }

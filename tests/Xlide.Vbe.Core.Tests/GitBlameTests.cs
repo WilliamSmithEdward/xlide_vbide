@@ -332,4 +332,53 @@ public sealed class GitBlameTests
         var outOfRangeLine = Assert.Single(GitBlame.ParsePorcelain(outOfRangeTime));
         Assert.Equal("9999-12-31T23:59:59Z", outOfRangeLine.When);
     }
+
+    [Fact]
+    public void AnEditPastTwoThousandLinesInAHeaderedModuleWithInBodyAttributesKeepsUnchangedBlame()
+    {
+        var fileLines = new List<string>
+        {
+            "VERSION 1.0 CLASS",
+            "BEGIN",
+            "  MultiUse = -1  'True",
+            "END",
+            "Attribute VB_Name = \"BigClass\"",
+            "Attribute VB_Exposed = False",
+            "Option Explicit",
+            "Public Sub Work()",
+            "Attribute Work.VB_Description = \"Hidden description\"",
+        };
+        var liveLines = new List<string>
+        {
+            "Option Explicit",
+            "Public Sub Work()",
+        };
+
+        for (var i = 1; i <= 2_100; i++)
+        {
+            var statement = $"    Debug.Print {i}";
+            fileLines.Add(statement);
+            liveLines.Add(i == 2_050 ? "    Debug.Print \"edited\"" : statement);
+        }
+
+        fileLines.Add("End Sub");
+        liveLines.Add("End Sub");
+
+        var blamed = Enumerable.Range(1, fileLines.Count)
+            .Select(line => new BlameLine(
+                line, "01571f56966ec45e571e2062667336765c0fdbf0", "01571f5", "Ada",
+                "2026-09-01T09:15:00+01:00", $"line {line}"))
+            .ToList();
+
+        var map = GitBlame.MapToLive(blamed, string.Join("\r\n", fileLines) + "\r\n", string.Join("\r\n", liveLines));
+
+        // Only live line 2052 (edited statement) is uncommitted; every other line carries its exact file line blame.
+        Assert.Equal([2052], map.Uncommitted);
+        Assert.Equal(liveLines.Count - 1, map.Lines.Count);
+        Assert.Equal("line 7", map.Lines.Single(one => one.Line == 1).Summary);
+        Assert.Equal("line 8", map.Lines.Single(one => one.Line == 2).Summary);
+        // Live line 3 skips in-body Attribute on file line 9 and maps to file line 10.
+        Assert.Equal("line 10", map.Lines.Single(one => one.Line == 3).Summary);
+        Assert.Equal($"line {fileLines.Count}", map.Lines.Single(one => one.Line == liveLines.Count).Summary);
+    }
 }

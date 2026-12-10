@@ -129,4 +129,16 @@ public class AttributeDriftTests
             CultureInfo.CurrentCulture = previous;
         }
     }
+
+    [Fact]
+    public void ModuleLevelAttributeDriftReportsEvenWhenMemberAndVariableTablesAreEmpty()
+    {
+        var plainCode = Lines("Option Explicit", "Public Sub Go()", "End Sub");
+        var actual = Actual(predeclared: true, itemDescription: null, newEnumId: null, moduleDescription: "Hidden desc");
+
+        var drift = AttributeDrift.Between(plainCode, AttributeAnnotations.Read(plainCode), actual, "class", "Bag");
+        Assert.Equal(2, drift.Count);
+        Assert.Contains(drift, item => item.Kind == DriftKind.AttributeNotAnnotated && item.Annotation == AnnotationKind.ModuleDescription);
+        Assert.Contains(drift, item => item.Kind == DriftKind.AttributeNotAnnotated && item.Annotation == AnnotationKind.PredeclaredId);
+    }
 }

@@ -56,11 +56,39 @@ public class SavedModulesTests
         File.WriteAllText(text, "This is not a package, and saying so must not throw.");
         try
         {
+            Assert.Null(OfficePackage.ProjectBytes(text));
             Assert.Null(SavedModules.For(text));
         }
         finally
         {
             File.Delete(text);
+        }
+    }
+
+    [Fact]
+    public void LegacyCompoundFileAndUppercaseZipEntryAreHandledCleanly()
+    {
+        var ole = Path.Combine(Path.GetTempPath(), $"xlide-legacy-{Guid.NewGuid():N}.xls");
+        var zipPath = Path.Combine(Path.GetTempPath(), $"xlide-case-{Guid.NewGuid():N}.xlsm");
+        try
+        {
+            // OLE Compound Binary File signature (D0 CF 11 E0) must return null without throwing.
+            File.WriteAllBytes(ole, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+            Assert.Null(OfficePackage.ProjectBytes(ole));
+
+            using (var archive = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var entry = archive.CreateEntry("XL/VBAPROJECT.BIN");
+                using var stream = entry.Open();
+                stream.Write([1, 2, 3, 4]);
+            }
+
+            Assert.Equal([1, 2, 3, 4], OfficePackage.ProjectBytes(zipPath));
+        }
+        finally
+        {
+            if (File.Exists(ole)) File.Delete(ole);
+            if (File.Exists(zipPath)) File.Delete(zipPath);
         }
     }
 

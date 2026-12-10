@@ -41,26 +41,57 @@ public static class OfficePackage
     {
         using var file = new FileStream(
             documentPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var zip = new ZipArchive(file, ZipArchiveMode.Read);
-
-        foreach (var path in ProjectPaths)
+        Span<byte> signature = stackalloc byte[4];
+        if (file.Read(signature) < 4
+            || signature[0] != (byte)'P'
+            || signature[1] != (byte)'K'
+            || !((signature[2] == 0x03 && signature[3] == 0x04)
+                 || (signature[2] == 0x05 && signature[3] == 0x06)))
         {
-            if (zip.GetEntry(path) is not { } entry)
-            {
-                continue;
-            }
-
-            if (entry.Length is <= 0 or > MostProjectBytes)
-            {
-                return null;
-            }
-
-            var bytes = new byte[entry.Length];
-            using var stream = entry.Open();
-            stream.ReadExactly(bytes);
-            return bytes;
+            return null;
         }
 
-        return null;
+        file.Position = 0;
+        using var zip = new ZipArchive(file, ZipArchiveMode.Read);
+
+        ZipArchiveEntry? entry = null;
+        foreach (var path in ProjectPaths)
+        {
+            entry = zip.GetEntry(path);
+            if (entry is not null)
+            {
+                break;
+            }
+        }
+
+        if (entry is null)
+        {
+            foreach (var candidate in zip.Entries)
+            {
+                foreach (var path in ProjectPaths)
+                {
+                    if (string.Equals(candidate.FullName, path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        entry = candidate;
+                        break;
+                    }
+                }
+
+                if (entry is not null)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (entry is null || entry.Length is <= 0 or > MostProjectBytes)
+        {
+            return null;
+        }
+
+        var bytes = new byte[entry.Length];
+        using var stream = entry.Open();
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 }

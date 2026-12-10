@@ -1,3 +1,5 @@
+using Xlide.Vbe.Core.Vba;
+
 namespace Xlide.Vbe.Core.Editor;
 
 /// <summary>
@@ -43,17 +45,22 @@ public static class Breakpoints
             return false;
         }
 
-        // Walked from the top, because whether a line is inside a declaration block is not a
-        // property of the line. Cheap: a module is thousands of lines at most and this runs on a
-        // margin click, not per keystroke.
+        // Walked from the top, because whether a line is inside a declaration block or is a
+        // continuation of the previous statement is not a property of the line alone. Cheap: a
+        // module is thousands of lines at most and this runs on a margin click, not per keystroke.
         var insideBlock = false;
+        var continued = false;
         for (var at = 0; at < line; at++)
         {
-            var code = lines[at].Trim();
+            var raw = lines[at];
+            var code = raw.Trim();
+            var isContinued = continued;
+            var isCommentOrBlank = code.Length == 0 || code.StartsWith('\'') || StartsWithWord(code, "Rem");
+            continued = !isCommentOrBlank && DeclarationSyntax.HasLineContinuation(raw);
 
             if (insideBlock)
             {
-                if (StartsWithWord(code, "End"))
+                if (!isContinued && StartsWithWord(code, "End"))
                 {
                     var rest = code[3..].TrimStart();
                     if (StartsWithWord(rest, "Type", "Enum"))
@@ -63,6 +70,16 @@ public static class Breakpoints
                 }
 
                 // Every line up to and including the End belongs to the block.
+                if (at == line - 1)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (isContinued)
+            {
                 if (at == line - 1)
                 {
                     return false;
@@ -116,15 +133,35 @@ public static class Breakpoints
     /// </summary>
     private static bool CanCarryAlone(string code)
     {
-        if (code.Length == 0 || code.StartsWith('\'')
+        if (code.Length == 0 || code.StartsWith('\'') || code.StartsWith('#')
             || StartsWithWord(code, "Rem"))
         {
             return false;
         }
 
-        if (StartsWithWord(code, "Option", "Attribute", "Declare", "Dim", "Const", "Type", "Enum"))
+        // Strip one or more leading line labels ("Done:", "100:"). A label with nothing executable
+        // after it cannot hold a breakpoint in the VBE; a label followed by a statement can.
+        while (TryStripLabel(code, out var afterLabel))
+        {
+            code = afterLabel;
+            if (code.Length == 0 || code.StartsWith('\'') || StartsWithWord(code, "Rem"))
+            {
+                return false;
+            }
+        }
+
+        if (StartsWithWord(
+            code,
+            "Option", "Attribute", "Declare", "Dim", "Const", "Type", "Enum", "Implements", "Event",
+            "DefBool", "DefByte", "DefInt", "DefLng", "DefCur", "DefSng", "DefDbl",
+            "DefDec", "DefDate", "DefStr", "DefObj", "DefVar", "DefLngLng", "DefLngPtr"))
         {
             return false;
+        }
+
+        if (StartsWithWord(code, "Else", "Case"))
+        {
+            return HasStatementAfterColon(code, 4);
         }
 
         if (StartsWithWord(code, "End"))
@@ -151,6 +188,98 @@ public static class Breakpoints
         }
 
         return true;
+    }
+
+    private static bool TryStripLabel(string code, out string rest)
+    {
+        rest = string.Empty;
+        if (code.Length < 2)
+        {
+            return false;
+        }
+
+        var i = 0;
+        if (char.IsDigit(code[0]))
+        {
+            while (i < code.Length && char.IsDigit(code[i]))
+            {
+                i++;
+            }
+        }
+        else if (char.IsLetter(code[0]) || code[0] == '_')
+        {
+            while (i < code.Length && (char.IsLetterOrDigit(code[i]) || code[i] == '_'))
+            {
+                i++;
+            }
+        }
+        else
+        {
+            return false;
+        }
+
+        if (i == 0 || i >= code.Length || code[i] != ':')
+        {
+            return false;
+        }
+
+        var label = code[..i];
+        if (label.Equals("Else", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Do", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Loop", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Next", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Wend", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("End", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Stop", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Beep", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Resume", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Return", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        rest = code[(i + 1)..].TrimStart();
+        return true;
+    }
+
+    private static bool HasStatementAfterColon(string text, int from)
+    {
+        var inString = false;
+        for (var i = from; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (inString)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < text.Length && text[i + 1] == '"')
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        inString = false;
+                    }
+                }
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = true;
+            }
+            else if (ch == '\'')
+            {
+                return false;
+            }
+            else if (ch == ':')
+            {
+                var after = text[(i + 1)..].TrimStart();
+                return after.Length > 0 && !after.StartsWith('\'') && !StartsWithWord(after, "Rem");
+            }
+        }
+
+        return false;
     }
 
     /// <summary>True when the text opens with one of these words, as a WORD and not a prefix.</summary>

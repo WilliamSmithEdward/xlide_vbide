@@ -35,7 +35,24 @@ public class CodePaneCaptionTests
     public void RecognisesTheImmediateWindowWhichSharesTheCodePaneWindowClass()
     {
         Assert.True(CodePaneCaption.IsKnownNonCodePane("Immediate"));
+        Assert.True(CodePaneCaption.IsKnownNonCodePane("Locals"));
+        Assert.True(CodePaneCaption.IsKnownNonCodePane("Watches"));
+        Assert.True(CodePaneCaption.IsKnownNonCodePane("Object Browser"));
         Assert.False(CodePaneCaption.IsKnownNonCodePane("ProbeModule (Code)"));
+    }
+
+    [Fact]
+    public void DoesNotMatchToolPanesEvenWhenAModuleSharesTheirName()
+    {
+        var open = new[] { "Immediate", "Locals", "Watches", "Object", "Project" };
+
+        Assert.Null(CodePaneCaption.MatchComponent("Immediate", open));
+        Assert.Null(CodePaneCaption.MatchComponent("Locals", open));
+        Assert.Null(CodePaneCaption.MatchComponent("Watches", open));
+        Assert.Null(CodePaneCaption.MatchComponent("Object Browser", open));
+        Assert.Null(CodePaneCaption.MatchComponent("Project - VBAProject", open));
+        Assert.Equal("Locals", CodePaneCaption.MatchComponent("Locals (Code)", open));
+        Assert.Equal("Object", CodePaneCaption.MatchComponent("Object (Code-Fenster)", open));
     }
 
     [Fact]

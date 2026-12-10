@@ -50,7 +50,7 @@ public sealed record AttributeSet(
 /// </summary>
 public static class ModuleAttributes
 {
-    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
 
     private static readonly Regex AttributeLine = new(
         @"^\s*Attribute\s+(?:(?<owner>\p{L}[\p{L}\p{N}_]*)\.)?(?<name>VB_[A-Za-z_]+(?:\.VB_[A-Za-z_]+)?)\s*=\s*(?<value>.*?)\s*$",
@@ -68,9 +68,36 @@ public static class ModuleAttributes
         var members = new Dictionary<string, MemberAttributes>(StringComparer.OrdinalIgnoreCase);
         var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var raw in exported.Split('\n'))
+        var start = 0;
+        while (start <= exported.Length)
         {
-            var match = AttributeLine.Match(raw.TrimEnd('\r'));
+            var lineStart = start;
+            var end = exported.IndexOf('\n', start);
+            int lineLength;
+            if (end < 0)
+            {
+                lineLength = exported.Length - start;
+                start = exported.Length + 1;
+            }
+            else
+            {
+                lineLength = end - start;
+                start = end + 1;
+            }
+
+            if (lineLength > 0 && exported[lineStart + lineLength - 1] == '\r')
+            {
+                lineLength--;
+            }
+
+            var trimmed = exported.AsSpan(lineStart, lineLength).TrimStart();
+            if (!trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
+                && !trimmed.StartsWith("Attribute\t", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var match = AttributeLine.Match(exported.Substring(lineStart, lineLength));
             if (!match.Success)
             {
                 continue;
@@ -155,7 +182,7 @@ public static class ModuleAttributes
         }
         var cut = invokeFunc.IndexOf('\\');
         var letter = cut < 0 ? invokeFunc : invokeFunc[..cut];
-        return letter.Length == 1 && char.IsLetter(letter[0]) ? letter : null;
+        return letter.Length == 1 && char.IsAsciiLetter(letter[0]) ? letter : null;
     }
 
     /// <summary>The value the editor stores for a hotkey letter.</summary>

@@ -241,4 +241,43 @@ public class AttributeAnnotationTests
         Assert.Empty(roundTripped.Problems);
         Assert.Equal("He said \"hi\" (yes)", Assert.Single(roundTripped.Annotations).Argument);
     }
+
+    [Fact]
+    public void NonAsciiHotkeysAndDuplicateCrossLegOrCaseInsensitiveAnnotationsAreProblems()
+    {
+        Assert.False(AttributeAnnotations.IsHotkey("é"));
+        Assert.Null(ModuleAttributes.HotkeyOf("é\\n14"));
+
+        var hotkeyRead = AttributeAnnotations.Read(Lines("'@ExcelHotkey(\"é\")", "Public Sub Run()", "End Sub"));
+        Assert.Empty(hotkeyRead.Annotations);
+        Assert.Single(hotkeyRead.Problems);
+
+        var propertyRead = AttributeAnnotations.Read(Lines(
+            "'@Description(\"First\")",
+            "Public Property Get Value() As Long",
+            "End Property",
+            "'@Description(\"Second\")",
+            "Public Property Let value(ByVal v As Long)",
+            "End Property"));
+        Assert.Single(propertyRead.Annotations);
+        Assert.Equal("First", propertyRead.Annotations[0].Argument);
+        Assert.Contains("more than once", Assert.Single(propertyRead.Problems).Message);
+
+        var variableRead = AttributeAnnotations.Read(Lines(
+            "'@VariableDescription(\"First\")",
+            "Public Count As Long",
+            "'@VariableDescription(\"Second\")",
+            "Public COUNT As Long",
+            "Public Sub Go()",
+            "End Sub"));
+        Assert.Single(variableRead.Annotations);
+        Assert.Contains("more than once", Assert.Single(variableRead.Problems).Message);
+    }
+
+    [Fact]
+    public void PlainModuleWithoutAnnotationsShortCircuitsCleanly()
+    {
+        var read = AttributeAnnotations.Read(Lines("Option Explicit", "Public Sub Go()", "    Debug.Print 1", "End Sub"));
+        Assert.Same(ModuleAnnotations.None, read);
+    }
 }

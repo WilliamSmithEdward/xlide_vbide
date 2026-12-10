@@ -78,7 +78,7 @@ public static class GitLocator
             return null;
         }
 
-        foreach (var arch in new[] { "mingw64", "mingw32" })
+        foreach (var arch in new[] { "ucrt64", "mingw64", "clangarm64", "mingw32" })
         {
             var real = Path.Combine(root, arch, "bin", ProductIdentity.GitFileName);
             if (exists(real))

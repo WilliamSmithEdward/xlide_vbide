@@ -76,7 +76,8 @@ public static class AttributeDrift
 
         Dictionary<string, List<int>>? headers = null;
         Dictionary<string, int>? declarations = null;
-        var needsIndex = (actual is not null && writable)
+        var needsIndex = (actual is not null && writable
+                && (actual.Members.Count > 0 || actual.VariableDescriptions.Count > 0))
             || annotations.Annotations.Any(one => one.Target is not null && one.Kind != AnnotationKind.VariableDescription);
         if (needsIndex)
         {
@@ -144,7 +145,7 @@ public static class AttributeDrift
 
         if (actual is not null && writable)
         {
-            ReverseDirection(headers!, declarations!, annotations, actual, isClass, moduleName, items);
+            ReverseDirection(headers, declarations, annotations, actual, isClass, moduleName, items);
         }
 
         return items;
@@ -193,11 +194,38 @@ public static class AttributeDrift
     {
         var headers = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
         var declarations = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var lines = source.Split('\n');
         var inDeclarations = true;
-        for (var at = 0; at < lines.Length; at++)
+        var number = 0;
+        var start = 0;
+        while (start <= source.Length)
         {
-            var line = lines[at].TrimEnd('\r');
+            var lineStart = start;
+            var end = source.IndexOf('\n', start);
+            int lineLength;
+            if (end < 0)
+            {
+                lineLength = source.Length - start;
+                start = source.Length + 1;
+            }
+            else
+            {
+                lineLength = end - start;
+                start = end + 1;
+            }
+
+            if (lineLength > 0 && source[lineStart + lineLength - 1] == '\r')
+            {
+                lineLength--;
+            }
+
+            number++;
+            var trimmed = source.AsSpan(lineStart, lineLength).TrimStart();
+            if (trimmed.IsEmpty || trimmed[0] == '\'')
+            {
+                continue;
+            }
+
+            var line = source.Substring(lineStart, lineLength);
             var header = ProcedureHeader.Match(line);
             if (header.Success)
             {
@@ -206,7 +234,7 @@ public static class AttributeDrift
                 {
                     headers[header.Groups["name"].Value] = list = [];
                 }
-                list.Add(at + 1);
+                list.Add(number);
                 continue;
             }
             if (inDeclarations)
@@ -214,7 +242,7 @@ public static class AttributeDrift
                 var variable = VariableDeclaration.Match(line);
                 if (variable.Success)
                 {
-                    declarations.TryAdd(variable.Groups["name"].Value, at + 1);
+                    declarations.TryAdd(variable.Groups["name"].Value, number);
                 }
             }
         }
@@ -222,8 +250,8 @@ public static class AttributeDrift
     }
 
     private static void ReverseDirection(
-        Dictionary<string, List<int>> headers,
-        Dictionary<string, int> declarations,
+        Dictionary<string, List<int>>? headers,
+        Dictionary<string, int>? declarations,
         ModuleAnnotations annotations,
         AttributeSet actual,
         bool isClass,
@@ -253,48 +281,54 @@ public static class AttributeDrift
                 AnnotationKind.Exposed, null, 0));
         }
 
-        foreach (var (name, member) in actual.Members)
+        if (headers is not null)
         {
-            if (!headers.TryGetValue(name, out var at))
+            foreach (var (name, member) in actual.Members)
             {
-                continue;
-            }
-            // Attributes are read per name and the annotation may sit above any leg, so a member
-            // counts as annotated when any leg carries the annotation.
-            var line = at[0];
-            if (member.Description is not null && !Annotated(AnnotationKind.Description, name))
-            {
-                items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
-                    $"{name} has VB_Description = \"{member.Description}\" but no '@Description annotation.",
-                    AnnotationKind.Description, name, 0));
-            }
-            if (member.UserMemId == 0 && !Annotated(AnnotationKind.DefaultMember, name))
-            {
-                items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
-                    $"{name} has VB_UserMemId = 0 (the default member) but no '@DefaultMember annotation.",
-                    AnnotationKind.DefaultMember, name, 0));
-            }
-            if (member.UserMemId == -4 && !Annotated(AnnotationKind.Enumerator, name))
-            {
-                items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
-                    $"{name} has VB_UserMemId = -4 (the enumerator) but no '@Enumerator annotation.",
-                    AnnotationKind.Enumerator, name, 0));
-            }
-            if (member.Hotkey is not null && !Annotated(AnnotationKind.ExcelHotkey, name))
-            {
-                items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
-                    $"{name} has the hotkey Ctrl+{(char.IsUpper(member.Hotkey[0]) ? "Shift+" : string.Empty)}{member.Hotkey.ToUpperInvariant()} but no '@ExcelHotkey annotation.",
-                    AnnotationKind.ExcelHotkey, name, 0));
+                if (!headers.TryGetValue(name, out var at))
+                {
+                    continue;
+                }
+                // Attributes are read per name and the annotation may sit above any leg, so a member
+                // counts as annotated when any leg carries the annotation.
+                var line = at[0];
+                if (member.Description is not null && !Annotated(AnnotationKind.Description, name))
+                {
+                    items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
+                        $"{name} has VB_Description = \"{member.Description}\" but no '@Description annotation.",
+                        AnnotationKind.Description, name, 0));
+                }
+                if (member.UserMemId == 0 && !Annotated(AnnotationKind.DefaultMember, name))
+                {
+                    items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
+                        $"{name} has VB_UserMemId = 0 (the default member) but no '@DefaultMember annotation.",
+                        AnnotationKind.DefaultMember, name, 0));
+                }
+                if (member.UserMemId == -4 && !Annotated(AnnotationKind.Enumerator, name))
+                {
+                    items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
+                        $"{name} has VB_UserMemId = -4 (the enumerator) but no '@Enumerator annotation.",
+                        AnnotationKind.Enumerator, name, 0));
+                }
+                if (member.Hotkey is not null && !Annotated(AnnotationKind.ExcelHotkey, name))
+                {
+                    items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
+                        $"{name} has the hotkey Ctrl+{(char.IsUpper(member.Hotkey[0]) ? "Shift+" : string.Empty)}{member.Hotkey.ToUpperInvariant()} but no '@ExcelHotkey annotation.",
+                        AnnotationKind.ExcelHotkey, name, 0));
+                }
             }
         }
 
-        foreach (var (name, text) in actual.VariableDescriptions)
+        if (declarations is not null)
         {
-            if (declarations.TryGetValue(name, out var line) && !Annotated(AnnotationKind.VariableDescription, name))
+            foreach (var (name, text) in actual.VariableDescriptions)
             {
-                items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
-                    $"{name} has VB_VarDescription = \"{text}\" but no '@VariableDescription annotation.",
-                    AnnotationKind.VariableDescription, name, 0));
+                if (declarations.TryGetValue(name, out var line) && !Annotated(AnnotationKind.VariableDescription, name))
+                {
+                    items.Add(new DriftItem(DriftKind.AttributeNotAnnotated, line,
+                        $"{name} has VB_VarDescription = \"{text}\" but no '@VariableDescription annotation.",
+                        AnnotationKind.VariableDescription, name, 0));
+                }
             }
         }
     }
