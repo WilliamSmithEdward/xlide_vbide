@@ -1458,6 +1458,173 @@ try {
     check('canonical casing resolves member on cross-module Public variable via projectSymbols', () =>
         assert.ok((crossCase.edits ?? []).some((e) => e.text === 'LaunchRocket'), JSON.stringify(crossCase)));
 
+    // Read-write Property Get/Let rename must anchor cleanly instead of refusing as ambiguous.
+    const PROP_CLASS = [
+        'Option Explicit',
+        'Private mValue As Long',
+        'Public Property Get Amount() As Long',
+        '    Amount = mValue',
+        'End Property',
+        'Public Property Let Amount(ByVal v As Long)',
+        '    mValue = v',
+        'End Property',
+        '',
+    ].join('\r\n');
+    const PROP_CALLER = [
+        'Option Explicit',
+        'Public Sub UseProp()',
+        '    Dim c As New PropBag',
+        '    c.Amount = 42',
+        '    Debug.Print c.Amount',
+        'End Sub',
+        '',
+    ].join('\r\n');
+    await call('project/open', {
+        projectId: 'PropRename',
+        generation: 1,
+        modules: [
+            { moduleName: 'PropBag', source: PROP_CLASS, type: 'class' },
+            { moduleName: 'PropCaller', source: PROP_CALLER, type: 'standard' },
+        ],
+    });
+    const renamedProp = await call('textDocument/rename', {
+        projectId: 'PropRename',
+        moduleName: 'PropBag',
+        source: PROP_CLASS,
+        offset: PROP_CLASS.indexOf('Property Get Amount') + 'Property Get '.length + 2,
+        newName: 'Total',
+    });
+    check('renaming a read-write Property Get/Let succeeds across accessors and callers', () => {
+        assert.equal(renamedProp.refused, undefined, JSON.stringify(renamedProp));
+        const bagAfter = renamedProp.modules.find((m) => m.module === 'PropBag')?.source ?? '';
+        const callerAfter = renamedProp.modules.find((m) => m.module === 'PropCaller')?.source ?? '';
+        assert.ok(bagAfter.includes('Property Get Total()'), bagAfter);
+        assert.ok(bagAfter.includes('Property Let Total('), bagAfter);
+        assert.ok(callerAfter.includes('c.Total = 42'), callerAfter);
+        assert.ok(callerAfter.includes('Debug.Print c.Total'), callerAfter);
+    });
+
+    // Renaming a GoTo line label must be refused and never rename an unrelated Public Sub.
+    const LABEL_MOD = [
+        'Option Explicit',
+        'Public Sub Work()',
+        '    GoTo Done',
+        'Done:',
+        '    Exit Sub',
+        'End Sub',
+        '',
+    ].join('\r\n');
+    const OTHER_DONE = ['Option Explicit', 'Public Sub Done()', 'End Sub', ''].join('\r\n');
+    await call('project/open', {
+        projectId: 'LabelRename',
+        generation: 1,
+        modules: [
+            { moduleName: 'LabelMod', source: LABEL_MOD, type: 'standard' },
+            { moduleName: 'OtherDone', source: OTHER_DONE, type: 'standard' },
+        ],
+    });
+    const labelRefRename = await call('textDocument/rename', {
+        projectId: 'LabelRename',
+        moduleName: 'LabelMod',
+        source: LABEL_MOD,
+        offset: LABEL_MOD.indexOf('GoTo Done') + 'GoTo '.length + 1,
+        newName: 'Finished',
+    });
+    const labelDeclRename = await call('textDocument/rename', {
+        projectId: 'LabelRename',
+        moduleName: 'LabelMod',
+        source: LABEL_MOD,
+        offset: LABEL_MOD.indexOf('Done:') + 1,
+        newName: 'Finished',
+    });
+    check('renaming a GoTo line label refuses instead of renaming an unrelated Public Sub', () => {
+        assert.ok(labelRefRename.refused?.includes('label'), JSON.stringify(labelRefRename));
+        assert.equal(labelRefRename.modules.length, 0);
+        assert.ok(labelDeclRename.refused?.includes('label'), JSON.stringify(labelDeclRename));
+        assert.equal(labelDeclRename.modules.length, 0);
+    });
+
+    // Module rename edge cases: dotted member access, shadowed locals, TypeOf Is, and interface members.
+    const DATA_CLASS = ['Option Explicit', 'Public Sub Ping()', 'End Sub', ''].join('\r\n');
+    const DATA_IMPL = [
+        'Option Explicit',
+        'Implements Data \' comment on implements line',
+        'Private Data_cache As Long',
+        'Private Sub Data_Ping()',
+        '    Data_cache = 1',
+        'End Sub',
+        'Public Sub Check(ByVal order As Object)',
+        '    Dim x As Long',
+        '    x = order.Data.Value',
+        '    If TypeOf order Is Data Then',
+        '        Data.Ping',
+        '    End If',
+        'End Sub',
+        'Public Sub Shadowed()',
+        '    Dim Data As Object',
+        '    Data.Ping',
+        'End Sub',
+        '',
+    ].join('\r\n');
+    await call('project/open', {
+        projectId: 'ModuleRenamePrecision',
+        generation: 1,
+        modules: [
+            { moduleName: 'Data', source: DATA_CLASS, type: 'class' },
+            { moduleName: 'DataImpl', source: DATA_IMPL, type: 'class' },
+        ],
+    });
+    const renamedData = await call('workspace/renameModule', {
+        projectId: 'ModuleRenamePrecision',
+        moduleName: 'Data',
+        newName: 'Record',
+    });
+    const implAfter = renamedData.modules.find((m) => m.module === 'DataImpl')?.source ?? '';
+    check('module rename handles Implements comments, TypeOf Is, dotted members, shadowed locals, and non-proc prefixes', () => {
+        assert.equal(renamedData.refused, undefined, JSON.stringify(renamedData));
+        assert.ok(implAfter.includes('Implements Record'), implAfter);
+        assert.ok(implAfter.includes('Private Sub Record_Ping()'), implAfter);
+        assert.ok(implAfter.includes('Private Data_cache As Long'), implAfter);
+        assert.ok(implAfter.includes('Data_cache = 1'), implAfter);
+        assert.ok(implAfter.includes('x = order.Data.Value'), implAfter);
+        assert.ok(implAfter.includes('If TypeOf order Is Record Then'), implAfter);
+        assert.ok(implAfter.includes('Record.Ping'), implAfter);
+        assert.ok(implAfter.includes('Dim Data As Object\r\n    Data.Ping'), implAfter);
+    });
+
+    // Qualified type definition (`As TypesMod.MyPoint`) resolves and type references include preview text.
+    const TYPES_MOD = ['Option Explicit', 'Public Type MyPoint', '    X As Long', 'End Type', ''].join('\r\n');
+    const TYPES_USER = ['Option Explicit', 'Public Sub Plot()', '    Dim p As TypesMod.MyPoint', 'End Sub', ''].join('\r\n');
+    await call('project/open', {
+        projectId: 'QualTypeDef',
+        generation: 1,
+        modules: [
+            { moduleName: 'TypesMod', source: TYPES_MOD, type: 'standard' },
+            { moduleName: 'TypesUser', source: TYPES_USER, type: 'standard' },
+        ],
+    });
+    const qualTypeDef = await call('textDocument/definition', {
+        projectId: 'QualTypeDef',
+        moduleName: 'TypesUser',
+        source: TYPES_USER,
+        offset: TYPES_USER.indexOf('MyPoint') + 2,
+    });
+    const qualTypeRefs = await call('textDocument/references', {
+        projectId: 'QualTypeDef',
+        moduleName: 'TypesUser',
+        source: TYPES_USER,
+        offset: TYPES_USER.indexOf('MyPoint') + 2,
+        includeDeclaration: true,
+    });
+    check('qualified type reference resolves to its Type declaration and references include previews', () => {
+        assert.equal(qualTypeDef.locations.length, 1, JSON.stringify(qualTypeDef));
+        assert.equal(qualTypeDef.locations[0].module, 'TypesMod');
+        assert.equal(qualTypeDef.locations[0].line, 2);
+        assert.ok(qualTypeRefs.locations.length >= 2, JSON.stringify(qualTypeRefs));
+        assert.ok(qualTypeRefs.locations.every((loc) => typeof loc.preview === 'string' && loc.preview.length > 0),
+            JSON.stringify(qualTypeRefs));
+    });
+
     // Analysis against sources the engine was never given must be refused, not answered from
     // whatever it happens to hold.
     let refused = false;

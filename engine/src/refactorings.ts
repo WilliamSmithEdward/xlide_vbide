@@ -170,10 +170,18 @@ function named(value: unknown): string | null {
  */
 function unusedName(source: string, stem: string): string {
     const escapedStem = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const taken = new Set<number>();
+    const pattern = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedStem}(\\d+)(?![\\p{L}\\p{M}\\p{N}_])`, 'giu');
+    for (const match of source.matchAll(pattern)) {
+        const number = Number(match[1]);
+        if (Number.isSafeInteger(number) && number >= 1) {
+            taken.add(number);
+        }
+    }
+
     for (let number = 1; number < 100_000; number += 1) {
-        const candidate = `${stem}${number}`;
-        if (!new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedStem}${number}(?![\\p{L}\\p{M}\\p{N}_])`, 'iu').test(source)) {
-            return candidate;
+        if (!taken.has(number)) {
+            return `${stem}${number}`;
         }
     }
 

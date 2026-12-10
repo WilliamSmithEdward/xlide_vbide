@@ -255,5 +255,37 @@ check('and renamed AGAIN, with no edit in between', () => {
         `refused: ${secondRename.refused}. The assembly is a rename behind the seed.`);
 });
 
+// A stale-generation diagnostics request must return ProjectNotSeeded (-32000) instead of a
+// cached memo hit from a newer generation.
+await call('project/open', {
+    projectId: 'gen-check.xlsm',
+    generation: 2,
+    modules: [{ moduleName: 'M1', source: LONELY, type: 'standard' }],
+});
+await call('textDocument/diagnostics', {
+    documentKey: 'gen-check.xlsm/M1',
+    projectId: 'gen-check.xlsm',
+    generation: 2,
+    source: LONELY,
+    moduleName: 'M1',
+    moduleType: 'standard',
+});
+let staleGenRefused = false;
+try {
+    await call('textDocument/diagnostics', {
+        documentKey: 'gen-check.xlsm/M1',
+        projectId: 'gen-check.xlsm',
+        generation: 1,
+        source: LONELY,
+        moduleName: 'M1',
+        moduleType: 'standard',
+    });
+} catch (error) {
+    staleGenRefused = String(error.message).includes('-32000');
+}
+check('diagnostics with a stale generation is rejected rather than served from memo', () => {
+    assert.ok(staleGenRefused, 'expected ProjectNotSeeded (-32000) for stale generation');
+});
+
 stop();
 process.exitCode = done();

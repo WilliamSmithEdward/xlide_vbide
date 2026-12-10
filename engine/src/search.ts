@@ -170,18 +170,27 @@ function matchModules(
             const end = start + found[0].length;
 
             // A pattern can match nothing at all (`x*`, `^`), and would match it at the same
-            // place for ever.
+            // place for ever. Advance by the full UTF-16 width of the next code point so a `/u`
+            // regex never stalls on a surrogate pair.
             if (found[0].length === 0) {
-                expression.lastIndex = end + 1;
+                const cp = text.codePointAt(end);
+                expression.lastIndex = end + (cp !== undefined && cp > 0xffff ? 2 : 1);
             }
 
             if (params.wholeWord) {
+                const matched = found[0];
+                const startsWord = matched.length > 0 && WORD_CHARACTER.test(matched[0]!);
+                const endsWord = matched.length > 0 && WORD_CHARACTER.test(matched[matched.length - 1]!);
                 const before = start > 0 ? text[start - 1] : undefined;
                 const after = end < text.length ? text[end] : undefined;
-                if ((before !== undefined && WORD_CHARACTER.test(before))
-                    || (after !== undefined && WORD_CHARACTER.test(after))) {
+                if ((startsWord && before !== undefined && WORD_CHARACTER.test(before))
+                    || (endsWord && after !== undefined && WORD_CHARACTER.test(after))) {
                     continue;
                 }
+            }
+
+            if (matches.length >= limit) {
+                return { matches, truncated: true };
             }
 
             const list = starts();
@@ -206,10 +215,6 @@ function matchModules(
                     ? {}
                     : { replacement: expandReplacement(params.replacement, found, regex) }),
             });
-
-            if (matches.length >= limit) {
-                return { matches, truncated: true };
-            }
         }
     }
 

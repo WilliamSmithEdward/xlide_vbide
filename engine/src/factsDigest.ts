@@ -59,7 +59,7 @@ function hashText(text: string, seedA = 0x811c9dc5, seedB = 0x9747b28c): string 
  * findings; the same check shifting the analysed module too reports the moved findings. The
  * analyzer's own reuse digest (`moduleSurfaceDigest`) keeps no positions either.
  */
-const POSITIONS = new Set(['nameSpan', 'fullSpan']);
+const POSITIONS = new Set(['nameSpan', 'fullSpan', 'doc']);
 
 /**
  * The options object as a string that actually reflects its contents.
@@ -76,11 +76,23 @@ const POSITIONS = new Set(['nameSpan', 'fullSpan']);
  * closed here because relying on a neighbouring field to notice is not a design.
  *
  * Maps and Sets become their entries. Order is insertion order, which is deterministic for the
- * same project, so equal contents still produce equal strings.
+ * same project, so equal contents still produce equal strings. Procedure-local variables and
+ * constants inside `children` arrays are stripped because no other module can observe them.
  */
 function describe(value: unknown): string {
     return JSON.stringify(value, (key, held: unknown) => {
         if (POSITIONS.has(key)) { return undefined; }
+        if (key === 'children' && Array.isArray(held)) {
+            return held.filter((child) => {
+                if (!child || typeof child !== 'object') { return true; }
+                const kind = (child as { kind?: unknown }).kind;
+                if (kind === 'localVariable') { return false; }
+                if (kind === 'constant' && (child as { containerName?: unknown }).containerName !== undefined) {
+                    return false;
+                }
+                return true;
+            });
+        }
         if (held instanceof Map) { return { '#map': [...held] }; }
         if (held instanceof Set) { return { '#set': [...held] }; }
         return held;
