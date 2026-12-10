@@ -53,6 +53,7 @@ export function semanticTokensFor(
             codeNames: ctx.codeNames,
             implicitMembers: ctx.implicitMembers,
             meType: ctx.meType,
+            meProjectType: ctx.designerClass ? ctx.meProjectType : undefined,
             // Declared locals paint their host members since xlide_vscode#33, and resolving
             // `Dim rng As Range` must let a PROJECT class named Range win over the host's.
             projectTypes: ctx.projectTypes,

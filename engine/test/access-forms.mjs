@@ -168,6 +168,47 @@ check('picking an object writes the first event of its interface, as the native 
 check('and not a UserForm, which an Access form is not', () =>
     assert.ok(!objects.some((one) => one.name === 'UserForm')));
 
+// Semantic tokens on Me.<Control>.<Method> inside an Access form resolve through meProjectType.
+const accessMethodSrc = FORM_CODE.replace('Me.Requery', 'Me.Requery\r\n    Me.Lines.AddItem "x"');
+const accessTokens = (await call('textDocument/semanticTokens', {
+    projectId: 'Read', moduleName: FORM, source: accessMethodSrc, moduleType: 'document',
+})).tokens;
+const addItemTokens = accessTokens.filter((token) => accessMethodSrc.slice(token.start, token.end) === 'AddItem');
+check('Access form semantic tokens paint Me.Lines.AddItem as a function via meProjectType', () =>
+    assert.ok(addItemTokens.some((token) => token.type === 'function'), JSON.stringify(addItemTokens)));
+
+// WithEvents against an Access host class uses the host model when the sweep has no Access table.
+const ACCESS_WATCHER = 'Option Explicit\r\nPrivate WithEvents frm As Access.Form\r\n';
+await call('project/open', {
+    projectId: 'AccessWithEvents', generation: 1, host: 'access',
+    modules: [{ moduleName: 'FormWatcher', source: ACCESS_WATCHER, type: 'class' }],
+});
+const accessWatcherObjects = (await call('textDocument/codeObjects', {
+    projectId: 'AccessWithEvents', moduleName: 'FormWatcher', moduleType: 'class',
+})).objects;
+check('Access class WithEvents Access.Form lists Access form events', () => {
+    const frmEvents = accessWatcherObjects.find((one) => one.name === 'frm')?.events.map((e) => e.name) ?? [];
+    assert.ok(frmEvents.includes('Load'), JSON.stringify(frmEvents));
+});
+
+// Controls with spaces in their names carry bracketed insertText for member completion.
+const SPACED_CODE = 'Option Explicit\r\nPublic Sub Probe()\r\n    Me.\r\nEnd Sub\r\n';
+await call('project/open', {
+    projectId: 'AccessSpaced', generation: 1, host: 'access',
+    modules: [{
+        moduleName: 'Form_Spaced', source: SPACED_CODE, type: 'document',
+        designerClass: 'Access.Form',
+        implicitMembers: [{ name: 'First Name', type: 'Access.TextBox' }],
+    }],
+});
+const spacedItems = (await call('textDocument/completion', {
+    projectId: 'AccessSpaced', moduleName: 'Form_Spaced', source: SPACED_CODE,
+    offset: SPACED_CODE.indexOf('Me.') + 3, moduleType: 'document',
+})).items;
+const firstNameItem = spacedItems.find((item) => item.label === 'First Name');
+check('member completion wraps non-identifier control names in brackets for insertText', () =>
+    assert.equal(firstNameItem?.insertText, '[First Name]', JSON.stringify(firstNameItem)));
+
 // ---- a bound form: the record source's fields are members too ---------------------------------
 await call('project/open', {
     projectId: 'Bound', generation: 1, host: 'access', filePath: BOUND_DATABASE,

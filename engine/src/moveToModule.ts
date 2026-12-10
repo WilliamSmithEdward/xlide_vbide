@@ -49,13 +49,13 @@ export function moveToModuleOffered(
             continue;
         }
 
-        const plan = moveToModuleFor(symbols, moduleName, source, offset, held.moduleName);
-        if (!plan.refused) {
+        const arriving = arrivingAt(symbols, moduleName, leaving.procedure, held.moduleName);
+        if (!('refused' in arriving)) {
             return null;
         }
 
         if (first === null) {
-            first = plan.refused;
+            first = arriving.refused;
         }
     }
 
@@ -96,38 +96,84 @@ export function moveToModuleFor(
 
     const from = starts[first - 1] as number;
     const to = last < starts.length ? (starts[last] as number) : source.length;
-    const text = source.slice(from, to).replace(/\s+$/, '');
 
     // Any blank line the procedure was separated by goes with it, so the module it leaves does not
-    // collect a gap for every move.
+    // collect a gap for every move. Check up to 4 chars so CRLF blank lines (\r\n\r\n) match.
     let cutFrom = from;
-    while (cutFrom >= 2 && /\r?\n\r?\n$/.test(source.slice(Math.max(0, cutFrom - 2), cutFrom))) {
-        cutFrom -= source.slice(0, cutFrom).endsWith('\r\n') ? 2 : 1;
+    while (cutFrom >= 2) {
+        const before = source.slice(Math.max(0, cutFrom - 4), cutFrom);
+        if (before.endsWith('\r\n\r\n') || before.endsWith('\n\r\n')) {
+            cutFrom -= 2;
+        } else if (before.endsWith('\n\n') || before.endsWith('\r\n\n')) {
+            cutFrom -= 1;
+        } else {
+            break;
+        }
     }
 
-    const without = source.slice(0, cutFrom) + source.slice(to);
-    const targetEol = targetSource.includes('\r\n') ? '\r\n' : eol;
-    const tail = targetSource.length === 0 || targetSource.endsWith(targetEol) ? '' : targetEol;
-    const withIt = `${targetSource}${tail}${targetEol}${text.split(/\r\n|\r|\n/).join(targetEol)}${targetEol}`;
+    const qualified = requalifiedHits(symbols, moduleName, source, procedure, targetName, targetSource);
+    const sourceKey = moduleName.toLowerCase();
+    const targetKey = targetName.toLowerCase();
+    const sourceOffsets = qualified.offsetsByModule.get(sourceKey) ?? [];
+    const targetOffsets = qualified.offsetsByModule.get(targetKey) ?? [];
+
+    let requalifiedCount = 0;
+
+    // Rewrite qualified calls to the moved procedure inside the remaining parts of the source
+    // module and inside the moved procedure itself, keeping offsets exact before slicing/joining.
+    const beforeCut = applyQualifierEdits(
+        source.slice(0, cutFrom),
+        sourceOffsets.filter((at) => at < cutFrom),
+        qualified.qualifierRe,
+        targetName,
+    );
+    const afterCut = applyQualifierEdits(
+        source.slice(to),
+        sourceOffsets.filter((at) => at >= to).map((at) => at - to),
+        qualified.qualifierRe,
+        targetName,
+    );
+    const movedSlice = applyQualifierEdits(
+        source.slice(from, to),
+        sourceOffsets.filter((at) => at >= from && at < to).map((at) => at - from),
+        qualified.qualifierRe,
+        targetName,
+    );
+    const editedTarget = applyQualifierEdits(
+        targetSource,
+        targetOffsets,
+        qualified.qualifierRe,
+        targetName,
+    );
+    requalifiedCount += beforeCut.count + afterCut.count + movedSlice.count + editedTarget.count;
+
+    const text = movedSlice.source.replace(/\s+$/, '');
+    const without = beforeCut.source + afterCut.source;
+    const targetEol = editedTarget.source.includes('\r\n') ? '\r\n' : eol;
+    const tail = editedTarget.source.length === 0 || editedTarget.source.endsWith(targetEol) ? '' : targetEol;
+    const withIt = `${editedTarget.source}${tail}${targetEol}${text.split(/\r\n|\r|\n/).join(targetEol)}${targetEol}`;
 
     const modules = [
         { module: moduleName, source: without },
         { module: targetName, source: withIt },
     ];
 
-    const qualified = requalified(symbols, moduleName, source, procedure, targetName, targetSource);
-    if (qualified.refused) {
-        return refuse(qualified.refused);
-    }
-
-    for (const one of qualified.modules) {
-        // The module being emptied may also carry a qualified call to what it is losing.
-        const already = modules.find((held) => held.module.toLowerCase() === one.module.toLowerCase());
-        if (already) {
+    for (const [key, offsets] of qualified.offsetsByModule) {
+        if (key === sourceKey || key === targetKey) {
             continue;
         }
 
-        modules.push(one);
+        const named = qualified.namesByKey.get(key) ?? key;
+        const heldText = symbols.byModule.get(key)?.source;
+        if (heldText === undefined) {
+            continue;
+        }
+
+        const edited = applyQualifierEdits(heldText, offsets, qualified.qualifierRe, targetName);
+        if (edited.count > 0) {
+            requalifiedCount += edited.count;
+            modules.push({ module: named, source: edited.source });
+        }
     }
 
     return {
@@ -135,7 +181,7 @@ export function moveToModuleFor(
         moved: procedure.name,
         from: moduleName,
         to: targetName,
-        requalified: qualified.count,
+        requalified: requalifiedCount,
     };
 }
 
@@ -196,6 +242,25 @@ function leavingFrom(
         const more = stranded.length > 4 ? `, and ${stranded.length - 4} more` : '';
         const elsewhere = targetName ? `'${targetName}'` : 'any other module';
         return { refused: `'${procedure.name}' uses ${names}${more}, which ${stranded.length === 1 ? 'is' : 'are'} Private to '${moduleName}' and would not be reachable from ${elsewhere}.` };
+    }
+
+    // A Private procedure that still has callers in this module cannot leave without breaking them.
+    if (procedure.modifiers.some((one) => /^private$/i.test(one ?? '')) && procedure.nameSpan) {
+        const starts = lineStarts(source);
+        const uses = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false);
+        const hasExternalCallerInModule = uses.some((use) => {
+            if (use.module.toLowerCase() !== moduleName.toLowerCase()) {
+                return false;
+            }
+            const at = (starts[use.line - 1] ?? 0) + use.column - 1;
+            return at < procedure.span.start || at >= procedure.span.end;
+        });
+        if (hasExternalCallerInModule) {
+            const elsewhere = targetName ? `'${targetName}'` : 'another module';
+            return {
+                refused: `'${procedure.name}' is Private to '${moduleName}' and is called elsewhere in '${moduleName}', so moving it to ${elsewhere} would break those callers.`,
+            };
+        }
     }
 
     return { module, procedure };
@@ -282,14 +347,24 @@ function privateNamesOf(module: ModuleNode, moving: ProcedureNode): Map<string, 
                 break;
 
             case 'Type':
-            case 'Enum':
                 if (/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
                     names.set(member.name.toLowerCase(), member.name);
                 }
                 break;
 
+            case 'Enum':
+                if (/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
+                    names.set(member.name.toLowerCase(), member.name);
+                    for (const item of (member as { members?: readonly { name?: string }[] }).members ?? []) {
+                        if (item.name) {
+                            names.set(item.name.toLowerCase(), item.name);
+                        }
+                    }
+                }
+                break;
+
             case 'Declare':
-                if (isPrivate((member as { modifiers?: string[] }).modifiers ?? [])) {
+                if (/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
                     names.set(member.name.toLowerCase(), member.name);
                 }
                 break;
@@ -354,29 +429,33 @@ function blanked(text: string): string {
 }
 
 /**
- * Call sites that name the OLD module, rewritten to name the new one.
- *
- * `Helpers.Recalc` is the only shape a move breaks, because it says where the procedure lives and
- * that is what changed. An unqualified call is untouched: VBA resolves it across the project and
- * goes on finding it.
+ * Call sites that name the OLD module, returned as UTF-16 offsets per lowercased module key so
+ * the caller can rewrite the source module, moved slice, target module and external callers
+ * without offset drift.
  */
-function requalified(
+function requalifiedHits(
     symbols: ProjectSymbols,
     moduleName: string,
     source: string,
     procedure: ProcedureNode,
     targetName: string,
     targetSource: string,
-): { modules: { module: string; source: string }[]; count: number; refused?: string } {
-    if (!procedure.nameSpan) {
-        return { modules: [], count: 0 };
-    }
-
-    const uses = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false);
-    const byModule = new Map<string, { line: number; column: number }[]>();
+): {
+    offsetsByModule: Map<string, number[]>;
+    namesByKey: Map<string, string>;
+    qualifierRe: RegExp;
+} {
     const escapedModule = moduleName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // Unicode-aware identifier boundary (matching VBA identifiers) compiled once outside the loops.
     const qualifierRe = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedModule}(\\s*\\.\\s*)$`, 'iu');
+    const offsetsByModule = new Map<string, number[]>();
+    const namesByKey = new Map<string, string>();
+
+    if (!procedure.nameSpan) {
+        return { offsetsByModule, namesByKey, qualifierRe };
+    }
+
+    const uses = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false);
     const startsByModule = new Map<string, number[]>();
 
     const textFor = (named: string): string | undefined => {
@@ -386,8 +465,7 @@ function requalified(
         return symbols.byModule.get(lower)?.source;
     };
 
-    const startsFor = (named: string, text: string): number[] => {
-        const key = named.toLowerCase();
+    const startsFor = (key: string, text: string): number[] => {
         let starts = startsByModule.get(key);
         if (starts === undefined) {
             starts = lineStarts(text);
@@ -402,48 +480,51 @@ function requalified(
             continue;
         }
 
-        const starts = startsFor(use.module, text);
+        const key = use.module.toLowerCase();
+        const starts = startsFor(key, text);
         const at = (starts[use.line - 1] as number) + use.column - 1;
-        const before = text.slice(Math.max(0, at - moduleName.length - 8), at);
+        const before = text.slice(Math.max(0, at - moduleName.length - 16), at);
         if (!qualifierRe.test(before)) {
             continue;
         }
 
-        const rows = byModule.get(use.module) ?? [];
-        rows.push({ line: use.line, column: use.column });
-        byModule.set(use.module, rows);
+        const offsets = offsetsByModule.get(key) ?? [];
+        offsets.push(at);
+        offsetsByModule.set(key, offsets);
+        if (!namesByKey.has(key)) {
+            namesByKey.set(key, use.module);
+        }
     }
 
-    const modules: { module: string; source: string }[] = [];
+    return { offsetsByModule, namesByKey, qualifierRe };
+}
+
+function applyQualifierEdits(
+    text: string,
+    offsets: readonly number[],
+    qualifierRe: RegExp,
+    targetName: string,
+): { source: string; count: number } {
+    if (offsets.length === 0) {
+        return { source: text, count: 0 };
+    }
+
+    const descending = [...new Set(offsets)].sort((a, b) => b - a);
+    let rewritten = text;
     let count = 0;
 
-    for (const [named, rows] of byModule) {
-        const text = textFor(named);
-        if (text === undefined) {
+    for (const at of descending) {
+        // Back from the name, over the dot and any space, to the module's own name.
+        const before = rewritten.slice(0, at);
+        const qualifier = qualifierRe.exec(before);
+        if (!qualifier) {
             continue;
         }
 
-        const starts = startsFor(named, text);
-        const edits = rows
-            .map((row) => (starts[row.line - 1] as number) + row.column - 1)
-            .sort((a, b) => b - a);
-
-        let rewritten = text;
-        for (const at of edits) {
-            // Back from the name, over the dot and any space, to the module's own name.
-            const before = rewritten.slice(0, at);
-            const qualifier = qualifierRe.exec(before);
-            if (!qualifier) {
-                continue;
-            }
-
-            const from = before.length - qualifier[0].length;
-            rewritten = rewritten.slice(0, from) + targetName + (qualifier[1] ?? '.') + rewritten.slice(at);
-            count += 1;
-        }
-
-        modules.push({ module: named, source: rewritten });
+        const from = before.length - qualifier[0].length;
+        rewritten = rewritten.slice(0, from) + targetName + (qualifier[1] ?? '.') + rewritten.slice(at);
+        count += 1;
     }
 
-    return { modules, count };
+    return { source: rewritten, count };
 }

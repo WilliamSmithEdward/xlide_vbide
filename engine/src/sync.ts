@@ -157,34 +157,60 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
             unsupportedDirectCreation?: boolean;
             rightTitle?: string;
         }[];
+        warnings?: string[];
     };
     if (!Array.isArray(rows.items)) {
         return plan;
     }
 
+    const promotedWarnings = new Set<string>();
+    const promotedModules = new Set<string>();
+    const items = rows.items.map((item) => {
+        const file = item.relativeName ?? '';
+        if (item.status !== 'skipping-import' || !/\.frm$/i.test(file)) {
+            return item;
+        }
+
+        const sidecar = `${file.slice(0, -'.frm'.length)}.frx`;
+        if (!existsSync(join(folder, sidecar))) {
+            return item;
+        }
+
+        if (item.warning) {
+            promotedWarnings.add(item.warning);
+        }
+        if (item.moduleName) {
+            promotedModules.add(item.moduleName.toLowerCase());
+        }
+
+        return {
+            ...item,
+            status: 'will-create',
+            checked: true,
+            warning: undefined,
+            detail: 'Will create',
+            unsupportedDirectCreation: false,
+            rightTitle: `File: ${item.moduleName ?? file} (will create)`,
+        };
+    });
+
+    const warnings = Array.isArray(rows.warnings) && (promotedWarnings.size > 0 || promotedModules.size > 0)
+        ? rows.warnings.filter((warning) => {
+            if (promotedWarnings.has(warning)) {
+                return false;
+            }
+            const colon = warning.indexOf(':');
+            if (colon > 0 && promotedModules.has(warning.slice(0, colon).trim().toLowerCase())) {
+                return false;
+            }
+            return true;
+        })
+        : rows.warnings;
+
     return {
         ...plan,
-        items: rows.items.map((item) => {
-            const file = item.relativeName ?? '';
-            if (item.status !== 'skipping-import' || !/\.frm$/i.test(file)) {
-                return item;
-            }
-
-            const sidecar = `${file.slice(0, -'.frm'.length)}.frx`;
-            if (!existsSync(join(folder, sidecar))) {
-                return item;
-            }
-
-            return {
-                ...item,
-                status: 'will-create',
-                checked: true,
-                warning: undefined,
-                detail: 'Will create',
-                unsupportedDirectCreation: false,
-                rightTitle: `File: ${item.moduleName ?? file} (will create)`,
-            };
-        }),
+        items,
+        ...(warnings !== undefined ? { warnings } : {}),
     } as ModuleSyncPlan;
 }
 

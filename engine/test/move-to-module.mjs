@@ -42,9 +42,11 @@ async function move(modules, procedureName, targetModule, { from = 'Source' } = 
     await call('project/open', { projectId, generation: 1, host: 'excel', modules: seeded });
 
     const source = seeded.find((one) => one.moduleName === from).source;
+    const declMatch = new RegExp(`\\b(?:Sub|Function|Property\\s+(?:Get|Let|Set))\\s+${procedureName}\\b`).exec(source);
+    const offset = declMatch ? declMatch.index + declMatch[0].length - procedureName.length : source.indexOf(procedureName);
     const answer = await call('workspace/moveToModule', {
         projectId, moduleName: from, source, moduleType: 'standard',
-        offset: source.indexOf(procedureName), targetModule,
+        offset, targetModule,
     });
 
     const byModule = new Map((answer.modules ?? []).map((one) => [one.module, one.source.split(CRLF)]));
@@ -203,6 +205,96 @@ for (const one of clean.modules) {
 }
 
 check('both modules report nothing afterwards', findings.length === 0, findings.join(', ') || '(none)');
+
+/* ---- regressions: same-module/target requalification, CRLF blank lines, Private guards ---------- */
+
+console.log('\nregressions:\n');
+
+const selfAndTargetQualified = await move({
+    Source: [
+        'Option Explicit',
+        '',
+        'Public Sub Keep()',
+        '    Source.Go 1',
+        'End Sub',
+        '',
+        'Public Sub Go(ByVal n As Long)',
+        '    If n > 0 Then Source.Go n - 1',
+        'End Sub',
+    ],
+    Target: [
+        'Option Explicit',
+        '',
+        'Public Sub Existing()',
+        '    Source.Go 2',
+        'End Sub',
+    ],
+}, 'Go', 'Target');
+
+check('qualified calls inside Source, moved Go, and Target are all rewritten',
+    !selfAndTargetQualified.refused
+    && selfAndTargetQualified.requalified === 3
+    && has(selfAndTargetQualified.byModule.get('Source'), 'Target.Go 1')
+    && !has(selfAndTargetQualified.byModule.get('Source'), 'Source.Go 1')
+    && has(selfAndTargetQualified.byModule.get('Target'), 'Target.Go 2')
+    && has(selfAndTargetQualified.byModule.get('Target'), 'If n > 0 Then Target.Go n - 1')
+    && !selfAndTargetQualified.modules.some((m) => m.source.includes('Source.Go')),
+    JSON.stringify({ requalified: selfAndTargetQualified.requalified, modules: selfAndTargetQualified.modules }));
+
+check('removing a CRLF-separated procedure does not leave a trailing blank line gap',
+    !(clean.modules.find((m) => m.module === 'Source')?.source ?? '').endsWith('\r\n\r\n'),
+    JSON.stringify(clean.modules.find((m) => m.module === 'Source')?.source));
+
+const privateDeclare = await move({
+    Source: [
+        'Option Explicit',
+        'Private Declare PtrSafe Sub ApiSleep Lib "kernel32" Alias "Sleep" (ByVal ms As Long)',
+        '',
+        'Public Sub Go()',
+        '    ApiSleep 1',
+        'End Sub',
+    ],
+    Target: ['Option Explicit'],
+}, 'Go', 'Target');
+check('refused: uses a Private Declare of the module it would leave',
+    /'ApiSleep'/.test(String(privateDeclare.refused)) && privateDeclare.modules.length === 0,
+    privateDeclare.refused);
+
+const privateEnumMember = await move({
+    Source: [
+        'Option Explicit',
+        'Private Enum Tone',
+        '    ToneBright = 1',
+        'End Enum',
+        '',
+        'Public Sub Go()',
+        '    Debug.Print ToneBright',
+        'End Sub',
+    ],
+    Target: ['Option Explicit'],
+}, 'Go', 'Target');
+check('refused: uses an enumerator of a Private Enum',
+    /'ToneBright'/.test(String(privateEnumMember.refused)) && privateEnumMember.modules.length === 0,
+    privateEnumMember.refused);
+
+const calledPrivateProc = await move({
+    Source: [
+        'Option Explicit',
+        '',
+        'Public Sub Caller()',
+        '    Secret',
+        'End Sub',
+        '',
+        'Private Sub Secret()',
+        '    Debug.Print 1',
+        'End Sub',
+    ],
+    Target: ['Option Explicit'],
+}, 'Secret', 'Target');
+check('refused: moving a Private procedure that still has callers in the source module',
+    /'Secret' is Private to 'Source' and is called elsewhere/.test(String(calledPrivateProc.refused))
+    && calledPrivateProc.modules.length === 0,
+    calledPrivateProc.refused);
 
 stop();
 done();

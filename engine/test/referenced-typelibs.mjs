@@ -141,6 +141,51 @@ try {
   })).items.map((item) => item.label);
   assert.ok(offered.includes('cdoSMTPServer'), `completion offers a module constant: ${offered.slice(0, 20).join(', ')}`);
 
+  // Return-type resolution: canonical casing, array returns, foreign qualifiers, and enum returns.
+  const CUSTOM = '{11111111-2222-3333-4444-555555555555}';
+  const customLib = {
+    name: 'CustomLib', guid: CUSTOM, types: [
+      { name: 'Root', kind: 'class', members: [
+        { name: 'GetItem', kind: 'Function', signature: 'Function GetItem() As item' },
+        { name: 'GetItems', kind: 'Function', signature: 'Function GetItems() As Item()' },
+        { name: 'GetHostRange', kind: 'Function', signature: 'Function GetHostRange() As Excel.Range' },
+        { name: 'GetMode', kind: 'Function', signature: 'Function GetMode() As Mode' },
+      ] },
+      { name: 'Item', kind: 'class', members: [
+        { name: 'ItemTag', kind: 'Property', signature: 'Property Get ItemTag() As String' },
+      ] },
+      { name: 'Range', kind: 'class', members: [
+        { name: 'CustomOnlyProp', kind: 'Property', signature: 'Property Get CustomOnlyProp() As Long' },
+      ] },
+      { name: 'Mode', kind: 'enum', members: [
+        { name: 'ModeFast', kind: 'Const', signature: 'Const ModeFast = 1' },
+      ] },
+    ],
+  };
+  const customSource = [
+    'Option Explicit',
+    'Public Sub Probe()',
+    '    Dim r As CustomLib.Root',
+    '    r.GetItem.',
+    'End Sub',
+  ].join('\r\n');
+  await call('project/open', {
+    projectId: 'custom-lib', generation: 1,
+    modules: [{ moduleName: 'Module1', source: customSource, type: 'standard' }],
+    referenceGuids: [CUSTOM], referenceLibraries: [customLib],
+  });
+  const lowerCaseReturn = await complete('custom-lib', customSource, 'r.GetItem.');
+  assert.ok(lowerCaseReturn.includes('ItemTag'), `lowercase return type should chain onto Item: ${lowerCaseReturn.join(', ')}`);
+
+  const arrayReturn = await complete('custom-lib', customSource.replace('r.GetItem.', 'r.GetItems().'), 'r.GetItems().');
+  assert.ok(!arrayReturn.includes('ItemTag'), `array return must not chain onto element class: ${arrayReturn.join(', ')}`);
+
+  const foreignReturn = await complete('custom-lib', customSource.replace('r.GetItem.', 'r.GetHostRange().'), 'r.GetHostRange().');
+  assert.ok(!foreignReturn.includes('CustomOnlyProp'), `foreign-qualified return must not hijack to CustomLib.Range: ${foreignReturn.join(', ')}`);
+
+  const enumReturn = await complete('custom-lib', customSource.replace('r.GetItem.', 'r.GetMode().'), 'r.GetMode().');
+  assert.ok(!enumReturn.includes('ModeFast'), `enum return must not chain as an object class: ${enumReturn.join(', ')}`);
+
   console.log('Referenced type-library completion and constants: passed');
 } finally {
   stop();

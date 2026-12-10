@@ -4,7 +4,11 @@
 // assembly, and the answer describes the identifier under the cursor - its declaration line, its
 // origin, and its documentation when any is known.
 
-import { resolveHover } from '../../../xlide_vscode/src/analyzer';
+import {
+    resolveHover,
+    type HoverContext,
+    type MemberCompletionContext,
+} from '../../../xlide_vscode/src/analyzer';
 import { assembleContext } from './moduleContext';
 import type { HoverParams, HoverPayload, ModulePayload } from './protocol';
 
@@ -14,7 +18,7 @@ export function hoverFor(
 ): HoverPayload | null {
     const ctx = assembleContext(seeded, params);
 
-    const info = resolveHover(params.source, params.offset, {
+    const hoverCtx: HoverContext & Pick<MemberCompletionContext, 'projectSymbols'> = {
         codeNames: ctx.codeNames,
         meType: ctx.meType,
         meProjectType: ctx.meProjectType,
@@ -24,11 +28,13 @@ export function hoverFor(
         // hovering a member answers the MSForms signature (xlide_vscode#19).
         implicitMembers: ctx.implicitMembers,
         projectClassMembers: ctx.projectClassMembers,
+        projectSymbols: ctx.projectSymbols,
         projectTypes: ctx.projectTypes,
         projectProcedures: ctx.projectProcedures,
         // The host this engine runs in, when it is not Excel (the resolvers' default).
         model: ctx.hostModel,
-    });
+    };
+    const info = resolveHover(params.source, params.offset, hoverCtx);
 
     if (!info) {
         return null;

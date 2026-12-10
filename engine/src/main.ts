@@ -40,32 +40,57 @@ function serve(socket: net.Socket, onShutdown: () => void): void {
     // through the pipe intact (2026-08-07). Fixed anyway: the correctness of this loop should
     // not rest on an escaping default in another language on the far side of the pipe.
     const decoder = new StringDecoder('utf8');
-    let buffer = '';
+    let pending: string[] = [];
+    let inFlight = 0;
+    let shutdownDone = false;
 
-    socket.on('data', (chunk) => {
-        buffer += decoder.write(chunk);
-
-        // One message per line. Advance a cursor and slice once after the loop to avoid O(N^2)
-        // repeated buffer copies when a burst of requests arrives in one chunk.
-        let start = 0;
-        let newline = buffer.indexOf('\n', start);
-        while (newline >= 0) {
-            const line = buffer.slice(start, newline).trim();
-            start = newline + 1;
-            newline = buffer.indexOf('\n', start);
-
-            if (line.length > 0) {
-                handleLine(socket, dispatcher, line);
-            }
-        }
-        if (start > 0) {
-            buffer = buffer.slice(start);
-        }
-
-        if (dispatcher.shuttingDown) {
+    const maybeFinishShutdown = (): void => {
+        if (!shutdownDone && dispatcher.shuttingDown && inFlight === 0) {
+            shutdownDone = true;
             socket.end();
             onShutdown();
         }
+    };
+
+    socket.on('data', (chunk) => {
+        const text = decoder.write(chunk);
+        if (text.length === 0) {
+            return;
+        }
+
+        // Accumulate chunks that carry no newline in an array instead of growing a single string
+        // and re-scanning from 0 on every chunk, avoiding O(N^2) copies on large payloads.
+        if (!text.includes('\n')) {
+            pending.push(text);
+            return;
+        }
+
+        const joined = pending.length > 0 ? pending.join('') + text : text;
+        pending = [];
+
+        // One message per line. Advance a cursor and keep any trailing fragment for the next chunk.
+        let start = 0;
+        let newline = joined.indexOf('\n', start);
+        while (newline >= 0) {
+            const line = joined.slice(start, newline).trim();
+            start = newline + 1;
+            newline = joined.indexOf('\n', start);
+
+            if (line.length > 0) {
+                const tracked = handleLine(socket, dispatcher, line, () => {
+                    inFlight -= 1;
+                    maybeFinishShutdown();
+                });
+                if (tracked) {
+                    inFlight += 1;
+                }
+            }
+        }
+        if (start < joined.length) {
+            pending.push(joined.slice(start));
+        }
+
+        maybeFinishShutdown();
     });
 
     socket.on('error', () => {
@@ -74,19 +99,35 @@ function serve(socket: net.Socket, onShutdown: () => void): void {
     });
 }
 
-function handleLine(socket: net.Socket, dispatcher: Dispatcher, line: string): void {
-    let request: JsonRpcRequest;
+function handleLine(
+    socket: net.Socket,
+    dispatcher: Dispatcher,
+    line: string,
+    onAsyncSettled: () => void,
+): boolean {
+    let parsed: unknown;
 
     try {
-        request = JSON.parse(line) as JsonRpcRequest;
+        parsed = JSON.parse(line);
     } catch {
         respond(socket, {
             jsonrpc: '2.0',
             id: 0,
             error: { code: ErrorCode.ParseError, message: 'The message was not valid JSON.' },
         });
-        return;
+        return false;
     }
+
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        respond(socket, {
+            jsonrpc: '2.0',
+            id: 0,
+            error: { code: ErrorCode.InvalidRequest, message: 'The message must be a JSON object.' },
+        });
+        return false;
+    }
+
+    const request = parsed as JsonRpcRequest;
 
     if (typeof request.method !== 'string') {
         if (request.id !== undefined) {
@@ -96,7 +137,7 @@ function handleLine(socket: net.Socket, dispatcher: Dispatcher, line: string): v
                 error: { code: ErrorCode.InvalidRequest, message: 'The message named no method.' },
             });
         }
-        return;
+        return false;
     }
 
     // One shape for a failure, whether it was thrown or rejected.
@@ -123,7 +164,7 @@ function handleLine(socket: net.Socket, dispatcher: Dispatcher, line: string): v
 
         // A message with no id is a notification and is deliberately not answered.
         if (request.id === undefined) {
-            return;
+            return false;
         }
 
         // AN ANSWER THAT IS NOT READY YET.
@@ -141,13 +182,16 @@ function handleLine(socket: net.Socket, dispatcher: Dispatcher, line: string): v
             const id = request.id;
             void Promise.resolve(result).then(
                 (settled) => respond(socket, { jsonrpc: '2.0', id, result: settled }),
-                fail);
-            return;
+                fail,
+            ).finally(onAsyncSettled);
+            return true;
         }
 
         respond(socket, { jsonrpc: '2.0', id: request.id, result });
+        return false;
     } catch (error) {
         fail(error);
+        return false;
     }
 }
 

@@ -171,6 +171,17 @@ console.log("\nthe referenced project changes:\n");
   });
   const gone = (await call("textDocument/diagnostics", common)).diagnostics.filter((one) => one.severity === "error");
   check("and is not again once the library loses it", gone.some((one) => /LibNew/.test(one.message)), said(gone));
+
+  // Closed and reopened at generation 1 with LibNew present: cache token must not collide with
+  // the earlier generation 1 snapshot.
+  await call("project/close", { projectId: libraryId });
+  await call("project/open", {
+    projectId: libraryId, generation: 1,
+    modules: [...LIBRARY, { moduleName: "LibMore", type: "standard", source: ["Option Explicit", "Public Function LibNew() As Long", "    LibNew = 7", "End Function"].join(CRLF) }],
+    referenceNames: ["VBA", "Excel", "stdole", "Office"], projectName: "LibProject",
+  });
+  const reopened = (await call("textDocument/diagnostics", common)).diagnostics.filter((one) => one.severity === "error");
+  check("and invalidates cached findings when reopened at generation 1 with different modules", reopened.length === 0, said(reopened));
 }
 
 stop();

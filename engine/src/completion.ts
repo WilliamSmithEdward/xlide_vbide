@@ -43,6 +43,7 @@ export function completionsFor(
         meType: ctx.meType,
         meProjectType: ctx.meProjectType,
         projectClassMembers: ctx.projectClassMembers,
+        projectSymbols: ctx.projectSymbols,
         // A form's controls, so `RegionPick.` answers with the ComboBox's members rather than
         // nothing (xlide_vscode#17); the host supplied them with the seed.
         implicitMembers: ctx.implicitMembers,
@@ -63,6 +64,7 @@ export function completionsFor(
 
     const identifiers = resolveIdentifierCompletions(params.source, params.offset, {
         codeNames: ctx.codeNameList,
+        codeNameTypes: ctx.codeNames,
         moduleName: ctx.current.name,
         moduleKind: ctx.moduleKind,
         projectMemberSurfaces: ctx.projectClassMembers,
@@ -84,11 +86,14 @@ function typeItem(type: TypeCompletion): CompletionItemPayload {
 }
 
 function memberItem(member: MemberCompletion): CompletionItemPayload {
+    const needsBrackets = !/^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(member.name)
+        && !(member.name.startsWith('[') && member.name.endsWith(']'));
     return {
         label: member.name,
         kind: member.kind,
         detail: member.signature ?? (member.returns ? `${member.owner}.${member.name} As ${member.returns}` : member.owner),
         documentation: member.documentation,
+        ...(needsBrackets ? { insertText: `[${member.name}]` } : {}),
     };
 }
 

@@ -147,16 +147,16 @@ export function analyzerKnowledge(): KnowledgeAnalyzerResult {
  * `Document` finds `Word.Document` in Word without this file knowing any host's prefix.
  */
 function resolveType(model: HostObjectModel, name: string): [string, HostType] | undefined {
-    const aliased = model.aliases[name.toLowerCase()];
+    const wanted = name.toLowerCase();
+    const aliased = Object.hasOwn(model.aliases, wanted) ? model.aliases[wanted] : undefined;
     for (const candidate of [aliased, name]) {
-        if (candidate !== undefined && candidate in model.types) {
+        if (candidate !== undefined && Object.hasOwn(model.types, candidate)) {
             return [candidate, model.types[candidate]!];
         }
     }
 
-    const wanted = name.toLowerCase();
     for (const [qualified, held] of Object.entries(model.types)) {
-        if (held.displayName.toLowerCase() === wanted) {
+        if (qualified.toLowerCase() === wanted || held.displayName.toLowerCase() === wanted) {
             return [qualified, held];
         }
     }

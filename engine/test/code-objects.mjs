@@ -133,5 +133,21 @@ check('a control has only the extender events the VBE accepts, and a page is no 
 const standard = await objectsOf('Standard', 'standard');
 check('a standard module lists nothing beyond (General)', () => assert.deepEqual(standard, []));
 
+// A library-qualified WithEvents type must not be shadowed by a project module of the same bare name.
+await call('project/open', {
+    projectId: 'ShadowedApp',
+    generation: 1,
+    modules: [
+        { moduleName: 'Application', source: 'Option Explicit\r\nPublic Sub Helper()\r\nEnd Sub\r\n', type: 'standard' },
+        { moduleName: 'HostWatcher', source: 'Option Explicit\r\nPrivate WithEvents xlApp As Excel.Application\r\n', type: 'class' },
+    ],
+});
+const shadowed = (await call('textDocument/codeObjects', {
+    projectId: 'ShadowedApp', moduleName: 'HostWatcher', moduleType: 'class',
+})).objects;
+check('qualified WithEvents Excel.Application is not shadowed by a standard module named Application', () => {
+    assert.ok(eventsOf(shadowed, 'xlApp').includes('WorkbookOpen'), JSON.stringify(shadowed));
+});
+
 stop();
 process.exit(done());
