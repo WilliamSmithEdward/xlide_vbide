@@ -10,7 +10,7 @@ namespace Xlide.Vbe.Core.Vba;
 /// </summary>
 internal static class DeclarationSyntax
 {
-    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
 
     /// <summary>A Sub, Function or Property leg, with its name in <c>name</c>.</summary>
     public static readonly Regex ProcedureHeader = new(
@@ -47,7 +47,7 @@ internal static class DeclarationSyntax
     /// True when the code portion of <paramref name="line"/> (outside string literals and
     /// trailing comments) ends with a VBA line continuation (<c> _</c>, MS-VBAL 3.2.2).
     /// </summary>
-    private static bool HasLineContinuation(string line)
+    public static bool HasLineContinuation(string line)
     {
         var inString = false;
         var codeEnd = line.Length;

@@ -297,6 +297,17 @@ internal static class Program
         // Windows' list forever with nothing left to remove.
         var removed = !Directory.Exists(target) || TryDeleteDirectory(target);
 
+        // The installed-apps entry and retained data/uninstaller stay if the program folder could
+        // not be removed. Removing the data folder before checking this would destroy settings,
+        // snippets, and the retained uninstaller referenced by Settings while files remain behind.
+        if (!removed)
+        {
+            Console.Error.WriteLine();
+            Console.Error.WriteLine($"Files remain under {target}, so {ProductIdentity.FriendlyName} is still listed in Settings.");
+            Console.Error.WriteLine("Close anything using them and run the uninstall again.");
+            return 4;
+        }
+
         // Logs and the browser surface's cache are ours, not the user's work. Their VBA lives in
         // their workbooks and is never touched by any of this, so removing the data folder leaves
         // the machine as it was before installation.
@@ -311,17 +322,6 @@ internal static class Program
             // The retained uninstaller goes even when the logs stay. Keeping data means keeping
             // what is worth reading, not a copy of the installer for a product that is gone.
             TryDeleteFile(Path.Combine(data, UninstallerFileName));
-        }
-
-        // The installed-apps entry goes LAST, and only if the files really went. An entry removed
-        // ahead of a failed deletion leaves a product that is installed, loaded by the editor, and
-        // impossible to remove through Windows, which is a worse state than not having tried.
-        if (!removed)
-        {
-            Console.Error.WriteLine();
-            Console.Error.WriteLine($"Files remain under {target}, so {ProductIdentity.FriendlyName} is still listed in Settings.");
-            Console.Error.WriteLine("Close anything using them and run the uninstall again.");
-            return 4;
         }
 
         DeleteKeyIfPresent(UninstallKey);
@@ -834,18 +834,15 @@ internal static class Program
                 continue;
             }
 
-            try
-            {
-                File.Delete(file);
-                removed++;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            if (!TryDeleteWithRetry(file, out var deleteError))
             {
                 // Refusing here beats installing over the top of it. A half-replaced folder is an
                 // installation nobody can reason about, including us when it is reported.
                 throw new InvalidOperationException(
-                    $"{file} is in use and could not be replaced. Close whatever is using it and run this again.", ex);
+                    $"{file} is in use and could not be replaced. Close whatever is using it and run this again.", deleteError);
             }
+
+            removed++;
         }
 
         foreach (var directory in Directory
@@ -868,6 +865,29 @@ internal static class Program
         if (removed > 0)
         {
             Report(silent, $"  cleared {removed} file(s) from the previous installation");
+        }
+    }
+
+    private static bool TryDeleteWithRetry(string path, out Exception? error)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                error = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 20)
+                {
+                    error = ex;
+                    return false;
+                }
+
+                Thread.Sleep(200);
+            }
         }
     }
 

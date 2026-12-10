@@ -49,6 +49,48 @@ public sealed class UserStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void ConcurrentRuleOverridesStartingFromNullOrClearingToNullMergeWithoutClobbering()
+    {
+        var excel = new UserStateStore(_temporary);
+        var word = new UserStateStore(_temporary);
+        var initial = ProductSettings.Default;
+
+        excel.ApplyChanges(
+            UserStateStore.SettingsFile,
+            initial.ToJson(),
+            (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-a"] = "off" } }).Normalized().ToJson());
+        word.ApplyChanges(
+            UserStateStore.SettingsFile,
+            initial.ToJson(),
+            (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-b"] = "warning" } }).Normalized().ToJson());
+
+        var merged = ProductSettings.Parse(excel.Read(UserStateStore.SettingsFile));
+        Assert.NotNull(merged.AnalysisRuleSeverityOverrides);
+        Assert.Equal("off", merged.AnalysisRuleSeverityOverrides!["rule-a"]);
+        Assert.Equal("warning", merged.AnalysisRuleSeverityOverrides!["rule-b"]);
+
+        // Now Excel clears rule-a (its stale snapshot had only rule-a -> after serializes as null),
+        // while Word's rule-b must survive.
+        var staleWithA = (initial with { AnalysisRuleSeverityOverrides = new Dictionary<string, string> { ["rule-a"] = "off" } }).Normalized();
+        excel.ApplyChanges(
+            UserStateStore.SettingsFile,
+            staleWithA.ToJson(),
+            (staleWithA with { AnalysisRuleSeverityOverrides = null }).Normalized().ToJson());
+
+        var afterClearA = ProductSettings.Parse(excel.Read(UserStateStore.SettingsFile));
+        Assert.NotNull(afterClearA.AnalysisRuleSeverityOverrides);
+        Assert.False(afterClearA.AnalysisRuleSeverityOverrides!.ContainsKey("rule-a"));
+        Assert.Equal("warning", afterClearA.AnalysisRuleSeverityOverrides!["rule-b"]);
+
+        // Clearing the final remaining override collapses back to null.
+        word.ApplyChanges(
+            UserStateStore.SettingsFile,
+            afterClearA.ToJson(),
+            (afterClearA with { AnalysisRuleSeverityOverrides = null }).Normalized().ToJson());
+        Assert.Null(ProductSettings.Parse(word.Read(UserStateStore.SettingsFile)).AnalysisRuleSeverityOverrides);
+    }
+
+    [Fact]
     public async Task ConcurrentHostsKeepEachOthersUiValues()
     {
         await Task.WhenAll(Enumerable.Range(0, 20).Select(index => Task.Run(() =>

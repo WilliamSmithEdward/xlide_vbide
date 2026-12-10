@@ -74,6 +74,20 @@ public sealed class GitLocatorTests
     }
 
     [Fact]
+    public void ModernUcrt64AndArm64InstallsResolveToTheirRealBinaries()
+    {
+        var ucrt = GitLocator.RealBinary(
+            @"C:\Program Files\Git\cmd\git.exe",
+            (path) => path is @"C:\Program Files\Git\ucrt64\bin\git.exe" or @"C:\Program Files\Git\mingw64\bin\git.exe");
+        Assert.Equal(@"C:\Program Files\Git\ucrt64\bin\git.exe", ucrt);
+
+        var arm = GitLocator.RealBinary(
+            @"C:\Program Files\Git\cmd\git.exe",
+            (path) => path == @"C:\Program Files\Git\clangarm64\bin\git.exe");
+        Assert.Equal(@"C:\Program Files\Git\clangarm64\bin\git.exe", arm);
+    }
+
+    [Fact]
     public void AGitThatIsNotALauncherIsUsedAsFound()
     {
         // A git.exe under some other folder name, and the real binary itself when it is what

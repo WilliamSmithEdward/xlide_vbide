@@ -43,8 +43,19 @@ public static class CodePaneCaption
     /// though it carries the same window class. Only the cases we can recognise are listed; an
     /// unrecognised caption is not evidence either way.
     /// </summary>
-    public static bool IsKnownNonCodePane(string? caption) =>
-        caption is not null && caption.Trim().Equals("Immediate", StringComparison.OrdinalIgnoreCase);
+    public static bool IsKnownNonCodePane(string? caption)
+    {
+        if (string.IsNullOrWhiteSpace(caption))
+        {
+            return false;
+        }
+
+        var trimmed = caption.Trim();
+        return trimmed.Equals("Immediate", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Locals", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Watches", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("Object Browser", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Chooses which of the components known to have a pane open corresponds to a caption.
@@ -56,7 +67,7 @@ public static class CodePaneCaption
     {
         ArgumentNullException.ThrowIfNull(openComponents);
 
-        if (string.IsNullOrWhiteSpace(caption) || openComponents.Count == 0)
+        if (string.IsNullOrWhiteSpace(caption) || openComponents.Count == 0 || IsKnownNonCodePane(caption))
         {
             return null;
         }
@@ -79,9 +90,16 @@ public static class CodePaneCaption
         }
 
         // The suffix was not recognised, so fall back to the component name appearing at the start
-        // of the caption, bounded by end-of-string, whitespace, or '('. Longest first, so a
-        // component named "Sheet1" cannot claim a caption that belongs to "Sheet10".
+        // of the caption followed by a parenthesized suffix like "(Code-Fenster)". Requiring the
+        // parenthesized suffix prevents modules named Locals, Watches, Object, or Project from
+        // matching docked VBE tool panes whose captions have no "(...)" code-pane suffix. Longest
+        // first, so a component named "Sheet1" cannot claim a caption belonging to "Sheet10".
         var trimmed = caption.Trim();
+        if (!trimmed.EndsWith(')'))
+        {
+            return null;
+        }
+
         string? best = null;
 
         foreach (var component in openComponents)
@@ -91,9 +109,8 @@ public static class CodePaneCaption
                 continue;
             }
 
-            if (trimmed.Length > component.Length
-                && !char.IsWhiteSpace(trimmed[component.Length])
-                && trimmed[component.Length] != '(')
+            var suffix = trimmed.AsSpan(component.Length).TrimStart();
+            if (suffix.Length < 3 || suffix[0] != '(' || suffix[^1] != ')')
             {
                 continue;
             }

@@ -127,4 +127,62 @@ public class BreakpointLineTests
         Assert.True(Breakpoints.CanCarry(lines, 3));
         Assert.True(Breakpoints.CanCarry(lines, 5));
     }
+
+    [Fact]
+    public void ContinuationsDirectivesDeclarationsElseCaseAndBareLabelsAreRejected()
+    {
+        string[] lines =
+        [
+            /*  1 */ "DefInt A-Z",
+            /*  2 */ "Implements IComparable",
+            /*  3 */ "Event Changed()",
+            /*  4 */ "#Const DEBUG_MODE = 1",
+            /*  5 */ "Public Sub Work( _",
+            /*  6 */ "    ByVal x As Long)",
+            /*  7 */ "    #If DEBUG_MODE Then",
+            /*  8 */ "        x = 1 + _",
+            /*  9 */ "            2 + _ ' trailing comment",
+            /* 10 */ "            3",
+            /* 11 */ "    #ElseIf VBA7 Then",
+            /* 12 */ "        ' comment ending with _",
+            /* 13 */ "        x = \"string ending with _\"",
+            /* 14 */ "        Default = 1",
+            /* 15 */ "    #Else",
+            /* 16 */ "        Events = 2",
+            /* 17 */ "    #End If",
+            /* 18 */ "    If x > 0 Then",
+            /* 19 */ "        x = 1",
+            /* 20 */ "    ElseIf x < 0 Then",
+            /* 21 */ "        x = -1",
+            /* 22 */ "    Else",
+            /* 23 */ "        x = 0",
+            /* 24 */ "    End If",
+            /* 25 */ "    Select Case x",
+            /* 26 */ "        Case \"a:b\"",
+            /* 27 */ "            x = 1",
+            /* 28 */ "        Case 1: x = 2",
+            /* 29 */ "        Case Else",
+            /* 30 */ "            x = 3",
+            /* 31 */ "    End Select",
+            /* 32 */ "ErrHandler:",
+            /* 33 */ "Done: ' nothing executable",
+            /* 34 */ "100:",
+            /* 35 */ "Retry: x = 4",
+            /* 36 */ "    Else: x = 5",
+            /* 37 */ "End Sub",
+        ];
+
+        int[] rejected = [1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 15, 17, 22, 26, 29, 32, 33, 34];
+        int[] allowed = [5, 8, 13, 14, 16, 18, 19, 20, 21, 23, 24, 25, 27, 28, 30, 31, 35, 36, 37];
+
+        foreach (var line in rejected)
+        {
+            Assert.False(Breakpoints.CanCarry(lines, line), $"Line {line} (\"{lines[line - 1].Trim()}\") should not carry a breakpoint.");
+        }
+
+        foreach (var line in allowed)
+        {
+            Assert.True(Breakpoints.CanCarry(lines, line), $"Line {line} (\"{lines[line - 1].Trim()}\") should carry a breakpoint.");
+        }
+    }
 }

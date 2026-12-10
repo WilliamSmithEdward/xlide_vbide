@@ -385,11 +385,54 @@ public readonly record struct LineDiff(
             return null;
         }
 
+        // Pure whole-line append or delete at EOF: keep the untouched last line outside the window
+        // so breakpoints on it survive and break-mode edits do not touch a preceding End Sub.
+        if (head == baseline.Length && TryNewlineStep(text, head, baseline, out var afterAppendBreak))
+        {
+            var appended = LinesIn(text, afterAppendBreak, text.Length);
+            if (appended > largestWindow)
+            {
+                return null;
+            }
+
+            return new LineDiff(
+                LineChange.Window,
+                NewlinesIn(text, 0, afterAppendBreak) + 1,
+                0,
+                appended,
+                Crlf(text[afterAppendBreak..], separated: false),
+                string.Empty,
+                CountLines(text));
+        }
+
+        if (head == text.Length && TryNewlineStep(baseline, head, text, out var afterDeleteBreak))
+        {
+            var deleted = LinesIn(baseline, afterDeleteBreak, baseline.Length);
+            if (deleted > largestWindow)
+            {
+                return null;
+            }
+
+            return new LineDiff(
+                LineChange.Window,
+                NewlinesIn(baseline, 0, afterDeleteBreak) + 1,
+                deleted,
+                0,
+                string.Empty,
+                Crlf(baseline[afterDeleteBreak..], separated: false),
+                CountLines(text));
+        }
+
+        // Back off the shared prefix to a whole-line boundary BEFORE scanning the shared tail.
+        // Shared leading indentation on the differing line must stay available to the tail scan,
+        // otherwise the tail stops short and swallows the unchanged line below into the window.
+        var start = LineStartAt(baseline, head);
+
         // The shared tail, by binary search over vectorised comparisons: "the last k characters
         // match" is true for every k below the answer and false above it, so this costs a
         // handful of passes rather than a step per character.
         var lo = 0;
-        var hi = Math.Min(baseline.Length, text.Length) - head;
+        var hi = Math.Min(baseline.Length, text.Length) - start;
         while (lo < hi)
         {
             var mid = lo + ((hi - lo + 1) / 2);
@@ -404,34 +447,34 @@ public readonly record struct LineDiff(
         }
 
         var tail = lo;
-        if (tail > 0)
+        var oldTail = baseline.Length - tail;
+        var newTail = text.Length - tail;
+        if (tail > 0
+            && baseline[oldTail] == '\n' && text[newTail] == '\n'
+            && (oldTail > 0 && baseline[oldTail - 1] == '\r')
+                != (newTail > 0 && text[newTail - 1] == '\r'))
         {
-            var oldBeforeTail = baseline.Length - tail;
-            var newBeforeTail = text.Length - tail;
-            if (baseline[oldBeforeTail] == '\n' && text[newBeforeTail] == '\n'
-                && (oldBeforeTail > 0 && baseline[oldBeforeTail - 1] == '\r')
-                    != (newBeforeTail > 0 && text[newBeforeTail - 1] == '\r'))
-            {
-                return null;
-            }
+            return null;
         }
 
-        // Back off to whole lines. Everything before the head is shared, so the line it lands in
-        // starts the same distance back in both - the shorter of the two, when one of them began
-        // at the very start.
-        var oldStart = LineStartAt(baseline, head);
-        var newStart = LineStartAt(text, head);
-        var shared = Math.Min(head - oldStart, head - newStart);
-        oldStart = head - shared;
-        newStart = head - shared;
+        // Advance to the next line boundary only when the shared tail starts mid-line on either
+        // side. When both sides already land on a line start, that line is completely unchanged
+        // and stays outside the window.
+        int oldEnd;
+        int newEnd;
+        if (tail > 0 && IsLineStart(baseline, oldTail) && IsLineStart(text, newTail))
+        {
+            oldEnd = oldTail;
+            newEnd = newTail;
+        }
+        else
+        {
+            oldEnd = Math.Max(start, LineEndAt(baseline, oldTail));
+            newEnd = Math.Max(start, LineEndAt(text, newTail));
+        }
 
-        // And forward to the line boundary the shared tail begins on: a tail that starts inside a
-        // line leaves that line partly changed, so the whole of it belongs to the window.
-        var oldEnd = Math.Max(oldStart, LineEndAt(baseline, baseline.Length - tail));
-        var newEnd = Math.Max(newStart, LineEndAt(text, text.Length - tail));
-
-        var removing = LinesIn(baseline, oldStart, oldEnd);
-        var inserting = LinesIn(text, newStart, newEnd);
+        var removing = LinesIn(baseline, start, oldEnd);
+        var inserting = LinesIn(text, start, newEnd);
         if (removing > largestWindow || inserting > largestWindow)
         {
             return null;
@@ -440,12 +483,35 @@ public readonly record struct LineDiff(
         var separated = newEnd < text.Length;
         return new LineDiff(
             LineChange.Window,
-            NewlinesIn(text, 0, newStart) + 1,
+            NewlinesIn(text, 0, start) + 1,
             removing,
             inserting,
-            inserting == 0 ? string.Empty : Crlf(text[newStart..newEnd], separated),
-            removing == 0 ? string.Empty : Crlf(baseline[oldStart..oldEnd], oldEnd < baseline.Length),
+            inserting == 0 ? string.Empty : Crlf(text[start..newEnd], separated),
+            removing == 0 ? string.Empty : Crlf(baseline[start..oldEnd], oldEnd < baseline.Length),
             CountLines(text));
+    }
+
+    private static bool IsLineStart(string text, int at) => at == 0 || text[at - 1] == '\n';
+
+    private static bool TryNewlineStep(string longer, int at, string shorter, out int next)
+    {
+        if (at < longer.Length)
+        {
+            if (longer[at] == '\r' && at + 1 < longer.Length && longer[at + 1] == '\n')
+            {
+                next = at + 2;
+                return true;
+            }
+
+            if (longer[at] == '\n' && (at == 0 || shorter[at - 1] != '\r'))
+            {
+                next = at + 1;
+                return true;
+            }
+        }
+
+        next = 0;
+        return false;
     }
 
     /// <summary>Where the line containing an offset begins.</summary>

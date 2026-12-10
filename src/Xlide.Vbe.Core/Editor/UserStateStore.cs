@@ -23,13 +23,29 @@ public sealed class UserStateStore
         ? Path.Combine(Root, document)
         : throw new ArgumentException("Unknown preference document.", nameof(document));
 
+    private static readonly JsonDocument EmptyObjectDocument = JsonDocument.Parse("{}");
+
     public string Read(string document)
     {
         var path = PathFor(document);
-        if (!File.Exists(path)) return "{}";
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(file);
-        return reader.ReadToEnd();
+        var until = Environment.TickCount64 + 500;
+        while (true)
+        {
+            try
+            {
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(file);
+                return reader.ReadToEnd();
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return "{}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && Environment.TickCount64 < until)
+            {
+                Thread.Sleep(10);
+            }
+        }
     }
 
     public string? ReadValue(string document, string key)
@@ -90,14 +106,37 @@ public sealed class UserStateStore
         try
         {
             File.WriteAllText(temporary, json, new UTF8Encoding(false));
-            File.Move(temporary, path, overwrite: true);
+            MoveWithRetry(temporary, path);
         }
         finally
         {
-            if (File.Exists(temporary)) File.Delete(temporary);
+            try
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
         }
 
         return json;
+    }
+
+    private static void MoveWithRetry(string temporary, string path)
+    {
+        var until = Environment.TickCount64 + 500;
+        while (true)
+        {
+            try
+            {
+                File.Move(temporary, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && Environment.TickCount64 < until)
+            {
+                Thread.Sleep(10);
+            }
+        }
     }
 
     private static FileStream Acquire(string path)
@@ -106,11 +145,11 @@ public sealed class UserStateStore
         while (true)
         {
             try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) when (Environment.TickCount64 < until) { Thread.Sleep(10); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && Environment.TickCount64 < until) { Thread.Sleep(10); }
         }
     }
 
-    private static void Merge(Utf8JsonWriter writer, JsonElement current, JsonElement before, JsonElement after)
+    private static void Merge(Utf8JsonWriter writer, JsonElement current, JsonElement before, JsonElement after, bool emptyAsNull = false)
     {
         if (current.ValueKind != JsonValueKind.Object || before.ValueKind != JsonValueKind.Object
             || after.ValueKind != JsonValueKind.Object)
@@ -127,17 +166,51 @@ public sealed class UserStateStore
                 values[property.Name] = property.Value;
         }
 
+        if (emptyAsNull && values.Count == 0)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+
+        var empty = EmptyObjectDocument.RootElement;
         writer.WriteStartObject();
         foreach (var (name, value) in values)
         {
             writer.WritePropertyName(name);
-            // Merge nested maps too: sync settings have one row per project.
-            if (current.TryGetProperty(name, out var held) && before.TryGetProperty(name, out var old)
-                && after.TryGetProperty(name, out var next) && held.ValueKind == JsonValueKind.Object
-                && old.ValueKind == JsonValueKind.Object && next.ValueKind == JsonValueKind.Object)
-                Merge(writer, held, old, next);
-            else
-                value.WriteTo(writer);
+            // Merge nested maps too: sync settings have one row per project, and
+            // analysis.ruleSeverityOverrides serializes as null when empty and an object when
+            // populated, so null <-> object transitions merge as empty maps instead of clobbering.
+            if (current.TryGetProperty(name, out var held)
+                && before.TryGetProperty(name, out var old)
+                && after.TryGetProperty(name, out var next))
+            {
+                if (held.ValueKind == JsonValueKind.Object && old.ValueKind == JsonValueKind.Object && next.ValueKind == JsonValueKind.Object)
+                {
+                    Merge(writer, held, old, next);
+                    continue;
+                }
+
+                if (held.ValueKind == JsonValueKind.Object && old.ValueKind == JsonValueKind.Null && next.ValueKind == JsonValueKind.Object)
+                {
+                    Merge(writer, held, empty, next);
+                    continue;
+                }
+
+                if (held.ValueKind == JsonValueKind.Object && old.ValueKind == JsonValueKind.Object && next.ValueKind == JsonValueKind.Null)
+                {
+                    Merge(writer, held, old, empty, emptyAsNull: true);
+                    continue;
+                }
+
+                if (held.ValueKind == JsonValueKind.Null && old.ValueKind == JsonValueKind.Object && next.ValueKind == JsonValueKind.Object
+                    && !JsonElement.DeepEquals(old, next))
+                {
+                    Merge(writer, empty, old, next, emptyAsNull: true);
+                    continue;
+                }
+            }
+
+            value.WriteTo(writer);
         }
         writer.WriteEndObject();
     }

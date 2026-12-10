@@ -148,42 +148,80 @@ public static class ProcessTree
             }
         }
 
-        foreach (var id in rest)
+        var killed = new List<Process>();
+        try
         {
-            Process? process = null;
-            try
+            foreach (var id in rest)
             {
-                process = Process.GetProcessById(id);
-                if (startedById.TryGetValue(id, out var started) && process.StartTime != started)
-                {
-                    continue;
-                }
-
-                process.Kill();
-            }
-            catch (ArgumentException)
-            {
-                // Already gone, most often because it ended with the root.
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-            {
-                var exited = false;
+                Process? process = null;
+                var retained = false;
                 try
                 {
-                    exited = process?.HasExited == true;
-                }
-                catch (Exception)
-                {
-                }
+                    process = Process.GetProcessById(id);
+                    if (startedById.TryGetValue(id, out var started) && process.StartTime != started)
+                    {
+                        continue;
+                    }
 
-                if (!exited)
+                    process.Kill();
+                    killed.Add(process);
+                    retained = true;
+                }
+                catch (ArgumentException)
                 {
-                    failed?.Invoke(id, ex);
+                    // Already gone, most often because it ended with the root.
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                {
+                    var exited = false;
+                    try
+                    {
+                        exited = process?.HasExited == true;
+                    }
+                    catch (Exception)
+                    {
+                    }
+
+                    if (!exited)
+                    {
+                        failed?.Invoke(id, ex);
+                    }
+                }
+                finally
+                {
+                    if (!retained)
+                    {
+                        process?.Dispose();
+                    }
                 }
             }
-            finally
+
+            // Wait for killed descendants to release their mapped images and file handles before
+            // returning, bounded by a shared deadline so a stuck process cannot hang the caller.
+            var deadline = Environment.TickCount64 + 5_000;
+            foreach (var descendant in killed)
             {
-                process?.Dispose();
+                try
+                {
+                    if (!descendant.HasExited)
+                    {
+                        var remaining = (int)Math.Clamp(deadline - Environment.TickCount64, 0, 5_000);
+                        if (remaining > 0)
+                        {
+                            descendant.WaitForExit(remaining);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                {
+                }
+            }
+        }
+        finally
+        {
+            foreach (var descendant in killed)
+            {
+                descendant.Dispose();
             }
         }
     }
