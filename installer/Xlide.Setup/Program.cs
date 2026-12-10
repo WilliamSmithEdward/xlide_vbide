@@ -463,8 +463,15 @@ internal static class Program
         // or explicitly via --overlay-only, for machines whose virtualized view hides HKLM.
         if (IsElevated())
         {
-            WriteOverlayRegistration(shimPath);
-            ReportOverlayWritten(silent);
+            try
+            {
+                WriteOverlayRegistration(shimPath);
+                ReportOverlayWritten(silent);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                Report(silent, $"Click-to-Run overlay key is not writable ({ex.Message.Trim()}); per-user registration stands.");
+            }
         }
     }
 
@@ -489,8 +496,17 @@ internal static class Program
 
         if (IsElevated())
         {
-            RemoveOverlayRegistration();
-            return;
+            try
+            {
+                RemoveOverlayRegistration();
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                Report(silent, $"Could not remove overlay registration under HKLM\\{addInKey} ({ex.Message.Trim()}).");
+                Report(silent, "It is inert without the program files; continuing per-user uninstall.");
+                return;
+            }
         }
 
         Report(silent, $"An overlay registration under HKLM\\{addInKey} remains. It is inert without the");
@@ -886,17 +902,12 @@ internal static class Program
             ?? throw new InvalidOperationException($"Invalid installation folder {target}.");
         Directory.CreateDirectory(parent);
 
-        var staged = Path.Combine(parent, $"xlide.new-{Environment.ProcessId}");
-        var backup = Path.Combine(parent, $"xlide.old-{Environment.ProcessId}");
-        if (Directory.Exists(staged))
-        {
-            TryDeleteDirectory(staged);
-        }
+        // Sweep stale staging/backup directories left behind by interrupted prior installs.
+        SweepStaleStagingDirectories(parent);
 
-        if (Directory.Exists(backup))
-        {
-            TryDeleteDirectory(backup);
-        }
+        var runId = Guid.NewGuid().ToString("N");
+        var staged = Path.Combine(parent, $"xlide.new-{runId}");
+        var backup = Path.Combine(parent, $"xlide.old-{runId}");
 
         var movedPrevious = false;
         var movedNew = false;
@@ -919,19 +930,22 @@ internal static class Program
                 movedPrevious = true;
             }
 
-            Directory.Move(staged, target);
+            if (!TryMoveDirectoryWithRetry(staged, target, out var placeError))
+            {
+                throw new InvalidOperationException(
+                    $"Could not move the staged files into {target}. Antivirus or another process may be scanning the folder; try again.",
+                    placeError);
+            }
+
             movedNew = true;
         }
         catch
         {
             if (movedPrevious && !movedNew && !Directory.Exists(target) && Directory.Exists(backup))
             {
-                try
+                if (!TryMoveDirectoryWithRetry(backup, target, out _))
                 {
-                    Directory.Move(backup, target);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
+                    Report(silent, $"Previous installation could not be restored automatically; backup remains at {backup}.");
                 }
             }
 
@@ -946,6 +960,23 @@ internal static class Program
         if (movedPrevious && Directory.Exists(backup))
         {
             TryDeleteDirectory(backup);
+        }
+    }
+
+    private static void SweepStaleStagingDirectories(string parent)
+    {
+        try
+        {
+            foreach (var pattern in new[] { "xlide.new-*", "xlide.old-*" })
+            {
+                foreach (var dir in Directory.EnumerateDirectories(parent, pattern))
+                {
+                    TryDeleteDirectory(dir);
+                }
+            }
+        }
+        catch (Exception)
+        {
         }
     }
 
@@ -1055,12 +1086,22 @@ internal static class Program
     {
         foreach (var (processName, name) in Hosts)
         {
-            foreach (var process in Process.GetProcessesByName(processName))
+            var matches = Process.GetProcessesByName(processName);
+            try
             {
-                processId = process.Id;
-                host = name;
-                process.Dispose();
-                return true;
+                if (matches.Length > 0)
+                {
+                    processId = matches[0].Id;
+                    host = name;
+                    return true;
+                }
+            }
+            finally
+            {
+                foreach (var process in matches)
+                {
+                    process.Dispose();
+                }
             }
         }
 

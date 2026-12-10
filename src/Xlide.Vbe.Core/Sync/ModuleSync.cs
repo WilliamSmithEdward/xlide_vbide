@@ -307,10 +307,43 @@ public static class ModuleSync
     /// </summary>
     private const string UserFormCoclass = "{C62A69F0-16DC-11CE-9E98-00AA00574A4F}";
 
+    /// <summary>Returns only the header preamble and Attribute lines before the first line of code.</summary>
+    private static string HeaderOf(string source)
+    {
+        var scanner = new HeaderPreambleScanner();
+        var at = 0;
+        var endOfHeader = 0;
+
+        while (at < source.Length)
+        {
+            var nl = source.IndexOf('\n', at);
+            var lineEnd = nl < 0 ? source.Length : nl;
+            var contentEnd = lineEnd > at && source[lineEnd - 1] == '\r' ? lineEnd - 1 : lineEnd;
+            var line = source.AsSpan(at, contentEnd - at);
+
+            if (line.Trim().Length == 0 || scanner.IsHeaderLine(line))
+            {
+                endOfHeader = nl < 0 ? source.Length : nl + 1;
+                at = endOfHeader;
+                continue;
+            }
+
+            break;
+        }
+
+        return endOfHeader == 0 ? string.Empty : source[..endOfHeader];
+    }
+
     /// <summary>True when the text is a FORM's exported file, whatever the file is called.</summary>
-    public static bool IsFormText(string source) =>
-        source.StartsWith("VERSION", StringComparison.OrdinalIgnoreCase)
-        && source.Contains(UserFormCoclass, StringComparison.OrdinalIgnoreCase);
+    public static bool IsFormText(string source)
+    {
+        if (!source.StartsWith("VERSION", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return HeaderOf(source).Contains(UserFormCoclass, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// The sidecar an exported form NAMES, or null when it names none.
@@ -321,7 +354,13 @@ public static class ModuleSync
     /// </summary>
     public static string? SidecarNamedBy(string source)
     {
-        var match = OleObjectBlobPattern.Match(source);
+        var header = HeaderOf(source);
+        if (header.Length == 0)
+        {
+            return null;
+        }
+
+        var match = OleObjectBlobPattern.Match(header);
         return match.Success ? match.Groups[1].Value : null;
     }
 
@@ -354,7 +393,7 @@ public static class ModuleSync
         }
 
         var moduleName = ModuleNameFromFileName(fileName);
-        var vbBase = VbBasePattern.Match(source);
+        var vbBase = VbBasePattern.Match(HeaderOf(source));
         if (vbBase.Success)
         {
             var guids = GuidPattern.Matches(vbBase.Groups[1].Value);
@@ -990,7 +1029,8 @@ public static class ModuleSync
         string folder,
         IReadOnlyList<LiveModule> modules,
         IReadOnlyList<RepoFile> folderFiles,
-        ExportMode mode)
+        ExportMode mode,
+        bool includeDiffs = true)
     {
         var byFileName = folderFiles.ToDictionary(f => f.FileName, StringComparer.OrdinalIgnoreCase);
         var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -998,13 +1038,14 @@ public static class ModuleSync
         {
             var moduleFile = FileNameFor(module.Name, module.Kind);
             live.Add(moduleFile);
-            if (SidecarNamedBy(module.Source) is { Length: > 0 } sidecar)
-            {
-                live.Add(sidecar);
-            }
 
             if (string.Equals(module.Kind, "userform", StringComparison.OrdinalIgnoreCase))
             {
+                if (SidecarNamedBy(module.Source) is { Length: > 0 } sidecar)
+                {
+                    live.Add(sidecar);
+                }
+
                 live.Add(DesignFileNameFor(module.Name));
                 live.Add(Path.ChangeExtension(moduleFile, $".{SidecarExtension}"));
             }
@@ -1023,11 +1064,14 @@ public static class ModuleSync
         {
             var fileName = FileNameFor(module.Name, module.Kind);
             var existing = byFileName.GetValueOrDefault(fileName);
+            var readError = existing?.ReadError;
             var onDisk = existing?.Source ?? string.Empty;
-            var unchanged = existing is not null && SameText(module.Source, onDisk);
-            var status = unchanged
-                ? SyncStatus.Unchanged
-                : existing is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
+            var unchanged = readError is null && existing is not null && SameText(module.Source, onDisk);
+            var status = readError is not null
+                ? SyncStatus.ReadError
+                : unchanged
+                    ? SyncStatus.Unchanged
+                    : existing is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
 
             return new SyncItem
             {
@@ -1038,6 +1082,7 @@ public static class ModuleSync
                 Status = status,
                 Checked = status is SyncStatus.WillWrite or SyncStatus.WillCreate,
                 Detail = DetailFor(status),
+                Warning = readError,
                 ExistsInProject = true,
                 ExistsInFolder = existing is not null,
                 CannotBeCreated = false,
@@ -1048,17 +1093,21 @@ public static class ModuleSync
                     SyncStatus.WillWrite => $"{fileName} (overwritten)",
                     _ => fileName,
                 },
-                Diff = unchanged
-                    ? Identical(CodeWithoutHeader(module.Source))
-                    : Diff(CodeWithoutHeader(module.Source), CodeWithoutHeader(onDisk)),
-                DiffWithHeaders = unchanged
-                    ? Identical(module.Source)
-                    : Diff(module.Source, onDisk),
+                Diff = !includeDiffs || readError is not null
+                    ? []
+                    : unchanged
+                        ? Identical(CodeWithoutHeader(module.Source))
+                        : Diff(CodeWithoutHeader(module.Source), CodeWithoutHeader(onDisk)),
+                DiffWithHeaders = !includeDiffs || readError is not null
+                    ? []
+                    : unchanged
+                        ? Identical(module.Source)
+                        : Diff(module.Source, onDisk),
                 PayloadSource = module.Source,
             };
         }).ToList();
 
-        items.AddRange(DesignRowsForExport(modules, byFileName, live));
+        items.AddRange(DesignRowsForExport(modules, byFileName, live, includeDiffs));
 
         if (mode == ExportMode.TrueUp)
         {
@@ -1088,8 +1137,8 @@ public static class ModuleSync
                     IsDesign = isDesign,
                     LeftTitle = "Not in the project",
                     RightTitle = $"{file.FileName} (deleted)",
-                    Diff = isSidecar ? [] : Diff(string.Empty, isDesign ? file.Source : CodeWithoutHeader(file.Source)),
-                    DiffWithHeaders = isSidecar ? [] : Diff(string.Empty, file.Source),
+                    Diff = !includeDiffs || isSidecar ? [] : Diff(string.Empty, isDesign ? file.Source : CodeWithoutHeader(file.Source)),
+                    DiffWithHeaders = !includeDiffs || isSidecar ? [] : Diff(string.Empty, file.Source),
                     PayloadSource = string.Empty,
                 });
             }
@@ -1120,7 +1169,8 @@ public static class ModuleSync
     public static IReadOnlyList<SyncItem> DesignRowsForExport(
         IReadOnlyList<LiveModule> modules,
         IReadOnlyDictionary<string, RepoFile> byFileName,
-        HashSet<string>? live = null)
+        HashSet<string>? live = null,
+        bool includeDiffs = true)
     {
         var rows = new List<SyncItem>();
         foreach (var module in modules)
@@ -1133,10 +1183,18 @@ public static class ModuleSync
             var designFile = DesignFileNameFor(module.Name);
             live?.Add(designFile);
             var onDisk = byFileName.GetValueOrDefault(designFile);
-            var same = onDisk is not null && SameText(design, onDisk.Source);
-            var status = same
-                ? SyncStatus.Unchanged
-                : onDisk is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
+            var readError = onDisk?.ReadError;
+            var same = readError is null && onDisk is not null && SameText(design, onDisk.Source);
+            var status = readError is not null
+                ? SyncStatus.ReadError
+                : same
+                    ? SyncStatus.Unchanged
+                    : onDisk is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
+            var diff = !includeDiffs || readError is not null
+                ? []
+                : same
+                    ? Identical(design)
+                    : Diff(design, onDisk?.Source ?? string.Empty);
 
             rows.Add(new SyncItem
             {
@@ -1147,6 +1205,7 @@ public static class ModuleSync
                 Status = status,
                 Checked = status is SyncStatus.WillWrite or SyncStatus.WillCreate,
                 Detail = DetailFor(status),
+                Warning = readError,
                 ExistsInProject = true,
                 ExistsInFolder = onDisk is not null,
                 CannotBeCreated = false,
@@ -1158,8 +1217,8 @@ public static class ModuleSync
                     SyncStatus.WillWrite => $"{designFile} (overwritten)",
                     _ => designFile,
                 },
-                Diff = same ? Identical(design) : Diff(design, onDisk?.Source ?? string.Empty),
-                DiffWithHeaders = same ? Identical(design) : Diff(design, onDisk?.Source ?? string.Empty),
+                Diff = diff,
+                DiffWithHeaders = diff,
                 PayloadSource = design,
             });
         }
@@ -1172,7 +1231,8 @@ public static class ModuleSync
     public static IReadOnlyList<SyncItem> DesignRowsForImport(
         IReadOnlyList<LiveModule> modules,
         IReadOnlyList<RepoFile> folderFiles,
-        List<string>? warnings = null)
+        List<string>? warnings = null,
+        bool includeDiffs = true)
     {
         var byModuleName = modules.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
         var rows = new List<SyncItem>();
@@ -1200,6 +1260,12 @@ public static class ModuleSync
             {
                 warnings?.Add($"{moduleName}: skipped, because the form itself is not in the project.");
             }
+
+            var designDiff = !includeDiffs || file.ReadError is not null
+                ? []
+                : status == SyncStatus.Unchanged
+                    ? Identical(file.Source)
+                    : Diff(file.Source, existing?.Design ?? string.Empty);
 
             rows.Add(new SyncItem
             {
@@ -1239,12 +1305,8 @@ public static class ModuleSync
                     SyncStatus.SkippingImport => $"{moduleName} (no such form)",
                     _ => moduleName,
                 },
-                Diff = status == SyncStatus.Unchanged
-                    ? Identical(file.Source)
-                    : Diff(file.Source, existing?.Design ?? string.Empty),
-                DiffWithHeaders = status == SyncStatus.Unchanged
-                    ? Identical(file.Source)
-                    : Diff(file.Source, existing?.Design ?? string.Empty),
+                Diff = designDiff,
+                DiffWithHeaders = designDiff,
                 PayloadSource = file.Source,
             });
         }
@@ -1298,7 +1360,8 @@ public static class ModuleSync
         string folder,
         IReadOnlyList<LiveModule> modules,
         IReadOnlyList<RepoFile> folderFiles,
-        ImportMode mode)
+        ImportMode mode,
+        bool includeDiffs = true)
     {
         var warnings = new List<string>();
         var byModuleName = modules.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
@@ -1391,17 +1454,21 @@ public static class ModuleSync
                     SyncStatus.SkippingImport => $"{moduleName} (cannot be created)",
                     _ => moduleName,
                 },
-                Diff = status == SyncStatus.Unchanged
-                    ? Identical(CodeWithoutHeader(file.Source))
-                    : Diff(CodeWithoutHeader(file.Source), CodeWithoutHeader(projectSource)),
-                DiffWithHeaders = status == SyncStatus.Unchanged
-                    ? Identical(file.Source)
-                    : Diff(file.Source, projectSource),
+                Diff = !includeDiffs || file.ReadError is not null
+                    ? []
+                    : status == SyncStatus.Unchanged
+                        ? Identical(CodeWithoutHeader(file.Source))
+                        : Diff(CodeWithoutHeader(file.Source), CodeWithoutHeader(projectSource)),
+                DiffWithHeaders = !includeDiffs || file.ReadError is not null
+                    ? []
+                    : status == SyncStatus.Unchanged
+                        ? Identical(file.Source)
+                        : Diff(file.Source, projectSource),
                 PayloadSource = file.Source,
             };
         }).ToList();
 
-        items.AddRange(DesignRowsForImport(modules, folderFiles, warnings));
+        items.AddRange(DesignRowsForImport(modules, folderFiles, warnings, includeDiffs));
 
         if (mode == ImportMode.TrueUpStandardClass)
         {
@@ -1427,8 +1494,8 @@ public static class ModuleSync
                     CannotBeCreated = false,
                     LeftTitle = "Not in the folder",
                     RightTitle = $"{module.Name} (deleted)",
-                    Diff = Diff(string.Empty, CodeWithoutHeader(module.Source)),
-                    DiffWithHeaders = Diff(string.Empty, module.Source),
+                    Diff = includeDiffs ? Diff(string.Empty, CodeWithoutHeader(module.Source)) : [],
+                    DiffWithHeaders = includeDiffs ? Diff(string.Empty, module.Source) : [],
                     PayloadSource = string.Empty,
                 });
             }

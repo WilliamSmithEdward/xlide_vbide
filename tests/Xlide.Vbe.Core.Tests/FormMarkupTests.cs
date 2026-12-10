@@ -480,4 +480,63 @@ public class FormMarkupTests
         Assert.True(unclosedFrame.Count <= 2, $"expected at most 2 findings, got {unclosedFrame.Count}");
         Assert.Contains(unclosedFrame, f => f.Line == 2 && f.Message.Contains("never closed"));
     }
+
+    [Fact]
+    public void QuotedBooleansRemainTextAndNonFiniteNumbersAreRefused()
+    {
+        var markup =
+            "<Form Name=\"F\" Width=200 Height=120>\n"
+            + "    <TextBox Name=\"T\" Left=10 Top=10 Width=80 Height=20 Value=\"true\" Tag=\" false \" Enabled=False />\n"
+            + "</Form>\n";
+
+        var form = FormMarkup.Parse(markup);
+        var box = Assert.Single(form.Controls);
+        var value = box.Properties.Single(p => p.Path == "Value");
+        var tag = box.Properties.Single(p => p.Path == "Tag");
+        var enabled = box.Properties.Single(p => p.Path == "Enabled");
+
+        Assert.Equal(PropertyValueKind.Text, value.Kind);
+        Assert.Equal("true", value.Value);
+        Assert.Equal(PropertyValueKind.Text, tag.Kind);
+        Assert.Equal(" false ", tag.Value);
+        Assert.Equal(PropertyValueKind.Flag, enabled.Kind);
+        Assert.Equal("False", enabled.Value);
+
+        Assert.Throws<FormMarkupException>(() => FormMarkup.Parse(
+            "<Form Name=\"F\" Width=NaN Height=120 />\n"));
+        Assert.Throws<FormMarkupException>(() => FormMarkup.Parse(
+            "<Form Name=\"F\" Width=Infinity Height=120 />\n"));
+        var withNanProp = FormMarkup.Parse(
+            "<Form Name=\"F\" Width=200 Height=120 MaxLength=NaN />\n");
+        var nanProp = Assert.Single(withNanProp.Properties);
+        Assert.NotEqual(PropertyValueKind.Number, nanProp.Kind);
+    }
+
+    [Fact]
+    public void LintBlanksFullMultiLineTagAndAnchorsDuplicateNamesByParsedLine()
+    {
+        var multiLineBroken =
+            "<Form Name=\"F\" Width=200 Height=120>\n"
+            + "    <Label\n"
+            + "        Name=\"A\"\n"
+            + "        Width=bogus />\n"
+            + "    <Label Name=\"B\" Left=1 Top=20 Width=40 Height=12 />\n"
+            + "</Form>\n";
+
+        var brokenFindings = FormMarkup.Lint(multiLineBroken);
+        var only = Assert.Single(brokenFindings);
+        Assert.Equal(2, only.Line);
+        Assert.Contains("Width", only.Message);
+
+        var duplicates =
+            "<Form Name=\"F\" Width=200 Height=120>\n"
+            + "    <Label Name=\"Decoy\" Caption=\"Name=&quot;Dup&quot;\" Left=1 Top=1 Width=40 Height=12 />\n"
+            + "    <Label Name = \"Dup\" Left=1 Top=20 Width=40 Height=12 />\n"
+            + "    <Label Name = \"Dup\" Left=1 Top=40 Width=40 Height=12 />\n"
+            + "    <Label Name = \"Dup\" Left=1 Top=60 Width=40 Height=12 />\n"
+            + "</Form>\n";
+
+        var dupFindings = FormMarkup.Lint(duplicates);
+        Assert.Equal([4, 5], dupFindings.Select(f => f.Line).OrderBy(n => n).ToArray());
+    }
 }

@@ -170,4 +170,21 @@ public class TextEditsTests
             Assert.Equal(Spliced(source, edits), TextEdits.Apply(source, edits));
         }
     }
+
+    [Fact]
+    public void SequentialGrowingEditsFallBackInsteadOfRefusing()
+    {
+        // The second edit's offsets are against the text AFTER the first edit expanded it.
+        var edits = new[] { Edit(0, 0, "12345"), Edit(6, 7, "X") };
+        Assert.Equal(Spliced("abc", edits), TextEdits.Apply("abc", edits));
+        Assert.Equal("12345aXc", TextEdits.Apply("abc", edits));
+    }
+
+    [Fact]
+    public void NullEditOrNullEditTextThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => TextEdits.Apply("abc", [null!]));
+        Assert.Throws<ArgumentNullException>(() => TextEdits.Apply("abc", [Edit(0, 1, null!)]));
+        Assert.Throws<ArgumentNullException>(() => TextEdits.Apply("abc", [Edit(0, 1, "x"), Edit(1, 2, null!)]));
+    }
 }

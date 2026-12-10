@@ -191,7 +191,7 @@ public readonly record struct LineDiff(
         var old = Lines(baseline);
         var now = Lines(text);
         var hunks = new List<(int OldStart, int OldEnd, int NewStart, int NewEnd)>();
-        if (!Hunks(old, now, 0, old.Length, 0, now.Length, largestWindow, hunks, 0) || hunks.Count > mostWindows)
+        if (!Hunks(old, now, 0, old.Length, 0, now.Length, largestWindow, mostWindows, hunks, 0) || hunks.Count > mostWindows)
         {
             return null;
         }
@@ -233,8 +233,13 @@ public readonly record struct LineDiff(
     /// </summary>
     private static bool Hunks(
         string[] old, string[] now, int oldStart, int oldEnd, int newStart, int newEnd,
-        int largestWindow, List<(int OldStart, int OldEnd, int NewStart, int NewEnd)> hunks, int depth)
+        int largestWindow, int mostWindows, List<(int OldStart, int OldEnd, int NewStart, int NewEnd)> hunks, int depth)
     {
+        if (hunks.Count > mostWindows)
+        {
+            return false;
+        }
+
         while (oldStart < oldEnd && newStart < newEnd && old[oldStart] == now[newStart])
         {
             oldStart++;
@@ -255,7 +260,7 @@ public readonly record struct LineDiff(
         if (oldEnd - oldStart <= largestWindow && newEnd - newStart <= largestWindow)
         {
             hunks.Add((oldStart, oldEnd, newStart, newEnd));
-            return true;
+            return hunks.Count <= mostWindows;
         }
 
         // Every level below splits at an anchor, so the depth is the number of anchors nested on
@@ -274,7 +279,7 @@ public readonly record struct LineDiff(
         var (fromOld, fromNew) = (oldStart, newStart);
         foreach (var (atOld, atNew) in anchors)
         {
-            if (!Hunks(old, now, fromOld, atOld, fromNew, atNew, largestWindow, hunks, depth + 1))
+            if (!Hunks(old, now, fromOld, atOld, fromNew, atNew, largestWindow, mostWindows, hunks, depth + 1))
             {
                 return false;
             }
@@ -283,7 +288,7 @@ public readonly record struct LineDiff(
             fromNew = atNew + 1;
         }
 
-        return Hunks(old, now, fromOld, oldEnd, fromNew, newEnd, largestWindow, hunks, depth + 1);
+        return Hunks(old, now, fromOld, oldEnd, fromNew, newEnd, largestWindow, mostWindows, hunks, depth + 1);
     }
 
     /// <summary>
@@ -294,11 +299,9 @@ public readonly record struct LineDiff(
         string[] old, string[] now, int oldStart, int oldEnd, int newStart, int newEnd)
     {
         var oldSeen = new Dictionary<string, int>(StringComparer.Ordinal);
-        var oldAt = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = oldStart; i < oldEnd; i++)
         {
             oldSeen[old[i]] = oldSeen.TryGetValue(old[i], out var seen) ? seen + 1 : 1;
-            oldAt[old[i]] = i;
         }
 
         var newSeen = new Dictionary<string, int>(StringComparer.Ordinal);

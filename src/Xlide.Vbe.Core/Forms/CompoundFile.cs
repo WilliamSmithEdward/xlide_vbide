@@ -144,8 +144,14 @@ public sealed class CompoundFile
         }
 
         // Small streams are cut out of the mini stream, which hangs off the root entry.
-        var root = found.FirstOrDefault(one => one.Type == 5);
-        miniStream = root.Size > 0 ? ReadChain(root.Start, -1) : [];
+        var rootIndex = found.FindIndex(one => one.Type == 5);
+        if (rootIndex < 0)
+        {
+            throw new InvalidDataException("Compound file has no root directory entry.");
+        }
+
+        var root = found[rootIndex];
+        miniStream = root.Size > 0 ? ReadChain(root.Start, root.Size) : [];
         byte[] miniFatBytes = Read32(60) == EndOfChain ? [] : ReadChain(Read32(60), -1);
         miniFat = new uint[miniFatBytes.Length / 4];
         for (var i = 0; i < miniFat.Length; i++)
@@ -185,7 +191,7 @@ public sealed class CompoundFile
     /// <summary>One stream's bytes, or an empty array when the path names nothing.</summary>
     public byte[] Read(string path)
     {
-        if (!Paths.TryGetValue(path, out var entry) || entry.Size <= 0)
+        if (!Paths.TryGetValue(path, out var entry) || entry.Type != 2 || entry.Size <= 0)
         {
             return [];
         }
@@ -195,12 +201,13 @@ public sealed class CompoundFile
             return ReadChain(entry.Start, entry.Size);
         }
 
-        // A small stream lives in the mini stream, so it is no longer than the mini stream.
-        var whole = new byte[Math.Min(entry.Size, miniStream.Length)];
+        // Walk the mini-FAT chain first so we allocate only for reachable mini-sectors and never
+        // return synthetic trailing zero bytes on truncated or cyclic chains.
+        var miniSectors = new List<uint>();
         var seen = new HashSet<uint>();
         var sector = entry.Start;
-        var written = 0;
-        for (var n = 0; n < MostSectors && written < whole.Length && sector != EndOfChain && sector != FreeSector && seen.Add(sector); n++)
+        var maxMiniSectors = (entry.Size + miniSize - 1) / miniSize;
+        for (var n = 0; n < MostSectors && miniSectors.Count < maxMiniSectors && sector != EndOfChain && sector != FreeSector && seen.Add(sector); n++)
         {
             var from = (long)sector * miniSize;
             if (from >= miniStream.Length)
@@ -208,10 +215,8 @@ public sealed class CompoundFile
                 break;
             }
 
-            var take = (int)Math.Min(miniSize, Math.Min(miniStream.Length - from, whole.Length - written));
-            Array.Copy(miniStream, from, whole, written, take);
-            written += take;
-            if (written >= whole.Length || sector >= miniFat.Length)
+            miniSectors.Add(sector);
+            if (sector >= miniFat.Length)
             {
                 break;
             }
@@ -219,7 +224,28 @@ public sealed class CompoundFile
             sector = miniFat[sector];
         }
 
-        return whole;
+        if (miniSectors.Count == 0)
+        {
+            return [];
+        }
+
+        var capacity = Math.Min(entry.Size, Math.Min(miniStream.Length, (long)miniSectors.Count * miniSize));
+        var whole = new byte[capacity];
+        var written = 0;
+        foreach (var one in miniSectors)
+        {
+            var from = (long)one * miniSize;
+            if (from >= miniStream.Length || written >= whole.Length)
+            {
+                break;
+            }
+
+            var take = (int)Math.Min(miniSize, Math.Min(miniStream.Length - from, whole.Length - written));
+            Array.Copy(miniStream, from, whole, written, take);
+            written += take;
+        }
+
+        return written == whole.Length ? whole : whole[..written];
     }
 
     /// <summary>
@@ -264,9 +290,17 @@ public sealed class CompoundFile
             sector = fat[sector];
         }
 
-        // No stream is longer than the file that holds it, whatever its directory entry claims.
-        var length = size >= 0 ? (long)size : (long)sectors.Count * sectorSize;
-        var whole = new byte[Math.Min(length, bytes.Length)];
+        // Bound allocation by reachable sectors as well as claimed size and file length so a
+        // corrupt directory entry claiming 60 MB with 0 sectors cannot amplify allocations.
+        var reachableBytes = (long)sectors.Count * sectorSize;
+        var length = size >= 0 ? Math.Min((long)size, reachableBytes) : reachableBytes;
+        var capacity = Math.Min(length, bytes.Length);
+        if (capacity <= 0)
+        {
+            return [];
+        }
+
+        var whole = new byte[capacity];
         var written = 0;
         foreach (var one in sectors)
         {
@@ -281,7 +315,7 @@ public sealed class CompoundFile
             written += take;
         }
 
-        return whole;
+        return written == whole.Length ? whole : whole[..written];
     }
 
     /// <summary>

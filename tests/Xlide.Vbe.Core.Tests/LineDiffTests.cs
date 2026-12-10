@@ -442,4 +442,22 @@ public class LineDiffTests
         Assert.Equal((3, 3, 0), (del.At, del.Removing, del.Inserting));
         Assert.Equal(was, Apply(appended, del));
     }
+
+    [Fact]
+    public void WindowsReturnsNullAsSoonAsHunksExceedBudget()
+    {
+        var lines = Enumerable.Range(0, 600).Select(one => $"    x = {one}").ToArray();
+        var was = Module(lines);
+        for (var i = 5; i < 600; i += 100)
+        {
+            lines[i] = $"    y = {i}";
+        }
+
+        var now = Module(lines);
+        Assert.Null(LineDiff.Windows(was, now, 20, 3));
+        var allowed = LineDiff.Windows(was, now, 20, 6);
+        Assert.NotNull(allowed);
+        Assert.Equal(6, allowed!.Count);
+        Assert.Equal(now, ApplyAll(was, allowed));
+    }
 }

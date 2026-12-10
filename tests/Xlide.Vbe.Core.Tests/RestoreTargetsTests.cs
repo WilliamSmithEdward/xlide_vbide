@@ -263,4 +263,66 @@ public sealed class RestoreTargetsTests
         var final = Assert.Single(targets, target => target.NameNow == "Final");
         Assert.Null(final.TextKey);
     }
+
+    [Fact]
+    public void SameRoundRenameSwapPreservesBothIdentities()
+    {
+        var log = new ChangeLog();
+        log.Record("A", ChangeKind.Written, "a-orig", "a-1", "claude", At(0), componentKind: "standard");
+        log.Record("B", ChangeKind.Written, "b-orig", "b-1", "claude", At(1), componentKind: "standard");
+        log.Record("Temp", ChangeKind.Renamed, null, null, "claude", At(2), from: "A", componentKind: "standard");
+        log.Record("A", ChangeKind.Renamed, null, null, "claude", At(3), from: "B", componentKind: "standard");
+        log.Record("B", ChangeKind.Renamed, null, null, "claude", At(4), from: "Temp", componentKind: "standard");
+        log.Close(null, At(5));
+
+        var targets = log.RestoreTargets(0);
+        Assert.Equal(2, targets.Count);
+
+        var a = Assert.Single(targets, one => one.Module == "A");
+        Assert.True(a.ExistedAtBoundary);
+        Assert.Equal("B", a.NameNow);
+        Assert.Equal("a-orig", log.TextOf(a.TextKey));
+
+        var b = Assert.Single(targets, one => one.Module == "B");
+        Assert.True(b.ExistedAtBoundary);
+        Assert.Equal("A", b.NameNow);
+        Assert.Equal("b-orig", log.TextOf(b.TextKey));
+    }
+
+    [Fact]
+    public void SameRoundRenameAddAndSecondRenameKeepsNewModuleDistinct()
+    {
+        var log = new ChangeLog();
+        log.Record("B", ChangeKind.Renamed, null, null, "claude", At(0), from: "A", componentKind: "standard");
+        log.Record("A", ChangeKind.Added, null, "new-a", "claude", At(1), componentKind: "class");
+        log.Record("C", ChangeKind.Renamed, null, null, "claude", At(2), from: "B", componentKind: "standard");
+        log.Close(null, At(3));
+
+        var targets = log.RestoreTargets(0);
+        Assert.Equal(2, targets.Count);
+
+        var original = Assert.Single(targets, one => one.ExistedAtBoundary);
+        Assert.Equal("A", original.Module);
+        Assert.Equal("C", original.NameNow);
+
+        var added = Assert.Single(targets, one => !one.ExistedAtBoundary);
+        Assert.Equal("A", added.Module);
+        Assert.Equal("A", added.NameNow);
+        Assert.Equal("class", added.ComponentKind);
+    }
+
+    [Fact]
+    public void AddedEntryAlwaysStartsAFreshIdentityEvenIfNameWasTracked()
+    {
+        var log = new ChangeLog();
+        Round(log, 0, "Mod1", ChangeKind.Written, "v1", "v2", componentKind: "standard");
+        Round(log, 1, "Mod1", ChangeKind.Added, null, "fresh", componentKind: "class");
+
+        var targets = log.RestoreTargets(0);
+        Assert.Equal(2, targets.Count);
+        var original = Assert.Single(targets, one => one.ExistedAtBoundary);
+        Assert.Equal("v1", log.TextOf(original.TextKey));
+        var added = Assert.Single(targets, one => !one.ExistedAtBoundary);
+        Assert.Equal("class", added.ComponentKind);
+    }
 }

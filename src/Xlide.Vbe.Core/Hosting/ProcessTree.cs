@@ -142,7 +142,16 @@ public static class ProcessTree
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
-            if (!root.HasExited)
+            var rootExited = false;
+            try
+            {
+                rootExited = root.HasExited;
+            }
+            catch (Exception)
+            {
+            }
+
+            if (!rootExited)
             {
                 failed?.Invoke(rootId, ex);
             }

@@ -169,25 +169,47 @@ public sealed class ChangeLog
 
         _touched = now;
 
-        // A RENAME MOVES THE ENTRY RATHER THAN STARTING ANOTHER. The open list preserves
-        // chronological order across removals and rebirths; only active (non-removed) entries
-        // coalesce, so a removed module's original identity and text are never overwritten by a
-        // later add or rename reusing its name.
+        // A RENAME MOVES THE ENTRY RATHER THAN STARTING ANOTHER, unless an intervening entry
+        // already referenced the old boundary name, the old current name, or the new target name
+        // (for example a same-round swap A <-> B or Rename -> Add -> Rename). In that case append
+        // the rename chronologically so RestoreTargets replays every identity edge in order.
         if (kind == ChangeKind.Renamed && from is { Length: > 0 })
         {
             var fromIndex = FindActiveOpenIndex(from);
             if (fromIndex >= 0)
             {
                 var moved = _open[fromIndex];
-                _open.RemoveAt(fromIndex);
-                _open.Add(moved with
+                var conflictAfter = false;
+                for (var i = fromIndex + 1; i < _open.Count; i++)
                 {
-                    Module = module,
-                    // A module added in this round had no boundary name, so renaming it before
-                    // the round closes keeps From null.
-                    From = moved.Kind == ChangeKind.Added ? null : moved.From ?? from,
-                    ComponentKind = moved.ComponentKind ?? componentKind,
-                });
+                    var later = _open[i];
+                    if (NamesMatch(later.Module, moved.Module)
+                        || NamesMatch(later.Module, moved.From)
+                        || NamesMatch(later.Module, module)
+                        || NamesMatch(later.From, moved.Module)
+                        || NamesMatch(later.From, moved.From)
+                        || NamesMatch(later.From, module))
+                    {
+                        conflictAfter = true;
+                        break;
+                    }
+                }
+
+                if (!conflictAfter)
+                {
+                    _open[fromIndex] = moved with
+                    {
+                        Module = module,
+                        // A module added in this round had no boundary name, so renaming it before
+                        // the round closes keeps From null.
+                        From = moved.Kind == ChangeKind.Added ? null : moved.From ?? from,
+                        ComponentKind = moved.ComponentKind ?? componentKind,
+                    };
+                    return;
+                }
+
+                _open.Add(new ChangeEntry(
+                    module, ChangeKind.Renamed, null, null, from, moved.ComponentKind ?? componentKind));
                 return;
             }
         }
@@ -251,6 +273,10 @@ public sealed class ChangeLog
             SweepDeadTexts();
         }
     }
+
+    private static bool NamesMatch(string? a, string? b) =>
+        a is { Length: > 0 } && b is { Length: > 0 }
+        && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     private int FindActiveOpenIndex(string module)
     {
@@ -391,10 +417,11 @@ public sealed class ChangeLog
             foreach (var entry in round.Entries)
             {
                 // The name this entry began the round under links it to an identity the walk
-                // already knows; an unknown one is first touched here, and its boundary name IS
-                // that starting name.
+                // already knows; an Added entry always starts a fresh identity even if an earlier
+                // entry in the same round happened to touch that name.
                 var startName = entry.From ?? entry.Module;
-                if (!byCurrentName.TryGetValue(startName, out var identity))
+                Identity? identity;
+                if (entry.Kind == ChangeKind.Added || !byCurrentName.TryGetValue(startName, out identity))
                 {
                     identity = new Identity
                     {
