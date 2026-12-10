@@ -1100,6 +1100,7 @@ internal sealed partial class AddInSession : IDisposable
 
         ScaleInterface();
         _editorSurface?.ShowSettings(_settings);
+        RefreshAttributeFindingsForSeverityOverrides();
 
         if (!ProductSettings.SameIgnoredProjects(previousIgnored, _settings.IgnoredProjects))
         {
@@ -4463,7 +4464,44 @@ internal sealed partial class AddInSession : IDisposable
         {
             using var component = FindComponent(module, projectId, out _);
             var source = component is null ? null : ProjectReader.ReadSource(component);
-            return source is null ? [] : ScanModuleMembers(source);
+            if (source is null)
+            {
+                return [];
+            }
+
+            var descriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var saved = Xlide.Vbe.Core.Vba.SavedModules.For(projectId);
+            if (saved?.Knows(module) == true && saved.AttributesOf(module) is { } attrs)
+            {
+                foreach (var (name, member) in attrs.Members)
+                {
+                    if (!string.IsNullOrWhiteSpace(member.Description))
+                    {
+                        descriptions[name] = member.Description;
+                    }
+                }
+
+                foreach (var (name, desc) in attrs.VariableDescriptions)
+                {
+                    if (!string.IsNullOrWhiteSpace(desc))
+                    {
+                        descriptions[name] = desc;
+                    }
+                }
+            }
+
+            // Live annotations in the module's code override or fill in descriptions not yet saved.
+            foreach (var annotation in Xlide.Vbe.Core.Vba.AttributeAnnotations.Read(source).Annotations)
+            {
+                if (annotation.Kind is Xlide.Vbe.Core.Vba.AnnotationKind.Description or Xlide.Vbe.Core.Vba.AnnotationKind.VariableDescription
+                    && annotation.Target is { Length: > 0 } target
+                    && !string.IsNullOrWhiteSpace(annotation.Argument))
+                {
+                    descriptions[target] = annotation.Argument;
+                }
+            }
+
+            return ScanModuleMembers(source, descriptions);
         }
         catch (Exception ex)
         {
@@ -4487,8 +4525,11 @@ internal sealed partial class AddInSession : IDisposable
     /// scan, not a parse - it reads the declaration lines the developer wrote and skips
     /// procedure bodies, which is exactly the list the Browser shows.
     /// </summary>
-    private static ObMemberRow[] ScanModuleMembers(string source)
+    private static ObMemberRow[] ScanModuleMembers(string source, Dictionary<string, string>? descriptions = null)
     {
+        string DescriptionOf(string name) =>
+            descriptions is not null && descriptions.TryGetValue(name, out var desc) ? desc : string.Empty;
+
         var members = new List<ObMemberRow>();
         var lines = source.Replace("\r\n", "\n").Split('\n');
         var inProcedure = false;
@@ -4544,17 +4585,17 @@ internal sealed partial class AddInSession : IDisposable
                     : null;
                 if (kind is not null && LeadingIdentifier(rest) is { Length: > 0 } declared)
                 {
-                    members.Add(new ObMemberRow(declared, kind, signature, string.Empty, lineNumber));
+                    members.Add(new ObMemberRow(declared, kind, signature, DescriptionOf(declared), lineNumber));
                 }
             }
             else if (TakeKeyword(ref rest, "Sub"))
             {
-                AddNamed(members, rest, "Sub", signature, lineNumber);
+                AddNamed(members, rest, "Sub", signature, lineNumber, descriptions);
                 inProcedure = true;
             }
             else if (TakeKeyword(ref rest, "Function"))
             {
-                AddNamed(members, rest, "Function", signature, lineNumber);
+                AddNamed(members, rest, "Function", signature, lineNumber, descriptions);
                 inProcedure = true;
             }
             else if (TakeKeyword(ref rest, "Property"))
@@ -4566,32 +4607,32 @@ internal sealed partial class AddInSession : IDisposable
                 if (name.Length > 0
                     && !members.Exists(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
                 {
-                    members.Add(new ObMemberRow(name, "Property", signature, string.Empty, lineNumber));
+                    members.Add(new ObMemberRow(name, "Property", signature, DescriptionOf(name), lineNumber));
                 }
 
                 inProcedure = true;
             }
             else if (TakeKeyword(ref rest, "Enum"))
             {
-                AddNamed(members, rest, "Enum", signature, lineNumber);
+                AddNamed(members, rest, "Enum", signature, lineNumber, descriptions);
                 inBlock = true;
             }
             else if (TakeKeyword(ref rest, "Type"))
             {
-                AddNamed(members, rest, "Type", signature, lineNumber);
+                AddNamed(members, rest, "Type", signature, lineNumber, descriptions);
                 inBlock = true;
             }
             else if (TakeKeyword(ref rest, "Const"))
             {
-                AddNamed(members, rest, "Const", signature, lineNumber);
+                AddNamed(members, rest, "Const", signature, lineNumber, descriptions);
             }
             else if (TakeKeyword(ref rest, "Event"))
             {
-                AddNamed(members, rest, "Event", signature, lineNumber);
+                AddNamed(members, rest, "Event", signature, lineNumber, descriptions);
             }
             else if (TakeKeyword(ref rest, "WithEvents"))
             {
-                AddNamed(members, rest, "Field", signature, lineNumber);
+                AddNamed(members, rest, "Field", signature, lineNumber, descriptions);
             }
             else if (hadModifier || TakeKeyword(ref rest, "Dim"))
             {
@@ -4601,7 +4642,7 @@ internal sealed partial class AddInSession : IDisposable
                     var name = LeadingIdentifier(piece.Trim());
                     if (name.Length > 0)
                     {
-                        members.Add(new ObMemberRow(name, "Field", piece.Trim(), string.Empty, lineNumber));
+                        members.Add(new ObMemberRow(name, "Field", piece.Trim(), DescriptionOf(name), lineNumber));
                     }
                 }
             }
@@ -4610,12 +4651,21 @@ internal sealed partial class AddInSession : IDisposable
         return [.. members];
     }
 
-    private static void AddNamed(List<ObMemberRow> members, string rest, string kind, string signature, int line)
+    private static void AddNamed(
+        List<ObMemberRow> members,
+        string rest,
+        string kind,
+        string signature,
+        int line,
+        Dictionary<string, string>? descriptions)
     {
         var name = LeadingIdentifier(rest);
         if (name.Length > 0)
         {
-            members.Add(new ObMemberRow(name, kind, signature, string.Empty, line));
+            var description = descriptions is not null && descriptions.TryGetValue(name, out var desc)
+                ? desc
+                : string.Empty;
+            members.Add(new ObMemberRow(name, kind, signature, description, line));
         }
     }
 

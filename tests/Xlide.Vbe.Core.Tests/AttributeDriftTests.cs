@@ -70,16 +70,58 @@ public class AttributeDriftTests
         Assert.All(drift, one => Assert.Contains("the saved workbook does not include Bag yet", one.Message));
     }
 
-    [Theory]
-    [InlineData("document")]
-    [InlineData("userform")]
-    public void AModuleThatCannotBeImportedCannotTakeAnnotations(string kind)
+    [Fact]
+    public void ADocumentModuleCannotBeImportedAndReportsInformationalNotApplicable()
     {
-        var drift = AttributeDrift.Between(Code, AttributeAnnotations.Read(Code), null, kind, "Sheet1");
+        var drift = AttributeDrift.Between(Code, AttributeAnnotations.Read(Code), null, "document", "Sheet1");
 
         Assert.Equal(2, drift.Count);
-        Assert.All(drift, one => Assert.Equal(DriftKind.AnnotationNotApplicable, one.Kind));
+        Assert.All(drift, one =>
+        {
+            Assert.Equal(DriftKind.AnnotationNotApplicable, one.Kind);
+            Assert.Equal("info", one.Severity);
+        });
         Assert.Contains("cannot be imported", drift[0].Message);
+    }
+
+    [Fact]
+    public void AUserFormAcceptsModuleAndMemberDescriptionsWhileRefusingClassOnlyFlags()
+    {
+        var formCode = Lines(
+            "'@ModuleDescription \"About dialog.\"",
+            "'@PredeclaredId",
+            "Option Explicit",
+            "'@Description \"Initializes form.\"",
+            "Private Sub UserForm_Initialize()",
+            "End Sub");
+
+        var drift = AttributeDrift.Between(formCode, AttributeAnnotations.Read(formCode), null, "userform", "AboutDialog");
+
+        Assert.Collection(drift,
+            one => { Assert.Equal(DriftKind.AnnotationNotApplied, one.Kind); Assert.Equal(AnnotationKind.ModuleDescription, one.Annotation); },
+            one => { Assert.Equal(DriftKind.AnnotationNotApplicable, one.Kind); Assert.Contains("only applies to class modules", one.Message); },
+            one => { Assert.Equal(DriftKind.AnnotationNotApplied, one.Kind); Assert.Equal(AnnotationKind.Description, one.Annotation); Assert.Equal("UserForm_Initialize", one.Target); });
+
+        var synced = ModuleAttributes.Read(Lines(
+            "VERSION 5.00",
+            "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} AboutDialog",
+            "   OleObjectBlob   =   \"AboutDialog.frx\":0000",
+            "End",
+            "Attribute VB_Name = \"AboutDialog\"",
+            "Attribute VB_PredeclaredId = True",
+            "Attribute VB_Exposed = False",
+            "Attribute VB_Description = \"About dialog.\"",
+            "Private Sub UserForm_Initialize()",
+            "Attribute UserForm_Initialize.VB_Description = \"Initializes form.\"",
+            "End Sub"));
+        var cleanFormCode = Lines(
+            "'@ModuleDescription \"About dialog.\"",
+            "Option Explicit",
+            "'@Description \"Initializes form.\"",
+            "Private Sub UserForm_Initialize()",
+            "End Sub");
+
+        Assert.Empty(AttributeDrift.Between(cleanFormCode, AttributeAnnotations.Read(cleanFormCode), synced, "userform", "AboutDialog"));
     }
 
     [Fact]

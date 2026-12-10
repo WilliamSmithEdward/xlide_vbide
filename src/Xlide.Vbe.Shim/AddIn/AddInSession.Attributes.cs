@@ -58,6 +58,7 @@ internal sealed partial class AddInSession
 
     private const int StandardModuleType = 1;
     private const int ClassModuleType = 2;
+    private const int UserFormModuleType = 3;
 
     private static string DriftKey(string projectId, string module) => $"{projectId}\0{module}";
 
@@ -170,7 +171,13 @@ internal sealed partial class AddInSession
             var key = DriftKey(projectId, module.ModuleName);
             keep.Add(key);
             drifts.Add((key, drift));
-            findings.AddRange(drift.Select(item => FindingOf(item, module.ModuleName, module.Source, projectId)));
+            foreach (var item in drift)
+            {
+                if (FindingOf(item, module.ModuleName, module.Source, projectId) is { } finding)
+                {
+                    findings.Add(finding);
+                }
+            }
         }
 
         var prefix = DriftKey(projectId, string.Empty);
@@ -228,10 +235,107 @@ internal sealed partial class AddInSession
         return AttributeDrift.Between(source, annotations, actual, kind, module);
     }
 
-    private static Finding FindingOf(DriftItem item, string module, string source, string projectId)
+    private Finding? FindingOf(DriftItem item, string module, string source, string projectId)
     {
+        var severity = EffectiveAttributeSeverity(item.Code, item.Severity);
+        if (severity is null)
+        {
+            return null;
+        }
+
         var length = LineLength(source, item.Line);
-        return new Finding(module, item.Code, item.Message, item.Severity, item.Line, 1, item.Line, Math.Max(2, length + 1), projectId);
+        return new Finding(module, item.Code, item.Message, severity, item.Line, 1, item.Line, Math.Max(2, length + 1), projectId);
+    }
+
+    private string? EffectiveAttributeSeverity(string code, string defaultSeverity)
+    {
+        var overrides = _settings.AnalysisRuleSeverityOverrides;
+        if (overrides is null || !overrides.TryGetValue(code, out var asked))
+        {
+            return defaultSeverity;
+        }
+
+        return asked.ToLowerInvariant() switch
+        {
+            "off" => null,
+            "error" => "error",
+            "warning" => "warning",
+            "info" or "information" => "info",
+            "hint" => "hint",
+            _ => defaultSeverity,
+        };
+    }
+
+    /// <summary>
+    /// Recomputes published attribute findings when machine-wide rule severity overrides change,
+    /// so setting a rule such as `annotation-not-applicable` to `off` takes effect immediately.
+    /// </summary>
+    private void RefreshAttributeFindingsForSeverityOverrides()
+    {
+        var changed = false;
+        Dictionary<string, List<(string Module, IReadOnlyList<DriftItem> Drift)>> byProject = new(StringComparer.OrdinalIgnoreCase);
+        lock (_attributeDrift)
+        {
+            foreach (var (key, drift) in _attributeDrift)
+            {
+                var cut = key.IndexOf('\0', StringComparison.Ordinal);
+                if (cut <= 0)
+                {
+                    continue;
+                }
+
+                var proj = key[..cut];
+                var mod = key[(cut + 1)..];
+                if (!byProject.TryGetValue(proj, out var list))
+                {
+                    list = [];
+                    byProject[proj] = list;
+                }
+
+                list.Add((mod, drift));
+            }
+        }
+
+        lock (_attributeFindings)
+        {
+            foreach (var (proj, entries) in byProject)
+            {
+                var rebuilt = new List<Finding>();
+                foreach (var (mod, drift) in entries)
+                {
+                    foreach (var item in drift)
+                    {
+                        var severity = EffectiveAttributeSeverity(item.Code, item.Severity);
+                        if (severity is null)
+                        {
+                            continue;
+                        }
+
+                        var existing = _attributeFindings.TryGetValue(proj, out var prev)
+                            ? prev.Find(f => string.Equals(f.Module, mod, StringComparison.OrdinalIgnoreCase)
+                                && f.StartLine == item.Line
+                                && string.Equals(f.Code, item.Code, StringComparison.OrdinalIgnoreCase))
+                            : null;
+                        var endCol = existing?.EndColumn ?? 2;
+                        rebuilt.Add(new Finding(mod, item.Code, item.Message, severity, item.Line, 1, item.Line, endCol, proj));
+                    }
+                }
+
+                var before = _attributeFindings.TryGetValue(proj, out var held) ? held : [];
+                if (before.Count != rebuilt.Count || before.Zip(rebuilt).Any(pair => pair.First != pair.Second))
+                {
+                    changed = true;
+                }
+
+                _attributeFindings[proj] = rebuilt;
+            }
+        }
+
+        if (changed)
+        {
+            PublishFindingsToSurface();
+            PublishMarkersToSurface();
+        }
     }
 
     private static int LineLength(string source, int line)
@@ -688,11 +792,9 @@ internal sealed partial class AddInSession
         }
 
         var type = component.GetInt32("Type");
-        if (type is not (StandardModuleType or ClassModuleType))
+        if (type is not (StandardModuleType or ClassModuleType or UserFormModuleType))
         {
-            return type == DocumentComponent
-                ? $"{module} is a document module. The editor only takes attributes through an import, and a document module cannot be imported, so its annotations cannot be applied."
-                : $"{module} is a UserForm. Applying attributes to a form is not offered yet.";
+            return $"{module} is a document module. The editor only takes attributes through an import, and a document module cannot be imported, so its annotations cannot be applied.";
         }
 
         var owner = foundIn ?? projectId;
@@ -709,9 +811,17 @@ internal sealed partial class AddInSession
         _editorSurface?.FlushEdits();
         var source = ProjectReader.ReadSource(component) ?? string.Empty;
 
-        var temporary = System.IO.Path.Combine(
+        var ext = type switch
+        {
+            ClassModuleType => ".cls",
+            UserFormModuleType => ".frm",
+            _ => ".bas",
+        };
+        var staging = System.IO.Path.Combine(
             System.IO.Path.GetTempPath(),
-            $"xlide-attributes-{Guid.NewGuid():N}{(type == ClassModuleType ? ".cls" : ".bas")}");
+            $"xlide-attributes-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(staging);
+        var temporary = System.IO.Path.Combine(staging, $"{module}{ext}");
 
         // The editor writes and reads the file in the system's ANSI page. Read as Latin-1 a
         // description past ASCII never matched the live module, and one written that way went in
@@ -809,6 +919,11 @@ internal sealed partial class AddInSession
                     return $"{module} was exported and removed, but the import did not bring it back under its name. Its text is in {temporary}.";
                 }
 
+                if (type == UserFormModuleType)
+                {
+                    FormDesignService.KeepDesignerDown(imported);
+                }
+
                 roundTrip = ProjectReader.ReadSource(imported) ?? string.Empty;
 
                 if (!ModuleSync.SameText(ModuleSync.CodeWithoutHeader(roundTrip), ModuleSync.CodeWithoutHeader(source)))
@@ -901,14 +1016,14 @@ internal sealed partial class AddInSession
         {
             try
             {
-                if (!keep && File.Exists(temporary))
+                if (!keep && Directory.Exists(staging))
                 {
-                    File.Delete(temporary);
+                    Directory.Delete(staging, recursive: true);
                 }
             }
             catch (IOException)
             {
-                // A temp file that would not go is not worth failing the developer over.
+                // A temp folder that would not go is not worth failing the developer over.
             }
         }
     }
@@ -987,7 +1102,7 @@ internal sealed partial class AddInSession
                 continue;
             }
             var type = component.GetInt32("Type");
-            if (type is not (StandardModuleType or ClassModuleType))
+            if (type is not (StandardModuleType or ClassModuleType or UserFormModuleType))
             {
                 continue;
             }
@@ -1056,10 +1171,15 @@ internal sealed partial class AddInSession
         lock (_attributeFindings)
         {
             var held = _attributeFindings.TryGetValue(projectId, out var list) ? list : [];
-            _attributeFindings[projectId] = [
-                .. held.Where(finding => !string.Equals(finding.Module, module, StringComparison.OrdinalIgnoreCase)),
-                .. drift.Select(item => FindingOf(item, module, source, projectId)),
-            ];
+            var rebuilt = new List<Finding>(held.Where(finding => !string.Equals(finding.Module, module, StringComparison.OrdinalIgnoreCase)));
+            foreach (var item in drift)
+            {
+                if (FindingOf(item, module, source, projectId) is { } finding)
+                {
+                    rebuilt.Add(finding);
+                }
+            }
+            _attributeFindings[projectId] = rebuilt;
         }
         PublishFindingsToSurface();
         PublishMarkersToSurface(module);
@@ -1093,7 +1213,7 @@ internal sealed partial class AddInSession
             module,
             DisplayFromProjectId(owner),
             kind,
-            type is StandardModuleType or ClassModuleType,
+            type is StandardModuleType or ClassModuleType or UserFormModuleType,
             actual is not null,
             SavedModules.AssertedFor(owner, module) is not null,
             [.. annotations.Annotations.Select(one => new DebugAnnotationRow(one.Kind.ToString(), one.Line, one.Argument, one.Target, one.TargetLine, one.Canonical))],

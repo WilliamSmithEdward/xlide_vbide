@@ -26,7 +26,14 @@ public enum DriftKind
 /// <param name="Annotation">The annotation kind involved, when one is.</param>
 /// <param name="Target">The procedure or variable, or null for the module.</param>
 /// <param name="Occurrence">Which same-named header the target is, for a property's legs.</param>
-public sealed record DriftItem(DriftKind Kind, int Line, string Message, AnnotationKind? Annotation, string? Target, int Occurrence)
+public sealed record DriftItem(
+    DriftKind Kind,
+    int Line,
+    string Message,
+    AnnotationKind? Annotation,
+    string? Target,
+    int Occurrence,
+    bool Informational = false)
 {
     /// <summary>The finding code the surface files it under.</summary>
     public string Code => Kind switch
@@ -38,7 +45,7 @@ public sealed record DriftItem(DriftKind Kind, int Line, string Message, Annotat
     };
 
     /// <summary>The severity the surface draws it at.</summary>
-    public string Severity => Kind == DriftKind.AttributeNotAnnotated ? "info" : "warning";
+    public string Severity => Informational || Kind == DriftKind.AttributeNotAnnotated ? "info" : "warning";
 }
 
 /// <summary>
@@ -52,6 +59,7 @@ public sealed record DriftItem(DriftKind Kind, int Line, string Message, Annotat
 public static class AttributeDrift
 {
     private static readonly Regex ProcedureHeader = DeclarationSyntax.ProcedureHeader;
+    private static readonly Regex DeclareHeader = DeclarationSyntax.DeclareHeader;
     private static readonly Regex VariableDeclaration = DeclarationSyntax.VariableDeclaration;
 
     /// <summary>
@@ -67,7 +75,8 @@ public static class AttributeDrift
 
         var items = new List<DriftItem>();
         var isClass = string.Equals(moduleKind, "class", StringComparison.OrdinalIgnoreCase);
-        var writable = isClass || string.Equals(moduleKind, "standard", StringComparison.OrdinalIgnoreCase);
+        var isUserForm = string.Equals(moduleKind, "userform", StringComparison.OrdinalIgnoreCase);
+        var writable = isClass || isUserForm || string.Equals(moduleKind, "standard", StringComparison.OrdinalIgnoreCase);
 
         foreach (var problem in annotations.Problems)
         {
@@ -111,14 +120,14 @@ public static class AttributeDrift
             {
                 items.Add(new DriftItem(DriftKind.AnnotationNotApplicable, annotation.Line,
                     $"{spelled} cannot be applied to {moduleName}: attributes are set by importing a module, and a {moduleKind} module cannot be imported.",
-                    annotation.Kind, annotation.Target, occurrence));
+                    annotation.Kind, annotation.Target, occurrence, Informational: true));
                 continue;
             }
 
             if (!isClass && annotation.Kind is AnnotationKind.PredeclaredId or AnnotationKind.Exposed)
             {
                 items.Add(new DriftItem(DriftKind.AnnotationNotApplicable, annotation.Line,
-                    $"{spelled} only applies to class modules, and {moduleName} is a standard module.",
+                    $"{spelled} only applies to class modules, and {moduleName} is a {moduleKind} module.",
                     annotation.Kind, annotation.Target, occurrence));
                 continue;
             }
@@ -239,6 +248,17 @@ public static class AttributeDrift
             }
             if (inDeclarations)
             {
+                var declared = DeclareHeader.Match(line);
+                if (declared.Success)
+                {
+                    if (!headers.TryGetValue(declared.Groups["name"].Value, out var list))
+                    {
+                        headers[declared.Groups["name"].Value] = list = [];
+                    }
+                    list.Add(number);
+                    continue;
+                }
+
                 var variable = VariableDeclaration.Match(line);
                 if (variable.Success)
                 {
