@@ -129,6 +129,24 @@ internal sealed partial class AddInSession
         return folder;
     }
 
+    /// <summary>Forgets every cached folder entry belonging to a workbook that has closed.</summary>
+    private void ForgetFolders(IReadOnlyCollection<string> liveProjectIds)
+    {
+        var live = new HashSet<string>(liveProjectIds, StringComparer.OrdinalIgnoreCase);
+        lock (_folders)
+        {
+            foreach (var key in _folders.Keys.ToList())
+            {
+                var cut = key.IndexOf('\0', StringComparison.Ordinal);
+                var owner = cut < 0 ? key : key[..cut];
+                if (!live.Contains(owner))
+                {
+                    _folders.Remove(key);
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Forgets the modules a project no longer holds, so a module removed and re-added under the
     /// same name is read afresh rather than drawn where its predecessor sat.

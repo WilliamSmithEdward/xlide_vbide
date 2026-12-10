@@ -511,11 +511,7 @@ internal sealed partial class AddInSession
     /// <summary><paramref name="Queued"/> is false when the work never reached the host thread's
     /// queue at all - a different thing from work that was queued and did not finish, and the
     /// caller must answer them differently.</summary>
-    private readonly record struct HostCrossing(bool Answered, ManualResetEventSlim Done, bool Queued)
-        : IDisposable
-    {
-        public void Dispose() => Done.Dispose();
-    }
+    private readonly record struct HostCrossing(bool Answered, Task Done, bool Queued);
 
     /// <summary>The route whose marshaled work is ON the host thread right now - the lane's
     /// current holder - and the tick it took the lane. Written from the host thread, read by
@@ -719,54 +715,37 @@ internal sealed partial class AddInSession
         // because no marshal happened and a flood of zero-cost samples would flatter the stats.
         if (Environment.CurrentManagedThreadId == _hostThreadId)
         {
-            var inline = new ManualResetEventSlim(true);
+            work();
+            return new HostCrossing(true, Task.CompletedTask, Queued: true);
+        }
+
+        // TaskCompletionSource needs no disposal, so a host callback that finishes after a
+        // timeout still completes harmlessly instead of throwing ObjectDisposedException.
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var began = Environment.TickCount64;
+        var queued = host.RunOnHostThread(() =>
+        {
             try
             {
                 work();
             }
-            catch
+            finally
             {
-                inline.Dispose();
-                throw;
+                done.TrySetResult();
             }
-
-            return new HostCrossing(true, inline, Queued: true);
-        }
-
-        var done = new ManualResetEventSlim(false);
-        var began = Environment.TickCount64;
-        bool queued;
-        try
-        {
-            queued = host.RunOnHostThread(() =>
-            {
-                try
-                {
-                    work();
-                }
-                finally
-                {
-                    done.Set();
-                }
-            });
-        }
-        catch
-        {
-            done.Dispose();
-            throw;
-        }
+        });
 
         // WORK THAT WAS NEVER QUEUED IS NOT WORK THAT IS SLOW. Waiting the full budget for an
         // action nobody holds only delays a wrong answer - the caller was told the host thread
         // was busy with VBA when the surface had simply gone (2026-08-29).
         if (!queued)
         {
-            return new HostCrossing(false, done, Queued: false);
+            return new HostCrossing(false, done.Task, Queued: false);
         }
 
-        var answered = done.Wait(TimeSpan.FromSeconds(3));
+        var answered = done.Task.Wait(TimeSpan.FromSeconds(3));
         PerfCounters.Marshal(Environment.TickCount64 - began);
-        return new HostCrossing(answered, done, Queued: true);
+        return new HostCrossing(answered, done.Task, Queued: true);
     }
 
     /// <summary>
@@ -1019,42 +998,47 @@ internal sealed partial class AddInSession
                 + "by the pump this wait would block. Page routes answer at the HTTP door.");
         }
 
-        string? result = null;
-        var errorCode = 0;
-        var started = false;
-        using var scriptDone = new ManualResetEventSlim(false);
-        using var scheduled = new ManualResetEventSlim(false);
+        var scheduled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scriptDone = new TaskCompletionSource<(int ErrorCode, string Result)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
 
-        host.RunOnHostThread(() =>
+        if (!host.RunOnHostThread(() =>
         {
+            var started = false;
             try
             {
                 var browser = surface == "palette" ? _browserPalette?.Browser : _editorSurface?.Browser;
                 started = browser is not null && browser.ExecuteScript(script, (code, json) =>
                 {
-                    errorCode = code;
-                    result = json;
-                    scriptDone.Set();
+                    scriptDone.TrySetResult((code, json ?? string.Empty));
                 });
             }
             finally
             {
-                scheduled.Set();
+                scheduled.TrySetResult(started);
             }
-        });
-
-        if (!scheduled.Wait(TimeSpan.FromSeconds(3)))
+        }))
         {
             return (false, 0, string.Empty, "the host thread did not start the script in time");
         }
 
-        if (!started)
+        if (!scheduled.Task.Wait(TimeSpan.FromSeconds(3)))
+        {
+            return (false, 0, string.Empty, "the host thread did not start the script in time");
+        }
+
+        if (!scheduled.Task.Result)
         {
             return (false, 0, string.Empty, "that surface has no page to run script in");
         }
 
-        var answered = scriptDone.Wait(budgetMs);
-        return (answered, errorCode, result ?? string.Empty, null);
+        if (!scriptDone.Task.Wait(budgetMs))
+        {
+            return (false, 0, string.Empty, null);
+        }
+
+        var (errorCode, result) = scriptDone.Task.Result;
+        return (true, errorCode, result, null);
     }
 
     /// <summary>
@@ -1896,7 +1880,7 @@ internal sealed partial class AddInSession
                 string? sessionState = null;
                 if (_editorSurface is { } journalHost)
                 {
-                    using var stateCrossing = CrossToHost(journalHost, () =>
+                    var stateCrossing = CrossToHost(journalHost, () =>
                     {
                         try
                         {
@@ -2545,19 +2529,32 @@ internal sealed partial class AddInSession
                 // compile error is a modal raised inside the command itself, so the host thread
                 // stays in there until the loop below answers it, and waiting first would be
                 // waiting for the thing the waiting prevents.
-                var started = VbeCommands.CommandRun.No("the host thread did not answer");
-                using var ran = new ManualResetEventSlim(false);
-                compileSurface.RunOnHostThread(() =>
+                var ran = new TaskCompletionSource<VbeCommands.CommandRun>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+                var queued = compileSurface.RunOnHostThread(() =>
                 {
+                    var outcome = VbeCommands.CommandRun.No("the command threw before answering");
                     try
                     {
-                        started = ExecuteEditorCommand(command);
+                        outcome = ExecuteEditorCommand(command);
                     }
                     finally
                     {
-                        ran.Set();
+                        ran.TrySetResult(outcome);
                     }
                 });
+
+                if (!queued)
+                {
+                    return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
+                        new DebugCompileReply(
+                            false,
+                            [],
+                            DisplayFromProjectId(_shownProject) ?? string.Empty,
+                            false,
+                            "the command never reached the host thread"),
+                        DebugJsonContext.Default.DebugCompileReply));
+                }
 
                 var said = new List<string>();
                 var settle = Environment.TickCount64 + WaitMilliseconds(request, 6000);
@@ -2579,7 +2576,7 @@ internal sealed partial class AddInSession
                         // Read, then cleared. A compile error left on screen is the hang this
                         // route exists to stop happening.
                         var compileAnswer = DialogWatch.SafeAnswerFor(raised) ?? "OK";
-                        DialogWatch.Dismiss(raised.Caption, compileAnswer);
+                        DialogWatch.DismissWindow(raised.Window, compileAnswer);
                         Log.Info($"compile: \"{raised.Text}\" answered with {compileAnswer}");
                     }
                 }
@@ -2587,7 +2584,10 @@ internal sealed partial class AddInSession
                 // Set on the host thread the moment the command returns, so a wait that succeeds
                 // is also the barrier that makes `started` safe to read here. By now the loop has
                 // answered any modal the command raised, so this is short or already past.
-                var reachedTheHost = ran.Wait(TimeSpan.FromSeconds(2));
+                var reachedTheHost = ran.Task.Wait(TimeSpan.FromSeconds(2));
+                var started = reachedTheHost
+                    ? ran.Task.Result
+                    : VbeCommands.CommandRun.No("the host thread did not answer");
                 var startedOk = reachedTheHost && started.Ran;
 
                 // WHAT COMPILED MEANS. No dialog appeared within waitMs, and the command that
@@ -2854,7 +2854,7 @@ internal sealed partial class AddInSession
         // The crossing samples PerfCounters.Marshal itself: every marshaled request doubles as
         // a probe of the host thread's responsiveness, and the stats route serves the sample.
         string? answer = null;
-        using var crossing = CrossToHost(host, () =>
+        var crossing = CrossToHost(host, () =>
         {
             // THE LANE'S OWN EYES. One work item that will not finish starves every request
             // behind it while the heartbeat ticks on - a door dark for four minutes was read
@@ -3019,7 +3019,7 @@ internal sealed partial class AddInSession
             }
 
             var answer = DialogWatch.SafeAnswerFor(dialog);
-            var pressed = answer is not null && DialogWatch.Dismiss(dialog.Caption, answer) ? answer : null;
+            var pressed = answer is not null && DialogWatch.DismissWindow(dialog.Window, answer) ? answer : null;
 
             Log.Info(pressed is null
                 ? $"xlide api: \"{dialog.Caption}\" has the editor and offers no safe button; leaving it"
@@ -3237,21 +3237,17 @@ internal sealed partial class AddInSession
             // different question breaks every caller that was right about the old one.
             case "nativeModule":
             {
-                try
+                // VBE objects live on the STA host thread; polling _editor directly from the
+                // HTTP pool thread crosses apartments without marshaling.
+                var (ok, active, error) = ReadNativeActiveModuleOnHost();
+                if (!ok)
                 {
-                    using var activePane = _editor.GetObject("ActiveCodePane");
-                    using var codeModule = activePane?.GetObject("CodeModule");
-                    using var component = codeModule?.GetObject("Parent");
-                    var active = component?.GetString("Name");
+                    return (false, error ?? "the active pane could not be read");
+                }
 
-                    return (active is not null
-                        && (expected is null || active.Equals(expected, StringComparison.OrdinalIgnoreCase)),
-                        active ?? "(no active pane)");
-                }
-                catch (Exception ex)
-                {
-                    return (false, $"the active pane could not be read ({ex.GetType().Name})");
-                }
+                return (active is not null
+                    && (expected is null || active.Equals(expected, StringComparison.OrdinalIgnoreCase)),
+                    active ?? "(no active pane)");
             }
 
             case "noDialogs":
@@ -3421,9 +3417,48 @@ internal sealed partial class AddInSession
     /// twice. This comment said "retried once" for as long as it sat above the wrong method, and
     /// the reply carried a `retried` field that was the constant false to match.
     /// </summary>
+    private (bool Ok, string? Name, string? Error) ReadNativeActiveModuleOnHost()
+    {
+        (bool Ok, string? Name, string? Error) Read()
+        {
+            try
+            {
+                using var activePane = _editor.GetObject("ActiveCodePane");
+                using var codeModule = activePane?.GetObject("CodeModule");
+                using var component = codeModule?.GetObject("Parent");
+                return (true, component?.GetString("Name"), null);
+            }
+            catch (Exception ex)
+            {
+                return (false, null, $"the active pane could not be read ({ex.GetType().Name})");
+            }
+        }
+
+        if (Environment.CurrentManagedThreadId == _hostThreadId)
+        {
+            return Read();
+        }
+
+        if (_editorSurface is not { } surface)
+        {
+            return (false, null, "the host thread is not available");
+        }
+
+        var done = new TaskCompletionSource<(bool Ok, string? Name, string? Error)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!surface.RunOnHostThread(() => done.TrySetResult(Read())))
+        {
+            return (false, null, "the host thread is not available");
+        }
+
+        return done.Task.Wait(500)
+            ? done.Task.Result
+            : (false, null, "the host thread did not answer");
+    }
+
     private static ApiServer.ApiReply AnswerBlockedRequest(
         HashSet<string> standingBefore,
-        ManualResetEventSlim done,
+        Task done,
         Func<string?> answerSoFar,
         bool keep,
         string? laneHolder = null,
@@ -3492,7 +3527,7 @@ internal sealed partial class AddInSession
         }
 
         var safe = DialogWatch.SafeAnswerFor(blocking);
-        var pressed = safe is not null && DialogWatch.Dismiss(blocking.Caption, safe) ? safe : null;
+        var pressed = safe is not null && DialogWatch.DismissWindow(blocking.Window, safe) ? safe : null;
 
         Log.Info(pressed is null
             ? $"xlide api: \"{blocking.Caption}\" is blocking the host thread and has no safe button"
@@ -3943,7 +3978,7 @@ internal sealed partial class AddInSession
             {
                 /*
                  * MACHINE-WIDE ANALYZER RULE SETTINGS, the same mechanism the rules modal, the
-                 * problems pane's menu and the lightbulb use - one ApplyRuleSeverityAsync for
+                 * problems pane's menu and the lightbulb use: one ApplyRuleSeverity for
                  * all of them, so the api cannot drift from the UI.
                  *
                  * GET lists every rule the bundled analyzer ships, each with the override values
@@ -3990,9 +4025,6 @@ internal sealed partial class AddInSession
                         return HostError("changing a rule takes both rule= and severity=; "
                             + "a bare GET lists the catalog");
                     }
-
-                    analysisDetail = ApplyRuleSeverityAsync(analysisRule, analysisSeverity)
-                        .GetAwaiter().GetResult();
                 }
 
                 var analysisCatalog = AnalysisRuleCatalogAsync().GetAwaiter().GetResult();
@@ -4000,6 +4032,11 @@ internal sealed partial class AddInSession
                 {
                     return HostError("the analysis engine is not up, so the rule catalog "
                         + "cannot be read");
+                }
+
+                if (analysisRule is { Length: > 0 } && analysisSeverity is { Length: > 0 })
+                {
+                    analysisDetail = ApplyRuleSeverity(analysisCatalog, analysisRule, analysisSeverity);
                 }
 
                 var standing = _settings.AnalysisRuleSeverityOverrides;

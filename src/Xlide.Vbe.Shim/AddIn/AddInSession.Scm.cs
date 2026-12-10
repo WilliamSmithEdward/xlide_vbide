@@ -320,7 +320,7 @@ internal sealed partial class AddInSession
         var standingBefore = DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal);
         string? failure = null;
 
-        using var crossing = CrossToHost(host, () =>
+        var crossing = CrossToHost(host, () =>
         {
             _laneHolder = "scm";
             System.Threading.Interlocked.Exchange(ref _laneHeldSince, Environment.TickCount64);

@@ -219,7 +219,7 @@ internal sealed partial class AddInSession
         // The tree's name is still the gate, for the reason the walk gives: a workbook being torn
         // down is briefly the active project, and a file the tree has never published is one the
         // developer cannot see. A file with nothing to say now says so, with a count of zero.
-        return Order(files.Where(file => DisplayFromProjectId(file.ProjectId) is not null), active);
+        return Order(files.Where(file => _projectNames.ContainsKey(file.ProjectId)), active);
     }
 
     private string? ActiveProjectId()
@@ -568,6 +568,11 @@ internal sealed partial class AddInSession
         // And the repository watcher: a closed workbook's folder is nobody's to watch, and the
         // stamp it would tap the pane with is about a project the pane no longer lists.
         ForgetScmState(liveProjectIds);
+
+        // Drop attribute findings, drift cache, annotation shapes, and cached folders for closed
+        // workbooks so their findings and cache entries do not leak across close/reopen.
+        ForgetAttributeState(liveProjectIds);
+        ForgetFolders(liveProjectIds);
 
         return dropped;
     }
