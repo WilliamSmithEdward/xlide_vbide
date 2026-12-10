@@ -15,6 +15,7 @@ import {
     DIAGNOSTIC_RULES,
     STRUCTURAL_DIAGNOSTIC_RULES,
     allowedDiagnosticSeverityOverridesForCode,
+    parseProjectConditionalConstants,
 } from '../../../xlide_vscode/src/analyzer';
 import type { AnalysisWorkerRequest } from '../../../xlide_vscode/src/analysisWorkerProtocol';
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
@@ -28,7 +29,7 @@ import {
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor, type AnalyzerModuleInput } from './analyzerInput.js';
 import { factsDigest } from './factsDigest.js';
-import { moduleTypeWithDesign, withAccessDesigns } from './accessDesigns.js';
+import { forgetAccessDesigns, moduleTypeWithDesign, withAccessDesigns } from './accessDesigns.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
 import { referencedProjectFacts, type ReferencedProjectFacts } from './referencedProjects.js';
 import { codeActionsFor } from './codeActions';
@@ -55,6 +56,7 @@ import {
     renameFor,
     renameModuleFor,
     toLineColumn,
+    updateSymbols,
     type ProjectSymbols,
 } from './navigation';
 import { semanticTokensFor } from './semantic';
@@ -190,8 +192,6 @@ function liveKey(projectId: string, moduleName: string): string {
  * seed, on the first request, because it is a project-wide build; each module's fingerprint is
  * made from it when that module is first asked about.
  */
-const crossModuleFacts = new WeakMap<readonly ModulePayload[], SeedFacts | null>();
-
 /** What one seed's fingerprints are made from, and those made so far. */
 interface SeedFacts {
     index: ReturnType<typeof buildVbaProjectIndex>;
@@ -199,26 +199,9 @@ interface SeedFacts {
     byModule: Map<string, string>;
 }
 
-/**
- * Per open project: the index its last seed's fingerprints came from, and the inputs it holds.
- *
- * A SEED REPLACES THE MODULES THAT MOVED, NOT THE INDEX. Every seed built a fresh project index,
- * parsing every module again, and then asked it for every module's facts with nothing cached:
- * 1.1 s of every pass on a 240-module Access database, paid however little the edit changed and
- * whether or not anything had (measured 2026-12-06, after the positions came out of the digest).
- * The analyzer's index is made to be updated: `setModule` replaces one module and drops only that
- * module's cached parts and the project-wide answers, so every other module's parse and
- * contributions carry over, and the digests of records that did not change are found by identity.
- *
- * Rebuilt from nothing whenever the module list itself differs - one added, removed, renamed or
- * reordered - because the index answers in the order modules were added, and a rebuilt one is what
- * the analysis builds. `test/index-reuse.mjs` holds an updated index to a fresh one, finding for
- * finding, across edits of every kind a module lends the others.
- */
-const projectIndexes = new Map<string, KeptIndex>();
-
 interface KeptIndex {
     inputs: readonly AnalyzerModuleInput[];
+    constantsKey: string | undefined;
     index: ReturnType<typeof buildVbaProjectIndex>;
     /** The fingerprints made from this index as it stands, once a seed has asked for any. */
     facts?: SeedFacts;
@@ -226,65 +209,72 @@ interface KeptIndex {
     lending: Map<string, string>;
 }
 
-/**
- * The index for a project's current seed, updated from the last one where it can be, and the
- * fingerprints already made from it that still hold.
- *
- * A SEED KEEPS EVERY FINGERPRINT ITS CHANGES CANNOT REACH. A module's fingerprint is made from its
- * options, which hold everything the rest of the project lends it, so making one for every module
- * cost half a second of the one thread on a 240-module Access database (measured 2026-12-06), and
- * every seed made them all again. Most edits lend the other modules nothing new: a line in a
- * procedure body. The analyzer says what one module lends every other
- * (`projectAnalysisOptionsLentBy`, xlide_vscode#1766, the same answer its own worker keys on), so
- * when that is unchanged for every module the seed changed, every other module's options are as
- * they were and keep their fingerprints. The changed modules' own options move with their text,
- * so theirs are made again. A seed that changes nothing keeps them all; one whose change lends
- * something new, or whose lending cannot be told, starts them again.
- */
-function projectIndexFor(
-    projectId: string,
-    seeded: readonly ModulePayload[],
-): { index: ReturnType<typeof buildVbaProjectIndex>; facts: SeedFacts | undefined; kept: KeptIndex } {
-    const inputs = seeded.map(analyzerInputFor);
-    const held = projectIndexes.get(projectId);
-    if (held !== undefined
-        && held.inputs.length === inputs.length
-        && held.inputs.every((input, at) => input.moduleName === inputs[at].moduleName)) {
-        // Taken out first, so an update that throws part way cannot leave a half-updated index
-        // to be found again.
-        projectIndexes.delete(projectId);
-        const lending = new Map(held.lending);
-        const changed = new Set<string>();
-        let lendsAsBefore = true;
-        inputs.forEach((input, at) => {
-            if (sameModuleInput(held.inputs[at], input)) {
-                return;
-            }
-            const key = input.moduleName.toLowerCase();
-            changed.add(key);
-            const before = lending.get(key) ?? lendingDigest(held.inputs[at]);
-            setVbaProjectModule(held.index, input);
-            const after = lendingDigest(input);
-            lendsAsBefore &&= before !== undefined && before === after;
-            if (after === undefined) { lending.delete(key); } else { lending.set(key, after); }
-        });
-        const kept: KeptIndex = { inputs, index: held.index, lending };
-        projectIndexes.set(projectId, kept);
-        let facts: SeedFacts | undefined;
-        if (lendsAsBefore && held.facts !== undefined) {
-            facts = changed.size === 0 ? held.facts : {
-                index: held.index,
-                procedures: projectProcedureSignatures(held.index),
-                byModule: new Map([...held.facts.byModule].filter(([key]) => !changed.has(key))),
-            };
-        }
-        return { index: held.index, facts, kept };
-    }
+type ImplicitMemberItem = {
+    name: string;
+    type: string;
+    array?: boolean;
+    eventClass?: string;
+    pages?: readonly string[];
+    listStartsEmpty?: boolean;
+};
 
-    projectIndexes.delete(projectId);
-    const kept: KeptIndex = { inputs, index: buildVbaProjectIndex(inputs), lending: new Map() };
-    projectIndexes.set(projectId, kept);
-    return { index: kept.index, facts: undefined, kept };
+function sameImplicitMembers(
+    before: readonly ImplicitMemberItem[] | undefined,
+    after: readonly ImplicitMemberItem[] | undefined,
+): boolean {
+    if (before === after) {
+        return true;
+    }
+    if (!before || !after || before.length !== after.length) {
+        return false;
+    }
+    for (let i = 0; i < before.length; i++) {
+        const a = before[i]!;
+        const b = after[i]!;
+        if (a.name !== b.name
+            || a.type !== b.type
+            || a.array !== b.array
+            || a.eventClass !== b.eventClass
+            || a.listStartsEmpty !== b.listStartsEmpty) {
+            return false;
+        }
+        if (a.pages !== b.pages) {
+            if (!a.pages || !b.pages || a.pages.length !== b.pages.length) {
+                return false;
+            }
+            for (let j = 0; j < a.pages.length; j++) {
+                if (a.pages[j] !== b.pages[j]) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+/** Whether a module is told to the index exactly as it was: every field, the text included. */
+function sameModuleInput(before: AnalyzerModuleInput, after: AnalyzerModuleInput): boolean {
+    return before.moduleName === after.moduleName
+        && before.source === after.source
+        && before.type === after.type
+        && before.moduleKind === after.moduleKind
+        && before.documentType === after.documentType
+        && before.designerClass === after.designerClass
+        && before.predeclaredId === after.predeclaredId
+        && sameImplicitMembers(
+            before.implicitMembers as readonly ImplicitMemberItem[] | undefined,
+            after.implicitMembers as readonly ImplicitMemberItem[] | undefined,
+        );
+}
+
+function sameModulePayload(before: ModulePayload, after: ModulePayload): boolean {
+    return before.moduleName === after.moduleName
+        && before.source === after.source
+        && before.type === after.type
+        && before.documentType === after.documentType
+        && before.designerClass === after.designerClass
+        && before.predeclaredId === after.predeclaredId
+        && sameImplicitMembers(before.implicitMembers, after.implicitMembers);
 }
 
 /**
@@ -292,85 +282,19 @@ function projectIndexFor(
  * fingerprints are; undefined where the analyzer cannot answer for it, which is never taken as
  * unchanged.
  */
-function lendingDigest(input: AnalyzerModuleInput): string | undefined {
+function lendingDigest(
+    input: AnalyzerModuleInput,
+    conditionalCompilation: { projectConstants: ReturnType<typeof parseProjectConditionalConstants> } | undefined,
+): string | undefined {
     try {
-        const lent = projectAnalysisOptionsLentBy(input);
+        const lent = projectAnalysisOptionsLentBy(
+            input,
+            conditionalCompilation ? { conditionalCompilation } : undefined,
+        );
         return lent.projectContextFailure === undefined ? factsDigest(lent) : undefined;
     } catch {
         return undefined;
     }
-}
-
-/** Whether a module is told to the index exactly as it was: every field, the text included. */
-function sameModuleInput(before: AnalyzerModuleInput, after: AnalyzerModuleInput): boolean {
-    return before.source === after.source
-        && JSON.stringify({ ...before, source: undefined }) === JSON.stringify({ ...after, source: undefined });
-}
-
-/** Lets a closed project's index go. */
-function forgetProjectIndex(projectId: string): void {
-    projectIndexes.delete(projectId);
-}
-
-function crossModuleFingerprint(
-    projectId: string,
-    seeded: readonly ModulePayload[],
-    moduleName: string,
-): string | undefined {
-    let held = crossModuleFacts.get(seeded);
-    if (held === undefined) {
-        held = null;
-        try {
-            // EVERY host-supplied fact belongs in the fingerprint, not just the source. A
-            // designer change that touched no source once produced the SAME fingerprint as
-            // before it, and the memo below replayed pre-change findings - a removed control
-            // kept resolving as a ghost (the 2026-08-19 hunt, found through three layers: no
-            // reseed poke, then a source-only sameness gate, then this, the fingerprint that
-            // could not see what changed). The default-instance bit has exactly the same
-            // shape, so both arrive through the one translation rather than being remembered
-            // here separately (xlide_vscode#22, #26, #47).
-            //
-            // Measured, not assumed: with `predeclaredId` passed to the worker seed but held
-            // back from HERE, `test/class-predeclared.mjs` reseeds a project whose class flips
-            // to `false` and the memo answers with the old silence. This line is what makes
-            // that finding appear.
-            const { index, facts, kept } = projectIndexFor(projectId, seeded);
-            held = facts ?? { index, procedures: projectProcedureSignatures(index), byModule: new Map() };
-            kept.facts = held;
-        } catch {
-            // Null rather than an empty map, deliberately. An empty map would answer "no facts"
-            // for every module, and "no facts" compares equal to itself, so a project whose index
-            // will not build would look unchanged forever and freeze its findings. Null means
-            // unknown, and unknown is never reused.
-            held = null;
-        }
-
-        crossModuleFacts.set(seeded, held);
-    }
-    if (held === null) {
-        return undefined;
-    }
-
-    // A DIGEST, AND ONLY FOR THE MODULE ASKED ABOUT. This held the options' whole text for
-    // every module of the seed, made together on the first request: megabytes a module, so
-    // gigabytes for a project of a few hundred, which is what ended the engine in #257, and
-    // ten seconds of the one thread to make them. See factsDigest.ts for why a digest is cheap
-    // here and what it does not give up.
-    const key = moduleName.toLowerCase();
-    let digest = held.byModule.get(key);
-    if (digest === undefined) {
-        try {
-            const options = projectAnalysisOptionsForModule(held.index, moduleName, held.procedures);
-            if (options.projectContextFailure !== undefined) {
-                return undefined;
-            }
-            digest = factsDigest(options);
-        } catch {
-            return undefined;
-        }
-        held.byModule.set(key, digest);
-    }
-    return digest;
 }
 
 /** The analyse request, narrowed: the only worker request this engine keeps hold of. */
@@ -435,6 +359,13 @@ export class Dispatcher {
 
     /** Project conditional compilation arguments (`#If` constants), kept for diagnostics memo shape. */
     private readonly conditionalConstants = new Map<string, string>();
+
+    /** File path each open project was seeded from, so closing releases cached Access designs. */
+    private readonly projectFilePaths = new Map<string, string>();
+
+    /** Per-instance project index and cross-module fingerprint caches so dispatchers stay isolated. */
+    private readonly crossModuleFacts = new WeakMap<readonly ModulePayload[], SeedFacts | null>();
+    private readonly projectIndexes = new Map<string, KeptIndex>();
 
     /**
      * The applications each project references, as host tokens, from the GUIDs the add-in read
@@ -528,6 +459,7 @@ export class Dispatcher {
         source: string;
         seeded: readonly ModulePayload[] | undefined;
         referencedHosts: readonly string[] | undefined;
+        conditionalConstants: string | undefined;
         moduleType: string | undefined;
         documentType: string | undefined;
         result: SemanticTokensResult;
@@ -540,7 +472,8 @@ export class Dispatcher {
      * identity instead of allocating concatenated strings for every module on every lookup.
      */
     private readonly symbolsMemo = new Map<string, {
-        modules: readonly { moduleName: string; type?: string; documentType?: string; source: string }[];
+        modules: readonly ModulePayload[];
+        conditionalConstants: string | undefined;
         symbols: ProjectSymbols;
     }>();
 
@@ -558,13 +491,13 @@ export class Dispatcher {
         diagnostics: readonly VbaModuleAnalysisDiagnostic[];
         request: AnalyzeRequest;
         /**
-         * What the last DIAGNOSTICS request was answered under, when it was one: the cross-module
-         * facts and the shape of the request. Absent on entries written by a quick fix, which
-         * never reuses them for anything but its own source comparison, and which must not let
-         * one be reused as a diagnostics answer.
+         * What the last DIAGNOSTICS or quick-fix analysis was answered under: the cross-module
+         * facts, referenced-project generation token, conditional constants, and request shape.
          */
         facts?: string;
         shape?: string;
+        refProjectsToken?: string | null;
+        conditionalConstants?: string | null;
         /**
          * The caret this answer was computed with, or null for none. Held apart from `shape`
          * because a request with no caret may reuse an answer computed with one, and not the
@@ -738,6 +671,13 @@ export class Dispatcher {
     private search(params: SearchParams): SearchResult {
         this.requireInitialized();
 
+        if (params.scope === 'project' && !params.projectId) {
+            return { matches: [], truncated: false };
+        }
+        if (params.scope === 'module' && (!params.projectId || !params.module)) {
+            return { matches: [], truncated: false };
+        }
+
         const dispatcher = this;
         function* inScope(): Generator<{ projectId: string; module: string; source: string }> {
             for (const [projectId, modules] of dispatcher.seededModules) {
@@ -827,6 +767,12 @@ export class Dispatcher {
             this.conditionalConstants.delete(params.projectId);
         }
 
+        if (params.filePath) {
+            this.projectFilePaths.set(params.projectId, params.filePath);
+        } else {
+            this.projectFilePaths.delete(params.projectId);
+        }
+
         const previousSeeded = this.seededModules.get(params.projectId) ?? [];
         this.generations.set(params.projectId, params.generation);
         this.seededModules.set(params.projectId, modules.map((module) => ({ ...module })));
@@ -901,8 +847,13 @@ export class Dispatcher {
     private liveRequest<T extends { projectId: string }>(
         params: T,
         source: string,
-    ): T & { source: string; referencedHosts: readonly string[] | undefined } {
-        return { ...params, source, referencedHosts: this.referencedHosts.get(params.projectId) };
+    ): T & { source: string; referencedHosts: readonly string[] | undefined; conditionalConstants: string | undefined } {
+        return {
+            ...params,
+            source,
+            referencedHosts: this.referencedHosts.get(params.projectId),
+            conditionalConstants: this.conditionalConstants.get(params.projectId),
+        };
     }
 
     private closeProject(params: { projectId: string }): null {
@@ -911,6 +862,22 @@ export class Dispatcher {
         this.referencedHosts.delete(params.projectId);
         this.referencedLibraries.delete(params.projectId);
         this.referenceProjects.delete(params.projectId);
+
+        const closedFilePath = this.projectFilePaths.get(params.projectId);
+        this.projectFilePaths.delete(params.projectId);
+        if (closedFilePath) {
+            const lowerClosed = closedFilePath.toLowerCase();
+            let stillOpen = false;
+            for (const other of this.projectFilePaths.values()) {
+                if (other.toLowerCase() === lowerClosed) {
+                    stillOpen = true;
+                    break;
+                }
+            }
+            if (!stillOpen) {
+                forgetAccessDesigns(closedFilePath);
+            }
+        }
 
         // THE ANALYZER'S OWN PER-DOCUMENT STATE, which nothing else here releases.
         const forgottenDocs = new Set<string>();
@@ -923,7 +890,7 @@ export class Dispatcher {
         }
 
         this.seededModules.delete(params.projectId);
-        forgetProjectIndex(params.projectId);
+        this.projectIndexes.delete(params.projectId);
 
         const prefix = `${params.projectId}\0`;
         for (const key of [...this.lastAnalysis.keys()]) {
@@ -1254,12 +1221,11 @@ export class Dispatcher {
      */
     private symbolsFor(projectId: string, moduleName: string, source: string): ProjectSymbols {
         const seeded = this.seededModules.get(projectId) ?? [];
+        const conditionalConstants = this.conditionalConstants.get(projectId);
         const wanted = moduleName.toLowerCase();
 
-        const modules = seeded.map((module) => ({
-            moduleName: module.moduleName,
-            type: module.type,
-            documentType: module.documentType,
+        const modules: ModulePayload[] = seeded.map((module) => ({
+            ...module,
             source: module.moduleName.toLowerCase() === wanted
                 ? source
                 : this.liveSources.get(liveKey(projectId, module.moduleName)) ?? module.source,
@@ -1273,19 +1239,27 @@ export class Dispatcher {
 
         const memo = this.symbolsMemo.get(projectId);
         if (memo
+            && memo.conditionalConstants === conditionalConstants
             && memo.modules.length === modules.length
-            && memo.modules.every((held, index) => {
-                const current = modules[index]!;
-                return held.moduleName === current.moduleName
-                    && held.type === current.type
-                    && held.documentType === current.documentType
-                    && held.source === current.source;
-            })) {
-            return memo.symbols;
+            && memo.modules.every((held, index) => held.moduleName === modules[index]!.moduleName)) {
+            const changedIndices: number[] = [];
+            for (let index = 0; index < modules.length; index++) {
+                if (!sameModulePayload(memo.modules[index]!, modules[index]!)) {
+                    changedIndices.push(index);
+                }
+            }
+            if (changedIndices.length === 0) {
+                return memo.symbols;
+            }
+            const updated = updateSymbols(memo.symbols, modules, changedIndices);
+            if (updated !== null) {
+                this.symbolsMemo.set(projectId, { modules, conditionalConstants, symbols: updated });
+                return updated;
+            }
         }
 
-        const symbols = assembleSymbols(modules);
-        this.symbolsMemo.set(projectId, { modules, symbols });
+        const symbols = assembleSymbols(modules, conditionalConstants);
+        this.symbolsMemo.set(projectId, { modules, conditionalConstants, symbols });
         return symbols;
     }
 
@@ -1300,11 +1274,13 @@ export class Dispatcher {
         const key = liveKey(params.projectId, params.moduleName);
         const seeded = this.seededModules.get(params.projectId);
         const referencedHosts = this.referencedHosts.get(params.projectId);
+        const conditionalConstants = this.conditionalConstants.get(params.projectId);
         const memo = this.semanticMemo.get(key);
         if (memo
             && memo.source === source
             && memo.seeded === seeded
             && memo.referencedHosts === referencedHosts
+            && memo.conditionalConstants === conditionalConstants
             && memo.moduleType === params.moduleType
             && memo.documentType === params.documentType) {
             return memo.result;
@@ -1318,6 +1294,7 @@ export class Dispatcher {
             source,
             seeded,
             referencedHosts,
+            conditionalConstants,
             moduleType: params.moduleType,
             documentType: params.documentType,
             result,
@@ -1522,7 +1499,12 @@ export class Dispatcher {
 
                 const fixed = applyFixEdits(source, action.edits);
                 const after = errorsOf(spoiled ? fixed.replace(Dispatcher.SpoilMarker, Dispatcher.Spoil) : fixed);
-                refused = after === null ? null : refusalFor(action, memo.before, after);
+                if (after === null) {
+                    // Transient analysis failure: offer the fix untried this turn, but do not
+                    // cache a permanent pass verdict for this source version.
+                    return action;
+                }
+                refused = refusalFor(action, memo.before, after);
                 memo.verdicts.set(identity, refused);
             }
 
@@ -1530,15 +1512,106 @@ export class Dispatcher {
         });
     }
 
+    private projectIndexFor(
+        projectId: string,
+        seeded: readonly ModulePayload[],
+        conditionalConstants: string | undefined,
+    ): { index: ReturnType<typeof buildVbaProjectIndex>; facts: SeedFacts | undefined; kept: KeptIndex } {
+        const inputs = seeded.map(analyzerInputFor);
+        const conditionalCompilation = conditionalConstants
+            ? { projectConstants: parseProjectConditionalConstants(conditionalConstants) }
+            : undefined;
+        const held = this.projectIndexes.get(projectId);
+        if (held !== undefined
+            && held.constantsKey === conditionalConstants
+            && held.inputs.length === inputs.length
+            && held.inputs.every((input, at) => input.moduleName === inputs[at]!.moduleName)) {
+            this.projectIndexes.delete(projectId);
+            const lending = new Map(held.lending);
+            const changed = new Set<string>();
+            let lendsAsBefore = true;
+            inputs.forEach((input, at) => {
+                if (sameModuleInput(held.inputs[at]!, input)) {
+                    return;
+                }
+                const key = input.moduleName.toLowerCase();
+                changed.add(key);
+                const before = lending.get(key) ?? lendingDigest(held.inputs[at]!, conditionalCompilation);
+                setVbaProjectModule(held.index, input);
+                const after = lendingDigest(input, conditionalCompilation);
+                lendsAsBefore &&= before !== undefined && before === after;
+                if (after === undefined) { lending.delete(key); } else { lending.set(key, after); }
+            });
+            const kept: KeptIndex = { inputs, constantsKey: conditionalConstants, index: held.index, lending };
+            this.projectIndexes.set(projectId, kept);
+            let facts: SeedFacts | undefined;
+            if (lendsAsBefore && held.facts !== undefined) {
+                facts = changed.size === 0 ? held.facts : {
+                    index: held.index,
+                    procedures: projectProcedureSignatures(held.index),
+                    byModule: new Map([...held.facts.byModule].filter(([key]) => !changed.has(key))),
+                };
+            }
+            return { index: held.index, facts, kept };
+        }
+
+        this.projectIndexes.delete(projectId);
+        const kept: KeptIndex = {
+            inputs,
+            constantsKey: conditionalConstants,
+            index: buildVbaProjectIndex(inputs, undefined, conditionalCompilation ? { conditionalCompilation } : undefined),
+            lending: new Map(),
+        };
+        this.projectIndexes.set(projectId, kept);
+        return { index: kept.index, facts: undefined, kept };
+    }
+
+    private crossModuleFingerprint(
+        projectId: string,
+        seeded: readonly ModulePayload[],
+        moduleName: string,
+    ): string | undefined {
+        let held = this.crossModuleFacts.get(seeded);
+        if (held === undefined) {
+            held = null;
+            try {
+                const { index, facts, kept } = this.projectIndexFor(
+                    projectId,
+                    seeded,
+                    this.conditionalConstants.get(projectId),
+                );
+                held = facts ?? { index, procedures: projectProcedureSignatures(index), byModule: new Map() };
+                kept.facts = held;
+            } catch {
+                held = null;
+            }
+
+            this.crossModuleFacts.set(seeded, held);
+        }
+        if (held === null) {
+            return undefined;
+        }
+
+        const key = moduleName.toLowerCase();
+        let digest = held.byModule.get(key);
+        if (digest === undefined) {
+            try {
+                const options = projectAnalysisOptionsForModule(held.index, moduleName, held.procedures);
+                if (options.projectContextFailure !== undefined) {
+                    return undefined;
+                }
+                digest = factsDigest(options);
+            } catch {
+                return undefined;
+            }
+            held.byModule.set(key, digest);
+        }
+        return digest;
+    }
+
     /**
      * The findings for a module's current text: the ones diagnostics last reported when they
-     * describe this exact text, a fresh pass when they do not.
-     *
-     * The fresh pass is what keeps a fix honest between a keystroke and the diagnostics that
-     * follow it. Fixes are spans into the text they will edit, so answering from findings made
-     * against older text would place the edit by arithmetic that no longer holds. Null when the
-     * module has never been analysed, or when the engine's sources are stale enough that
-     * analysing would report on text the developer is not looking at.
+     * describe this exact text and project state, a fresh pass when they do not.
      */
     private analysisFor(
         params: CodeActionParams,
@@ -1546,52 +1619,77 @@ export class Dispatcher {
     ): readonly VbaModuleAnalysisDiagnostic[] | null {
         const key = liveKey(params.projectId, params.moduleName);
         const memo = this.lastAnalysis.get(key);
-        if (memo?.source === source) {
+        const seeded = this.seededModules.get(params.projectId);
+        const generation = this.generations.get(params.projectId);
+        const design = seededDesignOf(seeded, params.moduleName);
+        const moduleType = moduleTypeWithDesign(params.moduleType ?? memo?.request.moduleType, design.type);
+        const documentType = params.documentType ?? memo?.request.documentType
+            ?? seededDocumentTypeOf(seeded, params.moduleName);
+        const referencedHosts = this.referencedHosts.get(params.projectId);
+        const refLibs = this.referencedLibraries.get(params.projectId);
+        const refProjects = this.referencedProjectsOf(params.projectId);
+        const refProjectsToken = refProjects?.token ?? null;
+        const conditionalConstants = this.conditionalConstants.get(params.projectId) ?? null;
+        const implicitMembers = seededMembersOf(seeded, params.moduleName);
+        const facts = seeded !== undefined
+            ? this.crossModuleFingerprint(params.projectId, seeded, params.moduleName)
+            : undefined;
+
+        if (memo
+            && memo.source === source
+            && facts !== undefined
+            && memo.facts === facts
+            && memo.request.generation === generation
+            && memo.request.moduleType === moduleType
+            && memo.request.designerClass === design.designerClass
+            && memo.request.documentType === documentType
+            && memo.request.referencedHosts === referencedHosts
+            && memo.request.referencedLibraries === refLibs?.names
+            && memo.request.projectName === refLibs?.projectName
+            && memo.refProjectsToken === refProjectsToken
+            && memo.conditionalConstants === conditionalConstants
+            && sameImplicitMembers(
+                memo.request.implicitMembers as readonly ImplicitMemberItem[] | undefined,
+                implicitMembers,
+            )) {
             return memo.diagnostics;
         }
 
-        const design = seededDesignOf(this.seededModules.get(params.projectId), params.moduleName);
         const request: AnalyzeRequest = {
             kind: 'analyze',
             requestId: this.nextRequestId++,
-            docKey: memo?.request.docKey ?? key,
+            docKey: memo?.request.docKey ?? `${params.projectId}/${params.moduleName}`,
             projectKey: params.projectId,
-            generation: this.generations.get(params.projectId),
+            generation,
             source,
             moduleName: params.moduleName,
-            moduleType: moduleTypeWithDesign(params.moduleType ?? memo?.request.moduleType, design.type),
-            moduleKind: moduleKindFromType(
-                moduleTypeWithDesign(params.moduleType ?? memo?.request.moduleType, design.type)),
+            moduleType,
+            moduleKind: moduleKindFromType(moduleType),
             designerClass: design.designerClass,
-            documentType: params.documentType ?? memo?.request.documentType
-                ?? seededDocumentTypeOf(this.seededModules.get(params.projectId), params.moduleName),
-            // The analyzer resolves the token to a host model itself (issue #24); for excel
-            // the resolution is a no-op, so this is only ever additive.
+            documentType,
             host: hostApp(),
-            // The applications this project references, so a name it can legitimately write -
-            // `Word.Application` in a workbook that references Word - resolves instead of being
-            // reported as a library it does not reference. Same list on both analyze paths: a
-            // fix offered under different knowledge than the squiggle was drawn under is how
-            // the two disagree (the 2026-08-19 hunt, one host set and not the other).
-            referencedHosts: this.referencedHosts.get(params.projectId),
-            referencedLibraries: this.referencedLibraries.get(params.projectId)?.names,
-            projectName: this.referencedLibraries.get(params.projectId)?.projectName,
-            referencedProjects: this.referencedProjectsOf(params.projectId)?.names,
-            referencedProjectSurfaces: this.referencedProjectsOf(params.projectId)?.surfaces,
-            implicitMembers: seededMembersOf(this.seededModules.get(params.projectId), params.moduleName),
-            // Inherited rather than sent: a fix must be offered under the same rules that drew
-            // the squiggle, and the last analysis of this module is what drew it.
+            referencedHosts,
+            referencedLibraries: refLibs?.names,
+            projectName: refLibs?.projectName,
+            referencedProjects: refProjects?.names,
+            referencedProjectSurfaces: refProjects?.surfaces,
+            implicitMembers,
             severityOverrides: memo?.request.severityOverrides,
         };
 
         const response = this.analysis.handle(request);
         if (response?.kind !== 'result') {
-            // No seed, or the analyzer threw. A quick fix that fails is a lightbulb that does not
-            // open, which is what the developer already sees when there is nothing to fix.
             return null;
         }
 
-        this.lastAnalysis.set(key, { source, diagnostics: response.diagnostics, request });
+        this.lastAnalysis.set(key, {
+            source,
+            diagnostics: response.diagnostics,
+            request,
+            facts,
+            refProjectsToken,
+            conditionalConstants,
+        });
         return response.diagnostics;
     }
 
@@ -1824,8 +1922,13 @@ export class Dispatcher {
             : undefined;
 
         const facts = seeded !== undefined
-            ? crossModuleFingerprint(params.projectId!, seeded, params.moduleName)
+            ? this.crossModuleFingerprint(params.projectId!, seeded, params.moduleName)
             : undefined;
+        const refProjects = this.referencedProjectsOf(params.projectId);
+        const refProjectsToken = refProjects?.token ?? null;
+        const conditionalConstants = params.projectId === undefined
+            ? null
+            : this.conditionalConstants.get(params.projectId) ?? null;
 
         // The caret is NOT part of the shape. It gets its own comparison below, because the two
         // callers use it differently and one of them can accept the other's answer.
@@ -1857,18 +1960,19 @@ export class Dispatcher {
                 : this.referencedLibraries.get(params.projectId) ?? null,
             // And the projects it references, by each one's generation: a Public procedure added
             // to the library clears `Variable not defined` here without this module changing.
-            this.referencedProjectsOf(params.projectId)?.token ?? null,
+            refProjectsToken,
             // Project conditional compilation constants (`#If` flags) and per-request implicit
             // members also decide diagnostics without moving module text.
-            params.projectId === undefined
-                ? null
-                : this.conditionalConstants.get(params.projectId) ?? null,
+            conditionalConstants,
             params.implicitMembers ?? null,
         ]);
 
         const caret = params.activeIncompleteExpressionOffset ?? null;
 
-        if (key !== undefined && facts !== undefined) {
+        if (key !== undefined
+            && facts !== undefined
+            && (params.generation === undefined
+                || params.generation === this.generations.get(params.projectId!))) {
             const memo = this.lastAnalysis.get(key);
 
             /*
@@ -1952,8 +2056,8 @@ export class Dispatcher {
                 ? undefined
                 : this.referencedLibraries.get(params.projectId)?.projectName,
             // The other VBA projects it references, and what each offers (#207).
-            referencedProjects: this.referencedProjectsOf(params.projectId)?.names,
-            referencedProjectSurfaces: this.referencedProjectsOf(params.projectId)?.surfaces,
+            referencedProjects: refProjects?.names,
+            referencedProjectSurfaces: refProjects?.surfaces,
             // The request's own members win at the worker (live designer truth when the host
             // sends them); the seeded copy answers otherwise, so a form is analysable without
             // a per-request supply. The .frm header fallback below both is dead for Excel
@@ -2003,6 +2107,8 @@ export class Dispatcher {
                 request,
                 facts,
                 shape,
+                refProjectsToken,
+                conditionalConstants,
                 caret,
                 mode: response.incrementalMode,
                 answer,

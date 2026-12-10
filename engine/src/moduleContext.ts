@@ -7,12 +7,13 @@
 
 import {
     eventHandlerDocumentTypeForContext,
+    parseProjectConditionalConstants,
     type EventHandlerDocumentType,
     type IdentifierCompletionContext,
     type MemberCompletionContext,
 } from '../../../xlide_vscode/src/analyzer';
 import {
-    buildLiveVbaProjectIndex,
+    buildVbaProjectIndex,
     moduleKindFromType,
     projectEditorSymbolContextForModule,
     type VbaProjectAnalysisOptions,
@@ -24,7 +25,7 @@ import { hostApp, hostModelOverrideWith } from './hostApp.js';
 import type { HostObjectModel } from '../../../xlide_vscode/src/analyzer';
 import type { ModulePayload } from './protocol';
 
-type SharedProjectIndex = ReturnType<typeof buildLiveVbaProjectIndex>;
+type SharedProjectIndex = ReturnType<typeof buildVbaProjectIndex>;
 
 const WORKBOOK = 'Excel.Workbook';
 const WORKSHEET = 'Excel.Worksheet';
@@ -55,6 +56,8 @@ export interface LiveModuleRequest {
      * is keyed on, so a cached context can never be a stale answer about these.
      */
     referencedHosts?: readonly string[];
+    /** Project conditional compilation arguments (`#If` flags), mirrored from the seed. */
+    conditionalConstants?: string;
 }
 
 export interface AssembledContext {
@@ -120,11 +123,16 @@ const contextCache = new WeakMap<readonly ModulePayload[], Map<string, Assembled
  * reused" rather than as a fingerprint over the valid remainder, and that difference is
  * load-bearing for freshness.
  */
-const projectIndexCache = new WeakMap<readonly ModulePayload[], SharedProjectIndex | null>();
+const projectIndexCache = new WeakMap<readonly ModulePayload[], Map<string, SharedProjectIndex | null>>();
 
-function sharedProjectIndex(seeded: readonly ModulePayload[]): SharedProjectIndex | null {
-    if (projectIndexCache.has(seeded)) {
-        return projectIndexCache.get(seeded) ?? null;
+function sharedProjectIndex(
+    seeded: readonly ModulePayload[],
+    conditionalConstants?: string,
+): SharedProjectIndex | null {
+    const constantsKey = conditionalConstants ?? '';
+    let byConstants = projectIndexCache.get(seeded);
+    if (byConstants?.has(constantsKey)) {
+        return byConstants.get(constantsKey) ?? null;
     }
 
     let built: SharedProjectIndex | null = null;
@@ -135,12 +143,22 @@ function sharedProjectIndex(seeded: readonly ModulePayload[]): SharedProjectInde
         // class's default-instance bit, so that `Ticket.ChangeTest` is offered against a
         // predeclared class and not against a plain one.
         const inputs: VbaProjectModuleInput[] = seeded.map(analyzerInputFor);
-        built = buildLiveVbaProjectIndex(inputs);
+        const conditionalCompilation = conditionalConstants
+            ? { projectConstants: parseProjectConditionalConstants(conditionalConstants) }
+            : undefined;
+        built = buildVbaProjectIndex(inputs, undefined, {
+            ignoreInvalidModules: true,
+            ...(conditionalCompilation ? { conditionalCompilation } : {}),
+        });
     } catch {
         built = null;
     }
 
-    projectIndexCache.set(seeded, built);
+    if (!byConstants) {
+        byConstants = new Map();
+        projectIndexCache.set(seeded, byConstants);
+    }
+    byConstants.set(constantsKey, built);
     return built;
 }
 
@@ -155,7 +173,8 @@ export function assembleContext(
     }
 
     const hosts = request.referencedHosts ? request.referencedHosts.join(',') : '';
-    const key = `${request.moduleName.toLowerCase()}\0${request.moduleType ?? ''}\0${request.documentType ?? ''}\0${hosts}`;
+    const constants = request.conditionalConstants ?? '';
+    const key = `${request.moduleName.toLowerCase()}\0${request.moduleType ?? ''}\0${request.documentType ?? ''}\0${hosts}\0${constants}`;
     const cached = byModule.get(key);
     if (cached) {
         return cached;
@@ -218,7 +237,7 @@ function buildContext(
     // the per-module symbol view is derived here. A project that will not index still answers:
     // members of host receivers and keywords need no index at all.
     try {
-        const project = sharedProjectIndex(seeded);
+        const project = sharedProjectIndex(seeded, request.conditionalConstants);
         if (project) {
             const symbols = projectEditorSymbolContextForModule(project, current.name);
             context.projectClassMembers = symbols.analysisOptions.projectClassMembers;

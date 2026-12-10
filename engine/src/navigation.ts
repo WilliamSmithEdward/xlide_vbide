@@ -13,7 +13,10 @@
 
 import {
     ProjectIndex,
+    collectProcedureLabels,
     collectTypeNameReferences,
+    parseModule,
+    parseProjectConditionalConstants,
     resolveProcedureLabelDefinitionAt,
     resolveTypeReferenceAt,
 } from '../../../xlide_vscode/src/analyzer';
@@ -24,7 +27,8 @@ import {
 } from '../../../xlide_vscode/src/vbaReferenceResolution';
 import { VBA_IDENTIFIER_PATTERN } from '../../../xlide_vscode/src/vbaSourceScan';
 import type { VbaModuleSymbols } from '../../../xlide_vscode/src/vbaSymbolIndex';
-import { buildLiveVbaProjectIndex } from '../../../xlide_vscode/src/vbaProjectAnalysis';
+import { buildVbaProjectIndex, setVbaProjectModule } from '../../../xlide_vscode/src/vbaProjectAnalysis';
+import { analyzerInputFor } from './analyzerInput.js';
 import type { LocationPayload, ModulePayload } from './protocol';
 
 /** One workbook as the resolvers want it: the index, the module list, and the map into it. */
@@ -44,7 +48,8 @@ export interface ProjectSymbols {
  * edits, which is worse than not answering.
  */
 export function assembleSymbols(
-    modules: readonly { moduleName: string; source: string; type?: string; documentType?: string }[],
+    modules: readonly ModulePayload[],
+    conditionalConstants?: string,
 ): ProjectSymbols {
     const entries: VbaModuleSymbols[] = modules.map((module) => ({
         moduleName: module.moduleName,
@@ -53,12 +58,17 @@ export function assembleSymbols(
         documentType: module.documentType as VbaModuleSymbols['documentType'],
     }));
 
-    const project = buildLiveVbaProjectIndex(entries.map((entry) => ({
-        moduleName: entry.moduleName,
-        source: entry.source,
-        type: entry.type,
-        documentType: entry.documentType,
-    })));
+    const conditionalCompilation = conditionalConstants
+        ? { projectConstants: parseProjectConditionalConstants(conditionalConstants) }
+        : undefined;
+    const project = buildVbaProjectIndex(
+        modules.map(analyzerInputFor),
+        undefined,
+        {
+            ignoreInvalidModules: true,
+            ...(conditionalCompilation ? { conditionalCompilation } : {}),
+        },
+    );
 
     const byModule = new Map<string, VbaModuleSymbols>();
     for (const entry of entries) {
@@ -66,6 +76,42 @@ export function assembleSymbols(
     }
 
     return { project, modules: entries, byModule };
+}
+
+/**
+ * Incrementally updates an existing workbook symbol index when only module contents changed and
+ * the module list, order, and conditional compilation constants are unchanged. Returns a fresh
+ * ProjectSymbols wrapper so reference caches keyed by wrapper identity invalidate automatically,
+ * or null if an updated module could not be parsed cleanly and a full rebuild is needed.
+ */
+export function updateSymbols(
+    previous: ProjectSymbols,
+    modules: readonly ModulePayload[],
+    changedIndices: readonly number[],
+): ProjectSymbols | null {
+    try {
+        for (const index of changedIndices) {
+            const mod = modules[index];
+            if (mod) {
+                setVbaProjectModule(previous.project, analyzerInputFor(mod));
+            }
+        }
+    } catch {
+        return null;
+    }
+
+    const entries: VbaModuleSymbols[] = modules.map((module) => ({
+        moduleName: module.moduleName,
+        source: module.source,
+        type: module.type,
+        documentType: module.documentType as VbaModuleSymbols['documentType'],
+    }));
+    const byModule = new Map<string, VbaModuleSymbols>();
+    for (const entry of entries) {
+        byModule.set(entry.moduleName.toLowerCase(), entry);
+    }
+
+    return { project: previous.project, modules: entries, byModule };
 }
 
 /** Where the identifier at an offset is declared. Empty when nothing there resolves. */
@@ -108,28 +154,26 @@ export function definitionsFor(
             .filter(isLocation);
     }
 
-    // `As Widget` and `New Widget` name a type rather than a value, and the type's declaration is
-    // where the developer means to go. Only without a qualifier: a qualified name is a member
-    // reference, which the branch above owns.
+    // `As Widget`, `New Widget`, and qualified `As Mod1.MyType` name a type rather than a value,
+    // and the type's declaration is where the developer means to go. Member references already
+    // returned above when they resolved.
     const qualifier = qualifierBefore(source, word.start);
-    if (!qualifier) {
-        const reference = resolveTypeReferenceAt(source, offset, {
-            projectTypes: project.visibleTypeNames(moduleName),
-        });
+    const reference = resolveTypeReferenceAt(source, offset, {
+        projectTypes: project.visibleTypeNames(moduleName),
+    });
 
-        if (reference) {
-            const found = project
-                .resolveTypeDefinitions(moduleName, reference.name)
-                .filter((definition) => !reference.qualifier
-                    || definition.moduleName.toLowerCase() === reference.qualifier.toLowerCase())
-                .map((definition) => definition.nameSpan
-                    ? locationOf(byModule, definition.moduleName, definition.nameSpan)
-                    : null)
-                .filter(isLocation);
+    if (reference) {
+        const found = project
+            .resolveTypeDefinitions(moduleName, reference.name)
+            .filter((definition) => !reference.qualifier
+                || definition.moduleName.toLowerCase() === reference.qualifier.toLowerCase())
+            .map((definition) => definition.nameSpan
+                ? locationOf(byModule, definition.moduleName, definition.nameSpan)
+                : null)
+            .filter(isLocation);
 
-            if (found.length > 0) {
-                return found;
-            }
+        if (found.length > 0) {
+            return found;
         }
     }
 
@@ -377,6 +421,14 @@ export function renameFor(
         }
     }
 
+    if (isProcedureLabelAt(source, offset)) {
+        return {
+            modules: [],
+            oldName: word.text,
+            refused: 'Renaming line labels is not supported.',
+        };
+    }
+
     // Anchored at the DECLARATION, wherever the developer started from.
     //
     // Starting from a call site and starting from the declaration must rename the same set, and
@@ -466,7 +518,7 @@ export function renameFor(
             };
         }
 
-        const rewritten = replaceAll(module.source, locations, newName);
+        const rewritten = replaceAll(module.source, locations, newName, word.text);
         if (rewritten === null) {
             return {
                 modules: [],
@@ -532,7 +584,7 @@ export function renameModuleFor(
     const out: { module: string; source: string; replaced: number }[] = [];
 
     for (const module of symbols.modules) {
-        const sites = mentionsOfModule(module.source, oldName);
+        const sites = mentionsOfModule(symbols, module.moduleName, module.source, oldName);
         if (sites.length === 0) {
             continue;
         }
@@ -572,6 +624,8 @@ export function renameModuleFor(
  * name - a type position cannot, and the difference decides whether a rename is safe.
  */
 function mentionsOfModule(
+    symbols: ProjectSymbols,
+    moduleName: string,
     source: string,
     name: string,
 ): { start: number; length: number; qualified: boolean }[] {
@@ -582,9 +636,16 @@ function mentionsOfModule(
     // A class that implements an interface names each implemented member `Interface_Member`.
     // That prefix is part of the contract, not a coincidence: rename the interface and leave the
     // prefix behind and the class no longer implements anything, which the compiler notices and
-    // the developer did not ask for. Only inside a module that actually implements it, so a
-    // variable in some other module that merely starts with the same word is left alone.
-    const implementsIt = implementsInterface(source, wanted);
+    // the developer did not ask for. Query the parsed index (respecting comments and #If arms)
+    // and collect the exact implemented procedure names so unrelated variables starting with
+    // `Interface_` are left alone.
+    const implementsIt = symbols.project
+        .moduleImplementsList(moduleName)
+        .some((iface) => {
+            const lower = iface.toLowerCase();
+            return lower === wanted || lower.endsWith(`.${wanted}`);
+        });
+    const implementedProcedures = implementsIt ? implementedProcedureNames(source, wanted) : undefined;
 
     // Only code counts. A module's name in a string is data, and in a comment it is prose - and
     // prose ends in a full stop, which made `IShape.` read as a qualified reference and rewrote
@@ -599,8 +660,18 @@ function mentionsOfModule(
         const after = source[at + wanted.length];
 
         if (after === '_') {
-            if (implementsIt) {
-                out.push({ start: at, length: name.length, qualified: false });
+            if (implementedProcedures && implementedProcedures.size > 0) {
+                let end = at + wanted.length + 1;
+                while (end < source.length && isIdentifierChar(source[end])) {
+                    end++;
+                }
+                const fullName = source.slice(at, end).toLowerCase();
+                if (implementedProcedures.has(fullName)) {
+                    const qual = qualifierBefore(source, at);
+                    if (!precededByDot(source, at) || qual?.toLowerCase() === 'me') {
+                        out.push({ start: at, length: name.length, qualified: false });
+                    }
+                }
             }
             continue;
         }
@@ -610,6 +681,15 @@ function mentionsOfModule(
         }
 
         if (qualifies(source, at + wanted.length)) {
+            // A member access (`order.Data.Value` or `.Data.Value` inside `With`) or a local/module
+            // symbol shadowing the module name (`Dim Data As Record`) is not a module qualifier.
+            if (precededByDot(source, at)) {
+                continue;
+            }
+            const bound = symbols.project.resolveDefinition(moduleName, name, at);
+            if (bound.some((symbol) => symbol.kind !== 'module')) {
+                continue;
+            }
             out.push({ start: at, length: name.length, qualified: true });
         } else if (namesAType(source, at)) {
             out.push({ start: at, length: name.length, qualified: false });
@@ -619,8 +699,29 @@ function mentionsOfModule(
     return out;
 }
 
-/** The three line endings a VBA module turns up with, in one place. */
-const LINE_BREAK = /\r\n|\n|\r/;
+function implementedProcedureNames(source: string, interfaceLower: string): Set<string> {
+    const names = new Set<string>();
+    const prefix = `${interfaceLower}_`;
+    const parsed = parseModule(source);
+    for (const member of parsed.members) {
+        if (member.kind !== 'Procedure') {
+            continue;
+        }
+        const lower = member.name.toLowerCase();
+        if (lower.startsWith(prefix)) {
+            names.add(lower);
+        }
+    }
+    return names;
+}
+
+function precededByDot(source: string, start: number): boolean {
+    let at = start;
+    while (at > 0 && (source[at - 1] === ' ' || source[at - 1] === '\t')) {
+        at--;
+    }
+    return at > 0 && source[at - 1] === '.';
+}
 
 const LINE_FEED = "\n";
 const CARRIAGE_RETURN = "\r";
@@ -711,20 +812,6 @@ function startsRem(source: string, at: number): boolean {
     return after === undefined || !isIdentifierChar(after);
 }
 
-/** Whether this module carries an `Implements` statement for the named interface. */
-function implementsInterface(source: string, wanted: string): boolean {
-    for (const line of source.split(LINE_BREAK)) {
-        const trimmed = line.trim().toLowerCase();
-        if (!trimmed.startsWith('implements ')) {
-            continue;
-        }
-        if (trimmed.slice('implements '.length).trim() === wanted) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /**
  * Whether what follows is a dot, so the name was reaching for something inside the module.
  *
@@ -763,14 +850,7 @@ function qualifies(source: string, after: number): boolean {
     return source[at] === '.';
 }
 
-/**
- * Whether the name sits in a type position: the three keywords that can precede one.
- *
- * `As` and `New` are the obvious pair. `Implements` is the one worth naming separately - a class
- * that implements an interface names it in a statement with no dot and no As, so a rename that
- * knew only the pair would rename the interface everywhere except in the classes that implement
- * it, which is the one place the compiler will not let you get away with it.
- */
+/** Whether the name sits in a type position: after `As`, `New`, `Implements`, or `TypeOf <expr> Is`. */
 function namesAType(source: string, start: number): boolean {
     let at = start;
     while (at > 0 && (source[at - 1] === ' ' || source[at - 1] === '\t')) {
@@ -783,26 +863,111 @@ function namesAType(source: string, start: number): boolean {
     }
 
     const word = source.slice(from, at).toLowerCase();
-    return from < at && (word === 'as' || word === 'new' || word === 'implements');
+    if (from >= at) {
+        return false;
+    }
+    if (word === 'as' || word === 'new' || word === 'implements') {
+        return true;
+    }
+    if (word === 'is') {
+        // Scan back to the start of the current statement for `TypeOf`.
+        let stmtStart = from;
+        while (stmtStart > 0) {
+            const ch = source[stmtStart - 1];
+            if (ch === LINE_FEED || ch === CARRIAGE_RETURN || ch === ':') {
+                break;
+            }
+            stmtStart--;
+        }
+        return /(?:^|[^\p{L}\p{M}\p{N}_])typeof(?=[^\p{L}\p{M}\p{N}_])/iu.test(source.slice(stmtStart, from));
+    }
+    return false;
 }
 
-/** One module's text with the named spans replaced, applied back to front. */
+/** One module's text with the named spans replaced in a single linear pass. */
 function replaceSpans(
     source: string,
     spans: readonly { start: number; length: number }[],
     text: string,
 ): string | null {
-    let out = source;
+    const ordered = [...spans].sort((left, right) => left.start - right.start);
+    const parts: string[] = [];
+    let cursor = 0;
 
-    for (let i = spans.length - 1; i >= 0; i--) {
-        const span = spans[i];
-        if (span.start < 0 || span.start + span.length > out.length) {
+    for (const span of ordered) {
+        if (span.start < cursor || span.length < 0 || span.start + span.length > source.length) {
             return null;
         }
-        out = out.slice(0, span.start) + text + out.slice(span.start + span.length);
+        parts.push(source.slice(cursor, span.start), text);
+        cursor = span.start + span.length;
     }
 
-    return out;
+    parts.push(source.slice(cursor));
+    return parts.join('');
+}
+
+function isProcedureLabelAt(source: string, offset: number): boolean {
+    if (resolveProcedureLabelDefinitionAt(source, offset)) {
+        return true;
+    }
+    const parsed = parseModule(source);
+    for (const member of parsed.members) {
+        if (member.kind !== 'Procedure') {
+            continue;
+        }
+        if (offset < member.span.start || offset > member.span.end) {
+            continue;
+        }
+        for (const label of collectProcedureLabels(source, member).values()) {
+            if (offset >= label.span.start && offset <= label.span.end) {
+                return true;
+            }
+        }
+        break;
+    }
+    return false;
+}
+
+function areSamePropertyAccessors(symbols: ProjectSymbols, declarations: readonly LocationPayload[]): boolean {
+    if (declarations.length < 2) {
+        return false;
+    }
+    const modKey = declarations[0]!.module.toLowerCase();
+    if (!declarations.every((one) => one.module.toLowerCase() === modKey)) {
+        return false;
+    }
+    const home = symbols.byModule.get(modKey);
+    const doc = symbols.project.documentSymbols(declarations[0]!.module);
+    if (!home || !doc?.children) {
+        return false;
+    }
+
+    const starts = lineStarts(home.source);
+    const byStart = new Map<number, { kind: string; name: string }>();
+    for (const child of doc.children) {
+        if (child.kind === 'propertyGet' || child.kind === 'propertyLet' || child.kind === 'propertySet') {
+            byStart.set(child.nameSpan.start, { kind: child.kind, name: child.name.toLowerCase() });
+        }
+    }
+
+    let propertyName: string | undefined;
+    for (const decl of declarations) {
+        const lineOffset = starts[decl.line - 1];
+        if (lineOffset === undefined) {
+            return false;
+        }
+        const matched = byStart.get(lineOffset + decl.column - 1);
+        if (!matched) {
+            return false;
+        }
+        if (propertyName === undefined) {
+            propertyName = matched.name;
+        } else if (propertyName !== matched.name) {
+            return false;
+        }
+    }
+
+    return propertyName !== undefined;
 }
 
 /**
@@ -811,7 +976,7 @@ function replaceSpans(
  * One declaration is the answer. None means the symbol is a local, a parameter or something else
  * with no project-level declaration, and the caret's own position is the right anchor. More than
  * one means the name genuinely resolves to several procedures and nothing can prove which was
- * meant - which is the collision the developer asked to be warned about rather than guessed at.
+ * meant - except a property's Get/Let/Set accessors in one module, which are legs of one symbol.
  */
 function anchorFor(
     symbols: ProjectSymbols,
@@ -821,7 +986,7 @@ function anchorFor(
 ): { at?: { module: string; source: string; offset: number }; isModuleRoot?: boolean; ambiguous?: string } {
     const declarations = definitionsFor(symbols, moduleName, source, offset);
 
-    if (declarations.length > 1) {
+    if (declarations.length > 1 && !areSamePropertyAccessors(symbols, declarations)) {
         const where = [...new Set(declarations.map((one) => one.module))].sort();
         return {
             ambiguous: where.length > 1
@@ -854,15 +1019,14 @@ function anchorFor(
 }
 
 /**
- * One module's text with every named span replaced. Applied back to front so that an earlier
- * replacement cannot move the span of a later one, and refused outright if any span does not
- * still hold the name - a rename computed against text that has since moved must not be applied
- * to it by arithmetic that no longer describes it.
+ * One module's text with every named span replaced in a single linear pass. Refused outright if
+ * any span is out of bounds, overlaps another span, or no longer holds the expected symbol name.
  */
 function replaceAll(
     source: string,
     locations: readonly LocationPayload[],
     newName: string,
+    expectedName?: string,
 ): string | null {
     const starts = lineStarts(source);
 
@@ -877,17 +1041,26 @@ function replaceAll(
         return null;
     }
 
-    offsets.sort((left, right) => right.start - left.start);
+    offsets.sort((left, right) => left.start - right.start);
 
-    let text = source;
+    const expectedLower = expectedName?.toLowerCase();
+    const parts: string[] = [];
+    let cursor = 0;
+
     for (const span of offsets) {
-        if (span.start < 0 || span.start + span.length > text.length) {
+        if (span.start < cursor || span.length < 0 || span.start + span.length > source.length) {
             return null;
         }
-        text = text.slice(0, span.start) + newName + text.slice(span.start + span.length);
+        if (expectedLower !== undefined
+            && source.slice(span.start, span.start + span.length).toLowerCase() !== expectedLower) {
+            return null;
+        }
+        parts.push(source.slice(cursor, span.start), newName);
+        cursor = span.start + span.length;
     }
 
-    return text;
+    parts.push(source.slice(cursor));
+    return parts.join('');
 }
 
 /**
@@ -1023,7 +1196,7 @@ function typeReferencesFor(
     if (includeDeclaration) {
         for (const def of definitions) {
             if (def.nameSpan && def.nameSpan.end > def.nameSpan.start) {
-                push(locationOf(byModule, def.moduleName, def.nameSpan));
+                push(locationOf(byModule, def.moduleName, def.nameSpan, true));
             }
         }
     }
@@ -1045,7 +1218,7 @@ function typeReferencesFor(
                 continue;
             }
 
-            push(locationOf(byModule, module.moduleName, ref.span));
+            push(locationOf(byModule, module.moduleName, ref.span, true));
         }
     }
 
@@ -1210,20 +1383,20 @@ function locationOf(
     byModule: Map<string, VbaModuleSymbols>,
     moduleName: string,
     span: { start: number; end: number },
+    includePreview = false,
 ): LocationPayload | null {
     const module = byModule.get(moduleName.toLowerCase());
     if (!module) {
         return null;
     }
 
-    const before = module.source.slice(0, span.start);
-    const lineBreaks = before.split(/\r\n|\n|\r/);
-
+    const pos = toLineColumn(lineStarts(module.source), span.start);
     return {
         module: module.moduleName,
-        line: lineBreaks.length,
-        column: (lineBreaks[lineBreaks.length - 1]?.length ?? 0) + 1,
+        line: pos.line,
+        column: pos.column,
         length: span.end - span.start,
+        ...(includePreview ? { preview: lineAt(module.source, pos.line - 1) } : {}),
     };
 }
 

@@ -31,21 +31,32 @@ const EXPECTED_AFTER: Readonly<Record<string, readonly string[]>> = {
     'argument-count': ['undeclared-variable'],
 };
 
-/** The text a fix would leave. Edits are spans into `source`, applied from the end backwards. */
+/** The text a fix would leave. Edits are spans into `source`, applied in a single linear pass. */
 export function applyFixEdits(source: string, edits: readonly TextEditPayload[]): string {
-    let text = source;
-    for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
-        text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
+    const ordered = [...edits].sort((a, b) => a.start - b.start || a.end - b.end);
+    const parts: string[] = [];
+    let cursor = 0;
+
+    for (const edit of ordered) {
+        if (edit.start < cursor || edit.end < edit.start || edit.end > source.length) {
+            continue;
+        }
+        parts.push(source.slice(cursor, edit.start), edit.text);
+        cursor = edit.end;
     }
 
-    return text;
+    parts.push(source.slice(cursor));
+    return parts.join('');
 }
 
-/** Whether a fix is one a dry run can say anything about: it edits text, and is not a comment. */
+/** Whether a fix is one a dry run can say anything about: it edits text, is not a comment, and is not meant to surface errors. */
 export function isDryRunnable(action: CodeActionPayload): boolean {
     // A suppression writes a comment, which cannot fail to compile, and there is one beside
-    // every finding: trying each would double the work of every lightbulb for no answer.
-    return action.edits.length > 0 && !action.title.startsWith('Suppress ');
+    // every finding: trying each would double the work of every lightbulb for no answer. Fixes
+    // that intentionally surface existing errors (like Option Explicit) also never fail a dry run.
+    return action.edits.length > 0
+        && !action.title.startsWith('Suppress ')
+        && !(action.code !== undefined && SURFACES_ERRORS.has(action.code));
 }
 
 /** How many error-level findings there are of each code. */

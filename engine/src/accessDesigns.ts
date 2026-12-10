@@ -16,10 +16,11 @@
 // and it arrives with the next save. The members are the list Access compiles `Me.` against, so
 // they are vouched for as a whole list; a design the file cannot answer for stays unknown.
 
-import { statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 
 import { ACCESS_DESIGN_CLASSES } from '../../../xlide_vscode/src/vba/access/accessDesign';
-import { listModules, type ModuleEntry } from '../../../xlide_vscode/src/vba/projectService';
+import { openMacroContainer } from '../../../xlide_vscode/src/vba/macroContainer';
+import { VbaProject } from '../../../xlide_vscode/src/vba/vbaProject';
 import type { ModulePayload } from './protocol';
 
 /** What a design says about the module behind it. */
@@ -36,6 +37,9 @@ export interface AccessDesignFacts {
  */
 const LARGEST_READ = 512 * 1024 * 1024;
 
+/** Maximum databases retained in the design cache across a session. */
+const MAX_HELD = 16;
+
 interface Held {
     stamp: string;
     designs: ReadonlyMap<string, AccessDesignFacts>;
@@ -45,6 +49,13 @@ interface Held {
 const held = new Map<string, Held>();
 
 const NONE: ReadonlyMap<string, AccessDesignFacts> = new Map();
+
+/** Releases cached designs for a closed database path. */
+export function forgetAccessDesigns(filePath: string | undefined): void {
+    if (filePath) {
+        held.delete(filePath.toLowerCase());
+    }
+}
 
 /**
  * The designs in a database, by the lowercased name of the module behind each. Empty for a file
@@ -56,50 +67,84 @@ export function accessDesignsOf(filePath: string | undefined): ReadonlyMap<strin
         return NONE;
     }
 
+    const key = filePath.toLowerCase();
+    let fd: number | undefined;
     let stamp: string;
+    let raw: Buffer;
     try {
-        const stat = statSync(filePath);
+        fd = openSync(filePath, 'r');
+        const stat = fstatSync(fd);
         if (!stat.isFile() || stat.size > LARGEST_READ) {
+            held.delete(key);
             return NONE;
         }
-        stamp = `${stat.size}@${stat.mtimeMs}`;
-    } catch {
-        return NONE;
-    }
 
-    const key = filePath.toLowerCase();
-    const known = held.get(key);
-    if (known?.stamp === stamp) {
-        return known.designs;
+        stamp = `${stat.size}@${stat.mtimeMs}`;
+        const known = held.get(key);
+        if (known?.stamp === stamp) {
+            // Refresh LRU order.
+            held.delete(key);
+            held.set(key, known);
+            return known.designs;
+        }
+
+        raw = readFileSync(fd);
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException | undefined)?.code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') {
+            held.delete(key);
+        }
+        // A missing file, a database Access holds exclusively, or a file caught half written:
+        // not remembered, so the next seed asks again.
+        return NONE;
+    } finally {
+        if (fd !== undefined) {
+            try {
+                closeSync(fd);
+            } catch {
+                // Best-effort descriptor close.
+            }
+        }
     }
 
     const designs = new Map<string, AccessDesignFacts>();
     try {
-        for (const entry of listModules(filePath)) {
-            const facts = factsOf(entry);
-            if (facts) {
-                designs.set(entry.name.toLowerCase(), facts);
+        // Read directly via openMacroContainer rather than projectService.listModules so the raw
+        // database Buffer is released immediately instead of pinned in projectService's cache.
+        const container = openMacroContainer(raw);
+        const containerDesigns = container.designs?.();
+        if (containerDesigns && containerDesigns.length > 0) {
+            let codePage: number | undefined;
+            try {
+                codePage = VbaProject.parse(container.vbaCfb()).codePage;
+            } catch {
+                // Newly created or locked VBA projects still expose design metadata in CP1252.
+                codePage = undefined;
+            }
+            for (const design of containerDesigns) {
+                const members = design.members(codePage);
+                designs.set(design.moduleName.toLowerCase(), {
+                    type: design.kind === 'form' ? 'accessform' : 'accessreport',
+                    designerClass: ACCESS_DESIGN_CLASSES[design.kind],
+                    ...(members ? { implicitMembers: members } : {}),
+                });
             }
         }
     } catch {
-        // A database Access holds exclusively, one whose project is locked, a file caught half
-        // written: not remembered, so the next seed asks again.
+        // A database Access holds exclusively or a file caught half written: not remembered, so
+        // the next seed asks again.
         return NONE;
     }
 
+    held.delete(key);
+    if (held.size >= MAX_HELD) {
+        const oldest = held.keys().next().value;
+        if (oldest !== undefined) {
+            held.delete(oldest);
+        }
+    }
     held.set(key, { stamp, designs });
     return designs;
-}
-
-function factsOf(entry: ModuleEntry): AccessDesignFacts | undefined {
-    if ((entry.type !== 'accessform' && entry.type !== 'accessreport') || !entry.designerClass) {
-        return undefined;
-    }
-    return {
-        type: entry.type,
-        designerClass: entry.designerClass,
-        ...(entry.implicitMembers ? { implicitMembers: entry.implicitMembers } : {}),
-    };
 }
 
 /**
@@ -107,6 +152,15 @@ function factsOf(entry: ModuleEntry): AccessDesignFacts | undefined {
  * class, and given the design's members. A module the host already described is left alone.
  */
 export function withAccessDesigns(modules: ModulePayload[], filePath: string | undefined): ModulePayload[] {
+    const needsDesign = modules.some(
+        (module) => module.designerClass === undefined
+            && module.implicitMembers === undefined
+            && module.type === 'document',
+    );
+    if (!needsDesign) {
+        return modules;
+    }
+
     const designs = accessDesignsOf(filePath);
     return modules.map((module) => {
         if (module.designerClass !== undefined || module.implicitMembers !== undefined) {

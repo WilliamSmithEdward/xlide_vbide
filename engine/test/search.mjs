@@ -162,5 +162,59 @@ check('a pattern that backtracks without end is stopped and said to be unusable'
 const afterwards = await call('workspace/search', { scope: 'project', projectId: LONG, query: 'ledger\\s+$', regex: true });
 check('and the engine answers the next search', () => assert.equal(afterwards.matches.length, 400));
 
+// Whole-word queries with non-word boundary punctuation, exact 500-match limit, astral zero-length
+// regex, and missing scope target must behave accurately.
+const EDGE = 'search-edge.xlsm';
+await call('project/open', {
+    projectId: EDGE,
+    generation: 1,
+    modules: [
+        {
+            moduleName: 'Punct',
+            source: [
+                'Option Explicit',
+                'Sub Test()',
+                '    x = obj.Value + 1',
+                '    y = obj.Values + 1',
+                '    \' emoji: 😀',
+                'End Sub',
+            ].join('\r\n'),
+            type: 'standard',
+        },
+        {
+            moduleName: 'Exact500',
+            source: Array.from({ length: 500 }, () => 'hit').join('\r\n'),
+            type: 'standard',
+        },
+    ],
+});
+const punctWhole = await call('workspace/search', {
+    scope: 'module', projectId: EDGE, module: 'Punct', query: '.Value', wholeWord: true,
+});
+check('wholeWord allows non-word leading punctuation like .Value while still bounding trailing word chars', () => {
+    assert.equal(punctWhole.matches.length, 1, JSON.stringify(punctWhole));
+    assert.equal(punctWhole.matches[0].line, 3);
+});
+const exact500 = await call('workspace/search', {
+    scope: 'module', projectId: EDGE, module: 'Exact500', query: 'hit',
+});
+check('exactly 500 matches is not falsely flagged truncated', () => {
+    assert.equal(exact500.matches.length, 500);
+    assert.equal(exact500.truncated, false);
+});
+const zeroAstral = await call('workspace/search', {
+    scope: 'module', projectId: EDGE, module: 'Punct', query: '(?=😀)', regex: true,
+});
+check('zero-length /u regex advances past surrogate pairs cleanly', () => {
+    assert.equal(zeroAstral.invalid, undefined);
+    assert.equal(zeroAstral.matches.length, 1);
+});
+const missingProject = await call('workspace/search', { scope: 'project', query: 'hit' });
+const missingModule = await call('workspace/search', { scope: 'module', projectId: EDGE, query: 'hit' });
+check('scoped search with missing projectId or module does not widen to all modules', () => {
+    assert.equal(missingProject.matches.length, 0);
+    assert.equal(missingModule.matches.length, 0);
+});
+
 stop();
 process.exit(done());

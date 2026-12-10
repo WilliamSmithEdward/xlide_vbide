@@ -126,5 +126,43 @@ const boolean = await findings([
 check('True written as -1, which is how the VBE writes it',
     boolean.length === 0, boolean.join(', ') || '(none)');
 
+// Completion and navigation indexes must also honour project conditional compilation constants.
+const COND_DEFS = [
+    'Option Explicit',
+    '#If MY_FLAG Then',
+    'Public Sub LiveBranchProc()',
+    'End Sub',
+    '#Else',
+    'Public Sub DeadBranchProc()',
+    'End Sub',
+    '#End If',
+].join('\r\n');
+const COND_CALLER = [
+    'Option Explicit',
+    'Public Sub Run()',
+    '    ',
+    'End Sub',
+].join('\r\n');
+await call('project/open', {
+    projectId: 'cond-nav.xlsm',
+    generation: 1,
+    conditionalConstants: 'MY_FLAG = 1',
+    modules: [
+        { moduleName: 'CondDefs', source: COND_DEFS, type: 'standard' },
+        { moduleName: 'CondCaller', source: COND_CALLER, type: 'standard' },
+    ],
+});
+const condCompletion = await call('textDocument/completion', {
+    projectId: 'cond-nav.xlsm',
+    moduleName: 'CondCaller',
+    source: COND_CALLER,
+    offset: COND_CALLER.indexOf('    ') + 4,
+    moduleType: 'standard',
+});
+check('completion includes live #If arm procedures and excludes dead arm procedures',
+    condCompletion.items.some((item) => item.label === 'LiveBranchProc')
+    && !condCompletion.items.some((item) => item.label === 'DeadBranchProc'),
+    condCompletion.items.filter((i) => i.label.includes('BranchProc')).map((i) => i.label).join(', ') || '(none)');
+
 stop();
 done();
