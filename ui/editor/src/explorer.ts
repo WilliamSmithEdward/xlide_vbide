@@ -941,8 +941,16 @@ export class Explorer {
       }
 
       // The module's rows are on screen and this one is not among them: not ours to guess at.
+      // Check that rows for this exact (project, module) are actually rendered in the DOM so a
+      // collapsed ancestor or a same-named module in another project does not trigger a full tree
+      // rebuild on every caret move.
       if (target === null && this.expandedModule === next.module) {
-        return false;
+        const selector = next.project !== null
+          ? `.tree-proc[data-proc-module="${CSS.escape(next.module)}"][data-proc-project="${CSS.escape(next.project)}"]`
+          : `.tree-proc[data-proc-module="${CSS.escape(next.module)}"]`;
+        if (this.root.querySelector(selector) !== null) {
+          return false;
+        }
       }
     }
 

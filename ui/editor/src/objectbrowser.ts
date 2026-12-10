@@ -297,6 +297,7 @@ export function bootObjectBrowserPage(): void {
   let libraries: ObLibrary[] = [];
   let scope: ObLibrary | null = null;
   let selectedType: string | null = null;
+  let typesFailedFor: string | null = null;
 
   const typesOf = new Map<string, ObType[]>();
   const membersOf = new Map<string, ObMember[]>();
@@ -536,10 +537,22 @@ export function bootObjectBrowserPage(): void {
 
     const types = typesOf.get(scope.name);
     if (!types) {
-      const loading = document.createElement("div");
-      loading.className = "objbrowser-empty";
-      loading.textContent = "Loading...";
-      typesPane.replaceChildren(loading);
+      const placeholder = document.createElement("div");
+      placeholder.className = "objbrowser-empty";
+      if (typesFailedFor === scope.name) {
+        const failedScope = scope;
+        const message = document.createElement("div");
+        message.textContent = `Could not load ${failedScope.name}.`;
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "objbrowser-retry";
+        retry.textContent = "Retry";
+        retry.addEventListener("click", () => adoptScope(failedScope));
+        placeholder.append(message, retry);
+      } else {
+        placeholder.textContent = "Loading...";
+      }
+      typesPane.replaceChildren(placeholder);
       return;
     }
 
@@ -607,17 +620,36 @@ export function bootObjectBrowserPage(): void {
     cancelQueuedLoads();
     scope = next;
     selectedType = null;
+    typesFailedFor = null;
     setDetail(next.name, next.description);
 
     if (!typesOf.has(next.name)) {
-      void host.types(next.name).then((rows) => {
-        if (rows && scope === next) {
-          // Sorted here, once, so every render just walks it.
-          typesOf.set(next.name, [...rows].sort(byName));
+      void host.types(next.name).then(
+        (rows) => {
+          if (scope !== next) {
+            return;
+          }
+          if (rows) {
+            typesFailedFor = null;
+            // Sorted here, once, so every render just walks it.
+            typesOf.set(next.name, [...rows].sort(byName));
+          } else {
+            typesFailedFor = next.name;
+            setDetail(`Could not load ${next.name}.`, "Click Retry to try again.");
+          }
           renderTypes();
           renderMembers();
-        }
-      });
+        },
+        () => {
+          if (scope !== next) {
+            return;
+          }
+          typesFailedFor = next.name;
+          setDetail(`Could not load ${next.name}.`, "Click Retry to try again.");
+          renderTypes();
+          renderMembers();
+        },
+      );
     }
 
     renderTypes();
@@ -687,7 +719,7 @@ export function bootObjectBrowserPage(): void {
    */
   let refreshing = false;
   const refreshProjects = async (): Promise<void> => {
-    if (refreshing || libraries.length === 0) {
+    if (refreshing) {
       return;
     }
 
@@ -738,26 +770,45 @@ export function bootObjectBrowserPage(): void {
         return;
       }
 
+      typesFailedFor = null;
       typesOf.set(again.name, [...types].sort(byName));
       if (selectedType !== null && !types.some((one) => one.name === selectedType)) {
         selectedType = null;
       }
 
-      // The members that were loaded are loaded again, each replaced as its answer lands.
+      // The members that were loaded are loaded again with bounded concurrency, each replaced as
+      // its answer lands.
       const prefix = `${again.name}\0`;
       const loaded = [...membersOf.keys()].filter((key) => key.startsWith(prefix));
-      await Promise.all(loaded.map(async (key) => {
+      const knownTypes = new Set(types.map((one) => one.name));
+      const toReload: { key: string; typeName: string }[] = [];
+      for (const key of loaded) {
         const typeName = key.slice(prefix.length);
-        if (!types.some((one) => one.name === typeName)) {
+        if (!knownTypes.has(typeName)) {
           membersOf.delete(key);
-          return;
+        } else {
+          toReload.push({ key, typeName });
         }
+      }
 
-        const members = await host.members(again.name, typeName);
-        if (members) {
-          membersOf.set(key, [...members].sort(byName));
+      let cursor = 0;
+      const workerCount = Math.min(MAX_CONCURRENT_LOADS, toReload.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (cursor < toReload.length) {
+          if (scope !== again) {
+            return;
+          }
+          const item = toReload[cursor++];
+          if (!item) {
+            return;
+          }
+          const members = await host.members(again.name, item.typeName);
+          if (members && scope === again) {
+            membersOf.set(item.key, [...members].sort(byName));
+          }
         }
-      }));
+      });
+      await Promise.all(workers);
 
       if (scope === again) {
         renderTypes();

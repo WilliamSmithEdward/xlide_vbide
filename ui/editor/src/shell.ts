@@ -234,6 +234,9 @@ export class Shell {
   /** The four sections around the editor, and everything docked in them. */
   private readonly docks: PanelDocks;
 
+  /** Panel tabs by panel id, so badge updates still reach detached/closed panes before reopen. */
+  private readonly panelTabs = new Map<string, HTMLButtonElement>();
+
   /** Which severity groups the problems list shows. All on until the developer says otherwise. */
   private readonly severityFilters: Record<SeverityGroup, boolean> = {
     errors: true,
@@ -631,6 +634,7 @@ export class Shell {
     tab.textContent = title;
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-selected", "false");
+    this.panelTabs.set(name, tab);
     return tab;
   }
 
@@ -645,7 +649,7 @@ export class Shell {
 
   /** A pane tab's count, the way Problems wears one; zero takes it off. */
   setTabBadge(panel: string, title: string, count: number): void {
-    const tab = document.querySelector<HTMLElement>(`.panel-tab[data-panel="${panel}"]`);
+    const tab = this.panelTabs.get(panel) ?? document.querySelector<HTMLElement>(`.panel-tab[data-panel="${panel}"]`);
     if (!tab) {
       return;
     }

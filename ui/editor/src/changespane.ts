@@ -314,12 +314,11 @@ export class ChangesPane {
   /** The debounced follow-up to a host stamp, so a burst of writes is one re-read. */
   private followTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** True once the developer has opened the Changes pane at least once. */
-  private asked = false;
+  /** Error message when the most recent change-log load failed, cleared on success. */
+  private loadError: string | null = null;
 
   /** Asked for when the pane is opened, which is the only time any of this costs anything. */
   shown(): void {
-    this.asked = true;
     this.updateFiles(false);
     void this.reload();
   }
@@ -366,7 +365,8 @@ export class ChangesPane {
     if (this.file.value !== chosen) {
       this.showing = null;
       this.state = null;
-      if (allowReload && this.asked && (!this.root.hidden || this.full !== null)) {
+      this.loadError = null;
+      if (allowReload && (!this.root.hidden || this.full !== null)) {
         void this.reload();
       }
     }
@@ -394,14 +394,25 @@ export class ChangesPane {
     try {
       const answer = await this.ask(asked ? { project: asked, ...args } : args);
       if (this.file.value === asked) {
-        this.state = answer as unknown as ChangeLogState;
-        this.drawnStamp = asOf;
+        if (typeof answer.error === "string") {
+          this.loadError = answer.error;
+        } else if (Array.isArray(answer.rounds)) {
+          this.state = answer as unknown as ChangeLogState;
+          this.loadError = null;
+          this.drawnStamp = asOf;
+        } else {
+          this.loadError = "The change log could not be read.";
+        }
       }
 
       // A round the developer just closed is gone from the list as a running one, so a diff
       // opened from it would be pointing at a row that has moved.
       if (args.action) {
         this.showing = null;
+      }
+    } catch (failed) {
+      if (this.file.value === asked) {
+        this.loadError = failed instanceof Error ? failed.message : String(failed);
       }
     } finally {
       this.busy = false;
@@ -435,9 +446,20 @@ export class ChangesPane {
     if (!state || state.rounds.length === 0) {
       const empty = document.createElement("div");
       empty.className = "changes-empty";
-      empty.textContent = state
-        ? "Nothing has been written to this project's modules yet."
-        : "Reading the change log...";
+      if (!state && this.loadError) {
+        const message = document.createElement("div");
+        message.textContent = this.loadError;
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "changes-action";
+        retry.textContent = "Retry";
+        retry.addEventListener("click", () => void this.reload());
+        empty.append(message, retry);
+      } else {
+        empty.textContent = state
+          ? "Nothing has been written to this project's modules yet."
+          : "Reading the change log...";
+      }
       this.list.replaceChildren(empty);
       this.drawFullList();
       this.drawDiff();
@@ -650,18 +672,32 @@ export class ChangesPane {
     this.showing = { round, module };
     this.draw();
 
+    const askedProject = this.file.value;
     const asking = { action: "diff", round: String(round), module };
-    const answer = await this.ask(
-      this.file.value ? { project: this.file.value, ...asking } : asking);
-
-    if (this.showing?.round !== round || this.showing.module !== module) {
+    let answer: Record<string, unknown>;
+    try {
+      answer = await this.ask(askedProject ? { project: askedProject, ...asking } : asking);
+    } catch (failed) {
+      if (this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
+        return;
+      }
+      const message = failed instanceof Error ? failed.message : String(failed);
+      this.drawn = { round, module, detail: message };
+      this.drawDiff([], `${module}, round ${round}`, message);
       return;
     }
 
-    const detail = (answer.detail as string | undefined) ?? "";
+    if (this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
+      return;
+    }
+
+    const detail = typeof answer.error === "string"
+      ? answer.error
+      : (answer.detail as string | undefined) ?? "";
+    const rows = Array.isArray(answer.rows) ? (answer.rows as SyncDiffLine[]) : [];
     this.drawn = { round, module, detail };
     this.drawDiff(
-      (answer.rows as SyncDiffLine[] | undefined) ?? [],
+      rows,
       `${module}, round ${round}`,
       detail);
   }

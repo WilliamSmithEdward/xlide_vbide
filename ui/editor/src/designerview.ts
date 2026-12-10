@@ -20,6 +20,7 @@
  * document's back.
  */
 
+import { findElementEndLine } from "./markupblock.js";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupApplied, FormMarkupControl, FormMarkupDraft, FormMarkupKind, FormMarkupLintFinding, FormMarkupPayload } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
@@ -2942,27 +2943,7 @@ export class DesignerView {
     } else {
       // Find the matching closing tag of the target container (including </Form> for root) and
       // insert right before it.
-      let depth = 0;
-      let opened = false;
-      let closingIndex = -1;
-      for (let at = hostIndex; at < rest.length; at += 1) {
-        const text = rest[at] ?? "";
-        for (const tag of text.matchAll(/<(\/?)([A-Za-z_][\w]*)((?:[^>"]|"[^"]*")*)>/g)) {
-          if (tag[1] === "/") {
-            depth -= 1;
-          } else if (!(tag[3] ?? "").trimEnd().endsWith("/")) {
-            depth += 1;
-            opened = true;
-          } else {
-            opened = true;
-          }
-        }
-        if (opened && depth <= 0) {
-          closingIndex = at;
-          break;
-        }
-      }
-
+      const closingIndex = findElementEndLine(rest, hostIndex);
       const after = closingIndex >= 0 ? closingIndex : rest.length;
       nextLines = [...rest.slice(0, after), ...block, ...rest.slice(after)];
     }
@@ -4719,28 +4700,8 @@ export class DesignerView {
     // The element's RANGE: from its opening tag to whichever line closes it. A self-closing tag
     // is its own end, and an element that wraps across lines ends where its `>` does - both of
     // which the old indent walk could not see, because it measured spaces rather than tags.
-    let depth = 0;
-    let opened = false;
-    for (let at = from; at <= lines.length; at += 1) {
-      const text = lines[at - 1] ?? "";
-      for (const tag of text.matchAll(/<(\/?)([A-Za-z_][\w]*)((?:[^>"]|"[^"]*")*)>/g)) {
-        if (tag[1] === "/") {
-          depth -= 1;
-        } else if (!(tag[3] ?? "").trimEnd().endsWith("/")) {
-          depth += 1;
-          opened = true;
-        } else {
-          opened = true;
-        }
-      }
-
-      // Opened and back to level: everything this element holds has been passed.
-      if (opened && depth <= 0) {
-        return { from, to: at };
-      }
-    }
-
-    return { from, to: Math.max(from, lines.length) };
+    const endIndex = findElementEndLine(lines, from - 1);
+    return { from, to: endIndex >= 0 ? endIndex + 1 : Math.max(from, lines.length) };
   }
 
   /** What the canvas selection lights up in the document, cleared when nothing is selected. */

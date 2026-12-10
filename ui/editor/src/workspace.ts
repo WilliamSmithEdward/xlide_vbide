@@ -695,6 +695,7 @@ export class Workspace {
       const oldGroups = this.groups;
       const tabs = oldGroups.flatMap(group => group.tabs);
       original.tabs = tabs;
+      original.renderTabs();
       const groups: EditorGroup[] = [];
       let index = 0;
       const build = (node: StoredGroupGeometry): LayoutNode => {
@@ -1015,6 +1016,7 @@ export class Workspace {
     }
     this.dissolveEmptyGroups();
     this.setEmpty(true);
+    this.announceActive();
   }
 
   private setEmpty(empty: boolean): void {
@@ -1526,12 +1528,21 @@ export class Workspace {
 
     const startX = start.clientX;
     const startY = start.clientY;
+    const pointerId = start.pointerId;
     let moved = false;
     let drop: { strip: EditorGroup; index: number } | { group: EditorGroup; zone: DropZone } | null = null;
     let ghost: HTMLElement | null = null;
     const compass = new DragCompass();
 
     const move = (during: PointerEvent): void => {
+      if (during.pointerId !== pointerId) {
+        return;
+      }
+      if ((during.buttons & 1) === 0) {
+        drop = null;
+        end(new Event("pointercancel"));
+        return;
+      }
       if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
         return;
       }
@@ -1561,10 +1572,19 @@ export class Workspace {
         holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
     };
 
+    const onBlur = (): void => {
+      drop = null;
+      end(new Event("pointercancel"));
+    };
+
     const end = (ended?: Event): void => {
+      if (ended instanceof PointerEvent && ended.pointerId !== pointerId) {
+        return;
+      }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", onBlur);
       compass.end();
       this.clearDropIndicator();
       ghost?.remove();
@@ -1610,6 +1630,7 @@ export class Workspace {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", onBlur);
   }
 
   /* ------------------------------------------------------------------ strip wiring */
@@ -1786,6 +1807,14 @@ export class Workspace {
       const compass = new DragCompass();
 
       const move = (during: PointerEvent): void => {
+        if (during.pointerId !== pointerId) {
+          return;
+        }
+        if ((during.buttons & 1) === 0) {
+          drop = null;
+          end(new Event("pointercancel"));
+          return;
+        }
         if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
           return;
         }
@@ -1818,10 +1847,19 @@ export class Workspace {
             : []);
       };
 
+      const onBlur = (): void => {
+        drop = null;
+        end(new Event("pointercancel"));
+      };
+
       const end = (ended?: Event): void => {
+        if (ended instanceof PointerEvent && ended.pointerId !== pointerId) {
+          return;
+        }
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
         window.removeEventListener("pointercancel", end);
+        window.removeEventListener("blur", onBlur);
         tab.classList.remove("dragging");
         compass.end();
         this.clearDropIndicator();
@@ -1886,8 +1924,9 @@ export class Workspace {
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", end);
       // The host steals focus mid-press on all sorts of occasions, and an interrupted
-      // pointer stream ends in pointercancel, never pointerup.
+      // pointer stream ends in pointercancel or window blur, never pointerup.
       window.addEventListener("pointercancel", end);
+      window.addEventListener("blur", onBlur);
     });
   }
 
