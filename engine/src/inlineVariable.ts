@@ -121,6 +121,10 @@ export function inlineVariableFor(
         return refuse(`'${declared.name}' is read before it is assigned, so its value is not the same everywhere it appears.`);
     }
 
+    if (reads.some((one) => one.line === assignment.line)) {
+        return refuse(`'${declared.name}' references itself in its own assignment, so it cannot be inlined.`);
+    }
+
     /* ---- the initialiser ---------------------------------------------------------------------- */
 
     const assignedLine = assignment.line;

@@ -107,14 +107,17 @@ export function introduceParameterFor(
     const privateHere = privateNamesOf(module);
 
     const stranded = [...namesIn(value.text!)]
-        .filter((one) => local.has(one) || privateHere.has(one))
-        .filter((one) => one !== group.declared.toLowerCase());
+        .filter((one) => local.has(one) || privateHere.has(one));
 
     if (stranded.length > 0) {
         return refuse(`'${group.declared}' is assigned from '${value.text}', which uses ${stranded.slice(0, 3).map((one) => `'${one}'`).join(', ')} - not visible where the callers are. A parameter's value has to be one a caller can write.`);
     }
 
     /* ---- the signature, and every call site ------------------------------------------------------ */
+
+    if (procedure.params.some((one) => one.optional || one.paramArray)) {
+        return refuse(`'${procedure.name}' has Optional or ParamArray parameters, so a required parameter cannot be added at the end.`);
+    }
 
     const type = group.type;
     const parameter = `ByVal ${group.declared} As ${type}`;
@@ -123,11 +126,8 @@ export function introduceParameterFor(
         return refuse(header.refused);
     }
 
-    const withParameter = header.text!.replace(
-        /\(([^)]*)\)/,
-        (_whole, inside: string) => `(${inside.trim().length === 0 ? parameter : `${inside}, ${parameter}`})`);
-
-    if (withParameter === header.text) {
+    const withParameter = insertParameterInHeader(header.text!, procedure.name, parameter);
+    if (withParameter === null) {
         return refuse(`'${procedure.name}' has no parameter list this can add to.`);
     }
 
@@ -281,42 +281,25 @@ function passAtCallSites(
 
         const starts = lineStarts(text);
         const edits: { start: number; end: number; text: string }[] = [];
+        const isValueProc = procedure.procKind === 'Function' || procedure.procKind === 'PropertyGet';
 
         for (const row of rows) {
-            const at = (starts[row.line - 1] as number) + row.column - 1;
-            const lineEnd = row.line < starts.length ? (starts[row.line] as number) : text.length;
-            const rest = text.slice(at + procedure.name.length, lineEnd).replace(/\r?\n$/, '');
-
-            // A NAMED argument anywhere in the call: left alone, because adding a positional one
-            // to `Foo bar:=1` changes what VBA binds where. Counted as untouched rather than
-            // rewritten, so the answer's count is of what actually moved.
-            if (/:=/.test(rest)) {
+            // Return-value assignments inside a Function or Property Get (`Total = seed`,
+            // `Set Total = obj`) share the procedure's symbol and arrive as writes; never rewrite
+            // them as calls.
+            if (row.kind === 'write' || row.kind === 'readwrite') {
                 continue;
             }
 
-            const trimmed = rest.trim();
-
-            // AN EMPTY PARAMETER LIST TAKES THE VALUE ALONE. `Total()` becomes `Total(3)`, not
-            // `Total(, 3)`, which is what a blanket comma produced - and not `Total(3, 3)`, which
-            // is what two replacements produced when the second saw what the first had written.
-            // One decision, made once.
-            let replacement: string;
-            if (trimmed.startsWith('(')) {
-                const empty = /^\(\s*\)\s*$/.test(trimmed);
-                replacement = empty
-                    ? rest.replace(/\(\s*\)(\s*)$/, `(${value})$1`)
-                    : rest.replace(/\)(\s*)$/, `, ${value})$1`);
-            } else if (trimmed.length === 0) {
-                replacement = ` ${value}`;
-            } else {
-                replacement = `${rest.replace(/\s+$/, '')}, ${value}`;
+            const lineStart = starts[row.line - 1] as number;
+            const at = lineStart + row.column - 1;
+            const lineEnd = row.line < starts.length ? (starts[row.line] as number) : text.length;
+            const edit = callEditFor(text, at, procedure.name.length, lineStart, lineEnd, isValueProc, value);
+            if (!edit) {
+                continue;
             }
 
-            edits.push({
-                start: at + procedure.name.length,
-                end: at + procedure.name.length + rest.length,
-                text: replacement,
-            });
+            edits.push(edit);
             count += 1;
         }
 
@@ -338,6 +321,189 @@ function passAtCallSites(
     }
 
     return { modules, here, count };
+}
+
+/** Inserts `parameter` at the end of the procedure header's balanced parameter list. */
+function insertParameterInHeader(headerText: string, procedureName: string, parameter: string): string | null {
+    const escapedName = procedureName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const nameMatch = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedName}(?![\\p{L}\\p{M}\\p{N}_])`, 'iu').exec(headerText);
+    const searchFrom = nameMatch ? nameMatch.index + nameMatch[0].length : 0;
+    const open = headerText.indexOf('(', searchFrom);
+    if (open < 0) {
+        return null;
+    }
+
+    let depth = 0;
+    let inString = false;
+    let close = -1;
+    for (let i = open; i < headerText.length; i += 1) {
+        const ch = headerText[i] as string;
+        if (ch === '"') {
+            if (inString && headerText[i + 1] === '"') {
+                i += 1;
+            } else {
+                inString = !inString;
+            }
+            continue;
+        }
+        if (inString) {
+            continue;
+        }
+        if (ch === '(') {
+            depth += 1;
+        } else if (ch === ')') {
+            depth -= 1;
+            if (depth === 0) {
+                close = i;
+                break;
+            }
+        }
+    }
+
+    if (close < 0) {
+        return null;
+    }
+
+    const inside = headerText.slice(open + 1, close);
+    const nextInside = inside.trim().length === 0 ? parameter : `${inside}, ${parameter}`;
+    return headerText.slice(0, open + 1) + nextInside + headerText.slice(close);
+}
+
+/** Computes a non-overlapping splice for one call site, or null when the call cannot be safely rewritten. */
+function callEditFor(
+    text: string,
+    at: number,
+    nameLength: number,
+    lineStart: number,
+    lineEnd: number,
+    isValueProc: boolean,
+    value: string,
+): { start: number; end: number; text: string } | null {
+    let contentEnd = lineEnd;
+    while (contentEnd > lineStart && (text[contentEnd - 1] === '\n' || text[contentEnd - 1] === '\r')) {
+        contentEnd -= 1;
+    }
+
+    const callEnd = at + nameLength;
+    let wsEnd = callEnd;
+    while (wsEnd < contentEnd && (text[wsEnd] === ' ' || text[wsEnd] === '\t')) {
+        wsEnd += 1;
+    }
+
+    // Parenthesised call: locate the matching closing ')' so nested calls (`Outer(Calc(10))`),
+    // compound expressions (`Calc(10) + Other(20)`), and multiple calls on one line never collide.
+    if (wsEnd < contentEnd && text[wsEnd] === '(') {
+        let depth = 0;
+        let inString = false;
+        let closeParen = -1;
+        let hasNamedArg = false;
+
+        for (let i = wsEnd; i < contentEnd; i += 1) {
+            const ch = text[i] as string;
+            if (ch === '"') {
+                if (inString && text[i + 1] === '"') {
+                    i += 1;
+                } else {
+                    inString = !inString;
+                }
+                continue;
+            }
+            if (inString) {
+                continue;
+            }
+            if (ch === '(') {
+                depth += 1;
+            } else if (ch === ')') {
+                depth -= 1;
+                if (depth === 0) {
+                    closeParen = i;
+                    break;
+                }
+            } else if (depth === 1 && ch === ':' && text[i + 1] === '=') {
+                hasNamedArg = true;
+                i += 1;
+            }
+        }
+
+        if (closeParen < 0 || hasNamedArg) {
+            return null;
+        }
+
+        const inside = text.slice(wsEnd + 1, closeParen);
+        return inside.trim().length === 0
+            ? { start: wsEnd + 1, end: closeParen, text: value }
+            : { start: closeParen, end: closeParen, text: `, ${value}` };
+    }
+
+    // A 0-argument Function/Property Get called without parentheses inside an expression
+    // (`Debug.Print Total`, `y = Total + 1`) needs parentheses once it takes an argument.
+    const before = text.slice(lineStart, at);
+    const beforeNoQualifier = before.replace(/(?:[\p{L}_][\p{L}\p{M}\p{N}_]*\s*\.\s*)+$/u, '');
+    const atStatementStart = /^\s*$/.test(beforeNoQualifier)
+        || /(?:^|[\s:])(?:Then|Else)\s*$/i.test(beforeNoQualifier)
+        || /:\s*$/.test(beforeNoQualifier);
+
+    if (isValueProc && !atStatementStart) {
+        return { start: callEnd, end: callEnd, text: `(${value})` };
+    }
+
+    // Parenless statement call: stop before any trailing comment or ':' statement separator.
+    let depth = 0;
+    let inString = false;
+    let stmtEnd = contentEnd;
+    let hasNamedArg = false;
+
+    for (let i = callEnd; i < contentEnd; i += 1) {
+        const ch = text[i] as string;
+        if (ch === '"') {
+            if (inString && text[i + 1] === '"') {
+                i += 1;
+            } else {
+                inString = !inString;
+            }
+            continue;
+        }
+        if (inString) {
+            continue;
+        }
+        if (ch === '(') {
+            depth += 1;
+        } else if (ch === ')') {
+            depth -= 1;
+            if (depth < 0) {
+                return null;
+            }
+        } else if (depth === 0 && ch === '\'') {
+            stmtEnd = i;
+            break;
+        } else if (depth === 0 && ch === ':') {
+            if (text[i + 1] === '=') {
+                hasNamedArg = true;
+                i += 1;
+            } else {
+                stmtEnd = i;
+                break;
+            }
+        }
+    }
+
+    if (hasNamedArg || depth !== 0) {
+        return null;
+    }
+
+    let argEnd = stmtEnd;
+    while (argEnd > callEnd && (text[argEnd - 1] === ' ' || text[argEnd - 1] === '\t')) {
+        argEnd -= 1;
+    }
+
+    const argsText = text.slice(callEnd, argEnd);
+    if (argsText.endsWith('_')) {
+        return null;
+    }
+
+    return argsText.trim().length === 0
+        ? { start: callEnd, end: callEnd, text: ` ${value}` }
+        : { start: argEnd, end: argEnd, text: `, ${value}` };
 }
 
 /** Every local a procedure declares, lowercased. */

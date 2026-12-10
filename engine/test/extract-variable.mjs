@@ -180,6 +180,28 @@ const target = await extract(BASE, 'total', 'copy', { at: 1 });
 check('refused: the name being assigned to',
     /is the name being assigned to/i.test(String(target.refused)) && !target.source, target.refused);
 
+const setTarget = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim ws As Object', '    Set ws = Sheet1', 'End Sub',
+], 'ws', 'copy', { at: 1 });
+check('refused: the name being assigned to via Set',
+    /is the name being assigned to/i.test(String(setTarget.refused)) && !setTarget.source, setTarget.refused);
+
+const elseIfHeader = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim n As Long', '    If n = 0 Then', '        Debug.Print 0',
+    '    ElseIf n + 1 = 2 Then', '        Debug.Print 1', '    End If', 'End Sub',
+], 'n + 1', 'nextN');
+check('refused: expression inside an ElseIf header',
+    /ElseIf or Case/i.test(String(elseIfHeader.refused)) && !elseIfHeader.source, elseIfHeader.refused);
+
+const singleLineIf = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim n As Long', '    If n > 0 Then Debug.Print n + 1', 'End Sub',
+], 'n + 1', 'bumped');
+check('refused: expression inside a single-line If branch',
+    /single-line If/i.test(String(singleLineIf.refused)) && !singleLineIf.source, singleLineIf.refused);
+
 const outside = await extract(BASE, 'Option Explicit', 'nope');
 check('refused: something outside a procedure',
     /inside a procedure/i.test(String(outside.refused)) && !outside.source, outside.refused);

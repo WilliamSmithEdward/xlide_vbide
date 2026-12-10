@@ -360,7 +360,11 @@ function crossModuleFingerprint(
     let digest = held.byModule.get(key);
     if (digest === undefined) {
         try {
-            digest = factsDigest(projectAnalysisOptionsForModule(held.index, moduleName, held.procedures));
+            const options = projectAnalysisOptionsForModule(held.index, moduleName, held.procedures);
+            if (options.projectContextFailure !== undefined) {
+                return undefined;
+            }
+            digest = factsDigest(options);
         } catch {
             return undefined;
         }
@@ -428,6 +432,9 @@ export class RpcError extends Error {
 export class Dispatcher {
     private readonly analysis = new AnalysisWorkerState();
     private readonly generations = new Map<string, number>();
+
+    /** Project conditional compilation arguments (`#If` constants), kept for diagnostics memo shape. */
+    private readonly conditionalConstants = new Map<string, string>();
 
     /**
      * The applications each project references, as host tokens, from the GUIDs the add-in read
@@ -517,23 +524,25 @@ export class Dispatcher {
      * module's tokens after every edit, and two passes over 26,000 lines per keystroke is the
      * kind of cost that shows up as the editor feeling slow rather than as anything visible.
      */
-    private readonly semanticMemo = new Map<string, { source: string; result: SemanticTokensResult }>();
+    private readonly semanticMemo = new Map<string, {
+        source: string;
+        seeded: readonly ModulePayload[] | undefined;
+        referencedHosts: readonly string[] | undefined;
+        moduleType: string | undefined;
+        documentType: string | undefined;
+        result: SemanticTokensResult;
+    }>();
 
-    /** One workbook's symbol index, kept against the exact module texts it was built from. */
     /**
      * The assembled symbols per project, and what they were assembled FROM.
      *
-     * The fingerprint carries each module's name as well as its source. It carried only the
-     * sources until 2026-08-10, and a rename is the one edit that changes a name and no text: the
-     * memo hit, the old assembly came back, and it still knew the module by the name it no longer
-     * had. So a module nothing references could be renamed once and the second rename was refused
-     * as not being a module of this workbook, by an assembly that was one rename out of date.
-     *
-     * It only ever showed on a rename with nothing to replace. Replacing a mention rewrites
-     * another module's text, which misses the memo and rebuilds, which is why every rename that
-     * did something worked and only the ones that did nothing else broke.
+     * Retains the module descriptors directly so repeated hits compare `module.source` by pointer
+     * identity instead of allocating concatenated strings for every module on every lookup.
      */
-    private readonly symbolsMemo = new Map<string, { fingerprint: string[]; symbols: ProjectSymbols }>();
+    private readonly symbolsMemo = new Map<string, {
+        modules: readonly { moduleName: string; type?: string; documentType?: string; source: string }[];
+        symbols: ProjectSymbols;
+    }>();
 
     /**
      * The last analysis of each module, kept whole: the findings as the analyzer made them, and
@@ -812,37 +821,63 @@ export class Dispatcher {
             this.referenceProjects.delete(params.projectId);
         }
 
+        if (params.conditionalConstants) {
+            this.conditionalConstants.set(params.projectId, params.conditionalConstants);
+        } else {
+            this.conditionalConstants.delete(params.projectId);
+        }
+
+        const previousSeeded = this.seededModules.get(params.projectId) ?? [];
         this.generations.set(params.projectId, params.generation);
         this.seededModules.set(params.projectId, modules.map((module) => ({ ...module })));
 
         /*
          * A MODULE THAT IS GONE TAKES ITS ANALYSIS WITH IT.
          *
-         * Everything memoised per module is keyed by project and NAME. `project/close` prunes all
-         * of it, but a component being removed from a project that stays open pruned nothing, so
-         * the entries outlived the module. Add a module with a name that has been used before and
-         * it inherits the dead one's findings: the memo compares source, facts and shape, and a
-         * fresh module whose text matches what the old one last held matches all three.
-         *
-         * That is not only a test artifact. Delete a module, add another with the same name, and
-         * the Problems pane shows the deleted module's errors against the new one's code.
-         *
-         * It is also what made the end-to-end freshness suite fail about two runs in five: it
-         * brings its own two modules, always with the same names, and removes them at the end. A
-         * run inherited the previous run's answers and reported findings on a module that had
-         * been created three lines earlier (2026-08-08).
+         * Prune removed/renamed modules across every per-module cache (not just `lastAnalysis`,
+         * which is always empty on the quick lane) and forget their incremental analyzer state.
          */
         const present = new Set(modules.map((module) => module.moduleName.toLowerCase()));
         const prefix = `${params.projectId}\0`;
-        for (const key of [...this.lastAnalysis.keys()]) {
-            if (key.startsWith(prefix) && !present.has(key.slice(prefix.length))) {
-                this.lastAnalysis.delete(key);
-                this.dropDryRuns(key);
-                this.semanticMemo.delete(key);
-                this.outlineMemo.delete(key);
-                this.liveSources.delete(key);
-                this.stableSources.delete(key);
+        const removedKeys = new Set<string>();
+        const collectRemoved = (keys: Iterable<string>): void => {
+            for (const key of keys) {
+                if (key.startsWith(prefix) && !present.has(key.slice(prefix.length))) {
+                    removedKeys.add(key);
+                }
             }
+        };
+        collectRemoved(this.lastAnalysis.keys());
+        collectRemoved(this.dryRuns.keys());
+        collectRemoved(this.semanticMemo.keys());
+        collectRemoved(this.outlineMemo.keys());
+        collectRemoved(this.liveSources.keys());
+        collectRemoved(this.stableSources.keys());
+
+        const forgottenDocs = new Set<string>();
+        for (const prev of previousSeeded) {
+            if (!present.has(prev.moduleName.toLowerCase())) {
+                removedKeys.add(liveKey(params.projectId, prev.moduleName));
+                const docKey = `${params.projectId}/${prev.moduleName}`;
+                if (!forgottenDocs.has(docKey)) {
+                    forgottenDocs.add(docKey);
+                    this.analysis.handle({ kind: 'forget', docKey });
+                }
+            }
+        }
+
+        for (const key of removedKeys) {
+            const held = this.lastAnalysis.get(key);
+            if (held && !forgottenDocs.has(held.request.docKey)) {
+                forgottenDocs.add(held.request.docKey);
+                this.analysis.handle({ kind: 'forget', docKey: held.request.docKey });
+            }
+            this.lastAnalysis.delete(key);
+            this.dropDryRuns(key);
+            this.semanticMemo.delete(key);
+            this.outlineMemo.delete(key);
+            this.liveSources.delete(key);
+            this.stableSources.delete(key);
         }
 
         // The project's own words, for the surface's tokenizer: names that are types and names
@@ -872,34 +907,39 @@ export class Dispatcher {
 
     private closeProject(params: { projectId: string }): null {
         this.generations.delete(params.projectId);
+        this.conditionalConstants.delete(params.projectId);
         this.referencedHosts.delete(params.projectId);
         this.referencedLibraries.delete(params.projectId);
         this.referenceProjects.delete(params.projectId);
 
         // THE ANALYZER'S OWN PER-DOCUMENT STATE, which nothing else here releases.
-        //
-        // It keeps an incremental parse per document and drops one when it is told that document
-        // closed. THE PRODUCT NEVER TELLS IT, because a module's TAB closing is not the module
-        // leaving the project - so the state survived the WORKBOOK closing too, and every module a
-        // session ever analysed stayed held for the life of the engine, accumulating all day for a
-        // developer moving between workbooks (2026-08-09).
-        //
-        // This is where it is released instead: the point where the documents are certainly gone,
-        // and the one that needs no cooperation from the shim to be right. There was a
-        // `module/didClose` method routed here for the other approach, unsent for the whole life
-        // of the engine and removed on 2026-08-11; a method the protocol offers and no client
-        // calls reads as a contract the shim is failing to keep up its end of.
+        const forgottenDocs = new Set<string>();
         for (const module of this.seededModules.get(params.projectId) ?? []) {
-            this.analysis.handle({ kind: 'forget', docKey: `${params.projectId}/${module.moduleName}` });
+            const docKey = `${params.projectId}/${module.moduleName}`;
+            if (!forgottenDocs.has(docKey)) {
+                forgottenDocs.add(docKey);
+                this.analysis.handle({ kind: 'forget', docKey });
+            }
         }
 
         this.seededModules.delete(params.projectId);
         forgetProjectIndex(params.projectId);
 
         const prefix = `${params.projectId}\0`;
-        for (const key of this.lastAnalysis.keys()) {
+        for (const key of [...this.lastAnalysis.keys()]) {
             if (key.startsWith(prefix)) {
+                const held = this.lastAnalysis.get(key);
+                if (held && !forgottenDocs.has(held.request.docKey)) {
+                    forgottenDocs.add(held.request.docKey);
+                    this.analysis.handle({ kind: 'forget', docKey: held.request.docKey });
+                }
                 this.lastAnalysis.delete(key);
+                this.dropDryRuns(key);
+            }
+        }
+
+        for (const key of [...this.dryRuns.keys()]) {
+            if (key.startsWith(prefix)) {
                 this.dropDryRuns(key);
             }
         }
@@ -1124,7 +1164,12 @@ export class Dispatcher {
                 params.projectId,
                 params.moduleName,
                 source,
-                candidates),
+                candidates,
+                {
+                    referencedHosts: this.referencedHosts.get(params.projectId),
+                    moduleType: params.moduleType,
+                    documentType: params.documentType,
+                }),
         };
     }
 
@@ -1226,19 +1271,21 @@ export class Dispatcher {
             modules.push({ moduleName, type: 'standard', documentType: undefined, source });
         }
 
-        // NAME AND SOURCE, because a rename changes the first and not the second. Joined by a
-        // character a name cannot hold, so no two different pairs can spell the same fingerprint.
-        const fingerprint = modules.map((module) => `${module.moduleName}\u0000${module.source}`);
-
         const memo = this.symbolsMemo.get(projectId);
         if (memo
-            && memo.fingerprint.length === fingerprint.length
-            && memo.fingerprint.every((held, index) => held === fingerprint[index])) {
+            && memo.modules.length === modules.length
+            && memo.modules.every((held, index) => {
+                const current = modules[index]!;
+                return held.moduleName === current.moduleName
+                    && held.type === current.type
+                    && held.documentType === current.documentType
+                    && held.source === current.source;
+            })) {
             return memo.symbols;
         }
 
         const symbols = assembleSymbols(modules);
-        this.symbolsMemo.set(projectId, { fingerprint, symbols });
+        this.symbolsMemo.set(projectId, { modules, symbols });
         return symbols;
     }
 
@@ -1251,16 +1298,30 @@ export class Dispatcher {
         }
 
         const key = liveKey(params.projectId, params.moduleName);
+        const seeded = this.seededModules.get(params.projectId);
+        const referencedHosts = this.referencedHosts.get(params.projectId);
         const memo = this.semanticMemo.get(key);
-        if (memo?.source === source) {
+        if (memo
+            && memo.source === source
+            && memo.seeded === seeded
+            && memo.referencedHosts === referencedHosts
+            && memo.moduleType === params.moduleType
+            && memo.documentType === params.documentType) {
             return memo.result;
         }
 
         const result: SemanticTokensResult = {
-            tokens: semanticTokensFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source)),
+            tokens: semanticTokensFor(seeded ?? [], this.liveRequest(params, source)),
         };
 
-        this.semanticMemo.set(key, { source, result });
+        this.semanticMemo.set(key, {
+            source,
+            seeded,
+            referencedHosts,
+            moduleType: params.moduleType,
+            documentType: params.documentType,
+            result,
+        });
         return result;
     }
 
@@ -1316,6 +1377,8 @@ export class Dispatcher {
      */
     private readonly dryRuns = new Map<string, {
         source: string;
+        generation: number | undefined;
+        template: AnalyzeRequest;
         before: ReadonlyMap<string, number> | null;
         verdicts: Map<string, string | null>;
         /** The analyzer document the copies are analysed under, kept so it can be forgotten. */
@@ -1392,9 +1455,17 @@ export class Dispatcher {
         }
 
         const dryKey = `${template.docKey}\0dry-run`;
+        const generation = this.generations.get(params.projectId);
         let memo = this.dryRuns.get(key);
-        if (memo?.source !== source) {
-            memo = { source, before: null, verdicts: new Map(), dryKey };
+        if (!memo
+            || memo.source !== source
+            || memo.generation !== generation
+            || memo.dryKey !== dryKey
+            || memo.template !== template) {
+            if (memo && memo.dryKey !== dryKey) {
+                this.dropDryRuns(key);
+            }
+            memo = { source, generation, template, before: null, verdicts: new Map(), dryKey };
             this.dryRuns.set(key, memo);
         }
 
@@ -1545,7 +1616,7 @@ export class Dispatcher {
             return { objects: [] };
         }
 
-        return { objects: codeObjectsFor(this.seededModules.get(params.projectId) ?? [], { ...params, source }) };
+        return { objects: codeObjectsFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source)) };
     }
 
     private outline(params: OutlineParams): OutlineResult {
@@ -1787,6 +1858,12 @@ export class Dispatcher {
             // And the projects it references, by each one's generation: a Public procedure added
             // to the library clears `Variable not defined` here without this module changing.
             this.referencedProjectsOf(params.projectId)?.token ?? null,
+            // Project conditional compilation constants (`#If` flags) and per-request implicit
+            // members also decide diagnostics without moving module text.
+            params.projectId === undefined
+                ? null
+                : this.conditionalConstants.get(params.projectId) ?? null,
+            params.implicitMembers ?? null,
         ]);
 
         const caret = params.activeIncompleteExpressionOffset ?? null;

@@ -122,6 +122,52 @@ check('a call with parentheses takes the argument inside them',
 check('and the empty parameter list becomes one parameter',
     has(shapes.byModule.get('Source'), 'Public Function Total(ByVal seed As Long) As Long'),
     (shapes.byModule.get('Source') ?? []).find((one) => one.includes('Function Total')));
+check('the Function return assignment is not rewritten as a call site',
+    has(shapes.byModule.get('Source'), 'Total = seed') && shapes.callSites === 1,
+    (shapes.byModule.get('Source') ?? []).find((one) => one.includes('Total =')));
+
+const nested = await introduce({
+    Source: [
+        'Option Explicit',
+        '',
+        'Public Function Calc(ByVal n As Long) As Long',
+        '    Dim factor As Long',
+        '    factor = 2',
+        '    Calc = n * factor',
+        'End Function',
+        '',
+        'Public Sub Callers()',
+        '    Dim a As Long',
+        '    a = Abs(Calc(10))',
+        '    a = Calc(1) + Calc(2) \' comment',
+        'End Sub',
+    ],
+}, 'factor');
+
+check('nested and multiple calls on one line are spliced without corrupting outer calls or comments',
+    !nested.refused
+    && has(nested.byModule.get('Source'), 'Calc = n * factor')
+    && has(nested.byModule.get('Source'), 'a = Abs(Calc(10, 2))')
+    && has(nested.byModule.get('Source'), 'a = Calc(1, 2) + Calc(2, 2) \' comment')
+    && nested.callSites === 3,
+    (nested.byModule.get('Source') ?? []).filter((one) => one.includes('Calc')).map((one) => one.trim()).join(' | '));
+
+const arrayParam = await introduce({
+    Source: [
+        'Option Explicit',
+        '',
+        'Public Sub Fill(ByRef items() As Long)',
+        '    Dim seed As Long',
+        '    seed = 5',
+        '    items(0) = seed',
+        'End Sub',
+    ],
+}, 'seed');
+
+check('an array parameter in the header keeps its parens balanced',
+    !arrayParam.refused
+    && has(arrayParam.byModule.get('Source'), 'Public Sub Fill(ByRef items() As Long, ByVal seed As Long)'),
+    (arrayParam.byModule.get('Source') ?? []).find((one) => one.includes('Sub Fill')) ?? arrayParam.refused);
 
 /* ---- the refusals --------------------------------------------------------------------------------- */
 
@@ -189,6 +235,20 @@ const constant = await introduce({
 }, 'rate');
 check('refused: a Const, whose value is fixed at compile time',
     /is a Const/i.test(String(constant.refused)), constant.refused);
+
+const selfRef = await introduce({
+    Source: ['Option Explicit', '', 'Public Sub Post()',
+        '    Dim rate As Long', '    rate = rate + 1', '    Debug.Print rate', 'End Sub'],
+}, 'rate');
+check('refused: a self-referencing initialiser',
+    /'rate'/i.test(String(selfRef.refused)) && selfRef.modules.length === 0, selfRef.refused);
+
+const optionalParam = await introduce({
+    Source: ['Option Explicit', '', 'Public Sub Post(Optional ByVal label As String = "")',
+        '    Dim rate As Long', '    rate = 1', '    Debug.Print label, rate', 'End Sub'],
+}, 'rate');
+check('refused: procedure already has Optional parameter',
+    /Optional/i.test(String(optionalParam.refused)) && optionalParam.modules.length === 0, optionalParam.refused);
 
 /* ---- and what it produced analyses ------------------------------------------------------------------ */
 
