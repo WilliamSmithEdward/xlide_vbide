@@ -20,7 +20,7 @@ import {
     lexerStrippedLines,
 } from '../../../xlide_vscode/src/analyzer/lexer/strippedLines';
 import {
-    commentContinuationText,
+    commentContinuationForLine,
     detectSmartBlockOpener,
     isSmartBlockClosedAhead,
     procedureHeaderParensEdit,
@@ -73,36 +73,36 @@ interface PhysicalLine {
  */
 export function smartEnterFor(params: SmartEnterParams & { source: string }): SmartEnterResult {
     const source = params.source;
-    const lines = physicalLines(source);
-    const openerIndex = lineIndexAt(lines, params.offset);
-    const opener = lines[openerIndex];
-    if (!opener) {
+    const around = linesAroundOffset(source, params.offset);
+    if (!around) {
         return { edits: [], caret: null };
     }
 
-    const eol = source.includes('\r\n') ? '\r\n' : '\n';
-    const headerEdit = procedureHeaderParensEdit(opener.text);
-    const normalized = headerEdit
-        ? `${opener.text.slice(0, headerEdit.startCol)}${headerEdit.newText}${opener.text.slice(headerEdit.endCol)}`
-        : opener.text;
-
-    const blockOpener = detectSmartBlockOpener(lexerStrippedLine(normalized));
-    const body = lines[openerIndex + 1];
+    const { opener, body } = around;
     if (!body || !/^[ \t]*$/.test(body.text)) {
         // Enter mid-line pushed text down, or Enter on the last line: nothing is owed. The
         // header parens are deliberately not applied alone; the extension leaves the line too.
         return { edits: [], caret: null };
     }
 
+    const headerEdit = procedureHeaderParensEdit(opener.text);
+    const normalized = headerEdit
+        ? `${opener.text.slice(0, headerEdit.startCol)}${headerEdit.newText}${opener.text.slice(headerEdit.endCol)}`
+        : opener.text;
+
+    const blockOpener = detectSmartBlockOpener(lexerStrippedLine(normalized));
     if (!blockOpener) {
         // Not a block: a whole-line comment continues its apostrophes, and a `.member` line
         // inside an open With seeds the next dot. Checked in the extension's order.
         const continueComment = params.continueCommentOnNewline ?? DEFAULT_CONTINUE_COMMENT;
         const mirrorSpacing = params.mirrorCommentSpacing ?? DEFAULT_MIRROR_COMMENT_SPACING;
         const continuation = continueComment
-            ? commentContinuationText(source, openerIndex, mirrorSpacing)
+            ? commentContinuationForLine(opener.text, mirrorSpacing)
             : undefined;
-        const lineText = continuation ?? withMemberContinuationText(source, openerIndex);
+        const lineText = continuation
+            ?? (/^[ \t]*\./.test(opener.text)
+                ? withMemberContinuationText(source, lineIndexBefore(source, opener.start))
+                : undefined);
         if (lineText === undefined || lineText.length === 0) {
             return { edits: [], caret: null };
         }
@@ -113,6 +113,12 @@ export function smartEnterFor(params: SmartEnterParams & { source: string }): Sm
         };
     }
 
+    const eol = source[opener.end] === '\r' && source[opener.end + 1] === '\n'
+        ? '\r\n'
+        : source.includes('\r\n')
+            ? '\r\n'
+            : '\n';
+    const openerIndex = lineIndexBefore(source, opener.start);
     const strippedLines = lexerStrippedLines(source);
     strippedLines[openerIndex] = lexerStrippedLine(normalized);
     const closedAhead = isSmartBlockClosedAhead(strippedLines, openerIndex, blockOpener);
@@ -227,27 +233,53 @@ export function loopSyncFor(params: LoopSyncParams & { source: string }): TextEd
     return edit ? [{ start: edit.span.start, end: edit.span.end, text: edit.newText }] : [];
 }
 
-function physicalLines(source: string): PhysicalLine[] {
-    const lines: PhysicalLine[] = [];
-    let start = 0;
-    for (let i = 0; i < source.length; i++) {
-        if (source[i] !== '\n') {
-            continue;
-        }
-        const end = i > start && source[i - 1] === '\r' ? i - 1 : i;
-        lines.push({ text: source.slice(start, end), start, end });
-        start = i + 1;
+/** Extracts only the line containing `offset` and the line after it in O(line length). */
+function linesAroundOffset(
+    source: string,
+    offset: number,
+): { opener: PhysicalLine; body: PhysicalLine | undefined } | undefined {
+    const clamped = Math.max(0, Math.min(offset, source.length));
+    // If `clamped` sits directly on `\n` of a `\r\n` pair, step back to the preceding line end so
+    // `lastIndexOf('\n')` finds the same line that `physicalLines` + `lineIndexAt` did.
+    const probe = clamped > 0 && source[clamped - 1] === '\r' && source[clamped] === '\n'
+        ? clamped - 1
+        : clamped;
+
+    const prevNl = probe > 0 ? source.lastIndexOf('\n', probe - 1) : -1;
+    const openerStart = prevNl + 1;
+    const nextNl = source.indexOf('\n', openerStart);
+    const openerEnd = nextNl < 0
+        ? source.length
+        : (nextNl > openerStart && source[nextNl - 1] === '\r' ? nextNl - 1 : nextNl);
+    const opener: PhysicalLine = {
+        text: source.slice(openerStart, openerEnd),
+        start: openerStart,
+        end: openerEnd,
+    };
+
+    if (nextNl < 0) {
+        return { opener, body: undefined };
     }
-    lines.push({ text: source.slice(start), start, end: source.length });
-    return lines;
+
+    const bodyStart = nextNl + 1;
+    const bodyNl = source.indexOf('\n', bodyStart);
+    const bodyEnd = bodyNl < 0
+        ? source.length
+        : (bodyNl > bodyStart && source[bodyNl - 1] === '\r' ? bodyNl - 1 : bodyNl);
+    const body: PhysicalLine = {
+        text: source.slice(bodyStart, bodyEnd),
+        start: bodyStart,
+        end: bodyEnd,
+    };
+
+    return { opener, body };
 }
 
-function lineIndexAt(lines: PhysicalLine[], offset: number): number {
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        if (line && offset >= line.start && offset <= line.end) {
-            return i;
-        }
+/** Counts newline characters strictly before `offset`, giving its 0-based line index. */
+function lineIndexBefore(source: string, offset: number): number {
+    let line = 0;
+    for (let at = source.indexOf('\n'); at >= 0 && at < offset; at = source.indexOf('\n', at + 1)) {
+        line += 1;
     }
-    return lines.length - 1;
+    return line;
 }

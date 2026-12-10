@@ -216,3 +216,36 @@ export function isValueTypeName(
 
     return false;
 }
+
+/**
+ * True when `typeName` names a VBA user-defined Type (UDT). VBA forbids passing UDTs ByVal, so
+ * refactorings that synthesize parameters or Property Let accessors must pass them ByRef.
+ */
+export function isUserDefinedTypeName(
+    typeName: string,
+    module?: ModuleNode,
+    projectClassMembers?: MemberCompletionContext['projectClassMembers'],
+): boolean {
+    const trimmed = typeName.trim();
+    const lower = trimmed.toLowerCase();
+    const dot = lower.lastIndexOf('.');
+    const bare = dot >= 0 ? lower.slice(dot + 1) : lower;
+
+    if (module) {
+        for (const member of module.members) {
+            if (member.kind === 'Type' && member.name.toLowerCase() === bare) {
+                return true;
+            }
+        }
+    }
+
+    if (projectClassMembers) {
+        for (const candidate of projectClassMembers) {
+            if (candidate.kind === 'userType' && candidate.name.toLowerCase() === bare) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}

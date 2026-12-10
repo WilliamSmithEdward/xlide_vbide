@@ -296,5 +296,30 @@ check('refused: moving a Private procedure that still has callers in the source 
     && calledPrivateProc.modules.length === 0,
     calledPrivateProc.refused);
 
+const targetVarCollision = await move({
+    Source: ['Option Explicit', '', 'Public Sub Go()', '    Debug.Print 1', 'End Sub'],
+    Target: ['Option Explicit', 'Public Go As Long'],
+}, 'Go', 'Target');
+check('refused: target module declares a variable with the same name',
+    /already declares 'Go'/i.test(String(targetVarCollision.refused)) && targetVarCollision.modules.length === 0,
+    targetVarCollision.refused);
+
+const splitProperty = await move({
+    Source: [
+        'Option Explicit',
+        'Public Count As Long', '',
+        'Public Property Get Value() As Long',
+        '    Value = Count',
+        'End Property', '',
+        'Public Property Let Value(ByVal v As Long)',
+        '    Count = v',
+        'End Property',
+    ],
+    Target: ['Option Explicit'],
+}, 'Value', 'Target');
+check('refused: moving one accessor of a Property Get/Let pair',
+    /sibling Property accessors/i.test(String(splitProperty.refused)) && splitProperty.modules.length === 0,
+    splitProperty.refused);
+
 stop();
 done();

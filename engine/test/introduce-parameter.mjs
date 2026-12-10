@@ -325,6 +325,128 @@ check('string literal containing a local name is not falsely rejected as strande
     !stringWord.refused && stringWord.value === '"hello"',
     stringWord.refused ?? stringWord.value);
 
+// Wave 4 regressions
+const formSrc = [
+    'Option Explicit', '',
+    'Private Sub OkButton_Click()',
+    '    Dim rate As Long',
+    '    rate = 1',
+    '    Debug.Print rate',
+    'End Sub',
+].join(CRLF);
+await call('project/open', {
+    projectId: 'FormEvt',
+    generation: 1,
+    host: 'excel',
+    modules: [{
+        moduleName: 'EntryForm',
+        source: formSrc,
+        type: 'userform',
+        implicitMembers: [{ name: 'OkButton', type: 'MSForms.CommandButton' }],
+    }],
+});
+const controlEvent = await call('workspace/introduceParameter', {
+    projectId: 'FormEvt',
+    moduleName: 'EntryForm',
+    moduleType: 'userform',
+    source: formSrc,
+    offset: formSrc.indexOf('Dim rate') + 4,
+});
+check('refused: UserForm control event handler OkButton_Click via implicitMembers',
+    /bound by its name/i.test(String(controlEvent.refused)) && controlEvent.modules.length === 0,
+    controlEvent.refused);
+
+const namedArgCaller = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Sub Echo(ByVal n As Long)',
+        '    Dim tag As Long',
+        '    tag = 2',
+        '    Debug.Print n, tag',
+        'End Sub', '',
+        'Public Sub Driver()',
+        '    Echo n:=10',
+        'End Sub',
+    ],
+}, 'tag');
+check('refused: named-argument call site refuses refactoring instead of leaving broken caller',
+    typeof namedArgCaller.refused === 'string' && namedArgCaller.modules.length === 0,
+    namedArgCaller.refused);
+
+const stmtFuncParenExpr = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Function Calc(ByVal n As Long) As Long',
+        '    Dim mult As Long',
+        '    mult = 5',
+        '    Calc = n * mult',
+        'End Function', '',
+        'Public Sub Driver()',
+        '    Calc (1 + 2) * 3',
+        'End Sub',
+    ],
+}, 'mult');
+check('statement-position Function call with parenthesised leading expr appends outside parens',
+    !stmtFuncParenExpr.refused && stmtFuncParenExpr.modules[0].source.includes('    Calc (1 + 2) * 3, 5'),
+    stmtFuncParenExpr.refused ?? stmtFuncParenExpr.modules[0]?.source);
+
+const singleLineIfElseCall = await introduce({
+    Source: [
+        'Option Explicit', '',
+        'Public Sub Ping(ByVal n As Long)',
+        '    Dim tag As Long',
+        '    tag = 7',
+        '    Debug.Print n, tag',
+        'End Sub', '',
+        'Public Sub Driver(ByVal ok As Boolean)',
+        '    If ok Then Ping 1 Else Debug.Print 0',
+        'End Sub',
+    ],
+}, 'tag');
+check('parenless call before Else in single-line If inserts argument before Else',
+    !singleLineIfElseCall.refused
+        && singleLineIfElseCall.modules[0].source.includes('If ok Then Ping 1, 7 Else Debug.Print 0'),
+    singleLineIfElseCall.refused ?? singleLineIfElseCall.modules[0]?.source);
+
+const staticProc = await introduce({
+    Source: ['Option Explicit', '', 'Public Static Sub Keep()',
+        '    Dim n As Long', '    n = 1', '    Debug.Print n', 'End Sub'],
+}, 'n');
+check('refused: Static procedure local',
+    /Static/i.test(String(staticProc.refused)) && staticProc.modules.length === 0, staticProc.refused);
+
+const fixedStr = await introduce({
+    Source: ['Option Explicit', '', 'Public Sub Keep()',
+        '    Dim code As String * 4', '    code = "ABCD"', '    Debug.Print code', 'End Sub'],
+}, 'code');
+check('refused: fixed-length String local',
+    /fixed-length/i.test(String(fixedStr.refused)) && fixedStr.modules.length === 0, fixedStr.refused);
+
+const condAssign = await introduce({
+    Source: ['Option Explicit', '', 'Public Sub Keep(ByVal flag As Boolean)',
+        '    Dim n As Long', '    If flag Then', '        n = 1', '    End If', '    Debug.Print n', 'End Sub'],
+}, 'n');
+check('refused: assignment inside conditional block',
+    /conditional or loop/i.test(String(condAssign.refused)) && condAssign.modules.length === 0, condAssign.refused);
+
+const udtParam = await introduce({
+    Source: [
+        'Option Explicit',
+        'Public Type Point',
+        '    X As Long',
+        'End Type',
+        'Public Origin As Point', '',
+        'Public Sub Draw()',
+        '    Dim pt As Point',
+        '    pt = Origin',
+        '    Debug.Print pt.X',
+        'End Sub',
+    ],
+}, 'pt');
+check('UDT local becomes a ByRef parameter',
+    !udtParam.refused && udtParam.modules[0].source.includes('Public Sub Draw(ByRef pt As Point)'),
+    udtParam.refused ?? udtParam.modules[0]?.source);
+
 /* ---- and what it produced analyses ------------------------------------------------------------------ */
 
 console.log('\nthe result is code the analyzer accepts:\n');

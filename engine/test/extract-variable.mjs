@@ -236,6 +236,32 @@ check('Sheet1.Range("A1") resolves via memberContext and emits Set',
     !sheetRange.refused && sheetRange.isObject === true && /Set cell = Sheet1\.Range\("A1"\)/.test(sheetRange.source ?? ''),
     sheetRange.refused ?? `${sheetRange.type} isObject=${sheetRange.isObject}`);
 
+const arrayExpr = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Debug.Print UBound(Split("a,b", ","))', 'End Sub',
+], 'Split("a,b", ",")', 'parts');
+check('array expression emits Dim name() As ElementType without Set',
+    !arrayExpr.refused
+        && arrayExpr.source.includes('Dim parts() As String')
+        && arrayExpr.source.includes('parts = Split("a,b", ",")')
+        && !arrayExpr.source.includes('Set parts ='),
+    arrayExpr.refused ?? arrayExpr.source);
+
+const colonLine = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim a As Long: Dim b As Long',
+    '    a = 1: b = a + 2', 'End Sub',
+], 'a + 2', 'sum');
+check('refused: colon-separated second statement on line',
+    typeof colonLine.refused === 'string' && !colonLine.source, colonLine.refused);
+
+const midTarget = await extract([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim s As String', '    s = "hello"', '    Mid$(s, 1, 2) = "HI"', 'End Sub',
+], 'Mid$(s, 1, 2)', 'chunk');
+check('refused: Mid$ assignment target',
+    typeof midTarget.refused === 'string' && !midTarget.source, midTarget.refused);
+
 /* ---- and the result analyses --------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

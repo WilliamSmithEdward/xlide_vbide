@@ -47,16 +47,23 @@ export interface ProjectSymbols {
  * text as of the last write-back would land the cursor a few lines out in any module with unsaved
  * edits, which is worse than not answering.
  */
-export function assembleSymbols(
-    modules: readonly ModulePayload[],
-    conditionalConstants?: string,
-): ProjectSymbols {
-    const entries: VbaModuleSymbols[] = modules.map((module) => ({
+function moduleSymbolOf(module: ModulePayload): VbaModuleSymbols {
+    return {
         moduleName: module.moduleName,
         source: module.source,
         type: module.type,
         documentType: module.documentType as VbaModuleSymbols['documentType'],
-    }));
+        ...(module.implicitMembers !== undefined ? { implicitMembers: module.implicitMembers } : {}),
+        ...(module.designerClass !== undefined ? { designerClass: module.designerClass } : {}),
+        ...(module.predeclaredId !== undefined ? { predeclaredId: module.predeclaredId } : {}),
+    };
+}
+
+export function assembleSymbols(
+    modules: readonly ModulePayload[],
+    conditionalConstants?: string,
+): ProjectSymbols {
+    const entries: VbaModuleSymbols[] = modules.map(moduleSymbolOf);
 
     const conditionalCompilation = conditionalConstants
         ? { projectConstants: parseProjectConditionalConstants(conditionalConstants) }
@@ -100,12 +107,7 @@ export function updateSymbols(
         return null;
     }
 
-    const entries: VbaModuleSymbols[] = modules.map((module) => ({
-        moduleName: module.moduleName,
-        source: module.source,
-        type: module.type,
-        documentType: module.documentType as VbaModuleSymbols['documentType'],
-    }));
+    const entries: VbaModuleSymbols[] = modules.map(moduleSymbolOf);
     const byModule = new Map<string, VbaModuleSymbols>();
     for (const entry of entries) {
         byModule.set(entry.moduleName.toLowerCase(), entry);
@@ -460,7 +462,7 @@ export function renameFor(
     if ((!anchor.at || anchor.isModuleRoot)
         && !anchor.ambiguous
         && symbols.byModule.has(word.text.toLowerCase())
-        && (qualifies(source, word.end) || namesAType(source, word.start))) {
+        && (anchor.isModuleRoot || qualifies(source, word.end) || namesAType(source, word.start))) {
         const renamed = renameModuleFor(symbols, word.text, newName);
         return { ...renamed, oldName: word.text, module: renamed.refused ? undefined : word.text };
     }
@@ -473,19 +475,12 @@ export function renameFor(
     // recasing (same letters, different case), because case-insensitive resolution finds the
     // symbol being renamed itself.
     if (newName.toLowerCase() !== word.text.toLowerCase()) {
-        const taken = anchor.at
-            ? symbols.project.resolveDefinition(anchor.at.module, newName, anchor.at.offset)
-            : symbols.project.resolveDefinition(moduleName, newName, offset);
-
-        if (taken.length > 0) {
-            const where = taken[0].moduleName;
-            return {
-                modules: [],
-                oldName: word.text,
-                refused: where && where.toLowerCase() !== (anchor.at?.module ?? moduleName).toLowerCase()
-                    ? `'${newName}' is already declared in '${where}' and would be reached from here.`
-                    : `'${newName}' is already declared here.`,
-            };
+        const checkModule = anchor.at?.module ?? moduleName;
+        const checkSource = anchor.at?.source ?? source;
+        const checkOffset = anchor.at?.offset ?? offset;
+        const collision = renameCollisionAt(symbols, checkModule, checkSource, checkOffset, newName);
+        if (collision) {
+            return { modules: [], oldName: word.text, refused: collision };
         }
     }
 
@@ -675,6 +670,10 @@ function mentionsOfModule(
     // prose ends in a full stop, which made `IShape.` read as a qualified reference and rewrote
     // one word of a sentence while leaving the two beside it (found by the fixture, 2026-08-06).
     const inCode = codePositions(source);
+    const targetModule = symbols.byModule.get(wanted);
+    const hasDefaultInstance = targetModule?.type === 'document'
+        || targetModule?.type === 'userform'
+        || targetModule?.predeclaredId === true;
 
     for (const at of hits) {
         if (!inCode[at] || isIdentifierChar(source[at - 1])) {
@@ -717,10 +716,98 @@ function mentionsOfModule(
             out.push({ start: at, length: name.length, qualified: true });
         } else if (namesAType(source, at)) {
             out.push({ start: at, length: name.length, qualified: false });
+        } else if (hasDefaultInstance && !precededByDot(source, at)) {
+            // Bare default-instance references (`Load UserForm1`, `Unload UserForm1`, `Set ws = Sheet1`).
+            const bound = symbols.project.resolveDefinition(moduleName, name, at);
+            if (bound.length > 0
+                && bound.every((symbol) => symbol.kind === 'module' && symbol.moduleName.toLowerCase() === wanted)) {
+                out.push({ start: at, length: name.length, qualified: false });
+            }
         }
     }
 
     return out;
+}
+
+/**
+ * Checks whether renaming the symbol anchored at `(moduleName, source, offset)` to `newName`
+ * collides with an existing declaration in the relevant scope (sibling UDT fields for a TypeField,
+ * visible definitions plus type/module names for Type/Enum and module-level declarations).
+ */
+function renameCollisionAt(
+    symbols: ProjectSymbols,
+    moduleName: string,
+    source: string,
+    offset: number,
+    newName: string,
+): string | undefined {
+    const newLower = newName.toLowerCase();
+    const parsed = parseModule(source);
+    let isModuleOrTypeDecl = false;
+
+    for (const member of parsed.members) {
+        if (member.kind === 'Type') {
+            if (member.nameSpan && offset >= member.nameSpan.start && offset <= member.nameSpan.end) {
+                isModuleOrTypeDecl = true;
+                break;
+            }
+            for (const field of member.fields) {
+                if (field.nameSpan && offset >= field.nameSpan.start && offset <= field.nameSpan.end) {
+                    if (member.fields.some((other) => other !== field && other.name.toLowerCase() === newLower)) {
+                        return `'${newName}' is already a field of '${member.name}'.`;
+                    }
+                    return undefined;
+                }
+            }
+        } else if (member.kind === 'Enum') {
+            if (member.nameSpan && offset >= member.nameSpan.start && offset <= member.nameSpan.end) {
+                isModuleOrTypeDecl = true;
+                break;
+            }
+            for (const item of member.members) {
+                if (item.nameSpan && offset >= item.nameSpan.start && offset <= item.nameSpan.end) {
+                    isModuleOrTypeDecl = true;
+                    break;
+                }
+            }
+            if (isModuleOrTypeDecl) {
+                break;
+            }
+        } else if (member.kind === 'Procedure' || member.kind === 'Declare' || member.kind === 'Event') {
+            if (member.nameSpan && offset >= member.nameSpan.start && offset <= member.nameSpan.end) {
+                isModuleOrTypeDecl = true;
+                break;
+            }
+        } else if (member.kind === 'VariableGroup') {
+            if (member.declarations.some((decl) => decl.nameSpan && offset >= decl.nameSpan.start && offset <= decl.nameSpan.end)) {
+                isModuleOrTypeDecl = true;
+                break;
+            }
+        }
+    }
+
+    const taken = symbols.project.resolveDefinition(moduleName, newName, offset);
+    if (taken.length > 0) {
+        const where = taken[0].moduleName;
+        return where && where.toLowerCase() !== moduleName.toLowerCase()
+            ? `'${newName}' is already declared in '${where}' and would be reached from here.`
+            : `'${newName}' is already declared here.`;
+    }
+
+    if (isModuleOrTypeDecl) {
+        const typeTaken = symbols.project.resolveTypeDefinitions(moduleName, newName);
+        if (typeTaken.length > 0) {
+            const where = typeTaken[0].moduleName;
+            return where && where.toLowerCase() !== moduleName.toLowerCase()
+                ? `'${newName}' is already declared as a type in '${where}'.`
+                : `'${newName}' is already declared as a type here.`;
+        }
+        if (symbols.byModule.has(newLower)) {
+            return `This workbook already has a module called '${newName}'.`;
+        }
+    }
+
+    return undefined;
 }
 
 function implementedProcedureNames(source: string, interfaceLower: string): Set<string> {
@@ -874,11 +961,51 @@ function qualifies(source: string, after: number): boolean {
     return source[at] === '.';
 }
 
-/** Whether the name sits in a type position: after `As`, `New`, `Implements`, or `TypeOf <expr> Is`. */
+/** Skips horizontal whitespace and VBA line continuations (`_` + newline) backwards. */
+function skipSpaceAndContinuationBackward(source: string, pos: number): number {
+    let at = pos;
+    for (;;) {
+        while (at > 0 && (source[at - 1] === ' ' || source[at - 1] === '\t')) {
+            at--;
+        }
+        let nl = at;
+        if (nl > 0 && source[nl - 1] === LINE_FEED) {
+            nl--;
+            if (nl > 0 && source[nl - 1] === CARRIAGE_RETURN) {
+                nl--;
+            }
+        } else if (nl > 0 && source[nl - 1] === CARRIAGE_RETURN) {
+            nl--;
+        } else {
+            break;
+        }
+        while (nl > 0 && (source[nl - 1] === ' ' || source[nl - 1] === '\t')) {
+            nl--;
+        }
+        if (nl > 0 && source[nl - 1] === '_' && (nl === 1 || source[nl - 2] === ' ' || source[nl - 2] === '\t')) {
+            at = nl - 1;
+            continue;
+        }
+        break;
+    }
+    return at;
+}
+
+/** Whether the name sits in a type position: after `As`, `New`, `Implements`, or `TypeOf <expr> Is` (with optional `ProjectName.` qualifier and line continuations). */
 function namesAType(source: string, start: number): boolean {
-    let at = start;
-    while (at > 0 && (source[at - 1] === ' ' || source[at - 1] === '\t')) {
-        at--;
+    let at = skipSpaceAndContinuationBackward(source, start);
+
+    // Allow an optional `ProjectName.` qualifier (e.g. `Implements VBAProject.IStore` or `Dim x As VBAProject.IStore`).
+    if (at > 0 && source[at - 1] === '.') {
+        const beforeDot = skipSpaceAndContinuationBackward(source, at - 1);
+        let qualFrom = beforeDot;
+        while (qualFrom > 0 && isIdentifierChar(source[qualFrom - 1])) {
+            qualFrom--;
+        }
+        if (qualFrom === beforeDot) {
+            return false;
+        }
+        at = skipSpaceAndContinuationBackward(source, qualFrom);
     }
 
     let from = at;

@@ -233,6 +233,21 @@ function leavingFrom(
         return { refused: `'${procedure.name}' reads as an event handler for '${procedure.name.slice(0, procedure.name.indexOf('_'))}', and a handler is bound to the thing that raises it.` };
     }
 
+    // A Property Get/Let/Set pair shares one symbol name; moving only one accessor would split the
+    // property across two modules.
+    if (procedure.procKind === 'PropertyGet'
+        || procedure.procKind === 'PropertyLet'
+        || procedure.procKind === 'PropertySet') {
+        const hasSiblingAccessor = module.members.some((member) => member !== procedure
+            && member.kind === 'Procedure'
+            && member.name.toLowerCase() === procedure.name.toLowerCase());
+        if (hasSiblingAccessor) {
+            return {
+                refused: `'${procedure.name}' has sibling Property accessors in '${moduleName}'. Move all accessors together by hand so the property is not split across modules.`,
+            };
+        }
+    }
+
     // What it reaches for that would not come with it.
     const kept = privateNamesOf(module, procedure);
     const mentioned = namesIn(source.slice(procedure.span.start, procedure.span.end));
@@ -298,12 +313,48 @@ function arrivingAt(
         return { refused: PRIVATE_MODULE };
     }
 
-    if (targetModule.members.some((member) => member.kind === 'Procedure'
-        && member.name.toLowerCase() === procedure.name.toLowerCase())) {
+    const collision = targetDeclarationCollision(targetModule, procedure.name.toLowerCase());
+    if (collision === 'procedure') {
         return { refused: `'${targetName}' already declares a procedure called '${procedure.name}'.` };
+    }
+    if (collision === 'declaration') {
+        return { refused: `'${targetName}' already declares '${procedure.name}'.` };
     }
 
     return { targetSource };
+}
+
+function targetDeclarationCollision(module: ModuleNode, lower: string): 'procedure' | 'declaration' | null {
+    for (const member of module.members) {
+        switch (member.kind) {
+            case 'Procedure':
+                if (member.name.toLowerCase() === lower) {
+                    return 'procedure';
+                }
+                break;
+            case 'Type':
+            case 'Declare':
+            case 'Event':
+                if (member.name.toLowerCase() === lower) {
+                    return 'declaration';
+                }
+                break;
+            case 'VariableGroup':
+                if (member.declarations.some((one) => one.name.toLowerCase() === lower)) {
+                    return 'declaration';
+                }
+                break;
+            case 'Enum':
+                if (member.name.toLowerCase() === lower
+                    || member.members.some((item) => item.name.toLowerCase() === lower)) {
+                    return 'declaration';
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    return null;
 }
 
 /** Whether a module is a standard one, which is the only kind whose procedures can move. */

@@ -359,5 +359,87 @@ check('a Rem comment mentioning Exit Sub does not refuse extraction',
     !remComment.refused && remComment.signature === 'Private Sub WithRem()',
     remComment.refused ?? remComment.signature);
 
+// Wave 4 regressions
+const multiLineHeader = await extract([
+    'Option Explicit', '',
+    'Public Sub One( _',
+    '    ByVal a As Long)',
+    '    Debug.Print a',
+    'End Sub',
+], 4, 5, 'BadHeader');
+check('refused: selection including continuation line of multi-line procedure header',
+    typeof multiLineHeader.refused === 'string', multiLineHeader.refused);
+
+const lineContCut = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    Debug.Print 1 + _',
+    '        2',
+    'End Sub',
+], 4, 4, 'HalfStmt');
+check('refused: selection ending on a line continuation',
+    /continuation/i.test(String(lineContCut.refused)), lineContCut.refused);
+
+const funcReturnWrite = await extract([
+    'Option Explicit', '', 'Public Function Compute(ByVal n As Long) As Long',
+    '    Compute = n * 2',
+    'End Function',
+], 4, 4, 'SetRet');
+check('refused: assigning enclosing Function return value inside selection',
+    /return value/i.test(String(funcReturnWrite.refused)), funcReturnWrite.refused);
+
+const movedBoundsAndNew = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    Dim arr(1 To 5) As Long',
+    '    Dim col As New Collection',
+    '    arr(1) = 7',
+    '    col.Add arr(1)',
+    'End Sub',
+], 6, 7, 'FillBoth');
+check('moved Dims preserve arrayBounds and New',
+    !movedBoundsAndNew.refused
+        && movedBoundsAndNew.source.includes('Dim arr(1 To 5) As Long')
+        && movedBoundsAndNew.source.includes('Dim col As New Collection'),
+    movedBoundsAndNew.refused ?? movedBoundsAndNew.source);
+
+const staticSubLocal = await extract([
+    'Option Explicit', '', 'Public Static Sub Counter()',
+    '    Dim n As Long',
+    '    n = n + 1',
+    '    Debug.Print n',
+    'End Sub',
+], 5, 6, 'Bump');
+check('refused: Static Sub using a Dim local',
+    /Static/i.test(String(staticSubLocal.refused)), staticSubLocal.refused);
+
+const fixedStrParam = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    Dim code As String * 4',
+    '    code = "ABCD"',
+    '    Debug.Print code',
+    'End Sub',
+], 6, 6, 'ShowCode');
+check('refused: fixed-length String as extracted parameter',
+    /fixed-length/i.test(String(fixedStrParam.refused)), fixedStrParam.refused);
+
+const udtInput = await extract([
+    'Option Explicit',
+    'Private Type Point', '    X As Long', 'End Type', '',
+    'Public Sub One()',
+    '    Dim p As Point',
+    '    p.X = 1',
+    '    Debug.Print p.X',
+    'End Sub',
+], 9, 9, 'PrintPoint');
+check('UDT read-only input is passed ByRef',
+    !udtInput.refused && udtInput.signature === 'Private Sub PrintPoint(ByRef p As Point)',
+    udtInput.refused ?? udtInput.signature);
+
+const keywordName = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    Debug.Print 1', 'End Sub',
+], 4, 4, 'Select');
+check('refused: VBA keyword as extracted procedure name',
+    /keyword/i.test(String(keywordName.refused)), keywordName.refused);
+
 stop();
 done();

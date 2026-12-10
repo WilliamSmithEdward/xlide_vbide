@@ -24,7 +24,7 @@
 
 import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, hasSiblingStatementOnLine } from './refactorUtils';
+import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine } from './refactorUtils';
 import type { InlineVariableResult, LocationPayload } from './protocol';
 
 /**
@@ -162,12 +162,16 @@ export function inlineVariableFor(
         return refuse(`'${declared.name}' stands for '${value}', which is not a literal or a plain name. Inlining it would need brackets, and in VBA brackets around an argument pass it by value instead of by reference - so this one has to be done by hand.`);
     }
 
-    // Refuse when the assignment sits inside a branch or loop that does not enclose every read.
+    // Refuse when the assignment sits inside a branch or loop (including a specific If/ElseIf/Else
+    // arm, Select Case arm, or single-line If) that does not enclose every read.
     const assignOffset = lineStart + assignment.column - 1;
-    const enclosing = enclosingBlocksAt(procedure.body, assignOffset);
+    if (isInsideSingleLineIf(procedure.body, assignOffset)) {
+        return refuse(`'${declared.name}' is assigned inside a single-line If branch, so it cannot be inlined safely.`);
+    }
+    const enclosing = enclosingScopesAt(procedure.body, assignOffset);
     for (const read of reads) {
         const readOffset = (starts[read.line - 1] as number) + read.column - 1;
-        if (enclosing.some((block) => readOffset < block.span.start || readOffset > block.span.end)) {
+        if (enclosing.some((scope) => readOffset < scope.start || readOffset > scope.end)) {
             return refuse(`'${declared.name}' is assigned inside a conditional or loop block that does not enclose all of its reads.`);
         }
     }
@@ -186,23 +190,60 @@ export function inlineVariableFor(
         }
     }
 
-    // When inlining a variable or member chain (`x = y` or `x = obj.Prop`), refuse if the root
-    // identifier is written between the assignment and the last read.
+    // When inlining a variable or member chain (`x = y` or `x = obj.Prop`), refuse if any segment
+    // is mutated between the assignment and the last read (extended to the end of any enclosing
+    // loop that encloses a read without enclosing the assignment, since later loop iterations see
+    // mutations after the read).
     const isKeywordLiteral = /^(?:true|false|nothing|empty|null)$/i.test(value);
     if (!isKeywordLiteral && /^[\p{L}_]/u.test(value)) {
         const rhsOffsetInLine = text.indexOf(value, equals + 1);
         if (rhsOffsetInLine >= 0) {
-            const rootOffset = lineStart + rhsOffsetInLine;
             const lastRead = reads[reads.length - 1] as LocationPayload;
-            const rhsUses = referencesFor(symbols, moduleName, source, rootOffset, false)
-                .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase());
-            const mutated = rhsUses.some((one) =>
-                (one.kind === 'write' || one.kind === 'readwrite')
-                && (one.line > assignment.line || (one.line === assignment.line && one.column > assignment.column))
-                && (one.line < lastRead.line || (one.line === lastRead.line && one.column < lastRead.column)));
-            if (mutated) {
-                const rootName = value.split('.')[0] as string;
-                return refuse(`'${rootName}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`);
+            let mutationWindowEnd = (starts[lastRead.line - 1] as number) + lastRead.column - 1;
+            for (const read of reads) {
+                const readOffset = (starts[read.line - 1] as number) + read.column - 1;
+                for (const scope of enclosingScopesAt(procedure.body, readOffset)) {
+                    if (scope.isLoop && (assignOffset < scope.start || assignOffset > scope.end)) {
+                        mutationWindowEnd = Math.max(mutationWindowEnd, scope.end);
+                    }
+                }
+            }
+
+            const segments = value.split('.');
+            let segPos = lineStart + rhsOffsetInLine;
+            let memberChainUnresolved = false;
+            for (let s = 0; s < segments.length; s += 1) {
+                const segment = segments[s] as string;
+                const segUses = referencesFor(symbols, moduleName, source, segPos, false)
+                    .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase());
+                if (s > 0 && segUses.length === 0) {
+                    memberChainUnresolved = true;
+                }
+                const mutated = segUses.some((one) => {
+                    if (one.kind !== 'write' && one.kind !== 'readwrite') {
+                        return false;
+                    }
+                    const useOffset = (starts[one.line - 1] as number) + one.column - 1;
+                    return useOffset > assignOffset && useOffset < mutationWindowEnd;
+                });
+                if (mutated) {
+                    return refuse(`'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`);
+                }
+                segPos += segment.length + 1;
+            }
+
+            if (memberChainUnresolved && mutationWindowEnd > lineEnd) {
+                // Late-bound / Variant member chains may not resolve member writes via referencesFor;
+                // conservatively detect direct assignments to the chain or leaf member in the window.
+                const windowCode = blankStringsAndComments(source.slice(lineEnd, mutationWindowEnd));
+                const leaf = segments[segments.length - 1] as string;
+                const writeRe = new RegExp(
+                    `(?:^|[\\r\\n:])[ \\t]*(?:(?:Let|Set)[ \\t]+)?(?:${escaped(value)}|\\.${escaped(leaf)})[ \\t]*=(?!=)`,
+                    'iu',
+                );
+                if (writeRe.test(windowCode)) {
+                    return refuse(`'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`);
+                }
             }
         }
     }
@@ -291,21 +332,95 @@ function flatten(body: readonly BodyNode[]): BodyNode[] {
     return out;
 }
 
-/** Control-flow blocks whose spans enclose `offset`. */
-function enclosingBlocksAt(body: readonly BodyNode[], offset: number): BodyNode[] {
-    const blocks: BodyNode[] = [];
+interface ControlScope {
+    start: number;
+    end: number;
+    isLoop: boolean;
+}
+
+function isInsideSingleLineIf(body: readonly BodyNode[], offset: number): boolean {
+    for (const node of body) {
+        if (node.span.start > offset || offset > node.span.end) {
+            continue;
+        }
+        if ((node.kind === 'Assignment' || node.kind === 'Call' || node.kind === 'Statement')
+            && node.singleLineIfTail) {
+            return true;
+        }
+        if (node.kind === 'Statement'
+            && node.singleLineIfBranches
+            && node.singleLineIfBranches.some((branch) => offset >= branch.start && offset <= branch.end)) {
+            return true;
+        }
+        const nested = (node as { body?: readonly BodyNode[] }).body;
+        if (nested && isInsideSingleLineIf(nested, offset)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Control-flow scopes (exact IfBranch arms, Select Case arms, loops, and With blocks) enclosing
+ * `offset`. Using branch/arm spans rather than the outer IfBlock/SelectBlock prevents inlining
+ * across mutually exclusive ElseIf/Else or Case arms.
+ */
+function enclosingScopesAt(body: readonly BodyNode[], offset: number): ControlScope[] {
+    const scopes: ControlScope[] = [];
     const visit = (nodes: readonly BodyNode[]): void => {
         for (const node of nodes) {
+            if (node.span.start > offset || offset > node.span.end) {
+                continue;
+            }
+            if (node.kind === 'IfBlock') {
+                const branch = node.branches.find((arm) => arm.span.start <= offset && offset <= arm.span.end);
+                if (branch) {
+                    scopes.push({ start: branch.span.start, end: branch.span.end, isLoop: false });
+                    visit(branch.body);
+                } else {
+                    scopes.push({ start: node.span.start, end: node.span.end, isLoop: false });
+                    visit(node.body);
+                }
+                continue;
+            }
+            if (node.kind === 'SelectBlock') {
+                const armIndices: number[] = [];
+                for (let i = 0; i < node.body.length; i += 1) {
+                    const child = node.body[i] as BodyNode;
+                    if (child.kind === 'Statement' && /^\s*Case\b/i.test(child.raw)) {
+                        armIndices.push(i);
+                    }
+                }
+                let matchedArm = false;
+                for (let k = 0; k < armIndices.length; k += 1) {
+                    const idx = armIndices[k] as number;
+                    const nextIdx = k + 1 < armIndices.length ? (armIndices[k + 1] as number) : node.body.length;
+                    const armStart = (node.body[idx] as BodyNode).span.start;
+                    const armEnd = nextIdx < node.body.length
+                        ? (node.body[nextIdx] as BodyNode).span.start
+                        : node.span.end;
+                    if (offset >= armStart && offset <= armEnd) {
+                        scopes.push({ start: armStart, end: armEnd, isLoop: false });
+                        visit(node.body.slice(idx + 1, nextIdx));
+                        matchedArm = true;
+                        break;
+                    }
+                }
+                if (!matchedArm) {
+                    scopes.push({ start: node.span.start, end: node.span.end, isLoop: false });
+                    visit(node.body);
+                }
+                continue;
+            }
             const nested = (node as { body?: readonly BodyNode[] }).body;
             if (!nested) {
                 continue;
             }
-            if (node.span.start <= offset && offset <= node.span.end) {
-                blocks.push(node);
-                visit(nested);
-            }
+            const isLoop = node.kind === 'ForBlock' || node.kind === 'DoBlock' || node.kind === 'WhileBlock';
+            scopes.push({ start: node.span.start, end: node.span.end, isLoop });
+            visit(nested);
         }
     };
     visit(body);
-    return blocks;
+    return scopes;
 }

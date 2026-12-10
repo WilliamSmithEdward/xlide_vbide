@@ -18,7 +18,7 @@
 
 import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine } from './refactorUtils';
+import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine, isUserDefinedTypeName } from './refactorUtils';
 import type { IntroduceParameterResult, LocationPayload } from './protocol';
 
 const HOST_EVENT_PREFIXES = new Set([
@@ -68,6 +68,14 @@ export function introduceParameterFor(
         return refuse(`'${group.declared}' is a Const, whose value is fixed at compile time. A parameter is not.`);
     }
 
+    if (group.isStatic || procedure.modifiers.some((one) => /^static$/i.test(one ?? ''))) {
+        return refuse(`'${group.declared}' is Static, so its value persists across calls and cannot become a parameter.`);
+    }
+
+    if (group.fixedLength) {
+        return refuse(`'${group.declared}' is a fixed-length String, which VBA does not allow as a parameter type.`);
+    }
+
     if (group.isArray) {
         return refuse(`'${group.declared}' is an array; add an array parameter by hand so ByRef semantics stay explicit.`);
     }
@@ -113,6 +121,7 @@ export function introduceParameterFor(
         .sort((a, b) => a.line - b.line || a.column - b.column);
 
     const writes = uses.filter((one) => one.kind === 'write' || one.kind === 'readwrite');
+    const reads = uses.filter((one) => one.kind === 'read' || one.kind === 'readwrite');
     if (writes.length === 0) {
         return refuse(`'${group.declared}' is never assigned, so there is no value for a caller to pass.`);
     }
@@ -122,6 +131,16 @@ export function introduceParameterFor(
     }
 
     const assignment = writes[0] as LocationPayload;
+    if (reads.some((one) => one.line < assignment.line
+        || (one.line === assignment.line && one.column <= assignment.column))) {
+        return refuse(`'${group.declared}' is read before or during its assignment, so supplying it from the caller would change its value.`);
+    }
+
+    const assignOffset = (starts[assignment.line - 1] as number) + assignment.column - 1;
+    if (isInsideConditionalOrLoop(procedure.body, assignOffset)) {
+        return refuse(`'${group.declared}' is assigned inside a conditional or loop block, so hoisting its value to callers would change when it runs.`);
+    }
+
     const value = assignedValue(source, starts, assignment, group.declared);
     if (value.refused) {
         return refuse(value.refused);
@@ -149,7 +168,8 @@ export function introduceParameterFor(
     }
 
     const type = group.type;
-    const parameter = `ByVal ${group.declared} As ${type}`;
+    const isUdt = isUserDefinedTypeName(type, module, symbols.project.projectMemberSurfaces(moduleName));
+    const parameter = `${isUdt ? 'ByRef' : 'ByVal'} ${group.declared} As ${type}`;
     const header = headerOf(source, starts, procedure);
     if (header.refused) {
         return refuse(header.refused);
@@ -165,6 +185,9 @@ export function introduceParameterFor(
     // where two lines had moved - which is a coordinate problem invented for no reason, since the
     // engine has the original in hand and can measure everything against it once.
     const callers = passAtCallSites(symbols, moduleName, source, procedure, value.text!);
+    if (callers.refused) {
+        return refuse(callers.refused);
+    }
 
     const declCut = cutLine(source, starts, group.line);
     const assignCut = cutLine(source, starts, assignment.line);
@@ -198,7 +221,7 @@ export function introduceParameterFor(
 
 /** The declaration of one local, with where its name sits and what type it carries. */
 function declarationOf(procedure: ProcedureNode, named: string, starts: readonly number[]):
-    { group: VariableGroupNode; declared: string; type: string; isArray: boolean; line: number; column: number } | null {
+    { group: VariableGroupNode; declared: string; type: string; isArray: boolean; isStatic: boolean; fixedLength?: string; line: number; column: number } | null {
     for (const node of flatten(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
@@ -215,12 +238,47 @@ function declarationOf(procedure: ProcedureNode, named: string, starts: readonly
             declared: found.name,
             type: found.asType ?? 'Variant',
             isArray: found.isArray,
+            isStatic: /^static$/i.test(node.modifier ?? ''),
+            fixedLength: found.fixedLength,
             line: at.line,
             column: at.column,
         };
     }
 
     return null;
+}
+
+/** True when `offset` sits inside a conditional or loop block (or a single-line If branch). */
+function isInsideConditionalOrLoop(body: readonly BodyNode[], offset: number): boolean {
+    const visit = (nodes: readonly BodyNode[]): boolean => {
+        for (const node of nodes) {
+            if (node.span.start > offset || offset > node.span.end) {
+                continue;
+            }
+            if (node.kind === 'IfBlock'
+                || node.kind === 'ForBlock'
+                || node.kind === 'DoBlock'
+                || node.kind === 'WhileBlock'
+                || node.kind === 'SelectBlock') {
+                return true;
+            }
+            if ((node.kind === 'Assignment' || node.kind === 'Call' || node.kind === 'Statement')
+                && node.singleLineIfTail) {
+                return true;
+            }
+            if (node.kind === 'Statement'
+                && node.singleLineIfBranches
+                && node.singleLineIfBranches.some((branch) => offset >= branch.start && offset <= branch.end)) {
+                return true;
+            }
+            const nested = (node as { body?: readonly BodyNode[] }).body;
+            if (nested && visit(nested)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return visit(body);
 }
 
 /** What the one assignment gives it, when the line is one this can read. */
@@ -318,7 +376,7 @@ function passAtCallSites(
     source: string,
     procedure: ProcedureNode,
     value: string,
-): { modules: { module: string; source: string }[]; here: { start: number; end: number; text: string }[]; count: number } {
+): { modules: { module: string; source: string }[]; here: { start: number; end: number; text: string }[]; count: number; refused?: string } {
     if (!procedure.nameSpan) {
         return { modules: [], here: [], count: 0 };
     }
@@ -340,7 +398,12 @@ function passAtCallSites(
         const mine = named.toLowerCase() === moduleName.toLowerCase();
         const text = mine ? source : symbols.byModule.get(named.toLowerCase())?.source;
         if (text === undefined) {
-            continue;
+            return {
+                modules: [],
+                here: [],
+                count: 0,
+                refused: `Could not read caller module '${named}', so call sites cannot be updated safely.`,
+            };
         }
 
         const starts = lineStarts(text);
@@ -360,7 +423,12 @@ function passAtCallSites(
             const lineEnd = row.line < starts.length ? (starts[row.line] as number) : text.length;
             const edit = callEditFor(text, at, procedure.name.length, lineStart, lineEnd, isValueProc, value);
             if (!edit) {
-                continue;
+                return {
+                    modules: [],
+                    here: [],
+                    count: 0,
+                    refused: `Call site at '${named}' line ${row.line} uses named arguments, line continuation, or syntax this cannot rewrite safely.`,
+                };
             }
 
             edits.push(edit);
@@ -452,7 +520,12 @@ function callEditFor(
     }
 
     const before = text.slice(lineStart, at);
-    const beforeNoQualifier = before.replace(/(?:[\p{L}_][\p{L}\p{M}\p{N}_]*\s*\.\s*)+$/u, '');
+    const beforeNoQualifier = before
+        .replace(/(?:[\p{L}_][\p{L}\p{M}\p{N}_]*\s*\.\s*)+$/u, '')
+        .replace(/(^|[\s:])\.\s*$/u, '$1');
+    if (/(?:^|[\s:(,])AddressOf\s+$/i.test(beforeNoQualifier)) {
+        return null;
+    }
     const isExplicitCall = /(?:^|[\s:])Call\s+$/i.test(beforeNoQualifier);
     const atStatementStart = !isExplicitCall && (
         /^\s*$/.test(beforeNoQualifier)
@@ -460,10 +533,10 @@ function callEditFor(
         || /:\s*$/.test(beforeNoQualifier)
     );
 
-    // Parenthesised argument list: only valid for Call statements, value-position expressions, or
-    // Function/PropertyGet calls with an argument list. A parenless Sub call like `Foo (10)` or
-    // `Foo (1 + 2) * 3` has parentheses around its first argument expression, not around the list.
-    const takesParenList = isExplicitCall || isValueProc || !atStatementStart;
+    // Parenthesised argument list: valid only for explicit `Call` statements or expression-position
+    // calls. At statement start without `Call`, VBA forbids parenthesised multi-arg lists even for
+    // Functions: `Calc (1 + 2) * 3` is a parenless call whose first argument begins with `(`.
+    const takesParenList = isExplicitCall || !atStatementStart;
     if (takesParenList && wsEnd < contentEnd && text[wsEnd] === '(') {
         let depth = 0;
         let inString = false;
@@ -550,6 +623,13 @@ function callEditFor(
                 stmtEnd = i;
                 break;
             }
+        } else if (depth === 0
+            && (ch === 'E' || ch === 'e')
+            && text.slice(i, i + 4).toLowerCase() === 'else'
+            && (i === callEnd || !/[\p{L}\p{M}\p{N}_]/u.test(text[i - 1] as string))
+            && (i + 4 >= contentEnd || !/[\p{L}\p{M}\p{N}_]/u.test(text[i + 4] as string))) {
+            stmtEnd = i;
+            break;
         }
     }
 
