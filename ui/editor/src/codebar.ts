@@ -35,6 +35,7 @@ export class CodeBar {
   private readonly procedureSelect: HTMLSelectElement;
   private id: DocumentId | null = null;
   private objects: HostCodeObject[] = [];
+  private handlerLookup = new Map<string, { object: HostCodeObject; event: string }>();
   private procedures: ProcedureRange[] = [];
   private objectsTicket = 0;
   private scanTimer: ReturnType<typeof setTimeout> | null = null;
@@ -112,12 +113,12 @@ export class CodeBar {
     this.id = id;
     if (changed) {
       this.clearTimers();
-      this.objects = [];
+      this.setObjects([]);
       this.scan();
       this.paint(GENERAL);
       this.followCaret();
+      void this.loadObjects();
     }
-    void this.loadObjects();
   }
 
   /** The two lists as they stand, for the xlide api. */
@@ -165,8 +166,23 @@ export class CodeBar {
     if (this.disposed || ticket !== this.objectsTicket || objects === null || this.id !== id) {
       return;
     }
-    this.objects = objects;
+    this.setObjects(objects);
     this.followCaret();
+  }
+
+  private setObjects(objects: HostCodeObject[]): void {
+    this.objects = objects;
+    const lookup = new Map<string, { object: HostCodeObject; event: string }>();
+    for (const object of objects) {
+      for (const event of object.events) {
+        const key = `${object.name}_${event.name}`.toLowerCase();
+        const existing = lookup.get(key);
+        if (!existing || object.name.length > existing.object.name.length) {
+          lookup.set(key, { object, event: event.name });
+        }
+      }
+    }
+    this.handlerLookup = lookup;
   }
 
   private textChanged(): void {
@@ -199,19 +215,7 @@ export class CodeBar {
 
   /** The object a procedure handles an event of, by the longest object name its prefix matches. */
   private handlerOf(name: string): { object: HostCodeObject; event: string } | null {
-    let best: { object: HostCodeObject; event: string } | null = null;
-    for (const object of this.objects) {
-      const prefix = `${object.name}_`;
-      if (!name.toLowerCase().startsWith(prefix.toLowerCase())) {
-        continue;
-      }
-      const event = name.slice(prefix.length);
-      const known = object.events.find((one) => one.name.toLowerCase() === event.toLowerCase());
-      if (known && (!best || object.name.length > best.object.name.length)) {
-        best = { object, event: known.name };
-      }
-    }
-    return best;
+    return this.handlerLookup.get(name.toLowerCase()) ?? null;
   }
 
   /** The lists say where the caret is: the handler's object and event, or (General) and the procedure. */

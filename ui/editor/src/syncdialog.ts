@@ -137,11 +137,14 @@ export function openSyncDialog(
   let wanted = false;
   const ticked = new Set<string>();
 
+  let disposed = false;
+
   const { card, dismiss } = openModal({
     backdropId: "sync-backdrop",
     cardId: "sync-card",
     label: "Import and export modules",
     closed: () => {
+      disposed = true;
       liveDialog = null;
       closed();
     },
@@ -755,6 +758,10 @@ export function openSyncDialog(
       busy = false;
     }
 
+    if (disposed) {
+      return;
+    }
+
     // AN ANSWER TO A QUESTION THAT HAS SINCE CHANGED IS NOT APPLIED. It names the folder it was
     // planned against, and adopting that put the old project's folder back in the box after a
     // project change had cleared it on purpose: the queued refresh then planned the new project
@@ -808,22 +815,41 @@ export function openSyncDialog(
   }
 
   async function chooseFolder(): Promise<void> {
-    if (busy) {
+    if (busy || disposed) {
       return;
     }
     const askedProject = project;
     const previousStatus = status.textContent ?? "";
     const previousTone = (status.dataset.tone as "" | "error" | "good" | undefined) ?? "";
+    busy = true;
+    apply.disabled = true;
+    setApplyingControls(true);
     say("Waiting for a folder...");
     let answer: Record<string, unknown>;
     try {
       answer = await request({ action: "browse", direction, ...(folder ? { folder } : {}) });
     } catch (error) {
-      say(error instanceof Error ? error.message : String(error), "error");
+      if (!disposed) {
+        say(error instanceof Error ? error.message : String(error), "error");
+        apply.disabled = ticked.size === 0;
+      }
+      return;
+    } finally {
+      busy = false;
+      setApplyingControls(false);
+    }
+
+    if (disposed) {
       return;
     }
 
     if (project !== askedProject) {
+      if (wanted) {
+        wanted = false;
+        await refresh();
+      } else {
+        apply.disabled = ticked.size === 0;
+      }
       return;
     }
 
@@ -831,13 +857,19 @@ export function openSyncDialog(
       folder = answer.folder;
       folderInput.value = folder;
       await refresh();
-    } else if (status.textContent === "Waiting for a folder...") {
-      say(previousStatus, previousTone);
+    } else if (wanted) {
+      wanted = false;
+      await refresh();
+    } else {
+      apply.disabled = ticked.size === 0;
+      if (status.textContent === "Waiting for a folder...") {
+        say(previousStatus, previousTone);
+      }
     }
   }
 
   async function applyPlan(): Promise<void> {
-    if (busy || ticked.size === 0) {
+    if (busy || disposed || ticked.size === 0) {
       return;
     }
 
@@ -861,6 +893,10 @@ export function openSyncDialog(
       setApplyingControls(false);
     }
 
+    if (disposed) {
+      return;
+    }
+
     if (typeof answer.error === "string") {
       if (wanted) {
         wanted = false;
@@ -868,7 +904,9 @@ export function openSyncDialog(
       } else {
         apply.disabled = ticked.size === 0;
       }
-      say(answer.error, "error");
+      if (!disposed) {
+        say(answer.error, "error");
+      }
       return;
     }
 
@@ -879,7 +917,9 @@ export function openSyncDialog(
     // now reads as "same", and anything that did not is still sitting there saying so.
     wanted = false;
     await refresh();
-    say(failed.length > 0 ? `${summary}: ${failed.join("; ")}` : summary, failed.length > 0 ? "error" : "good");
+    if (!disposed) {
+      say(failed.length > 0 ? `${summary}: ${failed.join("; ")}` : summary, failed.length > 0 ? "error" : "good");
+    }
   }
 
   close.addEventListener("click", () => dismiss());

@@ -344,6 +344,17 @@ export function buildVbaMonarch(
 
 /** The words the tokenizer was last built around, so an unchanged push costs nothing. */
 let appliedFactsKey = "\0";
+let tokensProviderDisposable: monaco.IDisposable | null = null;
+
+function installVbaMonarch(types: readonly string[], procedures: readonly string[]): void {
+  tokensProviderDisposable?.dispose();
+  // Passing a Thenable routes through Monaco's factory registration so disposing the previous
+  // IDisposable cleanly tears down the prior MonarchTokenizer and its theme/config listeners.
+  tokensProviderDisposable = monaco.languages.setMonarchTokensProvider(
+    VBA_LANGUAGE_ID,
+    Promise.resolve(buildVbaMonarch(types, procedures)),
+  );
+}
 
 /**
  * Rebuilds the tokenizer around the project's words. Open models re-tokenize on registration -
@@ -360,7 +371,7 @@ export function updateVbaLanguageFacts(
   }
 
   appliedFactsKey = key;
-  monaco.languages.setMonarchTokensProvider(VBA_LANGUAGE_ID, buildVbaMonarch(types, procedures));
+  installVbaMonarch(types, procedures);
 }
 
 // The configuration below is the extension's own language-configuration JSON, transliterated:
@@ -503,6 +514,6 @@ export function registerVba(): void {
     extensions: [".bas", ".cls", ".frm", ".vba"],
     aliases: ["VBA", "vba", "Visual Basic for Applications"],
   });
-  monaco.languages.setMonarchTokensProvider(VBA_LANGUAGE_ID, buildVbaMonarch([], []));
+  installVbaMonarch([], []);
   monaco.languages.setLanguageConfiguration(VBA_LANGUAGE_ID, vbaLanguageConfiguration);
 }

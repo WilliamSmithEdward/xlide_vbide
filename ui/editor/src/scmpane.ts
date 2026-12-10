@@ -712,7 +712,7 @@ export class ScmPane {
 
         // An action's own words are worth showing; a bare read's "ready" is not.
         this.setNotice(args.action ? asString(answer.detail) : "", false);
-        const commits = this.state?.state === "ready" ? await this.readLog() : [];
+        const commits = this.state?.state === "ready" ? await this.readLog(askedOf) : [];
         if (this.file.value === askedOf) {
           this.commits = commits;
         } else {
@@ -721,23 +721,27 @@ export class ScmPane {
         }
       }
     } catch (failed) {
-      this.setNotice(failed instanceof Error ? failed.message : String(failed), true);
+      moved = this.file.value !== askedOf;
+      if (!moved) {
+        this.setNotice(failed instanceof Error ? failed.message : String(failed), true);
+      }
     } finally {
       this.busy = false;
+      moved = moved || this.file.value !== askedOf;
       if (moved) {
+        answer = null;
         void this.run();
-        return answer;
-      }
+      } else {
+        this.draw();
 
-      this.draw();
-
-      // The comparison on screen is asked again, because its rows may have moved with the
-      // status; and a stamp that landed while this read was in flight is still owed one.
-      if (this.showing) {
-        void this.refreshComparison();
-      }
-      if (this.hostStamp > this.drawnStamp) {
-        this.followLater();
+        // The comparison on screen is asked again, because its rows may have moved with the
+        // status; and a stamp that landed while this read was in flight is still owed one.
+        if (this.showing) {
+          void this.refreshComparison();
+        }
+        if (this.hostStamp > this.drawnStamp) {
+          this.followLater();
+        }
       }
     }
 
@@ -758,8 +762,9 @@ export class ScmPane {
     }
   }
 
-  private async readLog(): Promise<ScmCommit[]> {
-    const answer = await this.ask(this.withProject({ action: "log", limit: String(LOG_LIMIT) }));
+  private async readLog(project: string): Promise<ScmCommit[]> {
+    const args: Record<string, string> = { action: "log", limit: String(LOG_LIMIT) };
+    const answer = await this.ask(project ? { project, ...args } : args);
     return typeof answer.error === "string" ? [] : commitsOf(answer.commits);
   }
 

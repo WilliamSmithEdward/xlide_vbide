@@ -1411,7 +1411,7 @@ function boot(): void {
   let changePaint: {
     model: monaco.editor.ITextModel;
     ids: string[];
-    editor: monaco.editor.IStandaloneCodeEditor;
+    editor: monaco.editor.IStandaloneCodeEditor | null;
     zones: string[];
     disposables: monaco.IDisposable[];
   } | null = null;
@@ -1432,7 +1432,7 @@ function boot(): void {
     }
 
     const ghosts = current.zones;
-    if (ghosts.length > 0) {
+    if (ghosts.length > 0 && current.editor !== null) {
       try {
         current.editor.changeViewZones((zoner) => {
           for (const id of ghosts) {
@@ -1553,80 +1553,84 @@ function boot(): void {
 
     const showing = monaco.editor.getEditors()
       .find((one) => one.getModel() === arrived) as monaco.editor.IStandaloneCodeEditor | undefined;
-    const editor = showing ?? workspace.activeEditor();
     takeDownPaint();
-
-    // The ghost lines follow the conventions inline diffs have settled on: the deleted text
-    // readable at full strength on a red tint - not struck through, not greyed, because the
-    // point is READING what left - with the OLD line number in the gutter where a line number
-    // goes, in the editor's own measured type, aligned to the content edge. aria-hidden,
-    // because it is a picture of absent text: the accessible reading is the diff pane's rows.
-    const viewLine = editor.getDomNode()?.querySelector(".view-line");
-    const typeface = viewLine ? getComputedStyle(viewLine).font : "";
-    const layout = editor.getLayoutInfo();
 
     // Zones are per EDITOR, and a background tab's model has none showing it: painting its
     // ghosts onto whichever editor is active would float deleted lines into another module.
     // Decorations ride the model and wait for their tab; the ghosts wait for a paint that can
     // see its editor.
     const zoneIds: string[] = [];
-    if (showing) editor.changeViewZones((zoner) => {
-      for (const ghost of phantoms) {
-        const dom = document.createElement("div");
-        dom.className = "changes-phantom";
-        dom.setAttribute("aria-hidden", "true");
-        if (typeface) {
-          dom.style.font = typeface;
-        }
+    if (showing) {
+      // The ghost lines follow the conventions inline diffs have settled on: the deleted text
+      // readable at full strength on a red tint - not struck through, not greyed, because the
+      // point is READING what left - with the OLD line number in the gutter where a line number
+      // goes, in the editor's own measured type, aligned to the content edge. aria-hidden,
+      // because it is a picture of absent text: the accessible reading is the diff pane's rows.
+      const viewLine = showing.getDomNode()?.querySelector(".view-line");
+      const typeface = viewLine ? getComputedStyle(viewLine).font : "";
+      const layout = showing.getLayoutInfo();
+      showing.changeViewZones((zoner) => {
+        for (const ghost of phantoms) {
+          const dom = document.createElement("div");
+          dom.className = "changes-phantom";
+          dom.setAttribute("aria-hidden", "true");
+          if (typeface) {
+            dom.style.font = typeface;
+          }
 
-        for (const line of ghost.lines) {
-          const row = document.createElement("div");
-          row.className = "changes-phantom-line";
+          for (const line of ghost.lines) {
+            const row = document.createElement("div");
+            row.className = "changes-phantom-line";
 
-          const number = document.createElement("span");
-          number.className = "changes-phantom-number";
-          number.style.width = `${Math.max(layout.contentLeft - 8, 0)}px`;
-          number.textContent = line.number === null ? "" : String(line.number);
+            const number = document.createElement("span");
+            number.className = "changes-phantom-number";
+            number.style.width = `${Math.max(layout.contentLeft - 8, 0)}px`;
+            number.textContent = line.number === null ? "" : String(line.number);
 
-          const text = document.createElement("span");
-          text.className = "changes-phantom-text";
-          text.textContent = line.text.length > 0 ? line.text : " ";
+            const text = document.createElement("span");
+            text.className = "changes-phantom-text";
+            text.textContent = line.text.length > 0 ? line.text : " ";
 
-          row.append(number, text);
-          dom.appendChild(row);
-        }
+            row.append(number, text);
+            dom.appendChild(row);
+          }
 
-        zoneIds.push(zoner.addZone({
-          afterLineNumber: ghost.after,
-          heightInLines: ghost.lines.length,
-          domNode: dom,
-        }));
+          zoneIds.push(zoner.addZone({
+            afterLineNumber: ghost.after,
+            heightInLines: ghost.lines.length,
+            domNode: dom,
+          }));
 
-        // The scrollbar's red mark for the deletion, carried by a zero-width decoration on the
-        // line the ghost hangs from, so removals register on the map like additions do.
-        const anchor = Math.min(Math.max(ghost.after, 1), arrived.getLineCount());
-        paint.push({
-          range: new monaco.Range(anchor, 1, anchor, 1),
-          options: {
-            overviewRuler: {
-              color: "rgba(248, 81, 73, 0.7)",
-              position: monaco.editor.OverviewRulerLane.Left,
+          // The scrollbar's red mark for the deletion, carried by a zero-width decoration on the
+          // line the ghost hangs from, so removals register on the map like additions do.
+          const anchor = Math.min(Math.max(ghost.after, 1), arrived.getLineCount());
+          paint.push({
+            range: new monaco.Range(anchor, 1, anchor, 1),
+            options: {
+              overviewRuler: {
+                color: "rgba(248, 81, 73, 0.7)",
+                position: monaco.editor.OverviewRulerLane.Left,
+              },
             },
-          },
-        });
-      }
-    });
+          });
+        }
+      });
+    }
 
     const disposables: monaco.IDisposable[] = [
-      editor.onDidChangeModel(() => {
-        if (editor.getModel() !== arrived) {
-          takeDownPaint();
-        }
-      }),
       arrived.onWillDispose(() => takeDownPaint()),
-      editor.onDidDispose(() => takeDownPaint()),
     ];
-    changePaint = { model: arrived, ids: arrived.deltaDecorations([], paint), editor, zones: zoneIds, disposables };
+    if (showing) {
+      disposables.push(
+        showing.onDidChangeModel(() => {
+          if (showing.getModel() !== arrived) {
+            takeDownPaint();
+          }
+        }),
+        showing.onDidDispose(() => takeDownPaint()),
+      );
+    }
+    changePaint = { model: arrived, ids: arrived.deltaDecorations([], paint), editor: showing ?? null, zones: zoneIds, disposables };
     return { added, removed };
   };
 
@@ -1747,11 +1751,16 @@ function boot(): void {
     if (event.defaultPrevented) {
       return;
     }
-    event.preventDefault();
 
     const field = (event.target as HTMLElement | null)
       ?.closest<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
-    if (!field || field.disabled || field.readOnly) {
+    // Read-only text fields (such as the agent prompt preview) keep the native Copy/Select All menu.
+    if (field && !field.disabled && field.readOnly) {
+      return;
+    }
+
+    event.preventDefault();
+    if (!field || field.disabled) {
       return;
     }
     if (field instanceof HTMLInputElement && NON_TEXT_INPUT_TYPES.has(field.type.toLowerCase())) {
