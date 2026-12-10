@@ -140,6 +140,12 @@ internal sealed class GitClient
             startInfo.ArgumentList.Add(prefix);
         }
 
+        // Prevent detached background auto-gc or fsmonitor children from keeping redirected pipes open.
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("gc.auto=0");
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("core.fsmonitor=false");
+
         foreach (var arg in args)
         {
             startInfo.ArgumentList.Add(arg);
@@ -166,9 +172,11 @@ internal sealed class GitClient
             ?? throw new InvalidOperationException($"{ProductIdentity.GitFileName} did not start");
 
         // Drain stdout and stderr BEFORE writing stdin so a child that fills either output pipe
-        // while reading stdin cannot deadlock against WriteAsync.
-        var stdoutTask = ReadAllAsync(process.StandardOutput.BaseStream);
-        var stderrTask = process.StandardError.ReadToEndAsync();
+        // while reading stdin cannot deadlock against WriteAsync. Bound drain after exit/kill so
+        // an inherited pipe handle in a detached child cannot hang the call indefinitely.
+        using var drainCts = new CancellationTokenSource();
+        var stdoutTask = ReadAllAsync(process.StandardOutput.BaseStream, drainCts.Token);
+        var stderrTask = ReadTextAsync(process.StandardError, drainCts.Token);
 
         var timedOut = false;
         using (var timeout = new CancellationTokenSource(deadline))
@@ -203,14 +211,23 @@ internal sealed class GitClient
                     // Already gone between the deadline and the kill.
                 }
 
-                await process.WaitForExitAsync().ConfigureAwait(false);
+                using var killWait = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                try
+                {
+                    await process.WaitForExitAsync(killWait.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // The process did not finish exiting within the post-kill grace window.
+                }
             }
         }
 
+        drainCts.CancelAfter(TimeSpan.FromSeconds(2));
         var stdoutBytes = await stdoutTask.ConfigureAwait(false);
         var stderr = await stderrTask.ConfigureAwait(false);
         var elapsed = (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-        var exitCode = timedOut ? -1 : process.ExitCode;
+        var exitCode = timedOut || !process.HasExited ? -1 : process.ExitCode;
 
         // Decoded once here for every caller that reads text, BOM tolerated.
         var stdout = Utf8NoBom.GetString(stdoutBytes);
@@ -228,11 +245,44 @@ internal sealed class GitClient
         return new GitResult(exitCode, stdout, stderr, stdoutBytes, elapsed, timedOut);
     }
 
-    private static async Task<byte[]> ReadAllAsync(Stream stream)
+    private static async Task<byte[]> ReadAllAsync(Stream stream, CancellationToken cancellationToken)
     {
         using var held = new MemoryStream();
-        await stream.CopyToAsync(held).ConfigureAwait(false);
+        try
+        {
+            await stream.CopyToAsync(held, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Keep bytes already received if a detached child held the pipe open past grace.
+        }
+
         return held.ToArray();
+    }
+
+    private static async Task<string> ReadTextAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
+        var sb = new StringBuilder();
+        var buffer = new char[4096];
+        try
+        {
+            while (true)
+            {
+                var read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                sb.Append(buffer, 0, read);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Keep stderr already received if a detached child held the pipe open past grace.
+        }
+
+        return sb.ToString();
     }
 
     /// <summary>The arguments as a shell would read them, for the log.</summary>

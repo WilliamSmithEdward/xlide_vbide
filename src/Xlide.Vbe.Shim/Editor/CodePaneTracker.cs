@@ -48,8 +48,6 @@ internal sealed class CodePaneTracker : IDisposable
     /// <summary>Window class of the editor's own frame.</summary>
     internal const string FrameClass = "wndclass_desked_gsk";
 
-    private static CodePaneTracker? _enumerating;
-
     private readonly DispatchObject _editor;
     private readonly List<CodePane> _panes = [];
     private readonly List<nint> _candidates = [];
@@ -212,33 +210,47 @@ internal sealed class CodePaneTracker : IDisposable
      * into a static list behind a gate - the dialog watch's own pattern. Collection is the
      * only thing done under the gate.
      */
-    private static readonly Lock MiniFrameGate = new();
-    private static readonly List<nint> MiniFrameHits = [];
-
     /// <summary>Every visible top-level MinFrame this process owns - native tool-window
     /// frames, none of which is ever this product's.</summary>
     private static unsafe nint[] VisibleMiniFrames()
     {
-        lock (MiniFrameGate)
+        var hits = new List<nint>();
+        var gc = GCHandle.Alloc(hits);
+        try
         {
-            MiniFrameHits.Clear();
-            Win32.EnumWindows((nint)(delegate* unmanaged<nint, nint, int>)&OnTopLevelMiniFrame, 0);
-            return [.. MiniFrameHits];
+            Win32.EnumWindows((nint)(delegate* unmanaged<nint, nint, int>)&OnTopLevelMiniFrame, GCHandle.ToIntPtr(gc));
+            return [.. hits];
+        }
+        finally
+        {
+            gc.Free();
         }
     }
 
     [UnmanagedCallersOnly]
     private static int OnTopLevelMiniFrame(nint window, nint parameter)
     {
-        Win32.GetWindowThreadProcessId(window, out var owner);
-        if (owner == Win32.GetCurrentProcessId()
-            && Win32.IsWindowVisible(window)
-            && Win32.ReadClassName(window).StartsWith(MiniFramePrefix, StringComparison.Ordinal))
+        try
         {
-            MiniFrameHits.Add(window);
-        }
+            if (parameter == 0 || GCHandle.FromIntPtr(parameter).Target is not List<nint> hits)
+            {
+                return 0;
+            }
 
-        return MiniFrameHits.Count < 32 ? 1 : 0;
+            Win32.GetWindowThreadProcessId(window, out var owner);
+            if (owner == Win32.GetCurrentProcessId()
+                && Win32.IsWindowVisible(window)
+                && Win32.ReadClassName(window).StartsWith(MiniFramePrefix, StringComparison.Ordinal))
+            {
+                hits.Add(window);
+            }
+
+            return hits.Count < 32 ? 1 : 0;
+        }
+        catch
+        {
+            return 1;
+        }
     }
 
     /// <summary>Reads the Toolbox's handle off the object model and remembers it. Zero when
@@ -906,11 +918,13 @@ internal sealed class CodePaneTracker : IDisposable
     /// </summary>
     internal static unsafe HashSet<nint> VisiblePanes()
     {
-        _visible = [];
+        var visible = new HashSet<nint>();
+        var gc = GCHandle.Alloc(visible);
 
         try
         {
             var ours = Win32.GetCurrentProcessId();
+            var param = GCHandle.ToIntPtr(gc);
 
             nint frame = 0;
             while ((frame = Win32.FindWindowEx(0, frame, FrameClass, null)) != 0)
@@ -924,18 +938,16 @@ internal sealed class CodePaneTracker : IDisposable
                 Win32.EnumChildWindows(
                     frame,
                     (nint)(delegate* unmanaged<nint, nint, int>)&OnVisiblePane,
-                    0);
+                    param);
             }
 
-            return _visible;
+            return visible;
         }
         finally
         {
-            _visible = null;
+            gc.Free();
         }
     }
-
-    private static HashSet<nint>? _visible;
 
     /// <summary>
     /// The pane-class window carrying this exact caption, visible or hidden, or zero.
@@ -959,17 +971,31 @@ internal sealed class CodePaneTracker : IDisposable
     /// </summary>
     internal static unsafe nint FindChildByCaption(string caption) => FindByCaption(caption, paneClassOnly: false);
 
+    private sealed class CaptionSearch(string wanted, bool paneClassOnly)
+    {
+        public readonly string Wanted = wanted;
+        public readonly bool PaneClassOnly = paneClassOnly;
+        public nint Found;
+    }
+
+    private sealed class ClassSearch(string wanted)
+    {
+        public readonly string Wanted = wanted;
+        public readonly List<nint> Found = [];
+    }
+
     private static unsafe nint FindByCaption(string caption, bool paneClassOnly)
     {
-        _captionWanted = caption;
-        _captionFound = 0;
+        var state = new CaptionSearch(caption, paneClassOnly);
+        var gc = GCHandle.Alloc(state);
 
         try
         {
             var ours = Win32.GetCurrentProcessId();
+            var param = GCHandle.ToIntPtr(gc);
 
             nint frame = 0;
-            while (_captionFound == 0 && (frame = Win32.FindWindowEx(0, frame, FrameClass, null)) != 0)
+            while (state.Found == 0 && (frame = Win32.FindWindowEx(0, frame, FrameClass, null)) != 0)
             {
                 Win32.GetWindowThreadProcessId(frame, out var owner);
                 if (owner != ours)
@@ -980,14 +1006,14 @@ internal sealed class CodePaneTracker : IDisposable
                 Win32.EnumChildWindows(
                     frame,
                     (nint)(delegate* unmanaged<nint, nint, int>)&OnCaptionCandidate,
-                    paneClassOnly ? 1 : 0);
+                    param);
             }
 
-            return _captionFound;
+            return state.Found;
         }
         finally
         {
-            _captionWanted = null;
+            gc.Free();
         }
     }
 
@@ -998,32 +1024,43 @@ internal sealed class CodePaneTracker : IDisposable
     /// </summary>
     internal static unsafe nint FindTopLevelByCaption(string caption)
     {
-        _captionWanted = caption;
-        _captionFound = 0;
+        var state = new CaptionSearch(caption, paneClassOnly: false);
+        var gc = GCHandle.Alloc(state);
 
         try
         {
             Win32.EnumWindows(
                 (nint)(delegate* unmanaged<nint, nint, int>)&OnTopLevelCaptionCandidate,
-                0);
-            return _captionFound;
+                GCHandle.ToIntPtr(gc));
+            return state.Found;
         }
         finally
         {
-            _captionWanted = null;
+            gc.Free();
         }
     }
 
     [UnmanagedCallersOnly]
     private static int OnTopLevelCaptionCandidate(nint window, nint parameter)
     {
-        Win32.GetWindowThreadProcessId(window, out var owner);
-        if (owner == Win32.GetCurrentProcessId()
-            && _captionWanted is { } wanted
-            && Win32.ReadWindowText(window) == wanted)
+        try
         {
-            _captionFound = window;
-            return 0;
+            if (parameter == 0 || GCHandle.FromIntPtr(parameter).Target is not CaptionSearch state)
+            {
+                return 0;
+            }
+
+            Win32.GetWindowThreadProcessId(window, out var owner);
+            if (owner == Win32.GetCurrentProcessId()
+                && Win32.ReadWindowText(window) == state.Wanted)
+            {
+                state.Found = window;
+                return 0;
+            }
+        }
+        catch
+        {
+            // Nothing may escape into the enumeration.
         }
 
         return 1;
@@ -1032,49 +1069,63 @@ internal sealed class CodePaneTracker : IDisposable
     /// <summary>Every descendant of a window carrying this exact class.</summary>
     internal static unsafe List<nint> FindChildrenByClass(nint root, string className)
     {
-        _classWanted = className;
-        _classFound = [];
+        var state = new ClassSearch(className);
+        var gc = GCHandle.Alloc(state);
 
         try
         {
             Win32.EnumChildWindows(
                 root,
                 (nint)(delegate* unmanaged<nint, nint, int>)&OnClassCandidate,
-                0);
-            return _classFound;
+                GCHandle.ToIntPtr(gc));
+            return state.Found;
         }
         finally
         {
-            _classWanted = null;
+            gc.Free();
         }
     }
-
-    private static string? _classWanted;
-    private static List<nint> _classFound = [];
 
     [UnmanagedCallersOnly]
     private static int OnClassCandidate(nint window, nint parameter)
     {
-        if (_classWanted is { } wanted && Win32.ReadClassName(window) == wanted)
+        try
         {
-            _classFound.Add(window);
+            if (parameter != 0
+                && GCHandle.FromIntPtr(parameter).Target is ClassSearch state
+                && Win32.ReadClassName(window) == state.Wanted)
+            {
+                state.Found.Add(window);
+            }
+        }
+        catch
+        {
+            // Nothing may escape into the enumeration.
         }
 
         return 1;
     }
 
-    private static string? _captionWanted;
-    private static nint _captionFound;
-
     [UnmanagedCallersOnly]
     private static int OnCaptionCandidate(nint window, nint parameter)
     {
-        if (_captionWanted is { } wanted
-            && (parameter == 0 || Win32.ReadClassName(window) == PaneClass)
-            && Win32.ReadWindowText(window) == wanted)
+        try
         {
-            _captionFound = window;
-            return 0;
+            if (parameter == 0 || GCHandle.FromIntPtr(parameter).Target is not CaptionSearch state)
+            {
+                return 0;
+            }
+
+            if ((!state.PaneClassOnly || Win32.ReadClassName(window) == PaneClass)
+                && Win32.ReadWindowText(window) == state.Wanted)
+            {
+                state.Found = window;
+                return 0;
+            }
+        }
+        catch
+        {
+            // Nothing may escape into the enumeration.
         }
 
         return 1;
@@ -1083,9 +1134,19 @@ internal sealed class CodePaneTracker : IDisposable
     [UnmanagedCallersOnly]
     private static int OnVisiblePane(nint window, nint parameter)
     {
-        if (_visible is not null && Win32.IsWindowVisible(window) && Win32.ReadClassName(window) == PaneClass)
+        try
         {
-            _visible.Add(window);
+            if (parameter != 0
+                && GCHandle.FromIntPtr(parameter).Target is HashSet<nint> visible
+                && Win32.IsWindowVisible(window)
+                && Win32.ReadClassName(window) == PaneClass)
+            {
+                visible.Add(window);
+            }
+        }
+        catch
+        {
+            // Nothing may escape into the enumeration.
         }
 
         return 1;
@@ -1101,21 +1162,18 @@ internal sealed class CodePaneTracker : IDisposable
             return _candidates;
         }
 
-        // The callback is a plain function pointer under ahead-of-time compilation, so the instance
-        // is reached through a static field for the duration of the call. Enumeration is synchronous
-        // and single threaded, so the field cannot be observed by anyone else.
-        _enumerating = this;
+        var gc = GCHandle.Alloc(_candidates);
 
         try
         {
             Win32.EnumChildWindows(
                 frame,
                 (nint)(delegate* unmanaged<nint, nint, int>)&OnChildWindow,
-                0);
+                GCHandle.ToIntPtr(gc));
         }
         finally
         {
-            _enumerating = null;
+            gc.Free();
         }
 
         return _candidates;
@@ -1126,10 +1184,11 @@ internal sealed class CodePaneTracker : IDisposable
     {
         try
         {
-            var tracker = _enumerating;
-            if (tracker is not null && Win32.ReadClassName(window) == PaneClass)
+            if (parameter != 0
+                && GCHandle.FromIntPtr(parameter).Target is List<nint> candidates
+                && Win32.ReadClassName(window) == PaneClass)
             {
-                tracker._candidates.Add(window);
+                candidates.Add(window);
             }
         }
         catch
@@ -1141,16 +1200,9 @@ internal sealed class CodePaneTracker : IDisposable
     }
 
     /// <summary>Finds the editor's own frame window, which every pane is a descendant of.</summary>
-    private unsafe nint FindEditorFrame()
+    private nint FindEditorFrame()
     {
-        using var main = _editor.GetObject("MainWindow");
-        if (main is null)
-        {
-            return 0;
-        }
-
-        // The object model exposes no window handle, so the frame is located by walking up from any
-        // window the editor owns. Starting from a pane we already know is cheapest when we have one.
+        // Starting from a pane we already know is cheapest when we have one.
         foreach (var pane in _panes)
         {
             if (Win32.IsWindow(pane.Window))
@@ -1163,37 +1215,11 @@ internal sealed class CodePaneTracker : IDisposable
             }
         }
 
-        return FindFrameByEnumeration();
+        return MainWindow();
     }
 
     /// <summary>The editor's frame window, found without needing any pane to exist.</summary>
-    internal static nint FindFrame() => FindFrameByEnumeration();
-
-    private static unsafe nint FindFrameByEnumeration()
-    {
-        // GetTopWindow-style enumeration over the desktop would reach other processes. Walking our
-        // own windows is enough: the editor frame is a top-level window in this process.
-        var found = 0L;
-        var self = (uint)Environment.ProcessId;
-
-        for (var window = Win32.GetTopWindow(0); window != 0; window = Win32.GetWindow(window, Win32.GwHwndNext))
-        {
-            uint owner;
-            Win32.GetWindowThreadProcessId(window, &owner);
-            if (owner != self)
-            {
-                continue;
-            }
-
-            if (Win32.ReadClassName(window) == FrameClass)
-            {
-                found = window;
-                break;
-            }
-        }
-
-        return (nint)found;
-    }
+    internal static nint FindFrame() => MainWindow();
 
 
     /// <summary>

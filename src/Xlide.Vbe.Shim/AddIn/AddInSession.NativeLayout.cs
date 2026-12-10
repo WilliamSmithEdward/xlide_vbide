@@ -227,29 +227,36 @@ internal sealed partial class AddInSession
 
             for (var i = 1; i <= count; i++)
             {
-                using var window = windows!.GetItem(i);
-                var type = window?.GetInt32("Type") ?? -1;
-                if (window is null || !layout.Windows.Contains(type) || !done.Add(type))
+                try
                 {
-                    continue;
-                }
+                    using var window = windows!.GetItem(i);
+                    var type = window?.GetInt32("Type") ?? -1;
+                    if (window is null || !layout.Windows.Contains(type) || !done.Add(type))
+                    {
+                        continue;
+                    }
 
-                // Only the two this session floated can have lost their dock; the others were
-                // hidden in place and come back where they were.
-                if (type is WatchWindowType or LocalsWindowType && layout.Docked.Contains(type))
+                    // Only the two this session floated can have lost their dock; the others were
+                    // hidden in place and come back where they were.
+                    if (type is WatchWindowType or LocalsWindowType && layout.Docked.Contains(type))
+                    {
+                        try
+                        {
+                            using var linked = mainWindow?.GetObject("LinkedWindows");
+                            linked?.InvokeWithObject("Add", window);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Info($"native layout: window type {type} would not dock again ({ex.GetType().Name}); it stays floating");
+                        }
+                    }
+
+                    window.SetBool("Visible", true);
+                }
+                catch (Exception ex)
                 {
-                    try
-                    {
-                        using var linked = mainWindow?.GetObject("LinkedWindows");
-                        linked?.InvokeWithObject("Add", window);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Info($"native layout: window type {type} would not dock again ({ex.GetType().Name}); it stays floating");
-                    }
+                    Log.Info($"native layout: window {i} could not be shown again ({ex.GetType().Name}); continuing");
                 }
-
-                window.SetBool("Visible", true);
             }
 
             Log.Info($"native layout: showed windows [{string.Join(",", done)}] of [{string.Join(",", layout.Windows)}]");

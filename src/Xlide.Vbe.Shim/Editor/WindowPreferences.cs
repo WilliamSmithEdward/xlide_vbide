@@ -28,8 +28,25 @@ internal sealed unsafe class WindowPreferences(UserStateStore store, string key)
                 || geometry.Width > 100000 || geometry.Height > 100000
                 || Math.Abs((long)geometry.Left) > 100000 || Math.Abs((long)geometry.Top) > 100000) return;
 
-            var rectangle = new Rect { Left = geometry.Left, Top = geometry.Top,
-                Right = geometry.Left + geometry.Width, Bottom = geometry.Top + geometry.Height };
+            // Saved geometry is in WINDOWPLACEMENT workspace coordinates; shift by the primary
+            // work-area origin to screen coordinates before asking MonitorFromRect.
+            var origin = new Rect { Left = 0, Top = 0, Right = 1, Bottom = 1 };
+            var primary = new MonitorInfo { Size = (uint)sizeof(MonitorInfo) };
+            var offsetX = 0;
+            var offsetY = 0;
+            if (Win32.GetMonitorInfo(Win32.MonitorFromRect(&origin, 1), &primary))
+            {
+                offsetX = primary.Work.Left - primary.Monitor.Left;
+                offsetY = primary.Work.Top - primary.Monitor.Top;
+            }
+
+            var rectangle = new Rect
+            {
+                Left = geometry.Left + offsetX,
+                Top = geometry.Top + offsetY,
+                Right = geometry.Left + geometry.Width + offsetX,
+                Bottom = geometry.Top + geometry.Height + offsetY,
+            };
             var monitor = new MonitorInfo { Size = (uint)sizeof(MonitorInfo) };
             if (!Win32.GetMonitorInfo(Win32.MonitorFromRect(&rectangle, 2), &monitor)) return;
             var x = monitor.Work.Left - monitor.Monitor.Left;
