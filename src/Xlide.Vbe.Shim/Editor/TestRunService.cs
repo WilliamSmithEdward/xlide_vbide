@@ -689,7 +689,7 @@ internal static partial class TestRunService
     private const string JsonEscapeFunction =
         "Private Function JsonEscape(ByVal Value As String) As String\r\n"
         + "    Dim escaped As String\r\n"
-        + "    Dim code As Long\r\n"
+        + "    Dim asciiCode As Long\r\n"
         + "    escaped = Replace(Value, Chr$(92), Chr$(92) & Chr$(92))\r\n"
         + "    escaped = Replace(escaped, Chr$(34), Chr$(92) & Chr$(34))\r\n"
         + "    escaped = Replace(escaped, vbCrLf, Chr$(92) & \"n\")\r\n"
@@ -698,13 +698,13 @@ internal static partial class TestRunService
         + "    escaped = Replace(escaped, vbTab, Chr$(92) & \"t\")\r\n"
         + "    escaped = Replace(escaped, Chr$(8), Chr$(92) & \"b\")\r\n"
         + "    escaped = Replace(escaped, Chr$(12), Chr$(92) & \"f\")\r\n"
-        + "    For code = 0 To 31\r\n"
-        + "        If code <> 8 And code <> 9 And code <> 10 And code <> 12 And code <> 13 Then\r\n"
-        + "            If InStr(1, escaped, Chr$(code), vbBinaryCompare) > 0 Then\r\n"
-        + "                escaped = Replace(escaped, Chr$(code), Chr$(92) & \"u00\" & Right$(\"0\" & Hex$(code), 2), 1, -1, vbBinaryCompare)\r\n"
+        + "    For asciiCode = 0 To 31\r\n"
+        + "        If asciiCode <> 8 And asciiCode <> 9 And asciiCode <> 10 And asciiCode <> 12 And asciiCode <> 13 Then\r\n"
+        + "            If InStr(1, escaped, Chr$(asciiCode), vbBinaryCompare) > 0 Then\r\n"
+        + "                escaped = Replace(escaped, Chr$(asciiCode), Chr$(92) & \"u00\" & Right$(\"0\" & Hex$(asciiCode), 2), 1, -1, vbBinaryCompare)\r\n"
         + "            End If\r\n"
         + "        End If\r\n"
-        + "    Next code\r\n"
+        + "    Next asciiCode\r\n"
         + "    JsonEscape = escaped\r\n"
         + "End Function\r\n";
 

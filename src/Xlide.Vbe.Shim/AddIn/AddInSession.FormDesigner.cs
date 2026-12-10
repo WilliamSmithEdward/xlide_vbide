@@ -147,7 +147,7 @@ internal sealed partial class AddInSession
         var outcome = FormDesignService.ApplyMarkup(component, module, body);
         if (!outcome.ParseFailed)
         {
-            RefreshDesignerTabFor(module);
+            RefreshDesignerTabFor(module, projectId);
         }
 
         if (outcome.ParseFailed)
@@ -213,7 +213,7 @@ internal sealed partial class AddInSession
             var (actualName, actualType) = FormDesignService.AddControl(owner, progId, name, left, top, width, height);
             Log.Info($"designer: added {actualType} '{actualName}' to {module}{(parent is { Length: > 0 } ? $" in {parent}" : "")}");
             FormDesignService.KeepDesignerDown(component);
-            RefreshDesignerTabFor(module);
+            RefreshDesignerTabFor(module, projectId);
             return JsonSerializer.Serialize(
                 new DebugDesignerEditReply(true, "add", actualName, actualType,
                     $"added to {(parent is { Length: > 0 } ? parent : module)}"),
@@ -257,7 +257,7 @@ internal sealed partial class AddInSession
 
         Log.Info($"designer: removed '{name}' from {module}");
         FormDesignService.KeepDesignerDown(component);
-        RefreshDesignerTabFor(module);
+        RefreshDesignerTabFor(module, projectId);
         return JsonSerializer.Serialize(
             new DebugDesignerEditReply(true, "remove", name, null, $"removed from {module}"),
             DebugJsonContext.Default.DebugDesignerEditReply);
@@ -302,7 +302,7 @@ internal sealed partial class AddInSession
 
         Log.Info($"designer: {name} sent to the {(toFront ? "front" : "back")} on {module}");
         FormDesignService.KeepDesignerDown(component);
-        RefreshDesignerTabFor(module);
+        RefreshDesignerTabFor(module, projectId);
         return JsonSerializer.Serialize(
             new DebugDesignerEditReply(true, "zorder", name, null, $"{name} is at the {(toFront ? "front" : "back")}"),
             DebugJsonContext.Default.DebugDesignerEditReply);
@@ -340,7 +340,7 @@ internal sealed partial class AddInSession
         {
             var display = FormDesignService.SetControlProperty(component, designer, name, property, value, asKind);
             FormDesignService.KeepDesignerDown(component);
-            RefreshDesignerTabFor(module);
+            RefreshDesignerTabFor(module, projectId);
             return JsonSerializer.Serialize(
                 new DebugDesignerEditReply(true, "set", targetLabel, null, $"{targetLabel}.{property} is {display}"),
                 DebugJsonContext.Default.DebugDesignerEditReply);

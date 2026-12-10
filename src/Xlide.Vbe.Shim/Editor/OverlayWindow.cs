@@ -227,6 +227,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
     /// the caller must not mistake for slowness: a dropped action that answers like a busy one
     /// costs the caller its whole timeout and then blames the wrong thing.
     /// </summary>
+    private int _actionTimerArmed;
+
     public bool RunOnHostThread(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -243,11 +245,28 @@ internal sealed unsafe class OverlayWindow : IDisposable
         _actions.Enqueue(action);
         System.Threading.Interlocked.Exchange(ref _lastEnqueueTick, Environment.TickCount64);
 
+        // Re-check after enqueueing so a concurrent Dispose() cannot leave the action stranded in
+        // _actions after Dispose drained the queue.
+        if (System.Threading.Volatile.Read(ref _handle) == 0)
+        {
+            while (_actions.TryDequeue(out _))
+            {
+            }
+
+            Log.Info("overlay: an action for the host thread was dropped during shutdown");
+            return false;
+        }
+
         // The fast path, and the one that may do nothing.
         Win32.PostMessage(handle, Win32.WmApp + 1, 0, 0);
 
-        // The guarantee.
-        Win32.SetTimer(handle, ActionTimerId, 0, 0);
+        // The guarantee: arm once per drain cycle so rapid background enqueues do not repeatedly
+        // reset the Win32 timer and starve delivery under burst load.
+        if (System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0)
+        {
+            Win32.SetTimer(handle, ActionTimerId, 0, 0);
+        }
+
         return true;
     }
 
@@ -266,6 +285,14 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 // One failing action must not take the rest of the queue with it.
                 Log.Error("overlay: a marshalled action failed", ex);
             }
+        }
+
+        // Re-arm if work arrived while draining and no timer is armed.
+        if (!_actions.IsEmpty
+            && System.Threading.Volatile.Read(ref _handle) is var handle and not 0
+            && System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0)
+        {
+            Win32.SetTimer(handle, ActionTimerId, 0, 0);
         }
     }
 
@@ -577,8 +604,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
                     }
                     else if ((nuint)wParam == ActionTimerId)
                     {
-                        // One shot per burst of queued actions.
+                        // One shot per burst of queued actions. Clear the armed flag before
+                        // draining so any action enqueued concurrently either gets drained here
+                        // or sees 0 and re-arms the timer.
                         Win32.KillTimer(window, ActionTimerId);
+                        System.Threading.Interlocked.Exchange(ref overlay._actionTimerArmed, 0);
                         overlay.DrainActions();
                     }
                     else if ((nuint)wParam == LoaderTimerId)
@@ -814,6 +844,8 @@ internal sealed unsafe class OverlayWindow : IDisposable
             Win32.KillTimer(handle, SettleTimerId);
         }
 
+        System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 0);
+
         // Anything still queued was for a surface that no longer exists.
         while (_actions.TryDequeue(out _))
         {
@@ -827,6 +859,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
         {
             // Destroying the window frees the handle to this object from its own message handler.
             Win32.DestroyWindow(handle);
+        }
+
+        // Drain once more in case a background thread enqueued just before seeing _handle == 0.
+        while (_actions.TryDequeue(out _))
+        {
         }
 
         var self = _self;

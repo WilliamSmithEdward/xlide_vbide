@@ -848,7 +848,7 @@ internal sealed partial class AddInSession
             }
 
             component.SetString("Name", to);
-            AdoptRename(from, to);
+            AdoptRename(from, to, projectId);
             ComponentsChanged();
             return null;
         }
