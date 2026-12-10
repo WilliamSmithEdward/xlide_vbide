@@ -439,7 +439,9 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
             VtI2 => (*(short*)data).ToString(System.Globalization.CultureInfo.InvariantCulture),
             VtI4 or VtInt => (*(int*)data).ToString(System.Globalization.CultureInfo.InvariantCulture),
             VtBool => *(short*)data == 0 ? "False" : "True",
-            VtBstr => $"\"{System.Runtime.InteropServices.Marshal.PtrToStringBSTR(*(nint*)data)}\"",
+            VtBstr => *(nint*)data is var bstr && bstr == 0
+                ? "\"\""
+                : $"\"{System.Runtime.InteropServices.Marshal.PtrToStringBSTR(bstr)}\"",
             _ => null,
         };
     }
@@ -477,10 +479,10 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
         switch (type.VarType)
         {
             case VtPtr:
-                return RenderType(info, in *(TypeDesc*)type.Detail);
+                return type.Detail == 0 ? "Variant" : RenderType(info, in *(TypeDesc*)type.Detail);
 
             case VtSafeArray:
-                return RenderType(info, in *(TypeDesc*)type.Detail) + "()";
+                return (type.Detail == 0 ? "Variant" : RenderType(info, in *(TypeDesc*)type.Detail)) + "()";
 
             case VtUserDefined:
             {

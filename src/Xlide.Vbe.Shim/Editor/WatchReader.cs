@@ -39,7 +39,13 @@ internal sealed class WatchReader : GhostWindowReader
         }
 
         var reader = new WatchReader(window);
-        return reader.Connect() ? reader : null;
+        if (!reader.Connect())
+        {
+            reader.Dispose();
+            return null;
+        }
+
+        return reader;
     }
 
     /// <summary>The window's current rows, or null when it cannot be read.</summary>

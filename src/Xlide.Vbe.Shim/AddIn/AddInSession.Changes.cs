@@ -701,17 +701,35 @@ internal sealed partial class AddInSession
 
             if (!progressed && renames.Count > 0)
             {
-                var (from, to) = renames[0];
+                // A temp rename can only unblock a cycle among the remaining renames. If a target
+                // name is held by a component outside `renames` (e.g. a single-module restore or a
+                // newly-added module whose removal was skipped), moving `from` will never free `to`.
+                var cycleAt = renames.FindIndex(entry =>
+                    renames.Any(other => string.Equals(other.From, entry.To, StringComparison.OrdinalIgnoreCase)));
+                if (cycleAt < 0)
+                {
+                    foreach (var (blockedFrom, blockedTo) in renames)
+                    {
+                        outcomes.Add(new ChangeRestoreOutcome(
+                            blockedTo,
+                            "failed",
+                            $"Cannot rename {blockedFrom} back to {blockedTo}: {blockedTo} is already in use."));
+                    }
+
+                    break;
+                }
+
+                var (from, to) = renames[cycleAt];
                 var temp = $"XlideRestoreTmp{++tempCount}";
                 var moved = RestoreRename(from, temp, projectId);
                 if (moved is not null)
                 {
                     outcomes.Add(new ChangeRestoreOutcome(to, "failed", moved));
-                    renames.RemoveAt(0);
+                    renames.RemoveAt(cycleAt);
                     continue;
                 }
 
-                renames[0] = (temp, to);
+                renames[cycleAt] = (temp, to);
             }
         }
 

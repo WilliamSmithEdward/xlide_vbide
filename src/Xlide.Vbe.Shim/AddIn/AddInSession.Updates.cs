@@ -173,6 +173,7 @@ internal sealed partial class AddInSession
 
         var round = ++_updateRound;
         var work = ReplaceUpdateWork();
+        var token = work.Token;
         _update = new UpdateProgress { Phase = "checking", Manual = manual };
         ShowUpdate(open: manual);
         Log.Info($"update: asking {_updateSource.FeedUrl} for the newest release ({(manual ? "by hand" : "on start")})");
@@ -186,10 +187,19 @@ internal sealed partial class AddInSession
             string? failure = null;
             try
             {
-                json = await updater.ReadFeedAsync(source, work.Token).ConfigureAwait(false);
+                json = await updater.ReadFeedAsync(source, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
+                surface?.RunOnHostThread(() =>
+                {
+                    if (round == _updateRound && !_stopped && _update.Phase == "checking")
+                    {
+                        Log.Info("update: the release check was cancelled");
+                        _update = new UpdateProgress();
+                        ShowUpdate(open: false);
+                    }
+                });
                 return;
             }
             catch (Exception ex)
@@ -274,6 +284,7 @@ internal sealed partial class AddInSession
 
         var round = ++_updateRound;
         var work = ReplaceUpdateWork();
+        var token = work.Token;
         _update = new UpdateProgress
         {
             Phase = "downloading",
@@ -310,7 +321,7 @@ internal sealed partial class AddInSession
                             ShowUpdate(open: false);
                         }
                     });
-                }, work.Token).ConfigureAwait(false);
+                }, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
