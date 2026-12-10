@@ -144,7 +144,7 @@ internal sealed partial class AddInSession
             var wrapper = Com.DispatchObject.Attach(unknown);
             if (wrapper is null)
             {
-                Marshal.Release(unknown);
+                // DispatchObject.Attach takes ownership of unknown and releases it when null is returned.
                 Log.Info("inside door: our own object did not answer as dispatch; not offered");
                 return;
             }
@@ -1650,8 +1650,39 @@ internal sealed partial class AddInSession
 
                 if (string.IsNullOrEmpty(text))
                 {
+                    string readText;
+                    if (Environment.CurrentManagedThreadId == _hostThreadId)
+                    {
+                        readText = _immediateReader?.Text() ?? string.Empty;
+                    }
+                    else
+                    {
+                        var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        if (!surface.RunOnHostThread(() =>
+                        {
+                            try
+                            {
+                                done.TrySetResult(_immediateReader?.Text() ?? string.Empty);
+                            }
+                            catch
+                            {
+                                done.TrySetResult(string.Empty);
+                            }
+                        }))
+                        {
+                            return ApiError("The host thread is not available.");
+                        }
+
+                        if (!done.Task.Wait(WaitMilliseconds(request, 5000)))
+                        {
+                            return ApiError("The host thread did not answer in time.");
+                        }
+
+                        readText = done.Task.Result;
+                    }
+
                     return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
-                        new DebugImmediateReply(false, _immediateReader?.Text() ?? string.Empty, false),
+                        new DebugImmediateReply(false, readText, false),
                         DebugJsonContext.Default.DebugImmediateReply));
                 }
 
@@ -2982,73 +3013,86 @@ internal sealed partial class AddInSession
     /// </summary>
     private void ClearDialogsWeRaised()
     {
-        string[] ours;
+        HashSet<string> ours;
+        HashSet<string> kept;
         lock (_dialogGate)
         {
-            if (_dialogsWeRaised.Count == 0 && !_guardEverything)
+            if (_dialogsWeRaised.Count == 0 && _dialogsToKeep.Count == 0 && !_guardEverything)
             {
                 return;
             }
 
-            ours = [.. _dialogsWeRaised];
+            ours = new HashSet<string>(_dialogsWeRaised, StringComparer.Ordinal);
+            kept = new HashSet<string>(_dialogsToKeep, StringComparer.Ordinal);
         }
 
-        foreach (var dialog in DialogWatch.Dialogs())
+        if (ours.Count > 0 || _guardEverything)
         {
-            // The locked-project row opens this prompt from the page, not from an API call.
-            // A concurrent diagnostic request can overlap its arrival and falsely claim it.
-            if (_nativeExplorerUnlockProject is not null && dialog.Caption == _nativeUnlockPromptCaption)
+            foreach (var dialog in DialogWatch.Dialogs())
             {
-                continue;
-            }
-
-            if (_dialogsToKeep.Contains(dialog.Window))
-            {
-                continue;
-            }
-
-            var mine = ours.Contains(dialog.Window);
-
-            // A dialog this door did not raise is cleared only while a caller has asked for the
-            // guard, and only when it is a NOTICE. Declining a question nobody asked this door to
-            // raise would be answering for the developer; clearing a notice only takes an already
-            // finished announcement off the screen - and off the host thread it is holding.
-            if (!mine && !(_guardEverything && DialogWatch.IsNotice(dialog)))
-            {
-                continue;
-            }
-
-            var answer = DialogWatch.SafeAnswerFor(dialog);
-            var pressed = answer is not null && DialogWatch.DismissWindow(dialog.Window, answer) ? answer : null;
-
-            Log.Info(pressed is null
-                ? $"xlide api: \"{dialog.Caption}\" has the editor and offers no safe button; leaving it"
-                : $"xlide api: cleared {(mine ? "our" : "a standing")} dialog \"{dialog.Caption}\""
-                    + $"{(dialog.Text.Length > 0 ? $" ({dialog.Text})" : string.Empty)} with {pressed}, "
-                    + $"host thread quiet for {PerfCounters.HeartbeatAgeMs}ms");
-
-            lock (_dialogGate)
-            {
-                // UNDER THE GATE, like every read of it. This add was outside any lock while the
-                // `guard` route enumerated the same list from a request thread, which is a list
-                // being written during someone else's enumeration: rare, and an exception in a
-                // watcher rather than a wrong answer. It matters more now that `dialogs` reads it
-                // too, so there are two readers and one writer instead of one of each.
-                //
-                // OUR OWN SWEEPS LAND HERE TOO. They used to be left out (`!mine`), so a dialog
-                // this door raised and healed left no trace anywhere a caller could read:
-                // `recentlyCleared` answered empty, and "raised and swept" was indistinguishable
-                // from "never raised" - the exact ambiguity the field exists to resolve, and the
-                // same confusion that once had a suite read an empty list as a failure to raise
-                // (2026-08-08). Measured 2026-08-28: a bare References raise, swept on the next
-                // request, with recentlyCleared answering [] throughout. The compile-error
-                // detection below had already paid for the gap once and routes around it.
-                if (pressed is not null)
+                // The locked-project row opens this prompt from the page, not from an API call.
+                // A concurrent diagnostic request can overlap its arrival and falsely claim it.
+                if (_nativeExplorerUnlockProject is not null && dialog.Caption == _nativeUnlockPromptCaption)
                 {
-                    _guardCleared.Add($"{dialog.Caption}: {dialog.Text}".Trim().TrimEnd(':'));
+                    continue;
                 }
 
-                _dialogsWeRaised.Remove(dialog.Window);
+                if (kept.Contains(dialog.Window))
+                {
+                    continue;
+                }
+
+                var mine = ours.Contains(dialog.Window);
+
+                // A dialog this door did not raise is cleared only while a caller has asked for the
+                // guard, and only when it is a NOTICE. Declining a question nobody asked this door to
+                // raise would be answering for the developer; clearing a notice only takes an already
+                // finished announcement off the screen (and off the host thread it is holding).
+                if (!mine && !(_guardEverything && DialogWatch.IsNotice(dialog)))
+                {
+                    continue;
+                }
+
+                lock (_dialogGate)
+                {
+                    if (_dialogsToKeep.Contains(dialog.Window))
+                    {
+                        continue;
+                    }
+                }
+
+                var answer = DialogWatch.SafeAnswerFor(dialog);
+                var pressed = answer is not null && DialogWatch.DismissWindow(dialog.Window, answer) ? answer : null;
+
+                Log.Info(pressed is null
+                    ? $"xlide api: \"{dialog.Caption}\" has the editor and offers no safe button; leaving it"
+                    : $"xlide api: cleared {(mine ? "our" : "a standing")} dialog \"{dialog.Caption}\""
+                        + $"{(dialog.Text.Length > 0 ? $" ({dialog.Text})" : string.Empty)} with {pressed}, "
+                        + $"host thread quiet for {PerfCounters.HeartbeatAgeMs}ms");
+
+                lock (_dialogGate)
+                {
+                    // UNDER THE GATE, like every read of it. This add was outside any lock while the
+                    // `guard` route enumerated the same list from a request thread, which is a list
+                    // being written during someone else's enumeration: rare, and an exception in a
+                    // watcher rather than a wrong answer. It matters more now that `dialogs` reads it
+                    // too, so there are two readers and one writer instead of one of each.
+                    //
+                    // OUR OWN SWEEPS LAND HERE TOO. They used to be left out (`!mine`), so a dialog
+                    // this door raised and healed left no trace anywhere a caller could read:
+                    // `recentlyCleared` answered empty, and "raised and swept" was indistinguishable
+                    // from "never raised" (the exact ambiguity the field exists to resolve, and the
+                    // same confusion that once had a suite read an empty list as a failure to raise
+                    // on 2026-08-08). Measured 2026-08-28: a bare References raise, swept on the next
+                    // request, with recentlyCleared answering [] throughout. The compile-error
+                    // detection below had already paid for the gap once and routes around it.
+                    if (pressed is not null)
+                    {
+                        _guardCleared.Add($"{dialog.Caption}: {dialog.Text}".Trim().TrimEnd(':'));
+                    }
+
+                    _dialogsWeRaised.Remove(dialog.Window);
+                }
             }
         }
 
@@ -3057,6 +3101,7 @@ internal sealed partial class AddInSession
         lock (_dialogGate)
         {
             _dialogsWeRaised.RemoveWhere(window => !alive.Contains(window));
+            _dialogsToKeep.RemoveWhere(window => !alive.Contains(window));
         }
     }
 

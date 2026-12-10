@@ -173,7 +173,7 @@ internal sealed class LocalsReader : GhostWindowReader
     /// every row in display order and stops at the first fall in depth. Inside a chain, then,
     /// a row is one deeper than an expanded row above it and level with any other.
     /// </summary>
-    private RowsReading? ReadAll(Func<string, bool> tailDue)
+    private RowsReading? ReadAll(Func<string, bool> tailDue, bool needLive = false)
     {
         var reading = new RowsReading();
         var walked = TryWalk(
@@ -189,15 +189,19 @@ internal sealed class LocalsReader : GhostWindowReader
                     if (ParseRow(text) is { } row)
                     {
                         reading.Rows.Add(new WalkedRow(row, text, element.Identity, element.State,
-                            ComHandle<IUIAutomationElement>.Borrow(element.Element)));
+                            needLive ? ComHandle<IUIAutomationElement>.Borrow(element.Element) : null));
                     }
                 }
                 else if (element.ControlType == UiAutomationIds.ListControl)
                 {
-                    if (reading.List is null)
+                    if (reading.ListWindow == 0)
+                    {
+                        reading.ListWindow = element.Window;
+                    }
+
+                    if (needLive && reading.List is null)
                     {
                         reading.List = ComHandle<IUIAutomationElement>.Borrow(element.Element);
-                        reading.ListWindow = element.Window;
                     }
                 }
                 else if (element.ControlType == UiAutomationIds.EditControl && text.Length > 0)
@@ -215,7 +219,7 @@ internal sealed class LocalsReader : GhostWindowReader
                     reading.Context = text;
                 }
             },
-            live: true,
+            live: needLive,
             descendRows: false);
 
         if (!walked)
@@ -236,6 +240,13 @@ internal sealed class LocalsReader : GhostWindowReader
             reading.Truncated = reading.Rows.Count > 0 && reading.Rows[^1].Row.Depth > 0;
             if (reading.Truncated && tailDue(reading.Structure))
             {
+                if (!needLive)
+                {
+                    // Tail recovery needs live UIA elements for the list and anchor row.
+                    reading.Dispose();
+                    return ReadAll(tailDue, needLive: true);
+                }
+
                 RecoverTail(reading);
                 reading.TailRead = true;
             }
@@ -473,7 +484,7 @@ internal sealed class LocalsReader : GhostWindowReader
     public void Toggle(int rowIndex, string expression, int depth)
     {
         if (rowIndex < 0 || rowIndex > 10000) return;
-        using var reading = ReadAll(tailDue: _ => false);
+        using var reading = ReadAll(tailDue: _ => false, needLive: true);
         if (reading is null) return;
 
         // The tail is recovered only when the row asked for lies in it.

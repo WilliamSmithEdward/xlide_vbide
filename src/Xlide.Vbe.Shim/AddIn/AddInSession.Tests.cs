@@ -356,11 +356,9 @@ internal sealed partial class AddInSession
 
         // The pass names a project by its identity; the pane names a file by what it is called.
         // A file this pass is the first to mention takes its display name from the tree's map,
-        // and falls back to the identity's own last segment - which is the file name - when the
-        // map has not heard of it yet.
-        var display = DisplayFromProjectId(projectId)
-            ?? _testsSeen.GetValueOrDefault(projectId)?.Name
-            ?? System.IO.Path.GetFileName(projectId);
+        // and falls back to the identity's own last segment (the file name) when the map has not
+        // heard of it yet.
+        var knownDisplay = DisplayFromProjectId(projectId);
         List<TestFile> files;
         lock (_testsSeen)
         {
@@ -369,6 +367,9 @@ internal sealed partial class AddInSession
             // host thread's walk was clearing and refilling - the pass would have thrown
             // "collection was modified", been caught as a failed pass, and left the pane holding
             // whatever it had (found by reading, 2026-08-21).
+            var display = knownDisplay
+                ?? _testsSeen.GetValueOrDefault(projectId)?.Name
+                ?? System.IO.Path.GetFileName(projectId);
             _testsSeen[projectId] = new TestFile(projectId, display, support, discovered);
             files = Shown([.. _testsSeen.Values]);
         }
@@ -646,6 +647,7 @@ internal sealed partial class AddInSession
             return "shown";
         }
 
+        _editorSurface?.FlushEdits();
         var files = ReadTestFiles();
         if (files.Count == 0)
         {

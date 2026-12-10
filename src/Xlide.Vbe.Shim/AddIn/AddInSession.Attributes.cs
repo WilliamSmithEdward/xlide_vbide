@@ -576,6 +576,7 @@ internal sealed partial class AddInSession
     /// </summary>
     private string? PredeclareClass(string className, string? projectDisplay)
     {
+        _editorSurface?.FlushEdits();
         var projectId = ProjectIdFromDisplay(projectDisplay);
         string? owner;
         int type;

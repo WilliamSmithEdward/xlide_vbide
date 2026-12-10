@@ -293,8 +293,9 @@ internal static partial class FormDesignService
 
             // Names and kinds only: the analyzer wants the members a form's code can reach, and
             // reading every control's whole property set to answer that would be a walk paid for
-            // on every seed.
-            Walk(designer, null, string.Empty, rows, seen, 0, default);
+            // on every seed. TabStrip tabs are not UserForm members, so they are skipped too.
+            Walk(designer, null, string.Empty, rows, seen, 0,
+                new WalkContext(null, default, IdentityOnly: true, IncludeTabs: false));
 
             // Unconditionally: the walk touched the Designer, which materialises its window
             // whether or not any control was found, and an empty form's designer goes back down
@@ -479,15 +480,21 @@ internal static partial class FormDesignService
     /// <summary>
     /// What the walk needs beyond the controls themselves: the measured inventory it compares
     /// against to find CHANGED properties, and the form's own font, which is the baseline for a
-    /// control's - a control inherits the form's font, so a bare instance's is the wrong
-    /// question. A default context (no inventory) walks identity and geometry alone, which is
-    /// what the analyzer's member seed wants.
+    /// control's (a control inherits the form's font, so a bare instance's is the wrong
+    /// question). IdentityOnly skips caption, geometry, fonts, colours, and picture reads, which
+    /// is what the analyzer's member seed and ApplyMarkup's diff walk want.
     /// </summary>
     private readonly record struct WalkContext(
         ControlDefaults? Defaults,
         FormBaseline Form,
         Core.Forms.SavedDesign? Saved = null,
-        string Module = "");
+        string Module = "",
+        bool IdentityOnly = false,
+        bool IncludeTabs = true);
+
+    private static DesignRow IdentityRow(string type, string name, string? parentName) =>
+        new(new ControlSpec(type, name, null, null, null, null, null, parentName, []),
+            null, null, null, null, null, null, null, null, null, null, null);
 
     /// <summary>
     /// What a control INHERITS from the form, and therefore what its own values are compared
@@ -572,11 +579,13 @@ internal static partial class FormDesignService
                         type = "Control";
                     }
 
-                    rows.Add(RowOf(control, new ControlSpec(
-                        type, name, TryText(control, "Caption"),
-                        TryNumber(control, "Left"), TryNumber(control, "Top"),
-                        TryNumber(control, "Width"), TryNumber(control, "Height"),
-                        parentName, ChangedProperties(control, type, where, context)), context));
+                    rows.Add(context.IdentityOnly
+                        ? IdentityRow(type, name, parentName)
+                        : RowOf(control, new ControlSpec(
+                            type, name, TryText(control, "Caption"),
+                            TryNumber(control, "Left"), TryNumber(control, "Top"),
+                            TryNumber(control, "Width"), TryNumber(control, "Height"),
+                            parentName, ChangedProperties(control, type, where, context)), context));
                 }
 
                 if (control.GetDispId("Pages") != DispId.Unknown)
@@ -585,9 +594,12 @@ internal static partial class FormDesignService
                 }
                 else if (control.GetDispId("Tabs") != DispId.Unknown)
                 {
-                    // A TabStrip: its tabs are rows, and it holds no controls of its own - what
-                    // sits over its face belongs to the form.
-                    WalkTabs(control, name, rows, seen, context);
+                    if (context.IncludeTabs)
+                    {
+                        // A TabStrip: its tabs are rows, and it holds no controls of its own; what
+                        // sits over its face belongs to the form.
+                        WalkTabs(control, name, rows, seen, context);
+                    }
                 }
                 else if (control.GetDispId("Controls") != DispId.Unknown)
                 {
@@ -930,9 +942,11 @@ internal static partial class FormDesignService
                 continue;
             }
 
-            rows.Add(new DesignRow(
-                new ControlSpec("Tab", name, TryText(tab, "Caption"), null, null, null, null, stripName, []),
-                null, null, null, null, null, null, null, null, null, null, null));
+            rows.Add(context.IdentityOnly
+                ? IdentityRow("Tab", name, stripName)
+                : new DesignRow(
+                    new ControlSpec("Tab", name, TryText(tab, "Caption"), null, null, null, null, stripName, []),
+                    null, null, null, null, null, null, null, null, null, null, null));
         }
     }
 
@@ -965,10 +979,12 @@ internal static partial class FormDesignService
 
                 if (seen.Add(name))
                 {
-                    rows.Add(RowOf(page, new ControlSpec(
-                        "Page", name, TryText(page, "Caption"),
-                        null, null, null, null, multiPageName,
-                        ChangedProperties(page, "Page", where, context)), context));
+                    rows.Add(context.IdentityOnly
+                        ? IdentityRow("Page", name, multiPageName)
+                        : RowOf(page, new ControlSpec(
+                            "Page", name, TryText(page, "Caption"),
+                            null, null, null, null, multiPageName,
+                            ChangedProperties(page, "Page", where, context)), context));
                 }
 
                 Walk(page, name, where, rows, seen, depth + 1, context);
@@ -1252,7 +1268,8 @@ internal static partial class FormDesignService
         // walk whose answer the apply is about to overwrite.
         var walked = new List<DesignRow>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        Walk(designer, null, string.Empty, walked, seen, 0, default);
+        Walk(designer, null, string.Empty, walked, seen, 0,
+            new WalkContext(null, default, IdentityOnly: true, IncludeTabs: true));
         var current = walked.Select(row => row.Spec).ToList();
 
         var currentByName = current.ToDictionary(row => row.Name, StringComparer.OrdinalIgnoreCase);

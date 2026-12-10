@@ -344,6 +344,15 @@ internal sealed class AnalysisService : IAsyncDisposable
 
     private void Start(bool restarting)
     {
+        if (_stoppingToken.IsCancellationRequested)
+        {
+            if (restarting)
+            {
+                Volatile.Write(ref _engineRestarting, 0);
+            }
+            return;
+        }
+
         var enginePath = EnginePath();
         Log.Info($"engine: looking for {enginePath}");
 
@@ -355,13 +364,26 @@ internal sealed class AnalysisService : IAsyncDisposable
                 try
                 {
                     started = await EngineClient.StartAsync(enginePath, _stoppingToken).ConfigureAwait(false);
-                    if (started is not null && _stoppingToken.IsCancellationRequested)
+                    if (started is not null)
                     {
-                        await started.DisposeAsync().ConfigureAwait(false);
-                        return;
-                    }
+                        var previous = Interlocked.Exchange(ref _engine, started);
+                        if (previous is not null && !ReferenceEquals(previous, started))
+                        {
+                            await previous.DisposeAsync().ConfigureAwait(false);
+                        }
 
-                    _engine = started;
+                        // Re-check after publishing _engine so a concurrent DisposeAsync that ran
+                        // before the exchange cannot miss this instance and leak the child process.
+                        if (_stoppingToken.IsCancellationRequested)
+                        {
+                            if (ReferenceEquals(Interlocked.CompareExchange(ref _engine, null, started), started))
+                            {
+                                await started.DisposeAsync().ConfigureAwait(false);
+                            }
+
+                            return;
+                        }
+                    }
                 }
                 finally
                 {
@@ -522,8 +544,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         var attempt = Interlocked.Increment(ref _engineRestarts);
         Log.Warn($"engine: not running; starting it again (restart {attempt} of {MostEngineRestarts})");
 
-        var dead = _engine;
-        _engine = null;
+        var dead = Interlocked.Exchange(ref _engine, null);
         _seeded.Clear();
         _openProjects.Clear();
         EngineRestarting?.Invoke();
@@ -540,6 +561,12 @@ internal sealed class AnalysisService : IAsyncDisposable
             catch (Exception ex)
             {
                 Log.Info($"engine: the dead engine did not dispose cleanly ({ex.GetType().Name})");
+            }
+
+            if (_stoppingToken.IsCancellationRequested)
+            {
+                Volatile.Write(ref _engineRestarting, 0);
+                return;
             }
 
             Start(restarting: true);
@@ -2009,10 +2036,15 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         if (module.ImplicitMembers is { } members)
         {
+            seed.Append('!');
             foreach (var member in members)
             {
                 seed.Append(member.Name).Append(':').Append(member.Type).Append(';');
             }
+        }
+        else
+        {
+            seed.Append('?');
         }
 
         // A class whose default-instance answer arrives - which is what a SAVE does, since the
