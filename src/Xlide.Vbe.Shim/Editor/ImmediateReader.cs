@@ -55,7 +55,13 @@ internal sealed class ImmediateReader : IDisposable
         }
 
         var reader = new ImmediateReader(window);
-        return reader.Connect() ? reader : null;
+        if (!reader.Connect())
+        {
+            reader.Dispose();
+            return null;
+        }
+
+        return reader;
     }
 
     private bool Connect()

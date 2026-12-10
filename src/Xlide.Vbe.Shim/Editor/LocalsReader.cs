@@ -49,7 +49,13 @@ internal sealed class LocalsReader : GhostWindowReader
         }
 
         var reader = new LocalsReader(window);
-        return reader.Connect() ? reader : null;
+        if (!reader.Connect())
+        {
+            reader.Dispose();
+            return null;
+        }
+
+        return reader;
     }
 
     /// <summary>
@@ -391,25 +397,36 @@ internal sealed class LocalsReader : GhostWindowReader
 
                 var before = reading.Rows.Count;
                 var current = ComHandle<IUIAutomationElement>.Own(currentPointer);
-                while (current is not null && recovered < MaxTailRows)
+                try
                 {
-                    // A chain is taken only while it runs to the next row on screen.
-                    var first = reading.Rows.Count == before;
-                    if (Describe(current.Pointer, 0) is not { } found || found.Identity is null
-                        || reading.Seen.Contains(found.Identity) || ParseRow(found.Text) is not { } parsed
-                        || (!first && DisplayIndex(found.Identity) != DisplayIndex(reading.Rows[^1].Identity) + 1))
+                    while (current is not null && recovered < MaxTailRows)
                     {
-                        current.Dispose();
-                        break;
+                        // A chain is taken only while it runs to the next row on screen.
+                        var first = reading.Rows.Count == before;
+                        if (Describe(current.Pointer, 0) is not { } found || found.Identity is null
+                            || reading.Seen.Contains(found.Identity) || ParseRow(found.Text) is not { } parsed
+                            || (!first && DisplayIndex(found.Identity) != DisplayIndex(reading.Rows[^1].Identity) + 1))
+                        {
+                            break;
+                        }
+
+                        var depth = first ? RecoveredDepth(reading, current) : ChainDepth(reading.Rows[^1]);
+                        var owned = current;
+                        current = null;
+                        reading.Rows.Add(new WalkedRow(parsed, found.Text, found.Identity, found.State, owned));
+                        Place(reading, reading.Rows.Count - 1, depth);
+                        recovered++;
+
+                        if (recovered < MaxTailRows)
+                        {
+                            current = walker.Target.GetNextSiblingElementBuildCache(owned.Pointer, ElementRequest, out var nextPointer) >= 0
+                                ? ComHandle<IUIAutomationElement>.Own(nextPointer) : null;
+                        }
                     }
-
-                    var depth = first ? RecoveredDepth(reading, current) : ChainDepth(reading.Rows[^1]);
-                    reading.Rows.Add(new WalkedRow(parsed, found.Text, found.Identity, found.State, current));
-                    Place(reading, reading.Rows.Count - 1, depth);
-                    recovered++;
-
-                    current = walker.Target.GetNextSiblingElementBuildCache(current.Pointer, ElementRequest, out var nextPointer) >= 0
-                        ? ComHandle<IUIAutomationElement>.Own(nextPointer) : null;
+                }
+                finally
+                {
+                    current?.Dispose();
                 }
 
                 if (reading.Rows.Count == before) break;

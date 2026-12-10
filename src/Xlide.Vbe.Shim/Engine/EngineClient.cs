@@ -73,6 +73,7 @@ internal sealed class EngineClient : IAsyncDisposable
     /// the other order there, or the lanes hold different text from then on.
     /// </summary>
     private readonly object _sameOrder = new();
+    private volatile bool _disposed;
 
     private EngineClient(string executablePath, bool isQuickLane = false)
     {
@@ -83,7 +84,32 @@ internal sealed class EngineClient : IAsyncDisposable
         _pipeName = $"xlide-{Environment.ProcessId}-{Guid.NewGuid():N}";
     }
 
-    public bool IsRunning => _process is { HasExited: false } && _pipe is { IsConnected: true };
+    public bool IsRunning
+    {
+        get
+        {
+            if (_disposed)
+            {
+                return false;
+            }
+
+            var process = _process;
+            var pipe = _pipe;
+            if (process is null || pipe is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return !process.HasExited && pipe.IsConnected;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                return false;
+            }
+        }
+    }
 
     /// <summary>
     /// Starts the engine and connects to it, or returns null when it cannot be started. A null
@@ -1285,13 +1311,14 @@ internal sealed class EngineClient : IAsyncDisposable
         }
 
         // Each takes its place in its own queue before it first waits, so under the lock the two
-        // places are taken together. The answer is the first lane's; the other is only watched.
+        // places are taken together. Offload serialization/write off-caller so holding `_sameOrder`
+        // never blocks host-thread `NotifyDidChange` behind multi-megabyte `project/open` JSON.
         Task<JsonElement?> answer;
         Task<JsonElement?> mirrored;
         lock (_sameOrder)
         {
-            answer = SendAsync(method, parameters, cancellation);
-            mirrored = quick.SendAsync(method, parameters, cancellation);
+            answer = SendAsync(method, parameters, cancellation, offloadWork: true);
+            mirrored = quick.SendAsync(method, parameters, cancellation, offloadWork: true);
         }
 
         _ = RetireIfTheLanesPartAsync(quick, method, answer, mirrored);
@@ -1299,7 +1326,7 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     private async Task<JsonElement?> SendAsync(
-        string method, Dictionary<string, object> parameters, CancellationToken cancellation, CallKind? kind = null)
+        string method, Dictionary<string, object> parameters, CancellationToken cancellation, CallKind? kind = null, bool offloadWork = false)
     {
         var writer = _writer;
         var reader = _reader;
@@ -1318,8 +1345,6 @@ internal sealed class EngineClient : IAsyncDisposable
             ["method"] = method,
             ["params"] = parameters,
         };
-
-        var line = JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
@@ -1345,6 +1370,12 @@ internal sealed class EngineClient : IAsyncDisposable
 
         try
         {
+            var line = offloadWork
+                ? await Task.Run(
+                    () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject),
+                    deadline.Token).ConfigureAwait(false)
+                : JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject);
+
             await writer.WriteLineAsync(line.AsMemory(), deadline.Token).ConfigureAwait(false);
 
             /*
@@ -1457,15 +1488,23 @@ internal sealed class EngineClient : IAsyncDisposable
             // Shutting down politely is a courtesy. The job object below is the guarantee.
         }
 
-        _writer?.Dispose();
-        _reader?.Dispose();
-        _pipe?.Dispose();
+        _disposed = true;
+
+        var writer = Interlocked.Exchange(ref _writer, null);
+        var reader = Interlocked.Exchange(ref _reader, null);
+        var pipe = Interlocked.Exchange(ref _pipe, null);
+        var process = Interlocked.Exchange(ref _process, null);
+        var job = Interlocked.Exchange(ref _job, null);
+
+        writer?.Dispose();
+        reader?.Dispose();
+        pipe?.Dispose();
 
         try
         {
-            if (_process is { HasExited: false })
+            if (process is { HasExited: false })
             {
-                _process.Kill(entireProcessTree: true);
+                process.Kill(entireProcessTree: true);
             }
         }
         catch (Exception)
@@ -1473,13 +1512,7 @@ internal sealed class EngineClient : IAsyncDisposable
             // Already gone.
         }
 
-        _process?.Dispose();
-        _job?.Dispose();
-
-        _writer = null;
-        _reader = null;
-        _pipe = null;
-        _process = null;
-        _job = null;
+        process?.Dispose();
+        job?.Dispose();
     }
 }

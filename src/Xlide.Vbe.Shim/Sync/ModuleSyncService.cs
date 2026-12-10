@@ -311,6 +311,12 @@ internal static class ModuleSyncService
                             break;
                         }
 
+                        if (!IsInsideFolder(plan.Folder, item.FileName))
+                        {
+                            failed.Add($"{item.FileName} (path outside sync folder)");
+                            break;
+                        }
+
                         var destination = Path.Combine(plan.Folder, item.FileName);
                         form.Invoke("Export", destination);
                         changed.Add(item.FileName);
@@ -625,6 +631,11 @@ internal static class ModuleSyncService
     /// </summary>
     private static string? CreateFormFromPair(DispatchObject components, SyncItem item, string folder)
     {
+        if (!IsInsideFolder(folder, item.FileName))
+        {
+            return $"{item.FileName} does not name a file in this folder";
+        }
+
         var source = Path.Combine(folder, item.FileName);
         if (!File.Exists(source))
         {
@@ -640,6 +651,11 @@ internal static class ModuleSyncService
 
             if (ModuleSync.SidecarNamedBy(item.PayloadSource) is { Length: > 0 } named)
             {
+                if (!IsInsideFolder(folder, named))
+                {
+                    return $"{item.FileName} names {named}, which is outside the folder";
+                }
+
                 var sidecar = Path.Combine(folder, named);
                 if (!File.Exists(sidecar))
                 {

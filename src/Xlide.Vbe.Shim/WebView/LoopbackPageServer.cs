@@ -51,7 +51,10 @@ internal sealed class LoopbackPageServer : IDisposable
 
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-            var server = new LoopbackPageServer(listener, Path.GetFullPath(contentRoot), token, port);
+            var root = Path.GetFullPath(contentRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            var server = new LoopbackPageServer(listener, root, token, port);
 
             new Thread(server.AcceptLoop)
             {
@@ -194,6 +197,8 @@ internal sealed class LoopbackPageServer : IDisposable
 
         var relative = Uri.UnescapeDataString(path[prefix.Length..]);
         if (relative.Length == 0
+            || relative[0] == '/'
+            || Path.IsPathRooted(relative)
             || relative.Contains("..", StringComparison.Ordinal)
             || relative.Contains('\\', StringComparison.Ordinal))
         {
