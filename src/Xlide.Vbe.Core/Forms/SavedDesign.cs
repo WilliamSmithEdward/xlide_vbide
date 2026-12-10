@@ -38,7 +38,9 @@ public sealed class SavedDesign
     /// <see cref="Vba.SavedModules"/> was given this treatment on 2026-08-23 after two test
     /// classes running in parallel were enough to make one read go the long way round.
     /// </summary>
-    private static readonly Dictionary<string, (DateTime Stamp, SavedDesign? Design)> Cache =
+    private const int MaxCachedFiles = 32;
+
+    private static readonly Dictionary<string, (DateTime Stamp, SavedDesign Design)> Cache =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Form name to control path (`Options.PickGround`) to the properties its masks
@@ -87,9 +89,21 @@ public sealed class SavedDesign
             // holding the lock across it could park the user interface thread behind somebody
             // else's file read.
             var design = Read(workbookPath);
-            lock (Cache)
+            if (design is not null)
             {
-                Cache[workbookPath] = (stamp, design);
+                lock (Cache)
+                {
+                    if (!Cache.TryGetValue(workbookPath, out var existing) || stamp >= existing.Stamp)
+                    {
+                        if (!Cache.ContainsKey(workbookPath) && Cache.Count >= MaxCachedFiles)
+                        {
+                            var oldest = Cache.OrderBy(pair => pair.Value.Stamp).First().Key;
+                            Cache.Remove(oldest);
+                        }
+
+                        Cache[workbookPath] = (stamp, design);
+                    }
+                }
             }
 
             return design;
@@ -205,7 +219,7 @@ public sealed class SavedDesign
             Record(path, formNames);
         }
 
-        var at = 0;
+        long at = 0;
         foreach (var site in sites)
         {
             // A MultiPage keeps its own TabStrip as a NAMELESS site: the container's chrome
@@ -213,7 +227,11 @@ public sealed class SavedDesign
             // with no name.
             if (string.IsNullOrEmpty(site.Name))
             {
-                at += site.ObjectStreamSize;
+                if (site.ObjectStreamSize > 0)
+                {
+                    at += site.ObjectStreamSize;
+                }
+
                 continue;
             }
 
@@ -223,12 +241,14 @@ public sealed class SavedDesign
             if (site.ObjectStreamSize > 0
                 && site.Kind is { } kind
                 && Masks.TryGetValue(kind, out var shape)
+                && at >= 0
                 && at + 8 <= blocks.Length)
             {
-                var cb = BinaryPrimitives.ReadUInt16LittleEndian(blocks.AsSpan(at + 2));
+                var blockAt = (int)at;
+                var cb = BinaryPrimitives.ReadUInt16LittleEndian(blocks.AsSpan(blockAt + 2));
                 var mask = shape.Wide && at + 12 <= blocks.Length
-                    ? BinaryPrimitives.ReadUInt64LittleEndian(blocks.AsSpan(at + 4))
-                    : BinaryPrimitives.ReadUInt32LittleEndian(blocks.AsSpan(at + 4));
+                    ? BinaryPrimitives.ReadUInt64LittleEndian(blocks.AsSpan(blockAt + 4))
+                    : BinaryPrimitives.ReadUInt32LittleEndian(blocks.AsSpan(blockAt + 4));
                 foreach (var name in Named(mask, shape.Bits))
                 {
                     changed.Add(name);
@@ -239,11 +259,12 @@ public sealed class SavedDesign
                 // font read at the wrong offset is worse than one not read at all.
                 if (shape.Text && !changed.Contains("Picture") && !changed.Contains("MouseIcon"))
                 {
-                    var props = at + 4 + cb;
-                    if (props + 8 <= Math.Min(blocks.Length, at + site.ObjectStreamSize)
-                        && blocks[props + 1] == 2)
+                    var props = at + 4L + cb;
+                    var limit = Math.Min((long)blocks.Length, at + site.ObjectStreamSize);
+                    if (props >= 0 && props + 8 <= limit
+                        && blocks[(int)props + 1] == 2)
                     {
-                        var text = BinaryPrimitives.ReadUInt32LittleEndian(blocks.AsSpan(props + 4));
+                        var text = BinaryPrimitives.ReadUInt32LittleEndian(blocks.AsSpan((int)props + 4));
                         foreach (var name in Named(text, TextPropsBits))
                         {
                             changed.Add(name);

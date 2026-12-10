@@ -62,7 +62,9 @@ public sealed class SavedModules
     /// running in parallel were enough to make one read go the long way round (2026-08-23), which
     /// is the cheap version of the same warning.
     /// </summary>
-    private static readonly Dictionary<string, (DateTime Stamp, SavedModules? Modules)> Cache =
+    private const int MaxCachedFiles = 32;
+
+    private static readonly Dictionary<string, (DateTime Stamp, SavedModules Modules)> Cache =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Shared gate guarding Doubted and Asserted so doubt and assertion transitions stay atomic.</summary>
@@ -196,13 +198,22 @@ public sealed class SavedModules
             // clear Doubted or Asserted until the read succeeds, and only clear entries stamped
             // at an older write time so cold cache misses and concurrent assertions survive.
             var read = Read(documentPath);
-            lock (Cache)
-            {
-                Cache[documentPath] = (stamp, read);
-            }
-
             if (read is not null)
             {
+                lock (Cache)
+                {
+                    if (!Cache.TryGetValue(documentPath, out var existing) || stamp >= existing.Stamp)
+                    {
+                        if (!Cache.ContainsKey(documentPath) && Cache.Count >= MaxCachedFiles)
+                        {
+                            var oldest = Cache.OrderBy(pair => pair.Value.Stamp).First().Key;
+                            Cache.Remove(oldest);
+                        }
+
+                        Cache[documentPath] = (stamp, read);
+                    }
+                }
+
                 PruneOlderThan(documentPath, stamp);
             }
 
@@ -441,7 +452,7 @@ public sealed class SavedModules
             CodePage = codePage,
         };
 
-        foreach (var (name, stream, offset) in ModulesIn(dir))
+        foreach (var (name, stream, offset) in ModulesIn(dir, codePage))
         {
             var raw = cfb.Read($"/VBA/{stream}");
             var text = VbaCompression.Decompress(raw, offset, HeaderBytes);
@@ -451,7 +462,12 @@ public sealed class SavedModules
             }
 
             read.attributes[name] = HeaderLinesOf(text);
-            read.streams[name] = (raw, offset);
+            // Bytes 0..offset are compiled VBA P-code (PerformanceCache) never read by AttributesOf.
+            // Slice only the compressed source tail so cached workbooks do not retain ~90% P-code.
+            var compressedSource = offset > 0 && offset < raw.Length
+                ? raw.AsSpan(offset).ToArray()
+                : raw;
+            read.streams[name] = (compressedSource, offset > 0 && offset < raw.Length ? 0 : offset);
         }
 
         return read;
@@ -604,13 +620,15 @@ public sealed class SavedModules
     /// offset 136 of 1886 and then asks for a 1.8GB record. The table is found instead, and only
     /// what comes after it is walked, where the shape does hold.
     /// </summary>
-    private static IEnumerable<(string Name, string Stream, int Offset)> ModulesIn(byte[] dir)
+    private static IEnumerable<(string Name, string Stream, int Offset)> ModulesIn(byte[] dir, int codePage)
     {
         var at = TableIn(dir);
         if (at < 0)
         {
             yield break;
         }
+
+        var mbcs = AnsiText.For(codePage);
 
         at += 6 + 2;
         if (at + 6 <= dir.Length && BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(at)) == ProjectCookie)
@@ -647,13 +665,13 @@ public sealed class SavedModules
                 // them say the same names without a code page in the way, so a module named in a
                 // script the machine's code page cannot spell still matches the live one.
                 case ModuleName when name is null:
-                    name = Encoding.Latin1.GetString(data);
+                    name = mbcs.GetString(data);
                     break;
                 case ModuleNameUnicode when size > 0:
                     name = Encoding.Unicode.GetString(data);
                     break;
                 case ModuleStreamName when stream is null:
-                    stream = Encoding.Latin1.GetString(data);
+                    stream = mbcs.GetString(data);
                     break;
                 case ModuleStreamNameUnicode when size > 0:
                     stream = Encoding.Unicode.GetString(data);

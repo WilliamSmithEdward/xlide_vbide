@@ -355,13 +355,16 @@ public static class FormMarkup
         var findings = new List<FormMarkupFinding>();
         var lines = text.Replace("\r\n", "\n").Split('\n');
         FormSpec? spec = null;
+        List<int>? controlLines = null;
 
-        // Bounded by the line count: every round either parses or retires one line.
+        // Bounded by the line count: every round either parses or retires one line (or one multi-line tag).
         for (var attempt = 0; attempt <= lines.Length; attempt++)
         {
             try
             {
-                spec = Parse(string.Join("\n", lines));
+                var captured = new List<int>();
+                spec = ParseCore(string.Join("\n", lines), captured);
+                controlLines = captured;
                 break;
             }
             catch (FormMarkupException refused)
@@ -372,28 +375,38 @@ public static class FormMarkup
                     break;
                 }
 
-                // NO PROGRESS MEANS STOP. Retiring a line that is already empty parses the same
-                // text again and refuses it again, so an EMPTY document squiggled "the document
-                // is empty" twice on line 1 (found in the 2026-08-16 hunt). The round only
-                // continues when it has actually taken a line out of the way.
-                var failedLine = lines[refused.Line - 1];
-                if (failedLine.Length == 0)
+                var startIdx = refused.Line - 1;
+                var endIdx = Math.Clamp(Math.Max(refused.Line, refused.EndLine) - 1, startIdx, lines.Length - 1);
+                var anyNonEmpty = false;
+                for (var idx = startIdx; idx <= endIdx; idx++)
+                {
+                    if (lines[idx].Length > 0)
+                    {
+                        anyNonEmpty = true;
+                        break;
+                    }
+                }
+
+                if (!anyNonEmpty)
                 {
                     break;
                 }
 
                 // Blanking a broken root <Form> opening tag makes every subsequent control line
                 // fail with "the document opens with a <Form> tag" (O(L^2) cascade); likewise an
-                // unclosed tag at EOF would cascade backwards through every remaining line.
-                var trimmedFailed = failedLine.TrimStart();
+                // unclosed tag or comment at EOF would cascade through every remaining line.
+                var trimmedFailed = lines[startIdx].TrimStart();
                 if ((trimmedFailed.StartsWith("<Form", StringComparison.OrdinalIgnoreCase)
                         && (trimmedFailed.Length == 5 || char.IsWhiteSpace(trimmedFailed[5]) || trimmedFailed[5] is '>' or '/'))
-                    || refused.Reason.EndsWith(" is never closed", StringComparison.Ordinal))
+                    || refused.Reason.Contains("never close", StringComparison.Ordinal))
                 {
                     break;
                 }
 
-                lines[refused.Line - 1] = string.Empty;
+                for (var idx = startIdx; idx <= endIdx; idx++)
+                {
+                    lines[idx] = string.Empty;
+                }
             }
         }
 
@@ -402,62 +415,23 @@ public static class FormMarkup
             return findings;
         }
 
-        // The line an element's OPENING tag sits on, for anchoring a semantic finding: the nth
-        // line carrying `Name="..."` for this name. Good enough for a squiggle - the name is the
-        // identity, not the position - and it finds the tag wherever in the element the attribute
-        // was typed, because an element may wrap across lines.
-        int LineOf(string name, int occurrence = 1)
-        {
-            var wanted = $"Name=\"{name}\"";
-            var seen = 0;
-            for (var index = 0; index < lines.Length; index++)
-            {
-                if (lines[index].Contains(wanted, StringComparison.OrdinalIgnoreCase)
-                    && ++seen == occurrence)
-                {
-                    return index + 1;
-                }
-            }
-
-            return 1;
-        }
-
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { spec.Name };
-        var typeOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var control in spec.Controls)
+        for (var index = 0; index < spec.Controls.Count; index++)
         {
+            var control = spec.Controls[index];
+            var controlLine = controlLines is not null && index < controlLines.Count ? controlLines[index] : 1;
+
             if (!taken.Add(control.Name))
             {
-                findings.Add(new FormMarkupFinding(LineOf(control.Name, 2),
+                findings.Add(new FormMarkupFinding(controlLine,
                     $"the name '{control.Name}' is already taken on this form", FormMarkupSeverity.Error));
             }
-            else
-            {
-                typeOf[control.Name] = control.Type;
-            }
 
-            // A NAME MSFORMS WILL NOT TAKE, said here rather than left to the apply. A control's
-            // name is a VBA identifier, and the model's own answer for one that is not is
-            // `error 800a9c6c` and nothing else (measured 2026-08-16) - a squiggle on the line,
-            // before anything is written, is the difference between a typo and a mystery.
-            if (!IsIdentifier(control.Name))
-            {
-                findings.Add(new FormMarkupFinding(LineOf(control.Name),
-                    $"'{control.Name}' is not a name MSForms will take: a control's name starts with a "
-                        + "letter and holds only letters, digits and underscores",
-                    FormMarkupSeverity.Error));
-            }
-        }
-
-        // A stray Page needs no row here: the parser refuses one structurally, so it arrives
-        // above as an Error and can never reach the spec.
-        foreach (var control in spec.Controls)
-        {
             if (!string.Equals(control.Type, "Page", StringComparison.OrdinalIgnoreCase)
                 && !ToolboxTypes.Contains(control.Type)
                 && !control.Properties.Any(p => string.Equals(p.Path, "ProgId", StringComparison.OrdinalIgnoreCase)))
             {
-                findings.Add(new FormMarkupFinding(LineOf(control.Name),
+                findings.Add(new FormMarkupFinding(controlLine,
                     $"'{control.Type}' is not a toolbox kind and no ProgId line names one, so an apply would skip it",
                     FormMarkupSeverity.Warning));
             }
@@ -487,7 +461,9 @@ public static class FormMarkup
     /// Reads a whole document, or refuses it with the line that is wrong. Nothing partial: an
     /// apply built on this can promise that a document with an error changes nothing.
     /// </summary>
-    public static FormSpec Parse(string text)
+    public static FormSpec Parse(string text) => ParseCore(text, null);
+
+    private static FormSpec ParseCore(string text, List<int>? controlLines)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -534,39 +510,58 @@ public static class FormMarkup
             {
                 if (!string.Equals(tag.Name, "Form", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new FormMarkupException(tag.Line, "the document opens with a <Form> tag");
+                    throw new FormMarkupException(tag.Line, "the document opens with a <Form> tag", tag.EndLine);
                 }
 
-                var (formName, caption, _, _, width, height, properties) = ReadAttributes(tag, isForm: true);
-                built = new FormSpec(formName, caption, width, height, properties, controls);
+                (string FormName, string? Caption, double? Left, double? Top, double? Width, double? Height, List<PropertySpec> Properties) formAttrs;
+                try
+                {
+                    formAttrs = ReadAttributes(tag, isForm: true);
+                }
+                catch (FormMarkupException ex) when (ex.EndLine < tag.EndLine)
+                {
+                    throw new FormMarkupException(ex.Line, ex.Reason, tag.EndLine);
+                }
+
+                built = new FormSpec(
+                    formAttrs.FormName, formAttrs.Caption, formAttrs.Width, formAttrs.Height,
+                    formAttrs.Properties, controls);
                 if (tag.SelfCloses)
                 {
                     closed = true;
                     continue;
                 }
 
-                stack.Add((formName, "Form", tag.Line));
+                stack.Add((formAttrs.FormName, "Form", tag.Line));
                 continue;
             }
 
             if (string.Equals(tag.Name, "Form", StringComparison.OrdinalIgnoreCase))
             {
-                throw new FormMarkupException(tag.Line, "one Form per document; a Form holds no Form");
+                throw new FormMarkupException(tag.Line, "one Form per document; a Form holds no Form", tag.EndLine);
             }
 
             var owner = stack[^1];
             RefuseBadContainment(owner.Type, tag.Name, tag.Line);
 
-            var (name, ownCaption, left, top, ownWidth, ownHeight, ownProperties) =
-                ReadAttributes(tag, isForm: false);
+            (string Name, string? Caption, double? Left, double? Top, double? Width, double? Height, List<PropertySpec> Properties) ctrlAttrs;
+            try
+            {
+                ctrlAttrs = ReadAttributes(tag, isForm: false);
+            }
+            catch (FormMarkupException ex) when (ex.EndLine < tag.EndLine)
+            {
+                throw new FormMarkupException(ex.Line, ex.Reason, tag.EndLine);
+            }
 
             controls.Add(new ControlSpec(
-                tag.Name, name, ownCaption, left, top, ownWidth, ownHeight,
-                stack.Count == 1 ? null : owner.Name, ownProperties));
+                tag.Name, ctrlAttrs.Name, ctrlAttrs.Caption, ctrlAttrs.Left, ctrlAttrs.Top,
+                ctrlAttrs.Width, ctrlAttrs.Height, stack.Count == 1 ? null : owner.Name, ctrlAttrs.Properties));
+            controlLines?.Add(tag.Line);
 
             if (!tag.SelfCloses)
             {
-                stack.Add((name, tag.Name, tag.Line));
+                stack.Add((ctrlAttrs.Name, tag.Name, tag.Line));
             }
         }
 
@@ -712,6 +707,7 @@ public static class FormMarkup
 
     private static double ReadNumber(Attribute attribute) =>
         double.TryParse(attribute.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+        && double.IsFinite(value)
             ? value
             : throw new FormMarkupException(attribute.Line, $"{attribute.Name} takes a number");
 
@@ -732,7 +728,18 @@ public static class FormMarkup
             return new PropertySpec(attribute.Name, string.Empty, PropertyValueKind.Text);
         }
 
-        if (bool.TryParse(spelled, out var flag))
+        // Preserve quoted strings verbatim so Value="true", Tag=" false ", or Tag=" 42 " never
+        // lose case or whitespace; quoted values only classify as Flag when they match the printer's
+        // exact "True"/"False" spelling, and as Number when there is no surrounding whitespace.
+        if (attribute.Quoted)
+        {
+            if (string.Equals(spelled, "True", StringComparison.Ordinal)
+                || string.Equals(spelled, "False", StringComparison.Ordinal))
+            {
+                return new PropertySpec(attribute.Name, spelled, PropertyValueKind.Flag);
+            }
+        }
+        else if (bool.TryParse(spelled, out var flag))
         {
             return new PropertySpec(attribute.Name, flag ? "True" : "False", PropertyValueKind.Flag);
         }
@@ -762,7 +769,11 @@ public static class FormMarkup
                 attribute.Name, ((int)(uint)hex).ToString(CultureInfo.InvariantCulture), PropertyValueKind.Colour);
         }
 
-        if (double.TryParse(spelled, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        const NumberStyles StrictFloat = NumberStyles.AllowLeadingSign
+            | NumberStyles.AllowDecimalPoint
+            | NumberStyles.AllowExponent;
+        if (double.TryParse(spelled, StrictFloat, CultureInfo.InvariantCulture, out var numeric)
+            && double.IsFinite(numeric))
         {
             return new PropertySpec(attribute.Name, spelled, PropertyValueKind.Number);
         }
@@ -780,7 +791,7 @@ public static class FormMarkup
 
     /// <summary>An element as the scanner found it. A close tag carries no attributes.</summary>
     private readonly record struct Tag(
-        string Name, bool IsClose, bool SelfCloses, List<Attribute> Attributes, int Line);
+        string Name, bool IsClose, bool SelfCloses, List<Attribute> Attributes, int Line, int EndLine);
 
     /// <summary>One attribute. `Quoted` is what tells TEXT from everything else, which is why the
     /// printer never quotes a number: the kind is recovered from the spelling.</summary>
@@ -869,7 +880,14 @@ public static class FormMarkup
                 throw new FormMarkupException(tagLine, "a tag opens and never closes");
             }
 
-            tags.Add(ReadTag(body.ToString(), tagLine));
+            try
+            {
+                tags.Add(ReadTag(body.ToString(), tagLine, line));
+            }
+            catch (FormMarkupException ex) when (ex.EndLine < line)
+            {
+                throw new FormMarkupException(ex.Line, ex.Reason, line);
+            }
             at = cursor;
         }
 
@@ -893,7 +911,7 @@ public static class FormMarkup
     }
 
     /// <summary>The inside of one `&lt;...&gt;`: a name, then attributes.</summary>
-    private static Tag ReadTag(string body, int line)
+    private static Tag ReadTag(string body, int line, int endLine)
     {
         var trimmed = body.Trim();
         if (trimmed.Length == 0)
@@ -934,7 +952,7 @@ public static class FormMarkup
                 throw new FormMarkupException(line, $"</{name}> takes no attributes");
             }
 
-            return new Tag(name, true, false, attributes, line);
+            return new Tag(name, true, false, attributes, line, endLine);
         }
 
         var at = 0;
@@ -1026,7 +1044,7 @@ public static class FormMarkup
             attributes.Add(new Attribute(attributeName, rest[bareStart..at], false, line));
         }
 
-        return new Tag(name, false, selfCloses, attributes, line);
+        return new Tag(name, false, selfCloses, attributes, line, endLine);
     }
 }
 
@@ -1069,10 +1087,13 @@ public enum PropertyValueKind
 
 /// <summary>A refusal with the line that earned it. Parsing is all-or-nothing, so an apply
 /// built on it can promise that a document with an error changes nothing.</summary>
-public sealed class FormMarkupException(int line, string message)
+public sealed class FormMarkupException(int line, string message, int endLine = 0)
     : Exception($"line {line}: {message}")
 {
     public int Line { get; } = line;
+
+    /// <summary>The closing line of a multi-line tag when the error spans lines, or Line otherwise.</summary>
+    public int EndLine { get; } = endLine >= line ? endLine : line;
 
     /// <summary>The reason alone, for a finding that carries the line separately.</summary>
     public string Reason { get; } = message;

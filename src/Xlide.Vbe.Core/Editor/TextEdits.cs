@@ -42,16 +42,19 @@ public static class TextEdits
 
         // Measured before anything is written: bounds, descending order, no overlap, and the
         // finished length. `previous` is the start of the edit below this one, so an edit may end
-        // exactly where that one began and not one character later.
-        var length = text.Length;
+        // exactly where that one began and not one character later. Check order before upper-bound
+        // rejection so sequential growing edits (where a later edit addresses the grown text) still
+        // fall through to OneAtATime instead of returning null.
+        long length = text.Length;
         var previous = text.Length;
         var orderly = true;
 
         foreach (var edit in edits)
         {
             ArgumentNullException.ThrowIfNull(edit);
+            ArgumentNullException.ThrowIfNull(edit.Text);
 
-            if (edit.Start < 0 || edit.End < edit.Start || edit.End > text.Length)
+            if (edit.Start < 0 || edit.End < edit.Start)
             {
                 return null;
             }
@@ -62,18 +65,28 @@ public static class TextEdits
                 break;
             }
 
-            length += edit.Text.Length - (edit.End - edit.Start);
+            if (edit.End > text.Length)
+            {
+                return null;
+            }
+
+            length += (long)edit.Text.Length - (edit.End - edit.Start);
             previous = edit.Start;
         }
 
-        if (!orderly || length < 0)
+        if (!orderly)
         {
             return OneAtATime(text, edits);
         }
 
+        if (length < 0 || length > int.MaxValue)
+        {
+            return null;
+        }
+
         // Written back to front, the order the edits already arrive in, so every source offset
         // still means what it meant and each span is copied exactly once.
-        return string.Create(length, (text, edits), static (span, state) =>
+        return string.Create((int)length, (text, edits), static (span, state) =>
         {
             var (source, set) = state;
             var read = source.Length;
@@ -105,6 +118,9 @@ public static class TextEdits
 
         foreach (var edit in edits)
         {
+            ArgumentNullException.ThrowIfNull(edit);
+            ArgumentNullException.ThrowIfNull(edit.Text);
+
             if (edit.Start < 0 || edit.End < edit.Start || edit.End > updated.Length)
             {
                 return null;

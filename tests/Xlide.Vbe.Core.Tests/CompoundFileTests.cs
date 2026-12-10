@@ -157,4 +157,43 @@ public class CompoundFileTests
         Assert.Equal(Pattern(1, 100), cfb!.Read("/small"));
         Assert.Equal(Pattern(3, 5000), cfb.Read("/vba/DIR"));
     }
+
+    [Fact]
+    public void MissingRootEntryIsRefused()
+    {
+        var bytes = Fixture("Version4Storage.cfb");
+        var directory = 2 * 4096;
+        // Overwrite root entry type (byte 66) from 5 (root) to 2 (stream).
+        bytes[directory + 66] = 2;
+        Assert.Null(CompoundFile.TryRead(bytes));
+    }
+
+    [Fact]
+    public void ReadingAStorageReturnsEmptyAndTruncatedChainDoesNotZeroPad()
+    {
+        var bytes = Fixture("Version4Storage.cfb");
+        var directory = 2 * 4096;
+        var big = System.Text.Encoding.Unicode.GetBytes("Big");
+        var at = -1;
+        for (var entry = directory; entry < directory + 4096; entry += 128)
+        {
+            if (bytes.AsSpan(entry, big.Length).SequenceEqual(big) && bytes[entry + big.Length] == 0)
+            {
+                at = entry;
+                break;
+            }
+        }
+
+        Assert.True(at >= 0);
+        // Claim 20,000 bytes for /Big even though its chain holds 3 sectors (12,288 bytes).
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(at + 120), 20_000);
+
+        var cfb = CompoundFile.TryRead(bytes);
+        Assert.NotNull(cfb);
+        Assert.Empty(cfb!.Read("/VBA"));
+
+        var read = cfb.Read("/Big");
+        Assert.Equal(12_288, read.Length);
+        Assert.Equal(Pattern(2, 10000), read.AsSpan(0, 10000).ToArray());
+    }
 }

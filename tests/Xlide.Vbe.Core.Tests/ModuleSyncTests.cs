@@ -744,4 +744,94 @@ public class ModuleSyncTests
         var removed = plan.Items.Where(i => i.Status == SyncStatus.WillRemove).Select(i => i.FileName).OrderBy(n => n).ToArray();
         Assert.Equal(["OldForm.form", "OldForm.frm", "OldForm.frx"], removed);
     }
+
+    [Fact]
+    public void ClassCodeMentioningFormGuidOrOleObjectBlobDoesNotMisclassifyOrDemandSidecar()
+    {
+        var classSource = string.Join("\r\n",
+            "VERSION 1.0 CLASS",
+            "BEGIN",
+            "  MultiUse = -1  'True",
+            "END",
+            "Attribute VB_Name = \"Parser\"",
+            "Option Explicit",
+            "Public Const FORM_GUID As String = \"{C62A69F0-16DC-11CE-9E98-00AA00574A4F}\"",
+            "Public Const SAMPLE As String = \"OleObjectBlob = \"\"Fake.frx\"\":0000\"",
+            "");
+
+        Assert.Equal("class", ModuleSync.ClassifyFile("Parser.cls", classSource));
+
+        var importPlan = ModuleSync.PlanImport(
+            "p", "Book.xlsm", @"C:\in",
+            [],
+            [new RepoFile("Parser.cls", classSource)],
+            ImportMode.UpdateOnly);
+
+        var imported = Assert.Single(importPlan.Items);
+        Assert.Equal("class", imported.ModuleKind);
+        Assert.Equal(SyncStatus.WillCreate, imported.Status);
+        Assert.True(imported.Checked);
+        Assert.Empty(importPlan.Warnings);
+    }
+
+    [Fact]
+    public void PlanExportSurfacesRepoFileReadErrorsInsteadOfOverwriting()
+    {
+        var live = new[]
+        {
+            new LiveModule("Entry", "userform", $"{ClassHeader}\r\n{FormCode}", FormMarkup),
+        };
+        var folder = new[]
+        {
+            new RepoFile("Entry.frm", string.Empty, "Access denied"),
+            new RepoFile("Entry.form", string.Empty, "Locked by another process"),
+        };
+
+        var plan = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, folder, ExportMode.ExportAll);
+        var code = Assert.Single(plan.Items, one => one.FileName == "Entry.frm");
+        var design = Assert.Single(plan.Items, one => one.FileName == "Entry.form");
+
+        Assert.Equal(SyncStatus.ReadError, code.Status);
+        Assert.False(code.Checked);
+        Assert.Equal("Access denied", code.Warning);
+        Assert.Empty(code.Diff);
+
+        Assert.Equal(SyncStatus.ReadError, design.Status);
+        Assert.False(design.Checked);
+        Assert.Equal("Locked by another process", design.Warning);
+        Assert.Empty(design.Diff);
+    }
+
+    [Fact]
+    public void PlanExportAndImportSkipDiffRowsWhenIncludeDiffsIsFalse()
+    {
+        var live = new[]
+        {
+            new LiveModule("Mod1", "standard", "Attribute VB_Name = \"Mod1\"\r\nSub A()\r\n    x = 2\r\nEnd Sub\r\n"),
+            new LiveModule("Entry", "userform", $"{ClassHeader}\r\nSub B()\r\nEnd Sub\r\n", FormMarkup),
+        };
+        var folder = new[]
+        {
+            new RepoFile("Mod1.bas", "Attribute VB_Name = \"Mod1\"\r\nSub A()\r\n    x = 1\r\nEnd Sub\r\n"),
+            new RepoFile("Entry.frm", $"{ClassHeader}\r\nSub Old()\r\nEnd Sub\r\n"),
+            new RepoFile("Entry.form", "Form Entry\r\n"),
+        };
+
+        var exportFull = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, folder, ExportMode.ExportAll, includeDiffs: true);
+        var exportLight = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, folder, ExportMode.ExportAll, includeDiffs: false);
+        Assert.Equal(exportFull.Items.Count, exportLight.Items.Count);
+        Assert.All(exportFull.Items, item => Assert.NotEmpty(item.Diff));
+        Assert.All(exportLight.Items, item => Assert.Empty(item.Diff));
+        for (var i = 0; i < exportFull.Items.Count; i++)
+        {
+            Assert.Equal(exportFull.Items[i].Status, exportLight.Items[i].Status);
+            Assert.Equal(exportFull.Items[i].PayloadSource, exportLight.Items[i].PayloadSource);
+        }
+
+        var importFull = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, folder, ImportMode.UpdateOnly, includeDiffs: true);
+        var importLight = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, folder, ImportMode.UpdateOnly, includeDiffs: false);
+        Assert.Equal(importFull.Items.Count, importLight.Items.Count);
+        Assert.All(importFull.Items, item => Assert.NotEmpty(item.Diff));
+        Assert.All(importLight.Items, item => Assert.Empty(item.Diff));
+    }
 }
