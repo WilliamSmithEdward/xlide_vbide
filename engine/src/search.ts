@@ -133,11 +133,19 @@ function matchModules(
     }
 
     const regex = params.regex === true;
+    const plainSingleLine = !regex && !params.query.includes('\n') && !params.query.includes('\r');
+    const prefilter = plainSingleLine
+        ? new RegExp(params.query.replace(SPECIAL, '\\$&'), `u${params.matchCase ? '' : 'i'}`)
+        : null;
 
     for (const entry of modules) {
+        if (prefilter !== null && !prefilter.test(entry.source)) {
+            continue;
+        }
+
         // One line ending, so an offset is a line and a column by counting `\n`, and `$` sits
         // where a line ends. The host turns the positions back into lines of the module.
-        const text = entry.source.replace(/\r\n?/g, '\n');
+        const text = entry.source.includes('\r') ? entry.source.replace(/\r\n?/g, '\n') : entry.source;
 
         // Built lazily on the first match so non-matching modules never scan all newlines.
         let lineStarts: number[] | undefined;

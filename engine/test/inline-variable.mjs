@@ -215,6 +215,44 @@ const negPow = await inline([
 check('refused: negative literal before exponentiation operator',
     /precedence/i.test(String(negPow.refused)) && !negPow.source, negPow.refused);
 
+const elseArmRead = await inline([
+    'Option Explicit', '', 'Public Sub Post(ByVal flag As Boolean)',
+    '    Dim n As Long', '    If flag Then', '        n = 1', '    Else', '        Debug.Print n', '    End If', 'End Sub',
+], 'n');
+check('refused: assigned in If arm and read in Else arm',
+    /conditional or loop/i.test(String(elseArmRead.refused)) && !elseArmRead.source, elseArmRead.refused);
+
+const selectArmRead = await inline([
+    'Option Explicit', '', 'Public Sub Post(ByVal k As Long)',
+    '    Dim n As Long', '    Select Case k', '        Case 1', '            n = 1', '        Case 2', '            Debug.Print n', '    End Select', 'End Sub',
+], 'n');
+check('refused: assigned in one Select Case arm and read in another',
+    /conditional or loop/i.test(String(selectArmRead.refused)) && !selectArmRead.source, selectArmRead.refused);
+
+const loopMutated = await inline([
+    'Option Explicit', '', 'Public Sub Post()',
+    '    Dim i As Long', '    Dim y As Long', '    Dim x As Long',
+    '    y = 1', '    x = y',
+    '    For i = 1 To 3',
+    '        Debug.Print x',
+    '        y = y + 1',
+    '    Next i',
+    'End Sub',
+], 'x');
+check('refused: RHS variable mutated after read inside a loop',
+    /modified before/i.test(String(loopMutated.refused)) && !loopMutated.source, loopMutated.refused);
+
+const memberMutated = await inline([
+    'Option Explicit',
+    'Private Type Box', '    Val As Long', 'End Type', '',
+    'Public Sub Post()',
+    '    Dim b As Box', '    Dim x As Long',
+    '    b.Val = 1', '    x = b.Val', '    b.Val = 2', '    Debug.Print x',
+    'End Sub',
+], 'x');
+check('refused: dotted member chain mutated before read',
+    /modified before/i.test(String(memberMutated.refused)) && !memberMutated.source, memberMutated.refused);
+
 /* ---- and the result analyses ---------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

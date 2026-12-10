@@ -1625,6 +1625,100 @@ try {
             JSON.stringify(qualTypeRefs));
     });
 
+    // Wave 4 rename regressions: project-qualified Implements/As, bare default-instance module
+    // references (`Load EntryForm`), and UDT field / Type collision guards.
+    const W4_IFACE = ['Option Explicit', 'Public Sub Save()', 'End Sub', ''].join('\r\n');
+    const W4_IMPL = [
+        'Option Explicit',
+        'Implements VBAProject.IStore',
+        'Private Sub IStore_Save()',
+        'End Sub',
+        'Public Sub UseIt()',
+        '    Dim s As VBAProject.IStore',
+        '    Dim s2 As _',
+        '        IStore',
+        '    Load EntryForm',
+        '    Unload EntryForm',
+        'End Sub',
+        '',
+    ].join('\r\n');
+    const W4_FORM = ['Option Explicit', ''].join('\r\n');
+    const W4_UDT = [
+        'Option Explicit',
+        'Public Type Coord',
+        '    X As Long',
+        '    Y As Long',
+        'End Type',
+        'Public Type OtherType',
+        '    Z As Long',
+        'End Type',
+        '',
+    ].join('\r\n');
+    await call('project/open', {
+        projectId: 'Wave4Rename',
+        generation: 1,
+        modules: [
+            { moduleName: 'IStore', source: W4_IFACE, type: 'class' },
+            { moduleName: 'StoreImpl', source: W4_IMPL, type: 'class' },
+            { moduleName: 'EntryForm', source: W4_FORM, type: 'userform', predeclaredId: true },
+            { moduleName: 'Geo', source: W4_UDT, type: 'standard' },
+        ],
+    });
+
+    const renamedQualIface = await call('workspace/renameModule', {
+        projectId: 'Wave4Rename',
+        moduleName: 'IStore',
+        newName: 'IRepo',
+    });
+    const implQualAfter = renamedQualIface.modules.find((m) => m.module === 'StoreImpl')?.source ?? '';
+    check('module rename rewrites project-qualified Implements/As and continued As', () => {
+        assert.equal(renamedQualIface.refused, undefined, JSON.stringify(renamedQualIface));
+        assert.ok(implQualAfter.includes('Implements VBAProject.IRepo'), implQualAfter);
+        assert.ok(implQualAfter.includes('Dim s As VBAProject.IRepo'), implQualAfter);
+        assert.ok(implQualAfter.includes('Dim s2 As _\r\n        IRepo'), implQualAfter);
+        assert.ok(implQualAfter.includes('Private Sub IRepo_Save()'), implQualAfter);
+    });
+
+    const renamedBareForm = await call('textDocument/rename', {
+        projectId: 'Wave4Rename',
+        moduleName: 'StoreImpl',
+        source: W4_IMPL,
+        moduleType: 'class',
+        offset: W4_IMPL.indexOf('Load EntryForm') + 'Load Entry'.length,
+        newName: 'MainForm',
+    });
+    const implFormAfter = renamedBareForm.modules.find((m) => m.module === 'StoreImpl')?.source ?? '';
+    check('renaming bare default-instance UserForm reference rewrites Load/Unload and returns module', () => {
+        assert.equal(renamedBareForm.refused, undefined, JSON.stringify(renamedBareForm));
+        assert.equal(renamedBareForm.module, 'EntryForm');
+        assert.ok(implFormAfter.includes('Load MainForm'), implFormAfter);
+        assert.ok(implFormAfter.includes('Unload MainForm'), implFormAfter);
+    });
+
+    const udtFieldCollision = await call('textDocument/rename', {
+        projectId: 'Wave4Rename',
+        moduleName: 'Geo',
+        source: W4_UDT,
+        moduleType: 'standard',
+        offset: W4_UDT.indexOf('    X As Long') + 4,
+        newName: 'Y',
+    });
+    check('renaming a UDT field onto a sibling field name is refused', () => {
+        assert.ok(udtFieldCollision.refused && /field/i.test(udtFieldCollision.refused), JSON.stringify(udtFieldCollision));
+    });
+
+    const typeCollision = await call('textDocument/rename', {
+        projectId: 'Wave4Rename',
+        moduleName: 'Geo',
+        source: W4_UDT,
+        moduleType: 'standard',
+        offset: W4_UDT.indexOf('Type Coord') + 6,
+        newName: 'OtherType',
+    });
+    check('renaming a Type onto an existing Type name is refused', () => {
+        assert.ok(typeCollision.refused && /type/i.test(typeCollision.refused), JSON.stringify(typeCollision));
+    });
+
     // Analysis against sources the engine was never given must be refused, not answered from
     // whatever it happens to hold.
     let refused = false;

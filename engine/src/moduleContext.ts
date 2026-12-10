@@ -152,9 +152,42 @@ export function forgetModuleContextProject(projectId: string): void {
     incrementalIndexByProject.delete(projectId);
 }
 
+interface ExtendedImplicitMember {
+    name: string;
+    type: string;
+    eventClass?: string;
+    array?: boolean;
+    listStartsEmpty?: boolean;
+    pages?: readonly string[];
+}
+
+function sameImplicitMember(a: ExtendedImplicitMember, b: ExtendedImplicitMember): boolean {
+    if (a.name !== b.name
+        || a.type !== b.type
+        || a.eventClass !== b.eventClass
+        || a.array !== b.array
+        || a.listStartsEmpty !== b.listStartsEmpty) {
+        return false;
+    }
+
+    if (a.pages === b.pages) {
+        return true;
+    }
+    if (!a.pages || !b.pages || a.pages.length !== b.pages.length) {
+        return false;
+    }
+    for (let i = 0; i < a.pages.length; i += 1) {
+        if (a.pages[i] !== b.pages[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function sameContextInput(a: VbaProjectModuleInput, b: VbaProjectModuleInput): boolean {
     if (a.source !== b.source
         || a.moduleName !== b.moduleName
+        || a.type !== b.type
         || a.moduleKind !== b.moduleKind
         || a.documentType !== b.documentType
         || a.predeclaredId !== b.predeclaredId
@@ -162,8 +195,8 @@ function sameContextInput(a: VbaProjectModuleInput, b: VbaProjectModuleInput): b
         return false;
     }
 
-    const left = a.implicitMembers;
-    const right = b.implicitMembers;
+    const left = a.implicitMembers as readonly ExtendedImplicitMember[] | undefined;
+    const right = b.implicitMembers as readonly ExtendedImplicitMember[] | undefined;
     if (left === right) {
         return true;
     }
@@ -171,8 +204,7 @@ function sameContextInput(a: VbaProjectModuleInput, b: VbaProjectModuleInput): b
         return false;
     }
     for (let i = 0; i < left.length; i += 1) {
-        if (left[i]!.name !== right[i]!.name
-            || left[i]!.type !== right[i]!.type) {
+        if (!sameImplicitMember(left[i]!, right[i]!)) {
             return false;
         }
     }

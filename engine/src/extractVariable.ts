@@ -97,12 +97,27 @@ export function extractVariableFor(
         return refuse('Cannot extract a variable from a single-line If branch, because a declaration above it would run unconditionally.');
     }
 
-    // The target of an assignment is the name being written, not a value to be named: extracting
-    // it produces a variable holding the OLD value and a line that assigns to it instead.
+    // The target of an assignment (including Mid/Mid$ target) is the storage being written, not a
+    // value to be named: extracting it produces a variable holding the old value instead.
     const after = source.slice(end, end + 40);
-    if ((statement.kind === 'Assignment' && start >= statement.lhs.span.start && end <= statement.lhs.span.end)
+    const statementText = source.slice(statement.span.start, statement.span.end);
+    const isMidAssignmentTarget = /^\s*MidB?\$?\s*\(/i.test(statementText)
+        && (() => {
+            const eq = statementText.indexOf('=');
+            return eq >= 0 && start < statement.span.start + eq;
+        })();
+    if (isMidAssignmentTarget
+        || (statement.kind === 'Assignment' && start >= statement.lhs.span.start && end <= statement.lhs.span.end)
         || (statement.span.start === start && /^\s*=/.test(after))) {
         return refuse(`'${source.slice(start, end).trim()}' is the name being assigned to, not a value. Select what is on the right of the '='.`);
+    }
+
+    const eol = source.includes('\r\n') ? '\r\n' : '\n';
+    const starts = lineStarts(source);
+    const line = toLineColumn(starts, statement.span.start).line;
+    const lineStart = starts[line - 1] as number;
+    if (source.slice(lineStart, statement.span.start).trim().length > 0) {
+        return refuse('Cannot extract a variable from a statement that shares its line with a label, Else, or another statement.');
     }
 
     const taken = declaredNames(module, procedure);
@@ -140,10 +155,6 @@ export function extractVariableFor(
         return refuse(`'${source.slice(start, end).trim()}' is not a whole expression. Select all of one - a partial expression cannot be given a name.`);
     }
 
-    const eol = source.includes('\r\n') ? '\r\n' : '\n';
-    const starts = lineStarts(source);
-    const line = toLineColumn(starts, statement.span.start).line;
-    const lineStart = starts[line - 1] as number;
     // FROM THE LINE, not from the text before the statement. A statement's span begins at column
     // one - the indent is part of it - so measuring the gap between the line start and the span
     // start is always empty, and every declaration came out hard against the left margin inside a
@@ -155,8 +166,10 @@ export function extractVariableFor(
     // `Set` for an object and nothing for a value, which is the fact the analyzer had to supply:
     // VBA has no form that works for both, and the declared type name alone cannot decide it -
     // a project class, a host type and a Variant holding an object all look different.
-    const assigns = resolved.isObject ? 'Set ' : '';
-    const declaration = `${indent}Dim ${newName} As ${resolved.type}${eol}`
+    const isArray = /\(\)\s*$/.test(resolved.type);
+    const elementType = isArray ? resolved.type.replace(/\(\)\s*$/, '').trim() : resolved.type;
+    const assigns = resolved.isObject && !isArray ? 'Set ' : '';
+    const declaration = `${indent}Dim ${newName}${isArray ? '()' : ''} As ${elementType}${eol}`
         + `${indent}${assigns}${newName} = ${expression}${eol}`;
 
     // Back to front, so the first splice keeps the offsets the second was measured against.

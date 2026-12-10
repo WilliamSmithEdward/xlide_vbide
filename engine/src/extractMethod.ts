@@ -23,7 +23,7 @@
 
 import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine } from './refactorUtils';
+import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine, isUserDefinedTypeName } from './refactorUtils';
 import type { ExtractMethodResult, LocationPayload } from './protocol';
 
 /**
@@ -32,6 +32,14 @@ import type { ExtractMethodResult, LocationPayload } from './protocol';
  * leading underscore for a reason that is its own.
  */
 const IDENTIFIER = /^\p{L}[\p{L}\p{M}\p{N}_]{0,254}$/u;
+
+const RESERVED = new Set([
+    'as', 'byref', 'byval', 'call', 'case', 'const', 'dim', 'do', 'each', 'else', 'elseif', 'end',
+    'error', 'exit', 'false', 'for', 'function', 'get', 'goto', 'if', 'in', 'is', 'let', 'loop',
+    'me', 'new', 'next', 'nothing', 'null', 'on', 'option', 'private', 'property', 'public',
+    'redim', 'resume', 'return', 'select', 'set', 'sub', 'then', 'to', 'true', 'until', 'wend',
+    'while', 'with',
+]);
 
 /**
  * The types a Function may return here.
@@ -53,6 +61,9 @@ interface Local {
     /** The `As` clause's type, or the suffix's, or Variant when it has neither. */
     type: string;
     isArray: boolean;
+    arrayBounds?: string;
+    isNew: boolean;
+    fixedLength?: string;
     /** A parameter is already in the caller's signature; a Dim can move. */
     isParameter: boolean;
     /** Static locals outlive the call, which is the one thing extraction must not change. */
@@ -91,6 +102,10 @@ export function extractMethodFor(
         return refuse(`'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`);
     }
 
+    if (RESERVED.has(newName.toLowerCase())) {
+        return refuse(`'${newName}' is a VBA keyword.`);
+    }
+
     const starts = lineStarts(source);
     const lineCount = starts.length;
     if (startLine < 1 || endLine < startLine || endLine > lineCount) {
@@ -124,12 +139,21 @@ export function extractMethodFor(
         return refuse(`'${procedure.name}' has no closing ${closerOf(procedure)}, so there is nothing whole to extract from.`);
     }
 
-    // Inside the BODY: the header declares the signature and the closer ends it, and taking
-    // either produces a procedure that cannot be parsed.
-    const headerLine = toLineColumn(starts, procedure.span.start).line;
-    const closerLine = toLineColumn(starts, Math.max(procedure.span.start, procedure.span.end - 1)).line;
-    if (startLine <= headerLine || endLine >= closerLine) {
+    // Inside the BODY: the header (possibly multi-line) declares the signature and the closer ends
+    // it, and taking either produces a procedure that cannot be parsed.
+    const headerEndLine = procedure.bodySpan
+        ? toLineColumn(starts, Math.max(procedure.span.start, procedure.bodySpan.start - 1)).line
+        : toLineColumn(starts, procedure.span.start).line;
+    const closerStartLine = procedure.bodySpan
+        ? toLineColumn(starts, procedure.bodySpan.end).line
+        : toLineColumn(starts, Math.max(procedure.span.start, procedure.span.end - 1)).line;
+    if (startLine <= headerEndLine || endLine >= closerStartLine) {
         return refuse(`Select statements inside '${procedure.name}', not its ${procedure.procKind === 'Sub' ? 'Sub' : 'header'} line or its ${closerOf(procedure)}.`);
+    }
+
+    if ((startLine > 1 && endsWithLineContinuation(lineTextAt(source, starts, startLine - 1)))
+        || endsWithLineContinuation(lineTextAt(source, starts, endLine))) {
+        return refuse('The selection starts or ends in the middle of a line continuation (\'_\'). Select the entire continued statement.');
     }
 
     if (!/[^\s]/.test(stripComments(selected))) {
@@ -142,18 +166,38 @@ export function extractMethodFor(
         return refuse(refusal);
     }
 
+    // Refuse when the selection assigns the enclosing Function or Property Get's return value,
+    // because moving that assignment out would leave the caller returning its default zero/Empty.
+    if ((procedure.procKind === 'Function' || procedure.procKind === 'PropertyGet') && procedure.nameSpan) {
+        const procWrites = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false)
+            .filter((one) => one.module.toLowerCase() === moduleName.toLowerCase())
+            .filter((one) => one.line >= startLine && one.line <= endLine)
+            .filter((one) => one.kind === 'write' || one.kind === 'readwrite');
+        if (procWrites.length > 0) {
+            return refuse(`The selection assigns the return value of '${procedure.name}'. Extracting it would drop that return value.`);
+        }
+    }
+
     const locals = localsOf(procedure, starts);
     if (locals.some((local) => local.isStatic && usedIn(local, symbols, moduleName, source, startLine, endLine))) {
         return refuse('The selection uses a Static local, whose value outlives the call. Extracting it would change that, so this one has to be done by hand.');
     }
 
-    // A name the module already means something by would compile to the wrong call, or not
-    // compile at all. Checked against the module's own members rather than the whole project,
-    // because the new procedure is Private.
-    const taken = module.members.some((member) => member.kind === 'Procedure'
-        && member.name.toLowerCase() === newName.toLowerCase());
-    if (taken) {
+    // A name already used by a module-level declaration, another module, or a local/parameter of
+    // this procedure would fail to compile or shadow the extracted call.
+    const newLower = newName.toLowerCase();
+    const collisionKind = moduleNameCollisionKind(module, newLower);
+    if (collisionKind === 'procedure') {
         return refuse(`'${newName}' is already a procedure in this module.`);
+    }
+    if (collisionKind === 'declaration') {
+        return refuse(`'${newName}' is already declared in this module.`);
+    }
+    if (symbols.byModule.has(newLower)) {
+        return refuse(`This workbook already has a module called '${newName}'.`);
+    }
+    if (locals.some((local) => local.name.toLowerCase() === newLower)) {
+        return refuse(`'${newName}' is already a local or parameter of '${procedure.name}', which would shadow the extracted call.`);
     }
 
     /* ---- the four decisions ---------------------------------------------------------------- */
@@ -228,9 +272,18 @@ export function extractMethodFor(
 
     /* ---- the new procedure ------------------------------------------------------------------ */
 
+    const fixedParam = [...inputs, ...byRef, ...(result ? [result] : [])].find((local) => Boolean(local.fixedLength));
+    if (fixedParam) {
+        return refuse(`'${fixedParam.name}' is a fixed-length String, which VBA does not allow as a parameter or Function return type.`);
+    }
+
+    const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
     const parameters = [
-        ...inputs.map((local) => `${local.isArray ? 'ByRef' : 'ByVal'} ${declarationOf(local)}`),
-        ...byRef.map((local) => `ByRef ${declarationOf(local)}`),
+        ...inputs.map((local) => {
+            const mustByRef = local.isArray || isUserDefinedTypeName(local.type, module, projectClassMembers);
+            return `${mustByRef ? 'ByRef' : 'ByVal'} ${paramDeclarationOf(local)}`;
+        }),
+        ...byRef.map((local) => `ByRef ${paramDeclarationOf(local)}`),
     ];
 
     const returns = result ? ` As ${result.type}` : '';
@@ -240,7 +293,7 @@ export function extractMethodFor(
     const indent = /^[ \t]*/.exec(selected)?.[0] ?? '    ';
     const bodyIndent = indent || '    ';
     const declarations = [...moved, ...(result ? [result] : [])]
-        .map((local) => `${bodyIndent}Dim ${declarationOf(local)}`);
+        .map((local) => `${bodyIndent}Dim ${dimDeclarationOf(local)}`);
 
     const lines: string[] = [signature];
     if (declarations.length > 0) {
@@ -296,9 +349,61 @@ function closerOf(procedure: ProcedureNode): string {
             : 'End Property';
 }
 
-/** `name As Long`, `name() As String`, the text a Dim and a parameter both want. */
-function declarationOf(local: Local): string {
+/** `name As Long`, `name() As String`, the text a parameter list wants. */
+function paramDeclarationOf(local: Local): string {
     return `${local.name}${local.isArray ? '()' : ''} As ${local.type}`;
+}
+
+/** `name(1 To 5) As New Foo` / `name As String * 10`, preserving bounds, New, and fixed length on moved Dims. */
+function dimDeclarationOf(local: Local): string {
+    const arrayPart = local.isArray ? `(${local.arrayBounds ?? ''})` : '';
+    const newPart = local.isNew ? 'New ' : '';
+    const fixedPart = local.fixedLength ? ` * ${local.fixedLength}` : '';
+    return `${local.name}${arrayPart} As ${newPart}${local.type}${fixedPart}`;
+}
+
+function lineTextAt(source: string, starts: readonly number[], line: number): string {
+    const from = starts[line - 1] as number;
+    const to = line < starts.length ? (starts[line] as number) : source.length;
+    return source.slice(from, to);
+}
+
+function endsWithLineContinuation(lineText: string): boolean {
+    const code = blankStringsAndComments(lineText).replace(/\r|\n/g, '').trimEnd();
+    return /(?:^|[ \t])_$/.test(code);
+}
+
+function moduleNameCollisionKind(module: ReturnType<typeof parseModule>, lower: string): 'procedure' | 'declaration' | null {
+    for (const member of module.members) {
+        switch (member.kind) {
+            case 'Procedure':
+                if (member.name.toLowerCase() === lower) {
+                    return 'procedure';
+                }
+                break;
+            case 'Type':
+            case 'Declare':
+            case 'Event':
+                if (member.name.toLowerCase() === lower) {
+                    return 'declaration';
+                }
+                break;
+            case 'VariableGroup':
+                if (member.declarations.some((one) => one.name.toLowerCase() === lower)) {
+                    return 'declaration';
+                }
+                break;
+            case 'Enum':
+                if (member.name.toLowerCase() === lower
+                    || member.members.some((item) => item.name.toLowerCase() === lower)) {
+                    return 'declaration';
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    return null;
 }
 
 /** Every node in a procedure body, blocks and their contents alike. */
@@ -470,12 +575,14 @@ function trimTrailingBlanks(lines: string[]): string[] {
 /** Every local and parameter of one procedure, with what its declaration says about it. */
 function localsOf(procedure: ProcedureNode, starts: readonly number[]): Local[] {
     const locals: Local[] = [];
+    const procedureIsStatic = procedure.modifiers.some((one) => /^static$/i.test(one ?? ''));
 
     for (const parameter of procedure.params) {
         locals.push({
             name: parameter.name,
             type: parameter.asType ?? typeOfSuffix(parameter.typeSuffix),
             isArray: parameter.isArray,
+            isNew: false,
             isParameter: true,
             isStatic: false,
             isConst: false,
@@ -495,8 +602,11 @@ function localsOf(procedure: ProcedureNode, starts: readonly number[]): Local[] 
                 name: declaration.name,
                 type: declaration.asType ?? typeOfSuffix(declaration.typeSuffix),
                 isArray: declaration.isArray,
+                arrayBounds: declaration.arrayBounds,
+                isNew: declaration.isNew,
+                fixedLength: declaration.fixedLength,
                 isParameter: false,
-                isStatic: /^static$/i.test(group.modifier ?? ''),
+                isStatic: !group.isConst && (procedureIsStatic || /^static$/i.test(group.modifier ?? '')),
                 isConst: group.isConst,
                 group,
                 declaredAt: declaration.nameSpan ? toLineColumn(starts, declaration.nameSpan.start) : undefined,

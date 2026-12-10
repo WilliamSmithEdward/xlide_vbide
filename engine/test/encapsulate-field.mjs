@@ -178,6 +178,14 @@ check('project Enum field emits Property Let instead of Property Set',
         && !localEnum.source.includes('Set m_State'),
     localEnum.refused ?? localEnum.source);
 
+const udtField = await encapsulate([
+    'Option Explicit', '', 'Public Type Point', '    X As Long', 'End Type',
+    'Public Origin As Point',
+], 'Origin');
+check('UDT field emits Property Let with ByRef RHS',
+    !udtField.refused && udtField.source.includes('Public Property Let Origin(ByRef RHS As Point)'),
+    udtField.refused ?? udtField.source);
+
 /* ---- and the result analyses ------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

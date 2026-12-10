@@ -33,7 +33,7 @@ import {
     type ProcKind,
 } from '../../../xlide_vscode/src/analyzer';
 import type { ProjectSymbols } from './navigation';
-import { isValueTypeName } from './refactorUtils';
+import { isUserDefinedTypeName, isValueTypeName } from './refactorUtils';
 import type { ImplementInterfaceResult } from './protocol';
 
 /** One member an interface requires of whoever implements it. */
@@ -74,13 +74,21 @@ export function implementInterfaceFor(
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
     const mine = parseModule(source);
 
-    // KEYED BY NAME AND KIND, because a Property Get and a Property Let share a name and are two
-    // different members. Keyed by name alone, the Get was written and the Let was skipped as
-    // already present - so every property in the interface, and every public field, came out half
-    // implemented and the class still would not compile.
-    const already = new Set(mine.members
-        .filter((member): member is ProcedureNode => member.kind === 'Procedure')
-        .map((member) => memberKey(member.name, member.procKind)));
+    // Track every existing procedure kind per lowercased name: Property Get/Let/Set legitimately
+    // share a name, whereas a Sub or Function colliding with another kind produces invalid VBA.
+    const existingKindsByName = new Map<string, Set<ProcKind>>();
+    for (const member of mine.members) {
+        if (member.kind !== 'Procedure') {
+            continue;
+        }
+        const key = member.name.toLowerCase();
+        let kinds = existingKindsByName.get(key);
+        if (!kinds) {
+            kinds = new Set<ProcKind>();
+            existingKindsByName.set(key, kinds);
+        }
+        kinds.add(member.procKind);
+    }
 
     const written: string[] = [];
     const blocks: string[] = [];
@@ -100,12 +108,20 @@ export function implementInterfaceFor(
 
         for (const member of members) {
             const stub = `${name}_${member.name}`;
-            const key = memberKey(stub, member.kind);
-            if (already.has(key)) {
+            const stubKey = stub.toLowerCase();
+            let existingKinds = existingKindsByName.get(stubKey);
+            if (existingKinds?.has(member.kind)) {
                 continue;
             }
+            if (existingKinds && existingKinds.size > 0 && hasIncompatibleKind(existingKinds, member.kind)) {
+                return refuse(`'${moduleName}' already declares '${stub}' with an incompatible procedure kind.`);
+            }
 
-            already.add(key);
+            if (!existingKinds) {
+                existingKinds = new Set<ProcKind>();
+                existingKindsByName.set(stubKey, existingKinds);
+            }
+            existingKinds.add(member.kind);
             written.push(stub);
             blocks.push(render(stub, member, eol));
         }
@@ -128,12 +144,20 @@ export function implementInterfaceFor(
     };
 }
 
-/**
- * What makes one member distinct from another: its name AND which of the five it is. A colon,
- * because a VBA identifier cannot hold one, so the two halves cannot run together.
- */
-function memberKey(name: string, kind: ProcKind): string {
-    return `${name.toLowerCase()}:${kind}`;
+function isPropertyKind(kind: ProcKind): boolean {
+    return kind === 'PropertyGet' || kind === 'PropertyLet' || kind === 'PropertySet';
+}
+
+function hasIncompatibleKind(existing: ReadonlySet<ProcKind>, wanted: ProcKind): boolean {
+    if (!isPropertyKind(wanted)) {
+        return existing.size > 0;
+    }
+    for (const kind of existing) {
+        if (!isPropertyKind(kind)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** `IStore` out of `IStore` or `ThisProject.IStore`. */
@@ -194,6 +218,7 @@ function requiredOf(
             const type = declared.asType ?? 'Variant';
             const array = declared.isArray ? '()' : '';
             const isValue = isValueTypeName(type, parsed, projectClassMembers, hostModel);
+            const isUdt = isUserDefinedTypeName(type, parsed, projectClassMembers);
             required.push({
                 name: declared.name,
                 kind: 'PropertyGet',
@@ -203,9 +228,11 @@ function requiredOf(
             required.push({
                 name: declared.name,
                 kind: isValue ? 'PropertyLet' : 'PropertySet',
-                // RHS is VBA's own name for the value on the right of the assignment; arrays must
-                // be passed ByRef with () on the parameter name (`ByRef RHS() As T`).
-                parameters: declared.isArray ? `ByRef RHS() As ${type}` : `ByVal RHS As ${type}`,
+                // RHS is VBA's own name for the value on the right of the assignment; arrays and
+                // user-defined Types must be passed ByRef.
+                parameters: declared.isArray
+                    ? `ByRef RHS() As ${type}`
+                    : `${isUdt ? 'ByRef' : 'ByVal'} RHS As ${type}`,
             });
         }
     }

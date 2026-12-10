@@ -195,6 +195,20 @@ check('interface Enum field emits Property Let instead of Property Set',
     !enumField.refused && enumField.source.includes('Private Property Let IStore_Mode(ByVal RHS As XlCalculation)'),
     enumField.refused ?? enumField.source);
 
+const udtIfaceField = await implement(
+    ['Option Explicit', '', 'Public Type Point', '    X As Long', 'End Type', 'Public Origin As Point'],
+    ['Option Explicit', '', 'Implements IStore']);
+check('interface UDT field emits Property Let with ByRef RHS',
+    !udtIfaceField.refused && udtIfaceField.source.includes('Private Property Let IStore_Origin(ByRef RHS As Point)'),
+    udtIfaceField.refused ?? udtIfaceField.source);
+
+const incompatibleKind = await implement(
+    ['Option Explicit', '', 'Public Function Count() As Long', 'End Function'],
+    ['Option Explicit', '', 'Implements IStore', '', 'Private Sub IStore_Count()', 'End Sub']);
+check('refused: existing procedure with incompatible kind for interface stub',
+    /incompatible procedure kind/i.test(String(incompatibleKind.refused)) && !incompatibleKind.source,
+    incompatibleKind.refused);
+
 /* ---- and what it produced still analyses ------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

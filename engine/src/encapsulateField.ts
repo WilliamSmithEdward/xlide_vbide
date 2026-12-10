@@ -24,7 +24,7 @@ import {
     type VariableGroupNode,
 } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, toLineColumn } from './navigation';
-import { hasSiblingStatementOnLine, isValueTypeName } from './refactorUtils';
+import { hasSiblingStatementOnLine, isUserDefinedTypeName, isValueTypeName } from './refactorUtils';
 import type { EncapsulateFieldResult } from './protocol';
 
 export interface EncapsulateFieldContext {
@@ -134,6 +134,7 @@ export function encapsulateFieldFor(
     const indent = /^[ \t]*/.exec(source.slice(starts[first - 1] as number, starts[first - 1] as number + 40))?.[0] ?? '';
     const writes = isValueTypeName(type, module, context?.projectClassMembers, context?.hostModel) ? 'Let' : 'Set';
     const assigns = writes === 'Let' ? '' : 'Set ';
+    const passing = isUserDefinedTypeName(type, module, context?.projectClassMembers) ? 'ByRef' : 'ByVal';
 
     // The visibility the field had, so a Friend field becomes a Friend property. Public when the
     // declaration said nothing, which is what a bare `Dim` at module level means.
@@ -146,7 +147,7 @@ export function encapsulateFieldFor(
         `${indent}    ${assigns}${field.name} = ${backing}`,
         'End Property',
         '',
-        `${visibility} Property ${writes} ${field.name}(ByVal RHS As ${type})`,
+        `${visibility} Property ${writes} ${field.name}(${passing} RHS As ${type})`,
         `${indent}    ${assigns}${backing} = RHS`,
         'End Property',
     ].join(eol);
