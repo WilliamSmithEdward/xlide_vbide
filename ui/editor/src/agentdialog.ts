@@ -174,12 +174,15 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   let state: ApiState = BLANK;
   let busy = false;
   let copied = false;
+  let copiedTimer = 0;
 
   const { card, dismiss } = openModal({
     backdropId: "agent-backdrop",
     cardId: "agent-card",
     label: "Work with an agent",
     closed: () => {
+      window.clearTimeout(copiedTimer);
+      copiedTimer = 0;
       liveDialog = null;
       closed?.();
     },
@@ -240,7 +243,13 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   copy.type = "button";
   copy.id = "agent-copy";
   copy.className = "agent-action";
-  copy.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span><span id="agent-copy-word">Copy</span>';
+  const copyIcon = document.createElement("span");
+  copyIcon.className = "codicon codicon-copy";
+  copyIcon.setAttribute("aria-hidden", "true");
+  const copyWord = document.createElement("span");
+  copyWord.id = "agent-copy-word";
+  copyWord.textContent = "Copy";
+  copy.append(copyIcon, copyWord);
 
   const pasteHead = document.createElement("div");
   pasteHead.id = "agent-paste-head";
@@ -263,8 +272,6 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
   card.append(head, gate, consequence, paste);
 
   // ---- drawing ---------------------------------------------------------------------------
-
-  let copiedTimer = 0;
 
   const draw = (): void => {
     toggle.checked = state.on;
@@ -327,20 +334,25 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       text.disabled = !state.on;
     }
 
+    if (!card.isConnected) {
+      return;
+    }
+
     copied = done;
     said.textContent = done
       ? "Copied. Paste it into your agent's chat."
       : "Could not reach the clipboard - select the text and copy it yourself.";
-    (document.getElementById("agent-copy-word") as HTMLElement).textContent = done ? "Copied" : "Copy";
+    copyWord.textContent = done ? "Copied" : "Copy";
 
     window.clearTimeout(copiedTimer);
     copiedTimer = window.setTimeout(() => {
+      copiedTimer = 0;
+      if (!card.isConnected) {
+        return;
+      }
       copied = false;
       said.textContent = "";
-      const word = document.getElementById("agent-copy-word");
-      if (word) {
-        word.textContent = "Copy";
-      }
+      copyWord.textContent = "Copy";
     }, 4000);
   };
 

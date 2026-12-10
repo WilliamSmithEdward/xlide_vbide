@@ -1224,8 +1224,7 @@ export class Explorer {
 
     // The unfolded module is one (name, project) pair, so a shared name unfolds only in
     // the project whose row was opened.
-    if (component.name !== this.expandedModule
-      || (this.expandedModuleProject !== null && this.expandedModuleProject !== project)) {
+    if (!this.isUnfolded(component.name, project)) {
       return;
     }
 

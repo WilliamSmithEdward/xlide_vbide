@@ -202,8 +202,8 @@ export class ChangesPane {
   /** The diff strip is showing the summary's module list rather than one round's comparison. */
   private summaryShowing = false;
 
-  /** What the last editor highlight painted, kept for the probe. */
-  private highlighted: { module: string; added: number; removed: number } | null = null;
+  /** What the last editor highlight painted, kept for the probe and for repainting the right project. */
+  private highlighted: { module: string; project: string | null; added: number; removed: number } | null = null;
 
   /** What the select was last built from, so an unchanged session leaves an open popup alone. */
   private fileSignature = "";
@@ -233,7 +233,7 @@ export class ChangesPane {
   private railHidden = false;
 
   constructor(
-    root: HTMLElement,
+    private readonly root: HTMLElement,
     private readonly ask: ChangesRequest,
     private readonly files: OpenFiles,
     private readonly highlight: HighlightChanges) {
@@ -300,9 +300,14 @@ export class ChangesPane {
     // re-read. Nothing is re-read before the first look; a pane nobody has opened stays free.
     // The refresh button and its "newer changes" chip left when this arrived - a pane that
     // follows the log needs neither the reminder nor the hand-crank (the owner: "duplicative").
-    if (this.state) {
+    if (this.state && (!this.root.hidden || this.full !== null)) {
       clearTimeout(this.followTimer);
-      this.followTimer = setTimeout(() => void this.reload(), 1500);
+      this.followTimer = setTimeout(() => {
+        this.followTimer = undefined;
+        if (!this.root.hidden || this.full !== null) {
+          void this.reload();
+        }
+      }, 1500);
     }
   }
 
@@ -1203,9 +1208,10 @@ export class ChangesPane {
 
   /** A summary row's click: the module in the editor, its changes painted on the lines. */
   private async openHighlighted(module: string): Promise<void> {
-    const painted = await this.highlight(module, this.file.value || null, true);
+    const project = this.file.value || null;
+    const painted = await this.highlight(module, project, true);
     if (painted) {
-      this.highlighted = { module, ...painted };
+      this.highlighted = { module, project, ...painted };
     }
   }
 
@@ -1223,9 +1229,9 @@ export class ChangesPane {
       return;
     }
 
-    const painted = await this.highlight(held.module, this.file.value || null, false);
+    const painted = await this.highlight(held.module, held.project, false);
     this.highlighted = painted && painted.added + painted.removed > 0
-      ? { module: held.module, ...painted }
+      ? { module: held.module, project: held.project, ...painted }
       : null;
   }
 

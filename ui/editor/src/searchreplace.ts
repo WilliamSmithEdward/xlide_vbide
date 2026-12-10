@@ -46,3 +46,22 @@ export function expandReplacement(replacement: string, groups: readonly string[]
     return whole;
   });
 }
+
+/**
+ * The 1-based (line, column) immediately after inserting `replacement` at (`startLine`, `startColumn`),
+ * so advancing after Replace Current skips over a replacement that contains the query itself.
+ */
+export function positionAfterReplacement(
+  startLine: number,
+  startColumn: number,
+  replacement: string,
+): { lineNumber: number; column: number } {
+  const lines = replacement.split(/\r\n|\r|\n/);
+  if (lines.length === 1) {
+    return { lineNumber: startLine, column: startColumn + (lines[0]?.length ?? 0) };
+  }
+  return {
+    lineNumber: startLine + lines.length - 1,
+    column: (lines[lines.length - 1]?.length ?? 0) + 1,
+  };
+}

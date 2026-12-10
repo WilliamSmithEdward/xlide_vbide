@@ -18,7 +18,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { expandReplacement, isValidPattern } from "./searchreplace.js";
+import { expandReplacement, isValidPattern, positionAfterReplacement } from "./searchreplace.js";
 import { PatternGuard } from "./patternguard.js";
 
 /** One search hit as the widget draws it; structurally what the host sends. */
@@ -71,7 +71,7 @@ export class SearchWidget {
 
   /** Whether the widget is showing; mirrored into a context key PER EDITOR so Escape can be
    * claimed inside whichever editor has it, only while it matters. */
-  private readonly openKeys: monaco.editor.IContextKey<boolean>[] = [];
+  private readonly openKeys = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IContextKey<boolean>>();
   private isOpen = false;
 
   /** Find-match paint per editor: matches decorate the editor being searched. */
@@ -206,6 +206,7 @@ export class SearchWidget {
    * editor's model now, and the stale paint on the old one goes.
    */
   onActiveEditorChanged(): void {
+    this.cancelPendingModuleWork();
     if (this.isOpen && this.scope() === "module") {
       this.clearAllDecorations();
       this.findInModule(false);
@@ -476,38 +477,40 @@ export class SearchWidget {
     // service shared by every editor on the page and the when-clause is the only scoping there
     // is. Each editor's Escape rule matches only while ITS context says the widget is open.
     const openKey = editor.createContextKey<boolean>("xlideSearchOpen", this.isOpen);
-    this.openKeys.push(openKey);
+    this.openKeys.set(editor, openKey);
 
-    editor.addAction({
-      id: "xlide.search.open",
-      label: "Find",
-      keybindings: [KeyMod.CtrlCmd | KeyCode.KeyF],
-      run: () => this.open({ scope: "module" }),
-    });
-    editor.addAction({
-      id: "xlide.search.replace",
-      label: "Replace",
-      keybindings: [KeyMod.CtrlCmd | KeyCode.KeyH],
-      run: () => this.open({ scope: "module", withReplace: true }),
-    });
-    editor.addAction({
-      id: "xlide.search.project",
-      label: "Search Project",
-      keybindings: [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF],
-      run: () => this.open({ scope: "project" }),
-    });
-    editor.addAction({
-      id: "xlide.search.next",
-      label: "Find Next",
-      keybindings: [KeyCode.F3],
-      run: () => { if (this.ensureOpenForCycle()) { this.next(); } },
-    });
-    editor.addAction({
-      id: "xlide.search.previous",
-      label: "Find Previous",
-      keybindings: [KeyMod.Shift | KeyCode.F3],
-      run: () => { if (this.ensureOpenForCycle()) { this.previous(); } },
-    });
+    const disposables: monaco.IDisposable[] = [
+      editor.addAction({
+        id: "xlide.search.open",
+        label: "Find",
+        keybindings: [KeyMod.CtrlCmd | KeyCode.KeyF],
+        run: () => this.open({ scope: "module" }),
+      }),
+      editor.addAction({
+        id: "xlide.search.replace",
+        label: "Replace",
+        keybindings: [KeyMod.CtrlCmd | KeyCode.KeyH],
+        run: () => this.open({ scope: "module", withReplace: true }),
+      }),
+      editor.addAction({
+        id: "xlide.search.project",
+        label: "Search Project",
+        keybindings: [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF],
+        run: () => this.open({ scope: "project" }),
+      }),
+      editor.addAction({
+        id: "xlide.search.next",
+        label: "Find Next",
+        keybindings: [KeyCode.F3],
+        run: () => { if (this.ensureOpenForCycle()) { this.next(); } },
+      }),
+      editor.addAction({
+        id: "xlide.search.previous",
+        label: "Find Previous",
+        keybindings: [KeyMod.Shift | KeyCode.F3],
+        run: () => { if (this.ensureOpenForCycle()) { this.previous(); } },
+      }),
+    ];
 
     // Escape closes from inside the editor too, but only while the widget shows: the
     // context key keeps the claim from shadowing every other Escape in the editor.
@@ -515,18 +518,34 @@ export class SearchWidget {
 
     // Module-scope matches ride the text: an edit re-finds after a beat, and a model switch
     // re-finds against the new model - but only for the editor the widget is bound to.
-    editor.onDidChangeModelContent(() => {
-      if (editor !== this.editor || this.root.hidden || this.scope() !== "module" || this.findInput.value.length === 0) {
-        return;
-      }
+    disposables.push(
+      editor.onDidChangeModelContent(() => {
+        if (editor !== this.editor || this.root.hidden || this.scope() !== "module" || this.findInput.value.length === 0) {
+          return;
+        }
 
-      window.clearTimeout(this.refindTimer);
-      this.refindTimer = window.setTimeout(() => this.findInModule(true), 150);
-    });
-    editor.onDidChangeModel(() => {
-      if (editor === this.editor && !this.root.hidden && this.scope() === "module") {
-        this.findInModule(false);
+        window.clearTimeout(this.refindTimer);
+        this.refindTimer = window.setTimeout(() => {
+          this.refindTimer = undefined;
+          this.findInModule(true);
+        }, 150);
+      }),
+      editor.onDidChangeModel(() => {
+        if (editor === this.editor && !this.root.hidden && this.scope() === "module") {
+          this.cancelPendingModuleWork();
+          this.findInModule(false);
+        }
+      }),
+    );
+
+    const onDispose = editor.onDidDispose(() => {
+      this.openKeys.delete(editor);
+      this.decorationsBy.get(editor)?.clear();
+      this.decorationsBy.delete(editor);
+      for (const disposable of disposables) {
+        disposable.dispose();
       }
+      onDispose.dispose();
     });
   }
 
@@ -722,7 +741,7 @@ export class SearchWidget {
 
     this.root.hidden = false;
     this.isOpen = true;
-    for (const key of this.openKeys) {
+    for (const key of this.openKeys.values()) {
       key.set(true);
     }
     this.scopeChanged();
@@ -740,10 +759,25 @@ export class SearchWidget {
     chevron?.classList.toggle("codicon-chevron-down", shown);
   }
 
+  private cancelPendingModuleWork(): void {
+    this.afterVerdict = null;
+    window.clearTimeout(this.refindTimer);
+    this.refindTimer = undefined;
+  }
+
+  private flushPendingRefind(): void {
+    if (this.refindTimer !== undefined) {
+      window.clearTimeout(this.refindTimer);
+      this.refindTimer = undefined;
+      this.findInModule(true);
+    }
+  }
+
   close(): void {
+    this.cancelPendingModuleWork();
     this.root.hidden = true;
     this.isOpen = false;
-    for (const key of this.openKeys) {
+    for (const key of this.openKeys.values()) {
       key.set(false);
     }
     this.clearAllDecorations();
@@ -754,12 +788,14 @@ export class SearchWidget {
   }
 
   private queryChanged(): void {
+    this.cancelPendingModuleWork();
     if (this.scope() === "module") {
       this.findInModule(false);
     }
   }
 
   private scopeChanged(): void {
+    this.cancelPendingModuleWork();
     // A result belongs to the scope it was asked in.
     this.scopedResult = null;
 
@@ -1053,12 +1089,18 @@ export class SearchWidget {
   }
 
   private replaceCurrent(): void {
-    if (this.scope() === "module" && this.verdictPending) {
+    if (this.scope() !== "module") {
+      return;
+    }
+
+    this.flushPendingRefind();
+
+    if (this.verdictPending) {
       this.afterVerdict = () => this.replaceCurrent();
       return;
     }
 
-    if (this.scope() !== "module" || this.current < 0 || this.matches.length === 0) {
+    if (this.current < 0 || this.matches.length === 0) {
       return;
     }
 
@@ -1067,11 +1109,16 @@ export class SearchWidget {
       return;
     }
     const start = range.getStartPosition();
-    this.editor.executeEdits("xlide-search", [{ range, text: this.replacementFor(this.matches[this.current]) }]);
+    const replacement = this.replacementFor(this.matches[this.current]);
+    const end = positionAfterReplacement(start.lineNumber, start.column, replacement);
+    const afterEnd = new monaco.Position(end.lineNumber, end.column);
+    this.editor.executeEdits("xlide-search", [{ range, text: replacement }]);
+    window.clearTimeout(this.refindTimer);
+    this.refindTimer = undefined;
     this.vouchForPattern();
     this.findInModule(false);
     if (this.matches.length > 0) {
-      this.current = this.nearestMatch(start);
+      this.current = this.nearestMatch(afterEnd);
       this.step(0);
     }
   }
@@ -1081,6 +1128,8 @@ export class SearchWidget {
       this.runScoped(true);
       return;
     }
+
+    this.flushPendingRefind();
 
     if (this.verdictPending) {
       this.afterVerdict = () => this.replaceAllRun();
@@ -1096,6 +1145,8 @@ export class SearchWidget {
     const count = this.matches.length;
     this.editor.executeEdits("xlide-search",
       this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })));
+    window.clearTimeout(this.refindTimer);
+    this.refindTimer = undefined;
     this.vouchForPattern();
     this.findInModule(false);
     this.counter.textContent = `${count} replaced`;
