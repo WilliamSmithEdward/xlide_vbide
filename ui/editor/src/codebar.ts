@@ -110,8 +110,8 @@ export class CodeBar {
     }
 
     const changed = this.id === null || this.id.module !== id.module || this.id.project !== id.project;
-    this.id = id;
     if (changed) {
+      this.id = id;
       this.clearTimers();
       this.setObjects([]);
       this.scan();
@@ -163,7 +163,14 @@ export class CodeBar {
     }
     const ticket = ++this.objectsTicket;
     const objects = await this.deps.objects(id, this.editor.getModel()?.getValue() ?? "");
-    if (this.disposed || ticket !== this.objectsTicket || objects === null || this.id !== id) {
+    if (
+      this.disposed
+      || ticket !== this.objectsTicket
+      || objects === null
+      || !this.id
+      || this.id.module !== id.module
+      || this.id.project !== id.project
+    ) {
       return;
     }
     this.setObjects(objects);

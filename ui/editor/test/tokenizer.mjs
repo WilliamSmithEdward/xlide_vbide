@@ -27,9 +27,10 @@ const compiled = path.join(scratch, "tokenizer.mjs");
 await build({
   stdin: {
     contents: [
-      `export { buildVbaMonarch } from ${JSON.stringify(path.join(root, "src", "vba.ts"))};`,
+      `export { buildVbaMonarch, updateVbaLanguageFacts } from ${JSON.stringify(path.join(root, "src", "vba.ts"))};`,
       `export { compile } from ${JSON.stringify(path.join(monarch, "monarchCompile.js"))};`,
       `export { MonarchTokenizer } from ${JSON.stringify(path.join(monarch, "monarchLexer.js"))};`,
+      `export { __monarchRegistrations } from "monaco-editor/editor/editor.api.js";`,
     ].join("\n"),
     resolveDir: root,
     sourcefile: "tokenizer-entry.ts",
@@ -51,7 +52,10 @@ await build({
         contents: [
           "const handler = { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() };",
           "function stub() { return new Proxy(function () {}, handler); }",
-          "export const languages = stub(); export const editor = stub(); export const Range = stub();",
+          "export const __monarchRegistrations = [];",
+          "const langStub = stub();",
+          "export const languages = new Proxy(langStub, { get(t, k) { if (k === 'setMonarchTokensProvider') { return (id, def) => { const entry = { id, def, isThenable: !!(def && typeof def.then === 'function'), disposed: false, order: __monarchRegistrations.length }; __monarchRegistrations.push(entry); return { dispose() { entry.disposed = true; entry.disposedAt = __monarchRegistrations.length; } }; }; } return t[k]; } });",
+          "export const editor = stub(); export const Range = stub();",
           "export const KeyCode = stub(); export const KeyMod = stub(); export const Uri = stub();",
         ].join("\n"),
       }));
@@ -59,7 +63,7 @@ await build({
   }],
 });
 
-const { buildVbaMonarch, compile, MonarchTokenizer } = await import(pathToFileURL(compiled).href);
+const { buildVbaMonarch, updateVbaLanguageFacts, compile, MonarchTokenizer, __monarchRegistrations } = await import(pathToFileURL(compiled).href);
 
 const settings = { getValue: () => 20000, onDidChangeConfiguration: () => ({ dispose() {} }) };
 const tokenizer = new MonarchTokenizer(null, null, "vba", compile("vba", buildVbaMonarch([], [])), settings);
@@ -127,6 +131,18 @@ check("an unclosed string literal does not bleed string state onto the next line
     const [, next] = tokenTypes(broken, "End Sub");
     assert.ok(!next.some((type) => type.startsWith("string")), `${broken} -> ${JSON.stringify(next)}`);
   }
+});
+
+check("updateVbaLanguageFacts registers Monarch synchronously and disposes prior handle after replacement", () => {
+  __monarchRegistrations.length = 0;
+  updateVbaLanguageFacts(["Widget"], ["RunWidget"]);
+  updateVbaLanguageFacts(["Widget", "Ledger"], ["RunWidget"]);
+  assert.equal(__monarchRegistrations.length, 2);
+  assert.equal(__monarchRegistrations[0].isThenable, false);
+  assert.equal(__monarchRegistrations[1].isThenable, false);
+  assert.equal(__monarchRegistrations[0].disposed, true);
+  assert.equal(__monarchRegistrations[0].disposedAt, 2);
+  assert.equal(__monarchRegistrations[1].disposed, false);
 });
 
 let failures = 0;

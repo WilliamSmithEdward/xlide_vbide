@@ -318,6 +318,7 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--xl-editor-bg": role.ground,
     "--xl-border": role.edge,
     "--xl-accent": role.button,
+    "--xl-handler-mark": role.procedure,
 
     "--vscode-menu-background": role.widget,
     "--vscode-menu-foreground": role.text,
@@ -380,6 +381,7 @@ export function paletteEditorColours(palette: Palette): {
     inherit: true,
     rules: [
       { token: "comment", foreground: bare(role.comment), fontStyle: "italic" },
+      { token: "comment.annotation", foreground: bare(role.type), fontStyle: "italic" },
       { token: "keyword", foreground: bare(role.keyword) },
       { token: "keyword.option", foreground: bare(role.string) },
       { token: "keyword.continuation", foreground: bare(role.quiet) },

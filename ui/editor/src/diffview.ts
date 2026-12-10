@@ -28,7 +28,7 @@ export interface SyncDiffLine {
  * being copied: `sync` gives `sync-diff-row`, `sync-gutter`, `sync-code`, `sync-gap`.
  */
 export function drawDiffRows(into: HTMLElement, lines: readonly SyncDiffLine[], prefix = "sync"): void {
-  into.replaceChildren();
+  const fragment = document.createDocumentFragment();
 
   for (const line of lines) {
     const row = document.createElement("div");
@@ -42,7 +42,7 @@ export function drawDiffRows(into: HTMLElement, lines: readonly SyncDiffLine[], 
       span.className = `${prefix}-gap`;
       span.textContent = line.left;
       row.appendChild(span);
-      into.appendChild(row);
+      fragment.appendChild(row);
       continue;
     }
 
@@ -66,6 +66,8 @@ export function drawDiffRows(into: HTMLElement, lines: readonly SyncDiffLine[], 
     rightText.textContent = line.right;
 
     row.append(leftNumber, leftText, rightNumber, rightText);
-    into.appendChild(row);
+    fragment.appendChild(row);
   }
+
+  into.replaceChildren(fragment);
 }

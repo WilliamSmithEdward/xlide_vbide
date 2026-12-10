@@ -287,9 +287,10 @@ class TypingAutomation {
       return;
     }
 
-    if (this.bridge.isApplyingHostEdit) {
-      // The host rewrote text under us, so the line numbers in the touch map may no longer
-      // name the lines they did. Forgetting them beats recasing the wrong line.
+    if (this.bridge.isApplyingHostEdit || event.isUndoing || event.isRedoing || event.isFlush) {
+      // The host rewrote text under us, or Monaco is replaying undo/redo/flush: do not fire
+      // Smart Enter, recase, or loop-sync on top of it (which would corrupt undone text and
+      // destroy the redo stack), and forget stale line touches.
       this.forgetModel(model);
       return;
     }

@@ -126,7 +126,7 @@ export class ScopeSelect {
       }
 
       this.files.replaceChildren(...options);
-      this.files.value = keep ? chosen : SCOPE_ALL_FILES;
+      this.files.value = files.length < 2 ? SCOPE_ALL_FILES : (keep ? chosen : SCOPE_ALL_FILES);
 
       // One file is not a choice; the module select speaks for the whole session on its own.
       this.files.hidden = files.length < 2;

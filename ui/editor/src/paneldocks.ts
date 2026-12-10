@@ -128,7 +128,7 @@ export class PanelDocks {
   private readonly handlers: PanelDockHandlers;
 
   /** Rendered strip/body hosts per group, rebuilt with the layout, indexed by side+path. */
-  private groupHosts: { side: DockSide; path: number[]; group: Group; strip: HTMLElement; body: HTMLElement }[] = [];
+  private groupHosts: { side: DockSide; path: number[]; group: Group; head: HTMLElement; strip: HTMLElement; body: HTMLElement; scroller: EdgeScroll }[] = [];
 
   /** Each group's tab strip edges, replaced on every render with the strips they sit beside. */
   private tabScrollers: EdgeScroll[] = [];
@@ -225,8 +225,13 @@ export class PanelDocks {
       return;
     }
 
-    found.group.active = name;
-    this.render();
+    const host = this.groupHosts.find((one) => one.group === found.group);
+    if (host) {
+      this.activateTabInPlace(host, name);
+    } else {
+      found.group.active = name;
+      this.render();
+    }
     this.seats.get(name)?.onShown?.();
   }
 
@@ -525,45 +530,98 @@ export class PanelDocks {
 
     head.appendChild(strip);
     // Edges at each end once the tabs outgrow the group, the way the editor's own tab strip has.
-    this.tabScrollers.push(installEdgeScroll(strip, "tab-edge"));
+    const scroller = installEdgeScroll(strip, "tab-edge");
+    this.tabScrollers.push(scroller);
 
     // The close box acts on the SHOWN pane, at the group's top right, the way every docked
     // pane closes. A permanent pane has none: the explorer is the only route back to a
     // module, so it may not be closed at all.
-    const shown = this.seats.get(group.active);
-    if (shown && !shown.permanent) {
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "dock-close codicon codicon-close";
-      close.title = `Close ${shown.title}`;
-      close.setAttribute("aria-label", `Close ${shown.title}`);
-      close.addEventListener("click", () => this.close(shown.name));
-      head.appendChild(close);
-    }
+    this.syncGroupCloseButton(head, group);
 
     root.append(head, body);
-    this.installStrip(side, group, path, strip, body);
-    this.groupHosts.push({ side, path, group, strip, body });
+    const host = { side, path, group, head, strip, body, scroller };
+    this.installStrip(host);
+    this.groupHosts.push(host);
     return root;
+  }
+
+  private syncGroupCloseButton(head: HTMLElement, group: Group): void {
+    const existing = head.querySelector<HTMLButtonElement>(".dock-close");
+    const shown = this.seats.get(group.active);
+    if (!shown || shown.permanent) {
+      existing?.remove();
+      return;
+    }
+
+    const close = existing ?? document.createElement("button");
+    if (!existing) {
+      close.type = "button";
+      close.className = "dock-close codicon codicon-close";
+      head.appendChild(close);
+    }
+    close.title = `Close ${shown.title}`;
+    close.setAttribute("aria-label", `Close ${shown.title}`);
+    close.onclick = () => this.close(shown.name);
+  }
+
+  private activateTabInPlace(host: { group: Group; head: HTMLElement; strip: HTMLElement; scroller: EdgeScroll }, name: string): void {
+    const { group, head, strip, scroller } = host;
+    if (group.active === name) {
+      return;
+    }
+
+    group.active = name;
+    for (const tabName of group.tabs) {
+      const seat = this.seats.get(tabName);
+      if (!seat) {
+        continue;
+      }
+      const isActive = tabName === name;
+      seat.tab.classList.toggle("active", isActive);
+      seat.tab.setAttribute("aria-selected", String(isActive));
+      for (const element of seat.bodies) {
+        element.hidden = !isActive;
+      }
+    }
+
+    this.syncGroupCloseButton(head, group);
+
+    for (let pass = 0; pass < 2; pass++) {
+      scroller.update();
+      const activeTab = strip.querySelector<HTMLElement>(".panel-tab.active");
+      if (activeTab) {
+        const start = activeTab.offsetLeft;
+        const end = start + activeTab.offsetWidth;
+        if (start < strip.scrollLeft) {
+          strip.scrollLeft = start;
+        } else if (end > strip.scrollLeft + strip.clientWidth) {
+          strip.scrollLeft = end - strip.clientWidth;
+        }
+      }
+    }
+    scroller.update();
+
+    this.handlers.layoutChanged();
+    this.emitVisibility();
+    this.persist();
   }
 
   /* ------------------------------------------------------------------ interaction */
 
-  private installStrip(side: DockSide, group: Group, path: number[], strip: HTMLElement, body: HTMLElement): void {
+  private installStrip(host: { side: DockSide; path: number[]; group: Group; head: HTMLElement; strip: HTMLElement; body: HTMLElement; scroller: EdgeScroll }): void {
+    const { group, strip } = host;
     strip.addEventListener("click", (event) => {
       const tab = (event.target as HTMLElement).closest(".panel-tab") as HTMLElement | null;
       const name = tab?.dataset.panel;
-      if (!name || this.dragArmed) {
+      if (!name || this.dragArmed || group.active === name) {
         return;
       }
 
-      group.active = name;
-      this.render();
+      this.activateTabInPlace(host, name);
       this.seats.get(name)?.onShown?.();
     });
 
     strip.addEventListener("pointerdown", (event) => this.armDrag(event, group));
-    void side; void path; void body;
   }
 
   /**
@@ -582,14 +640,24 @@ export class PanelDocks {
       return;
     }
 
+    const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
     let moved = false;
     let target: DropTarget | null = null;
+    let ended = false;
 
     const compass = new DragCompass();
 
     const move = (during: PointerEvent): void => {
+      if (ended || during.pointerId !== pointerId) {
+        return;
+      }
+      if ((during.buttons & 1) === 0) {
+        target = null;
+        end(new PointerEvent("pointercancel", { pointerId }));
+        return;
+      }
       if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
         return;
       }
@@ -600,10 +668,11 @@ export class PanelDocks {
         tab.classList.add("dragging");
         compass.begin(() => {
           target = null;
-          end(new PointerEvent("pointercancel"));
+          end(new PointerEvent("pointercancel", { pointerId }));
         });
         try {
           tab.setPointerCapture(during.pointerId);
+          tab.addEventListener("lostpointercapture", end);
         } catch {
           // A pointer already gone cannot be captured; the window listeners still finish.
         }
@@ -714,11 +783,26 @@ export class PanelDocks {
       compass.clear();
     };
 
-    const end = (ended: Event): void => {
+    const end = (finish: Event): void => {
+      if (ended) {
+        return;
+      }
+      if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
+        return;
+      }
+      ended = true;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       window.removeEventListener("blur", end);
+      tab.removeEventListener("lostpointercapture", end);
+      if (tab.hasPointerCapture(pointerId)) {
+        try {
+          tab.releasePointerCapture(pointerId);
+        } catch {
+          // Already released.
+        }
+      }
       tab.classList.remove("dragging");
       compass.end();
 
@@ -730,7 +814,7 @@ export class PanelDocks {
         this.dragArmed = false;
       }, 0);
 
-      if (ended.type === "pointercancel" || ended.type === "blur" || !target) {
+      if (finish.type === "pointercancel" || finish.type === "lostpointercapture" || finish.type === "blur" || !target) {
         // The drag moved the tab into each strip it crossed, to show where it would land. With
         // no landing the strips are drawn again from the layout, or the tab stays in a strip
         // whose group does not hold it and a click on it blanks that group.

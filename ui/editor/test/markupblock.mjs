@@ -13,7 +13,12 @@ const built = await build({
   platform: "node",
 });
 const encoded = Buffer.from(built.outputFiles[0].text, "utf8").toString("base64");
-const { findElementEndLine } = await import(`data:text/javascript;base64,${encoded}`);
+const {
+  findControlHeaderLine,
+  findElementEndLine,
+  findTagClose,
+  scanTagAttributes,
+} = await import(`data:text/javascript;base64,${encoded}`);
 
 let passed = 0;
 let failed = 0;
@@ -97,6 +102,56 @@ check("unclosed container returns -1", () => {
     '</Form>',
   ];
   assert.equal(findElementEndLine(lines, 1), -1);
+});
+
+check("same-line sibling tag does not swallow following element", () => {
+  const lines = [
+    '<Form Name="F">',
+    '    <Label Name="L1" /><Label Name="L2">',
+    '    </Label>',
+    '</Form>',
+  ];
+  assert.equal(findElementEndLine(lines, 1), 1);
+});
+
+check("trailing multi-line comment after closing tag does not extend element end", () => {
+  const lines = [
+    '<Form Name="F">',
+    '    <Frame Name="A"><Label Name="L1" /></Frame> <!-- multi-line',
+    '    comment -->',
+    '</Form>',
+  ];
+  assert.equal(findElementEndLine(lines, 1), 1);
+});
+
+check("findTagClose and scanTagAttributes preserve VBA doubled quotes and embedded attributes", () => {
+  const line = '    <Label Name="L1" Caption="Say ""Hi"" Left=""10"" > all" Left="20" Top="30" /> <!-- note -->';
+  const open = line.indexOf("<");
+  const end = findTagClose(line, open);
+  assert.equal(line.slice(end + 1), " <!-- note -->");
+  const inner = line.slice(open, end - 1);
+  const attrs = scanTagAttributes(inner);
+  assert.deepEqual(
+    attrs.map((a) => [a.name, a.value]),
+    [
+      ["Name", "L1"],
+      ["Caption", 'Say "Hi" Left="10" > all'],
+      ["Left", "20"],
+      ["Top", "30"],
+    ],
+  );
+});
+
+check("findControlHeaderLine skips comments, honors quoted '>' and matches case-insensitively", () => {
+  const lines = [
+    '<Form Name="F">',
+    '    <!-- <Label Name="OkButton" /> -->',
+    '    <!-- multi-line',
+    '    <Label Name="OkButton" /> -->',
+    '    <CommandButton Caption="A > B" name="okbutton" Left="10" Top="10" />',
+    '</Form>',
+  ];
+  assert.equal(findControlHeaderLine(lines, "OkButton"), 5);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

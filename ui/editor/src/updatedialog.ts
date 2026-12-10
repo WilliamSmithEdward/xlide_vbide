@@ -181,7 +181,7 @@ export function openUpdateDialog(options: { check?: boolean } = {}, closed?: () 
 
   card.append(head, body, buttons);
 
-  redraw = (): void => draw(title, body, buttons, dismiss);
+  redraw = (): void => draw(title, body, buttons, close, dismiss);
 
   if (options.check) {
     askFor("check");
@@ -234,7 +234,13 @@ function downloadLine(): string {
   return `Downloading xlide-setup.exe: ${megabytes(state.received)} of ${megabytes(state.size)} MB.`;
 }
 
-function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismiss: () => void): void {
+function draw(
+  title: HTMLElement,
+  body: HTMLElement,
+  buttons: HTMLElement,
+  close: HTMLElement,
+  dismiss: () => void,
+): void {
   // A DOWNLOAD'S PROGRESS MOVES THE BAR, NOT THE CARD. The host says how far it has got up
   // to five times a second, and rebuilding everything for each one made Cancel a new button
   // every 200ms: focus on it fell off, and a click whose press and release straddled a
@@ -248,6 +254,7 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
     return;
   }
 
+  const focusWasInButtons = document.activeElement !== null && buttons.contains(document.activeElement);
   body.replaceChildren();
   buttons.replaceChildren();
 
@@ -396,5 +403,9 @@ function draw(title: HTMLElement, body: HTMLElement, buttons: HTMLElement, dismi
       button("Check now", "check", true);
       button("Close", "close");
       break;
+  }
+
+  if (focusWasInButtons || state.phase === "ready" || state.phase === "available") {
+    (buttons.querySelector<HTMLElement>("button.primary, button") ?? close).focus();
   }
 }

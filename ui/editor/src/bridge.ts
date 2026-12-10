@@ -1043,6 +1043,9 @@ export class EditorBridge {
    * page's own choice in answer to the latest tab list, which the host drops once that list is
    * out of date. */
   activateModule(moduleName: string, project?: string, face?: string, fallback = false): void {
+    if (this.stubReveal && this.stubReveal.module.toLowerCase() !== moduleName.toLowerCase()) {
+      this.stubReveal = null;
+    }
     this.transport.post({
       type: "activateModule",
       moduleName,
@@ -1277,10 +1280,10 @@ export class EditorBridge {
    * real line - the bridge routes it through navigate, which fronts the CODE face and focuses
    * the Sub. Set by the designer's eventStub dep; consumed by the first setCaret after it.
    */
-  private stubReveal: { module: string; project: string | null } | null = null;
+  private stubReveal: { module: string; project: string | null; expiresAt: number } | null = null;
 
   expectStubReveal(module: string, project: string | null): void {
-    this.stubReveal = { module, project };
+    this.stubReveal = { module, project, expiresAt: Date.now() + 8000 };
   }
 
   /**
@@ -1809,7 +1812,8 @@ export class EditorBridge {
    */
   private renameLanded(answer: HostRenameAnswer, project: string | null): HostRenameAnswer {
     if (answer.refused || answer.modules.length === 0) {
-      this.renameUndoable = null;
+      // Preserve an existing undoable multi-module rename when a later attempt is refused,
+      // matching the host's _undoableRename lifecycle.
       return answer;
     }
 
@@ -2309,6 +2313,8 @@ export class EditorBridge {
         this.noteHostSeq(message.moduleName, message.project ?? null, message.seq);
         return;
       case "notice":
+        // A refusal notice from OnDesignerEventStub means no setCaret will follow.
+        this.stubReveal = null;
         this.shell?.notify(message.text, message.sticky === true);
         return;
       case "editorCommand":
@@ -2426,8 +2432,12 @@ export class EditorBridge {
         if (this.stubReveal) {
           const reveal = this.stubReveal;
           this.stubReveal = null;
-          this.navigate(reveal.module, message.line, message.column, true, reveal.project ?? undefined);
-          return;
+          const matchesTarget = message.module === undefined
+            || message.module.toLowerCase() === reveal.module.toLowerCase();
+          if (Date.now() <= reveal.expiresAt && matchesTarget) {
+            this.navigate(reveal.module, message.line, message.column, true, reveal.project ?? undefined);
+            return;
+          }
         }
 
         // NAMED WITH ITS MODULE, the caret waits for that module to be the one showing: the

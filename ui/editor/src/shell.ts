@@ -25,6 +25,30 @@ import {
 
 export type FindingSeverity = "error" | "warning" | "info" | "hint";
 
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+
+function findingsEqual(left: readonly ShellFinding[], right: readonly ShellFinding[]): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i]!;
+    const b = right[i]!;
+    if (
+      a.severity !== b.severity
+      || (a.project ?? "") !== (b.project ?? "")
+      || a.module !== b.module
+      || a.line !== b.line
+      || a.column !== b.column
+      || (a.code ?? "") !== (b.code ?? "")
+      || a.message !== b.message
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export interface ShellFinding {
   module: string;
   code?: string;
@@ -295,8 +319,10 @@ export class Shell {
   /** Bumped every time the HOST republishes the panel. See setProperties. */
   private propertiesRound = 0;
 
-  /** A republish that arrived while the colour picker was open; painted when it closes. */
+  /** A republish that arrived while a colour picker, options list, or input was active. */
   private propertiesDeferred = false;
+  private lastCommittedProperty: { component: string; name: string; value: string } | null = null;
+  private findingsRevision = 0;
 
   constructor(root: HTMLElement, handlers: ShellHandlers) {
     this.handlers = handlers;
@@ -351,19 +377,20 @@ export class Shell {
       closeColourPicker();
       closeOptionLists();
     }, { passive: true });
+    this.propertiesList.addEventListener("focusout", (event) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && this.propertiesList.contains(next)) {
+        return;
+      }
+      queueMicrotask(() => this.flushDeferredProperties());
+    });
     window.addEventListener("blur", closeOptionLists);
     window.addEventListener("resize", closeOptionLists);
 
     // The republish a colour picker held back paints the moment the picker closes - by a
     // pick, an Escape, a click outside, or the scroll underneath - so the panel never shows
     // rows the host has since replaced.
-    onColourPickerClosed(() => {
-      if (this.propertiesDeferred) {
-        this.propertiesDeferred = false;
-        this.propertiesKey = JSON.stringify([this.propertiesComponent, this.propertiesKind, this.properties]);
-        this.paintProperties(this.propertiesComponent);
-      }
-    });
+    onColourPickerClosed(() => this.flushDeferredProperties());
     this.propertiesObject = root.querySelector("#properties-object") as HTMLElement;
 
     this.toolbarRoot = root.querySelector("#toolbar") as HTMLElement;
@@ -445,7 +472,7 @@ export class Shell {
         root.querySelector("#properties-object") as HTMLElement,
         this.propertiesList,
       ]),
-      seat("problems", "Problems", [this.problemsFilters, this.problemsBody]),
+      seat("problems", "Problems", [this.problemsFilters, this.problemsBody], () => this.renderPanel()),
       seat("immediate", "Immediate", [this.immediateBody], () => {
         this.immediateInput.focus();
         this.immediateLog.scrollTop = this.immediateLog.scrollHeight;
@@ -784,13 +811,84 @@ export class Shell {
       return;
     }
 
+    const sameComponent = component !== "" && component === this.propertiesPaintedComponent;
+    const activeInput = document.activeElement instanceof HTMLInputElement
+      && this.propertiesList.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    const optionsOpen = this.propertiesList.querySelector(".prop-options:not([hidden])") !== null;
+    if (sameComponent && this.pendingRename !== component && (activeInput || optionsOpen)) {
+      this.propertiesDeferred = true;
+      this.syncPropertiesInPlace(activeInput);
+      return;
+    }
+
     const nextKey = JSON.stringify([component, kind, properties]);
     if (nextKey === this.propertiesKey && this.pendingRename !== component) {
       return;
     }
 
+    this.propertiesDeferred = false;
     this.propertiesKey = nextKey;
     this.paintProperties(component);
+  }
+
+  private flushDeferredProperties(): void {
+    if (!this.propertiesDeferred || colourPickerState() !== null) {
+      return;
+    }
+    if (
+      (document.activeElement instanceof HTMLInputElement && this.propertiesList.contains(document.activeElement))
+      || this.propertiesList.querySelector(".prop-options:not([hidden])") !== null
+    ) {
+      return;
+    }
+    this.propertiesDeferred = false;
+    this.propertiesKey = JSON.stringify([this.propertiesComponent, this.propertiesKind, this.properties]);
+    this.paintProperties(this.propertiesComponent);
+  }
+
+  /** Updates non-focused property rows in place so a host echo never destroys the next focused input. */
+  private syncPropertiesInPlace(activeInput: HTMLInputElement | null): void {
+    const byName = new Map<string, ShellProperty>();
+    for (const prop of this.properties) {
+      byName.set(prop.name, prop);
+    }
+    for (const row of this.propertiesList.querySelectorAll<HTMLElement>(".prop-row[data-property]")) {
+      const propName = row.dataset.property;
+      if (!propName) {
+        continue;
+      }
+      const latest = byName.get(propName);
+      if (!latest) {
+        continue;
+      }
+      const input = row.querySelector<HTMLInputElement>("input.prop-value");
+      if (input) {
+        if (input === activeInput) {
+          // Only revert the focused input if the user has not typed past what was just committed.
+          if (
+            this.lastCommittedProperty
+            && this.lastCommittedProperty.component === this.propertiesComponent
+            && this.lastCommittedProperty.name === propName
+            && input.value === this.lastCommittedProperty.value
+            && latest.value !== input.value
+          ) {
+            input.value = latest.value;
+          }
+          continue;
+        }
+        if (input.value !== latest.value) {
+          input.value = latest.value;
+        }
+      } else {
+        const readonly = row.querySelector<HTMLElement>(".prop-value.readonly");
+        if (readonly && readonly.textContent !== latest.value) {
+          readonly.textContent = latest.value;
+          readonly.title = latest.value;
+        }
+      }
+    }
   }
 
   /** Brings the Properties pane forward wherever it is docked, and puts focus in it. */
@@ -1275,6 +1373,11 @@ export class Shell {
     // propertiesKey so when the host refuses or normalizes the edit back to its previous value,
     // the next setProperties echo still repaints the real value instead of skipping DOM updates.
     property.value = input.value;
+    this.lastCommittedProperty = {
+      component: this.propertiesComponent,
+      name: property.name,
+      value: input.value,
+    };
     this.propertiesKey = "";
     this.handlers.editProperty(this.propertiesComponent, property.name, input.value);
   }
@@ -1882,7 +1985,11 @@ export class Shell {
 
   /** Replaces the panel's contents. */
   setFindings(findings: ShellFinding[]): void {
+    if (findingsEqual(this.findings, findings)) {
+      return;
+    }
     this.findings = findings;
+    this.findingsRevision += 1;
     this.renderPanel();
   }
 
@@ -2149,27 +2256,19 @@ export class Shell {
       ? problemCountKey(this.activeModuleProject, this.activeModuleName)
       : null;
     this.problemsScope.setEntries(
-      [...scopes.values()].sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name)),
+      [...scopes.values()].sort((a, b) => NAME_COLLATOR.compare(a.file, b.file) || NAME_COLLATOR.compare(a.name, b.name)),
       activeKey && this.activeModuleName
         ? { key: activeKey, name: this.activeModuleName, file: this.activeModuleProject ?? "" }
         : null,
-      [...fileCounts.values()].sort((a, b) => a.name.localeCompare(b.name)));
+      [...fileCounts.values()].sort((a, b) => NAME_COLLATOR.compare(a.name, b.name)));
 
-    // This rebuilds the whole list with replaceChildren, and its callers fire it far more often
-    // than the set changes: the active-line hold republishes on every line the caret enters or
-    // leaves while typing, and most of those publishes carry the same findings. A rebuild that
-    // changes nothing visible still destroys the row the developer had focused or was reaching
-    // to click - so, like setProblemCounts one hop below, it returns on an unchanged key. The
-    // key carries everything the render reads: every field of every finding, in order and in
-    // raw casing since the rows display them raw, the severity filters, since a toggle must
-    // still redraw, and the scope, whose Current Module reading moves with the active tab.
-    // Skipping setProblemCounts on the way out is safe because equal findings yield equal
-    // counts, which its own guard would have swallowed.
+    const hidden = this.panelList.hidden;
     const key = JSON.stringify([
+      this.findingsRevision,
       this.severityFilters,
       this.problemsScope.stateKey(),
       this.problemsScope.scopeKind() === "current" ? (activeKey ?? "") : "",
-      this.findings.map((f) => [f.severity, f.project ?? "", f.module, f.line, f.column, f.code ?? "", f.message]),
+      hidden,
     ]);
     if (key === this.lastPanelKey) {
       return;
@@ -2197,23 +2296,28 @@ export class Shell {
       }
     }
 
+    const visible = inScope.filter((finding) => this.severityFilters[severityGroup(finding.severity)]);
+
+    // THE TAB WEARS THE NUMBER the list is showing: what the scope admits and the toggles let
+    // through, summed - so a pane folded away still says how much is waiting in it, and the
+    // number agrees with the rows a click would reveal (the owner, 2026-09-05).
+    this.setProblemsTabBadge(visible.length);
+
+    if (hidden) {
+      this.publishProblemCounts();
+      return;
+    }
+
     const scrollTop = this.panelList.scrollTop;
 
     // Worst first, then by where they are, so the order does not depend on which module the
     // engine happened to analyse first. Severities the developer pressed out stay out of the
     // list; every other surface - badges, squiggles, tree - keeps the full picture.
-    const sorted = [...inScope]
-      .filter((finding) => this.severityFilters[severityGroup(finding.severity)])
-      .sort((a, b) =>
-        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
-        || a.module.localeCompare(b.module)
-        || a.line - b.line
-        || a.column - b.column);
-
-    // THE TAB WEARS THE NUMBER the list is showing: what the scope admits and the toggles let
-    // through, summed - so a pane folded away still says how much is waiting in it, and the
-    // number agrees with the rows a click would reveal (the owner, 2026-09-05).
-    this.setProblemsTabBadge(sorted.length);
+    const sorted = visible.sort((a, b) =>
+      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
+      || NAME_COLLATOR.compare(a.module, b.module)
+      || a.line - b.line
+      || a.column - b.column);
 
     if (sorted.length === 0) {
       this.panelList.replaceChildren(this.emptyPanel(inScope.length));

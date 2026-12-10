@@ -748,6 +748,7 @@ function boot(): void {
     showReferences: (model, position) => void showReferencesAt(bridge, model, position, documents.idOf(model)),
   });
   onSettingsApplied((next) => {
+    editorOptions.codeLens = next.codeLens;
     for (const editor of workspace.editors()) {
       editor.updateOptions({ codeLens: next.codeLens });
     }
@@ -1861,6 +1862,9 @@ function boot(): void {
       const items = immediate
         ? await bridge.requestImmediateCompletions(model.getValue(), model.getOffsetAt(position))
         : await bridge.requestCompletions(model.getOffsetAt(position));
+      if (model.isDisposed()) {
+        return { suggestions: [] };
+      }
       const word = model.getWordUntilPosition(position);
       const range = new monaco.Range(
         position.lineNumber,
@@ -1893,7 +1897,7 @@ function boot(): void {
         // Quick info on the entry line, from the scope the line will run in (#97). The span is
         // the host's, mapped back into the line.
         const hover = await bridge.requestImmediateHover(model.getValue(), model.getOffsetAt(position));
-        if (!hover) {
+        if (!hover || model.isDisposed()) {
           return null;
         }
         const start = model.getPositionAt(hover.start);
@@ -1922,6 +1926,9 @@ function boot(): void {
       const live = word ? bridge.localValue(model, word.word) : null;
 
       const hover = await bridge.requestHover(model.getOffsetAt(position));
+      if (model.isDisposed()) {
+        return null;
+      }
 
       if (!hover) {
         return live && word
@@ -2498,7 +2505,7 @@ function boot(): void {
       // "the ol|d on|e", the fragments in the colour of a type.
       const askedAt = model.getVersionId();
       const tokens = await bridge.requestSemanticTokens(model);
-      if (!tokens) {
+      if (!tokens || model.isDisposed()) {
         // Null keeps what is already painted. Returning an empty set would strip the colouring
         // from a module whose analysis merely took too long.
         return null;

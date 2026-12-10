@@ -394,6 +394,9 @@ export class ScmPane {
   private commits: ScmCommit[] = [];
   private showing: Showing | null = null;
   private busy = false;
+  private inFlightRun: Promise<Record<string, unknown> | null> | null = null;
+  private renderedDiffKey = "";
+  private renderedDiffRows: SyncDiffLine[] | null = null;
 
   /**
    * The comparison on screen, kept so a redraw after a read does not take it away: every read
@@ -634,6 +637,8 @@ export class ScmPane {
     this.remoteEditing = false;
     this.showing = null;
     this.shownRows = null;
+    this.renderedDiffKey = "";
+    this.renderedDiffRows = null;
     this.state = null;
     this.commits = [];
     this.unticked.clear();
@@ -651,11 +656,22 @@ export class ScmPane {
    * One round trip: the status, or an action whose reply embeds the status. Then, when there
    * is a repository, the history. Busy-gated, so two presses are one ask.
    */
-  private async run(args: Record<string, string> = {}, body = ""): Promise<Record<string, unknown> | null> {
+  private run(args: Record<string, string> = {}, body = ""): Promise<Record<string, unknown> | null> {
     if (this.busy) {
-      return null;
+      return Promise.resolve(null);
     }
 
+    const task = this.runCore(args, body);
+    this.inFlightRun = task;
+    void task.finally(() => {
+      if (this.inFlightRun === task) {
+        this.inFlightRun = null;
+      }
+    });
+    return task;
+  }
+
+  private async runCore(args: Record<string, string> = {}, body = ""): Promise<Record<string, unknown> | null> {
     this.busy = true;
     this.asked = true;
     this.enable();
@@ -1580,7 +1596,19 @@ export class ScmPane {
 
     const seq = ++this.diffSeq;
     const askedProject = this.file.value;
-    const answer = await this.ask(this.withProject({ action: "diff", module }));
+    let answer: Record<string, unknown>;
+    try {
+      answer = await this.ask(this.withProject({ action: "diff", module }));
+    } catch (failed) {
+      if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "row" || this.showing.module !== module) {
+        return;
+      }
+      this.drawDiff(
+        [],
+        `${module} against ${this.state?.branch || "HEAD"}`,
+        failed instanceof Error ? failed.message : String(failed));
+      return;
+    }
     if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "row" || this.showing.module !== module) {
       return;
     }
@@ -1605,7 +1633,19 @@ export class ScmPane {
 
     const seq = ++this.diffSeq;
     const askedProject = this.file.value;
-    const answer = await this.ask(this.withProject({ action: "show", module, ref: hash }));
+    let answer: Record<string, unknown>;
+    try {
+      answer = await this.ask(this.withProject({ action: "show", module, ref: hash }));
+    } catch (failed) {
+      if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
+        return;
+      }
+      this.drawDiff(
+        [],
+        `${module} @ ${short} against the live module`,
+        failed instanceof Error ? failed.message : String(failed));
+      return;
+    }
     if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.kind !== "file" || this.showing.short !== short || this.showing.module !== module) {
       return;
     }
@@ -1625,26 +1665,48 @@ export class ScmPane {
       detail = this.shownDetail;
     }
 
-    this.diff.replaceChildren();
+    const showingKey = this.showing
+      ? (this.showing.kind === "file"
+        ? `file:${this.showing.hash}:${this.showing.module}`
+        : `row:${this.showing.module}`)
+      : "";
 
     if (rows === undefined) {
-      const hint = document.createElement("div");
-      hint.className = "scm-empty";
       const state = this.state;
-      hint.textContent = !state || state.state !== "ready"
+      const hintText = !state || state.state !== "ready"
         ? ""
         : this.showing
           ? "Comparing..."
           : state.rows.length > 0 || this.commits.length > 0
             ? "Pick a change to compare it with the branch head, or a commit's file to compare it with the live module."
             : "";
+      const emptyKey = `empty:${hintText}`;
+      if (this.renderedDiffRows === null && this.renderedDiffKey === emptyKey && this.diff.children.length > 0) {
+        return;
+      }
+      this.renderedDiffRows = null;
+      this.renderedDiffKey = emptyKey;
+      this.diff.replaceChildren();
+      const hint = document.createElement("div");
+      hint.className = "scm-empty";
+      hint.textContent = hintText;
       this.diff.appendChild(hint);
       return;
     }
 
+    const nextTitle = title ?? "";
+    const nextDetail = detail ?? "";
+    const diffKey = `rows:${showingKey}:${nextTitle}:${nextDetail}`;
+    if (this.renderedDiffRows === rows && this.renderedDiffKey === diffKey && this.diff.children.length > 0) {
+      return;
+    }
+
+    this.renderedDiffRows = rows;
+    this.renderedDiffKey = diffKey;
     this.shownRows = rows;
-    this.shownTitle = title ?? "";
-    this.shownDetail = detail ?? "";
+    this.shownTitle = nextTitle;
+    this.shownDetail = nextDetail;
+    this.diff.replaceChildren();
 
     const head = document.createElement("div");
     head.className = "scm-diff-head";
@@ -1865,11 +1927,12 @@ export class ScmPane {
     go.id = "scm-restore-confirm";
     go.className = "modal-button primary";
     go.textContent = "Restore";
+    const askedProject = this.file.value;
     go.addEventListener("click", () => {
       go.disabled = true;
       cancel.disabled = true;
       go.textContent = "Restoring...";
-      void this.runRestore(showing, card, dismiss);
+      void this.runRestore(showing, askedProject, card, dismiss);
     });
 
     buttons.append(go, cancel);
@@ -1878,17 +1941,31 @@ export class ScmPane {
   }
 
   private async runRestore(
-    showing: Showing & { kind: "file" }, card: HTMLElement, dismiss: () => void): Promise<void> {
+    showing: Showing & { kind: "file" }, askedProject: string, card: HTMLElement, dismiss: () => void): Promise<void> {
+    while (this.busy && this.inFlightRun) {
+      await this.inFlightRun;
+    }
+
+    this.busy = true;
+    this.enable();
     let outcome: Record<string, unknown>;
     try {
-      outcome = await this.ask(this.withProject({ action: "restore", module: showing.module, ref: showing.hash }));
+      const args: Record<string, string> = { action: "restore", module: showing.module, ref: showing.hash };
+      outcome = await this.ask(askedProject ? { project: askedProject, ...args } : args);
     } catch (failed) {
       outcome = { error: failed instanceof Error ? failed.message : String(failed) };
+    } finally {
+      this.busy = false;
+      this.enable();
     }
 
     // The rows are stale the moment the restore lands, so they are re-read before the outcome
     // is shown and the card sits over a list that already agrees with it.
     await this.run();
+
+    if (!card.isConnected) {
+      return;
+    }
 
     card.replaceChildren();
 

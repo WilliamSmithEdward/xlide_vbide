@@ -73,6 +73,7 @@ body {
        edge is the input's, 3.5:1 on white, because here too the edge is the control. */
     --xl-editor-bg: #ffffff;
     --xl-border: #858590;
+    --xl-handler-mark: #795e26;
     --xl-accent: #005fb8;
     --xl-badge-bg: #b3121a;
 
@@ -6339,7 +6340,7 @@ body.objbrowser-page #objbrowser-card {
      win. Measured: without it the annotation came out rgb(212,212,212), the default foreground,
      rather than the yellow. This is a decoration on text the tokenizer never saw, so overriding
      its colour is the correct relationship rather than a fight with it. */
-  color: #dcdcaa !important;
+  color: var(--xl-handler-mark, #dcdcaa) !important;
   cursor: pointer;
   /* The gap between the tag and the annotation is a MARGIN rather than leading spaces in the
      text, so the hover underline draws under the name and not under the run-up to it.
@@ -6471,6 +6472,7 @@ body.objbrowser-page #objbrowser-card {
 
 .changes-label {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6479,6 +6481,8 @@ body.objbrowser-page #objbrowser-card {
 .changes-when {
   opacity: 0.6;
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .changes-entry {
@@ -6509,6 +6513,7 @@ body.objbrowser-page #objbrowser-card {
 
 .changes-module {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6519,6 +6524,8 @@ body.objbrowser-page #objbrowser-card {
 .changes-kind {
   opacity: 0.75;
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .changes-counts {
@@ -7824,6 +7831,7 @@ body.objbrowser-page #objbrowser-card {
 
 .scm-diff-title {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7842,6 +7850,8 @@ body.objbrowser-page #objbrowser-card {
   font: inherit;
   font-size: 11px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .scm-diff-head button:hover:not(:disabled) {
@@ -7870,6 +7880,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .scm-entry {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -7919,6 +7930,7 @@ body.objbrowser-page #objbrowser-card {
 
 .scm-module {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7930,6 +7942,8 @@ body.objbrowser-page #objbrowser-card {
    voice; the word still has to be read. */
 .scm-status {
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Git's own colours for what happened to a file, from the same variables the tree badges use.
