@@ -2351,10 +2351,13 @@ export class EditorBridge {
         this.applyPendingCaret();
         return;
       }
-      case "setFindings":
-        this.shell?.setFindings(message.findings.map((finding) =>
-          ({ ...finding, severity: pageSeverity(finding.severity) })));
+      case "setFindings": {
+        const mapped = message.findings.map((finding) =>
+          ({ ...finding, severity: pageSeverity(finding.severity) }));
+        this.shell?.setFindings(mapped);
+        this.workspace?.setFindings(mapped);
         return;
+      }
       case "setProjects":
         this.shell?.setProjects(message.projects, message.host);
         return;
@@ -3184,6 +3187,12 @@ export class EditorBridge {
       clearTimeout(this.caretRescanTimer);
       this.caretRescanTimer = undefined;
     }
+    const activeDoc = this.workspace?.activeDocument();
+    if (activeDoc?.face) {
+      this.shell?.setCaret(null, null, 1, null);
+      return;
+    }
+
     const editor = this.ed();
     const model = editor?.getModel() ?? null;
     const position = editor?.getPosition() ?? null;

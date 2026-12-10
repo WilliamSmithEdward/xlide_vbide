@@ -1071,7 +1071,7 @@ export class DesignerView {
     const spelled = this.isDefaultFor(kind, property, value) ? "" : ` ${property}="${value}"`;
     const already = new RegExp(`\\s*\\b${escapeForRegExp(property)}\\s*=\\s*"[^"]*"`, "i");
     const rebuilt = already.test(inner)
-      ? inner.replace(already, spelled)
+      ? inner.replace(already, () => spelled)
       : inner.trimEnd() + spelled;
 
     const written = text.slice(0, open) + rebuilt.trimEnd()
@@ -3392,40 +3392,27 @@ export class DesignerView {
     const indent = (text: string): number => text.length - text.trimStart().length;
     const level = where.parent === "" ? 0 : indent(lines[host.line - 1] ?? "");
 
-    // At the END of the container's block, which is where a control added last belongs: the
-    // markup's order is the model's order, and the model appends.
-    /*
-     * STOPPING AT THE FORM'S CLOSE, which a tagged document has and a line-oriented one did not.
-     *
-     * Dropping on the form walked to the LAST line of the document, because under the old dialect
-     * the form's block ran to the end of the file. It does not any more: `</Form>` is the last
-     * line, so the new element landed AFTER it and the apply refused the whole document - "one
-     * Form per document; nothing follows </Form>" - which took the drop, the save and every row
-     * after them down with it (2026-08-17). A container's own walk is unchanged; it already stops
-     * on its closing tag, which sits at its own indent.
-     */
+    // Resolve the container's tag-balanced span via blockOf so multi-line tags and
+    // out-of-indent children stay inside the container's closing tag.
+    const hostText = this.model.getLineContent(host.line);
+    const hostEmpty = where.parent !== "" && /\/>\s*$/.test(hostText);
     let after = host.line;
-    while (after < lines.length
-      && !/^\s*<\/Form>/.test(lines[after] ?? "")
-      && (where.parent === "" || indent(lines[after] ?? "") > level)) {
-      after += 1;
+    if (where.parent === "") {
+      const closing = lines.findIndex((text) => /^\s*<\/Form\s*>/.test(text));
+      after = closing > 0 ? closing : Math.max(host.line, lines.length);
+    } else if (!hostEmpty) {
+      const span = this.blockOf(where.parent);
+      if (span && span.to > host.line && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
+        after = span.to - 1;
+      } else if (span) {
+        after = span.to;
+      }
     }
 
     const line = `${" ".repeat(level + 4)}<${carrying.kind} Name="${name}"`
       + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
       + ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}" />`;
 
-    /*
-     * AN EMPTY CONTAINER HAS TO BE OPENED FIRST, because a self-closing element has no body to
-     * put anything in. A childless Page prints as `<Page Name="Page2" ... />`, so the walk above
-     * finds nothing deeper than it and stops on the page's own line - and the control went in as
-     * the page's SIBLING, a control directly inside the MultiPage. The lint says exactly that ("a
-     * MultiPage holds Pages; controls go on a Page"), the strict parse then refuses the document,
-     * and the canvas quietly stops previewing because a draft that will not parse keeps the last
-     * picture (2026-08-17). So the tag is split into a pair and the child goes between them.
-     */
-    const hostText = this.model.getLineContent(host.line);
-    const hostEmpty = where.parent !== "" && after === host.line && /\/>\s*$/.test(hostText);
     this.model.pushStackElement();
     if (hostEmpty) {
       const opened = hostText.replace(/\s*\/>\s*$/, ">");
@@ -3669,12 +3656,14 @@ export class DesignerView {
     const lines = this.model.getLinesContent();
     const indent = (text: string): number => text.length - text.trimStart().length;
 
-    // The insertion point: the end of the host's body, which for the form is the line before
-    // `</Form>` and for a container the last line indented under it.
+    // The insertion point: the end of the host's body, using tag-balanced blockOf for containers.
     let after: number;
     let level: number;
     if (host === "") {
       const closing = lines.findIndex((text) => /^\s*<\/Form\s*>/.test(text));
+      if (closing === 0 || lines.length === 0) {
+        return "Cannot paste into this form.";
+      }
       after = closing < 0 ? lines.length : closing;
       level = 4;
     } else {
@@ -3683,19 +3672,27 @@ export class DesignerView {
         return `Cannot paste into ${host}.`;
       }
 
-      level = indent(lines[header.line - 1] ?? "");
-      after = header.line;
-      while (after < lines.length && indent(lines[after] ?? "") > level) {
-        after += 1;
-      }
-
       // A container written self-closing has no body to paste into; it has to be opened first,
       // the same courtesy the toolbox drop gives an empty page.
       if (/\/>\s*$/.test(lines[header.line - 1] ?? "")) {
         return `${host} is empty. Add a control to it first, then paste.`;
       }
 
+      level = indent(lines[header.line - 1] ?? "");
+      const span = this.blockOf(host);
+      if (span && span.to > header.line && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
+        after = span.to - 1;
+      } else if (span) {
+        after = span.to;
+      } else {
+        after = header.line;
+      }
+
       level += 4;
+    }
+
+    if (after < 1 || after > this.model.getLineCount()) {
+      return "Cannot determine paste location.";
     }
 
     const taken = this.takenNames();
@@ -3778,29 +3775,16 @@ export class DesignerView {
    */
   private deleteGroup(names: string[]): boolean {
     const lines = this.model.getLinesContent();
-    const indent = (text: string): number => text.length - text.trimStart().length;
     const doomed = new Set<number>();
 
     for (const name of names) {
-      const header = this.headerOf(name);
-      if (!header) {
+      const block = this.blockOf(name);
+      if (!block) {
         return false;
       }
 
-      const own = indent(lines[header.line - 1] ?? "");
-      doomed.add(header.line);
-      let at = header.line;
-      for (; at < lines.length && indent(lines[at] ?? "") > own; at++) {
-        doomed.add(at + 1);
-      }
-
-      // AND ITS CLOSING TAG, which the indent walk cannot see: `</Page>` sits at the SAME indent as
-      // the `<Page>` that opened it, so a walk that takes everything DEEPER stops one line short and
-      // leaves the close behind. An orphaned close is a document the parser refuses, and a document
-      // the parser refuses stops the canvas previewing at all - deleting a container's pages looked
-      // like the strip simply not updating (2026-08-17).
-      if (at < lines.length && /^\s*<\//.test(lines[at] ?? "") && indent(lines[at] ?? "") === own) {
-        doomed.add(at + 1);
+      for (let line = block.from; line <= block.to; line++) {
+        doomed.add(line);
       }
     }
 
@@ -3822,36 +3806,23 @@ export class DesignerView {
       return false;
     }
 
-    const header = this.headerOf(name);
-    if (!header) {
+    const block = this.blockOf(name);
+    if (!block) {
       return false;
     }
 
-    const lines = this.model.getLinesContent();
-    const indent = (text: string): number => text.length - text.trimStart().length;
-    const own = indent(lines[header.line - 1] ?? "");
-    let last = header.line;
-    while (last < lines.length && indent(lines[last] ?? "") > own) {
-      last += 1;
-    }
-
-    // AND ITS CLOSING TAG, which the indent walk cannot see: `</Page>` sits at the SAME indent as
-    // the `<Page>` that opened it, so a walk that takes everything DEEPER stops one line short and
-    // leaves the close behind. An orphaned close is a document the parser refuses, and a document
-    // the parser refuses stops the canvas previewing at all - deleting a container's pages looked
-    // like the strip simply not updating (2026-08-17).
-    if (last < lines.length && /^\s*<\//.test(lines[last] ?? "")
-      && indent(lines[last] ?? "") === own) {
-      last += 1;
-    }
+    const first = block.from;
+    const last = block.to;
 
     // Eat the line break BEFORE the block when it runs to the end of the document, and the one
     // after it otherwise: either way the document is left without a blank line where the
     // control used to be, which is a line the parser would refuse.
     const range = last < this.model.getLineCount()
-      ? new monaco.Range(header.line, 1, last + 1, 1)
-      : new monaco.Range(header.line - 1, this.model.getLineMaxColumn(header.line - 1),
-        last, this.model.getLineMaxColumn(last));
+      ? new monaco.Range(first, 1, last + 1, 1)
+      : first > 1
+        ? new monaco.Range(first - 1, this.model.getLineMaxColumn(first - 1),
+          last, this.model.getLineMaxColumn(last))
+        : new monaco.Range(1, 1, last, this.model.getLineMaxColumn(last));
 
     this.model.pushStackElement();
     this.model.pushEditOperations([], [{ range, text: "" }], () => null);

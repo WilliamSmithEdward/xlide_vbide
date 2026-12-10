@@ -795,16 +795,17 @@ export class PanelDocks {
       const first = target.side === "right" || target.side === "bottom";
       const adjacent = root?.kind === "split" && root.direction === direction
         ? root.children[first ? 0 : root.children.length - 1] : root;
-      if (adjacent === from) { return; }
+      if (adjacent === from) {
+        this.render();
+        return;
+      }
     }
     // Dropping a lone pane onto its own group's compass or tab strip is a no-op:
     // removing it first would prune the group and collapse a split into its sibling.
     if (target.kind === "group" || target.kind === "strip") {
       const onto = this.nodeAt(target.side, target.path);
       if (onto === from && from.tabs.length === 1) {
-        if (target.kind === "strip") {
-          this.render();
-        }
+        this.render();
         return;
       }
     }

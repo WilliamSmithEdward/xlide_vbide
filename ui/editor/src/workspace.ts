@@ -256,6 +256,10 @@ class EditorGroup {
         this.viewStates.set(this.key(this.active), this.editor.saveViewState());
       }
 
+      if (this.editor.getModel()) {
+        this.editor.setModel(null);
+      }
+
       this.mountDesigner(body);
       this.setActive(id);
       return;
@@ -496,6 +500,11 @@ class EditorGroup {
       } else if (this.editor.getModel()) {
         this.editor.setModel(null);
       }
+    } else if (!id.face) {
+      const removedModel = this.workspace.documents.get(id.module, id.project);
+      if (removedModel && this.editor.getModel() === removedModel) {
+        this.editor.setModel(null);
+      }
     }
 
     this.renderTabs();
@@ -617,9 +626,9 @@ export class Workspace {
   private groups: EditorGroup[] = [];
   private activeGroup: EditorGroup;
 
-  /** The findings, for the tab badges: a finding that names its project counts only on the
-   * matching tab, and one that cannot say counts wherever the name appears. */
-  private findings: { module: string; project?: string | null }[] = [];
+  /** Precomputed finding counts per (project, module) and unscoped module for O(1) tab badges. */
+  private findingsByScoped = new Map<string, number>();
+  private findingsUnscoped = new Map<string, number>();
 
   /** How many open tabs share each lowercased module name, across every group. */
   openNameCounts = new Map<string, number>();
@@ -728,6 +737,9 @@ export class Workspace {
   /** The editor currently showing a model, or null when no group has it up. */
   editorShowing(model: monaco.editor.ITextModel): monaco.editor.IStandaloneCodeEditor | null {
     for (const group of this.groups) {
+      if (group.active?.face) {
+        continue;
+      }
       if (group.editor.getModel() === model) {
         return group.editor;
       }
@@ -930,18 +942,31 @@ export class Workspace {
 
   /** Re-renders every strip, for badge changes. */
   setFindings(findings: { module: string; project?: string | null }[]): void {
-    this.findings = findings;
+    this.findingsByScoped.clear();
+    this.findingsUnscoped.clear();
+    for (const finding of findings) {
+      const moduleLower = finding.module.toLowerCase();
+      if (finding.project == null) {
+        this.findingsUnscoped.set(moduleLower, (this.findingsUnscoped.get(moduleLower) ?? 0) + 1);
+      } else {
+        const key = `${finding.project.toLowerCase()}\0${moduleLower}`;
+        this.findingsByScoped.set(key, (this.findingsByScoped.get(key) ?? 0) + 1);
+      }
+    }
     for (const group of this.groups) {
       group.renderTabs();
     }
   }
 
-  /** How many findings a tab's badge carries. */
+  /** How many findings a tab's badge carries. Non-code faces carry no code problem badge. */
   problemCountFor(id: DocumentId): number {
-    return this.findings.filter((finding) =>
-      finding.module.toLowerCase() === id.module.toLowerCase()
-      && (finding.project == null
-        || (finding.project ?? "").toLowerCase() === (id.project ?? "").toLowerCase())).length;
+    if (id.face) {
+      return 0;
+    }
+    const moduleLower = id.module.toLowerCase();
+    const scoped = this.findingsByScoped.get(`${(id.project ?? "").toLowerCase()}\0${moduleLower}`) ?? 0;
+    const unscoped = this.findingsUnscoped.get(moduleLower) ?? 0;
+    return scoped + unscoped;
   }
 
   /**

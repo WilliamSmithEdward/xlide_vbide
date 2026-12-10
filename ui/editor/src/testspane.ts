@@ -128,6 +128,7 @@ function describeRun(iso: string | null): string {
 const STREAM_PAINT_MS = 60;
 
 export class TestsPane {
+  private readonly root: HTMLElement;
   private readonly deps: TestsPaneDeps;
   private readonly list: HTMLElement;
   private readonly summary: HTMLElement;
@@ -154,6 +155,7 @@ export class TestsPane {
   };
 
   constructor(root: HTMLElement, deps: TestsPaneDeps) {
+    this.root = root;
     this.deps = deps;
     this.list = root.querySelector("#tests-list") as HTMLElement;
     this.summary = root.querySelector("#tests-summary") as HTMLElement;
@@ -258,6 +260,8 @@ export class TestsPane {
     }
   }
 
+  private pendingPaintOnShow = false;
+
   /** The pane asked to be shown: rediscover, so the tree matches the code as it stands. */
   shown(): void {
     // NOT "refresh": showing a pane is not a reason to re-read the project. On a large one
@@ -265,6 +269,10 @@ export class TestsPane {
     // 2026-08-20), and it buys nothing the analysis pass has not already told this pane -
     // auto-rediscovery keeps it current whether it is on screen or not. The refresh BUTTON
     // still forces the read, which is what a button labelled refresh is for.
+    if (this.pendingPaintOnShow) {
+      this.pendingPaintOnShow = false;
+      this.paint(this.state);
+    }
     this.deps.act("show");
   }
 
@@ -276,7 +284,41 @@ export class TestsPane {
 
     this.activeModule = module;
     this.activeFile = file;
-    this.paint(this.state);
+    if (this.scope.scopeKind() === "current") {
+      if (this.root.hidden) {
+        this.pendingPaintOnShow = true;
+        this.syncScopeEntries(this.state);
+      } else {
+        this.paint(this.state);
+      }
+      return;
+    }
+
+    this.syncScopeEntries(this.state);
+  }
+
+  private syncScopeEntries(state: SetTestsState): void {
+    const scopes = new Map<string, ScopeEntry>();
+    for (const row of state.rows) {
+      const key = moduleKey(row.file, row.module);
+      const already = scopes.get(key);
+      if (already) {
+        already.count++;
+      } else {
+        scopes.set(key, { key, name: row.module, file: row.file, count: 1 });
+      }
+    }
+
+    const files = state.files.map((file) => ({ name: file.file, count: file.tests }));
+    const activeKey = this.activeModule && this.activeFile
+      ? moduleKey(this.activeFile, this.activeModule)
+      : null;
+    this.scope.setEntries(
+      [...scopes.values()].sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name)),
+      activeKey && this.activeModule && this.activeFile
+        ? { key: activeKey, name: this.activeModule, file: this.activeFile }
+        : null,
+      files);
   }
 
   /** The pressed-in chip groups as the wire spells them, or undefined while all are in. */
@@ -347,35 +389,11 @@ export class TestsPane {
 
   paint(state: SetTestsState): void {
     this.state = state;
+    this.pendingPaintOnShow = false;
     this.paintedAt = performance.now();
     this.cancelStreamPaint();
 
-    // The scope's option list, rebuilt from the discovered tests so it follows the session as
-    // modules and files come and go. A module is keyed by its file as well as its name: two
-    // open files may each hold an InvoiceTests, and they are not the same module.
-    const scopes = new Map<string, ScopeEntry>();
-    for (const row of state.rows) {
-      const key = moduleKey(row.file, row.module);
-      const already = scopes.get(key);
-      if (already) {
-        already.count++;
-      } else {
-        scopes.set(key, { key, name: row.module, file: row.file, count: 1 });
-      }
-    }
-
-    // Every open file the host told us about, in its order - the developer's own file first -
-    // and the count is of tests, so a file with none says so rather than disappearing.
-    const files = state.files.map((file) => ({ name: file.file, count: file.tests }));
-    const activeKey = this.activeModule && this.activeFile
-      ? moduleKey(this.activeFile, this.activeModule)
-      : null;
-    this.scope.setEntries(
-      [...scopes.values()].sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name)),
-      activeKey && this.activeModule && this.activeFile
-        ? { key: activeKey, name: this.activeModule, file: this.activeFile }
-        : null,
-      files);
+    this.syncScopeEntries(state);
 
     const shown = state.rows.filter((row) => this.scope.admits(moduleKey(row.file, row.module), row.file));
 

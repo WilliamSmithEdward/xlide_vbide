@@ -74,8 +74,10 @@ export class SearchWidget {
   private readonly openKeys = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IContextKey<boolean>>();
   private isOpen = false;
 
-  /** Find-match paint per editor: matches decorate the editor being searched. */
+  /** Find-match paint per editor: all matches and the single current match kept separate so
+   * stepping updates one decoration instead of recreating up to thousands. */
   private readonly decorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
+  private readonly currentDecorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
 
   private get decorations(): monaco.editor.IEditorDecorationsCollection {
     const editor = this.editor;
@@ -83,6 +85,16 @@ export class SearchWidget {
     if (!collection) {
       collection = editor.createDecorationsCollection([]);
       this.decorationsBy.set(editor, collection);
+    }
+    return collection;
+  }
+
+  private get currentDecorations(): monaco.editor.IEditorDecorationsCollection {
+    const editor = this.editor;
+    let collection = this.currentDecorationsBy.get(editor);
+    if (!collection) {
+      collection = editor.createDecorationsCollection([]);
+      this.currentDecorationsBy.set(editor, collection);
     }
     return collection;
   }
@@ -215,6 +227,9 @@ export class SearchWidget {
 
   private clearAllDecorations(): void {
     for (const collection of this.decorationsBy.values()) {
+      collection.clear();
+    }
+    for (const collection of this.currentDecorationsBy.values()) {
       collection.clear();
     }
   }
@@ -510,11 +525,16 @@ export class SearchWidget {
         keybindings: [KeyMod.Shift | KeyCode.F3],
         run: () => { if (this.ensureOpenForCycle()) { this.previous(); } },
       }),
+      // Registered as an action so its IDisposable cleans up the Escape binding when a split
+      // editor disposes; editor.addCommand leaks its rule in the global keybinding registry.
+      editor.addAction({
+        id: "xlide.search.close",
+        label: "Close Find",
+        keybindings: [KeyCode.Escape],
+        precondition: "xlideSearchOpen",
+        run: () => this.close(),
+      }),
     ];
-
-    // Escape closes from inside the editor too, but only while the widget shows: the
-    // context key keeps the claim from shadowing every other Escape in the editor.
-    editor.addCommand(KeyCode.Escape, () => this.close(), "xlideSearchOpen");
 
     // Module-scope matches ride the text: an edit re-finds after a beat, and a model switch
     // re-finds against the new model - but only for the editor the widget is bound to.
@@ -542,6 +562,8 @@ export class SearchWidget {
       this.openKeys.delete(editor);
       this.decorationsBy.get(editor)?.clear();
       this.decorationsBy.delete(editor);
+      this.currentDecorationsBy.get(editor)?.clear();
+      this.currentDecorationsBy.delete(editor);
       for (const disposable of disposables) {
         disposable.dispose();
       }
@@ -806,6 +828,7 @@ export class SearchWidget {
       this.findInModule(false);
     } else {
       this.decorations.clear();
+      this.currentDecorations.clear();
       this.matches = [];
       this.current = -1;
       this.counter.textContent = "";
@@ -867,6 +890,7 @@ export class SearchWidget {
     if (!model || query.length === 0) {
       this.afterVerdict = null;
       this.decorations.clear();
+      this.currentDecorations.clear();
       this.matches = [];
       this.current = -1;
       this.counter.textContent = "";
@@ -1037,10 +1061,10 @@ export class SearchWidget {
   }
 
   private decorate(): void {
-    this.decorations.set(this.matches.map((match, index) => ({
+    this.decorations.set(this.matches.map((match) => ({
       range: match.range,
       options: {
-        className: index === this.current ? "currentFindMatch" : "findMatch",
+        className: "findMatch",
         stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
         overviewRuler: {
           color: { id: "editorOverviewRuler.findMatchForeground" },
@@ -1048,6 +1072,23 @@ export class SearchWidget {
         },
       },
     })));
+    this.decorateCurrent();
+  }
+
+  private decorateCurrent(): void {
+    const active = this.current >= 0 ? this.matches[this.current] : undefined;
+    this.currentDecorations.set(active ? [{
+      range: active.range,
+      options: {
+        className: "currentFindMatch",
+        zIndex: 1,
+        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        overviewRuler: {
+          color: { id: "editorOverviewRuler.findMatchForeground" },
+          position: monaco.editor.OverviewRulerLane.Center,
+        },
+      },
+    }] : []);
   }
 
   private updateCounter(): void {
@@ -1084,7 +1125,7 @@ export class SearchWidget {
     }
     this.editor.setSelection(range);
     this.editor.revealRangeInCenterIfOutsideViewport(range);
-    this.decorate();
+    this.decorateCurrent();
     this.updateCounter();
   }
 

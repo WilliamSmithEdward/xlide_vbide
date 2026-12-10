@@ -372,7 +372,9 @@ class TypingAutomation {
   ): Promise<void> {
     // The host must already hold the edit these offsets belong to; see settled().
     await settled();
-    if (this.editor.getModel() !== model || !this.touched.has(this.lineKey(model, line))) {
+    if (this.editor.getModel() !== model
+      || model !== this.bridge.hostActiveModel()
+      || !this.touched.has(this.lineKey(model, line))) {
       return;
     }
     if (line < 1 || line > model.getLineCount()) {
@@ -409,7 +411,9 @@ class TypingAutomation {
   ): Promise<void> {
     // The host must already hold the edit this offset belongs to; see settled().
     await settled();
-    if (this.editor.getModel() !== model || !this.touched.has(this.lineKey(model, position.lineNumber))) {
+    if (this.editor.getModel() !== model
+      || model !== this.bridge.hostActiveModel()
+      || !this.touched.has(this.lineKey(model, position.lineNumber))) {
       return;
     }
     if (position.lineNumber > model.getLineCount()) {
@@ -876,7 +880,9 @@ class TypingAutomation {
     edits: HostTextEdit[],
     label: string,
   ): boolean {
-    if (this.editor.getModel() !== model || model.getVersionId() !== version) {
+    if (this.editor.getModel() !== model
+      || model !== this.bridge.hostActiveModel()
+      || model.getVersionId() !== version) {
       this.bridge.trace(`${label}: ${edits.length} edit(s) stale, dropped`);
       return false;
     }
