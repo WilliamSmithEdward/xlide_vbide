@@ -392,13 +392,35 @@ public static class FormMarkup
                     break;
                 }
 
-                // Blanking a broken root <Form> opening tag makes every subsequent control line
-                // fail with "the document opens with a <Form> tag" (O(L^2) cascade); likewise an
-                // unclosed tag or comment at EOF would cascade through every remaining line.
-                var trimmedFailed = lines[startIdx].TrimStart();
-                if ((trimmedFailed.StartsWith("<Form", StringComparison.OrdinalIgnoreCase)
-                        && (trimmedFailed.Length == 5 || char.IsWhiteSpace(trimmedFailed[5]) || trimmedFailed[5] is '>' or '/'))
-                    || refused.Reason.Contains("never close", StringComparison.Ordinal))
+                // Blanking a broken root <Form> opening tag, a misspelled/deleted <Form> with no
+                // later <Form> tag, a trailing tag after </Form>, or an unclosed tag/comment at EOF
+                // would cascade O(L^2) errors across every remaining line of the document.
+                static bool IsFormOpenLine(string candidate)
+                {
+                    var trimmed = candidate.TrimStart();
+                    return trimmed.StartsWith("<Form", StringComparison.OrdinalIgnoreCase)
+                        && (trimmed.Length == 5 || char.IsWhiteSpace(trimmed[5]) || trimmed[5] is '>' or '/');
+                }
+
+                var stopCascade = IsFormOpenLine(lines[startIdx])
+                    || refused.Reason.Contains("never close", StringComparison.Ordinal)
+                    || refused.Reason.Contains("one Form per document; nothing follows </Form>", StringComparison.Ordinal);
+                if (!stopCascade && string.Equals(refused.Reason, "the document opens with a <Form> tag", StringComparison.Ordinal))
+                {
+                    var hasFormAhead = false;
+                    for (var idx = endIdx + 1; idx < lines.Length; idx++)
+                    {
+                        if (IsFormOpenLine(lines[idx]))
+                        {
+                            hasFormAhead = true;
+                            break;
+                        }
+                    }
+
+                    stopCascade = !hasFormAhead;
+                }
+
+                if (stopCascade)
                 {
                     break;
                 }
@@ -484,21 +506,21 @@ public static class FormMarkup
         {
             if (closed)
             {
-                throw new FormMarkupException(tag.Line, "one Form per document; nothing follows </Form>");
+                throw new FormMarkupException(tag.Line, "one Form per document; nothing follows </Form>", tag.EndLine);
             }
 
             if (tag.IsClose)
             {
                 if (stack.Count == 0)
                 {
-                    throw new FormMarkupException(tag.Line, $"</{tag.Name}> closes nothing");
+                    throw new FormMarkupException(tag.Line, $"</{tag.Name}> closes nothing", tag.EndLine);
                 }
 
                 var open = stack[^1];
                 if (!string.Equals(open.Type, tag.Name, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new FormMarkupException(
-                        tag.Line, $"</{tag.Name}> closes a <{open.Type}>; tags nest, they do not overlap");
+                        tag.Line, $"</{tag.Name}> closes a <{open.Type}>; tags nest, they do not overlap", tag.EndLine);
                 }
 
                 stack.RemoveAt(stack.Count - 1);
@@ -542,7 +564,7 @@ public static class FormMarkup
             }
 
             var owner = stack[^1];
-            RefuseBadContainment(owner.Type, tag.Name, tag.Line);
+            RefuseBadContainment(owner.Type, tag.Name, tag.Line, tag.EndLine);
 
             (string Name, string? Caption, double? Left, double? Top, double? Width, double? Height, List<PropertySpec> Properties) ctrlAttrs;
             try
@@ -584,12 +606,12 @@ public static class FormMarkup
     /// rather than the syntax's: a MultiPage holds Pages, a TabStrip holds Tabs, a Page sits on a
     /// MultiPage and a Tab on a TabStrip, and nothing else contains anything.
     /// </summary>
-    private static void RefuseBadContainment(string ownerType, string childType, int line)
+    private static void RefuseBadContainment(string ownerType, string childType, int line, int endLine)
     {
         if (string.Equals(ownerType, "MultiPage", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(childType, "Page", StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormMarkupException(line, "a MultiPage holds Pages; controls go on a Page");
+            throw new FormMarkupException(line, "a MultiPage holds Pages; controls go on a Page", endLine);
         }
 
         // A TabStrip holds TABS and nothing else: what sits over its face belongs to the form,
@@ -598,26 +620,26 @@ public static class FormMarkup
             && !string.Equals(childType, "Tab", StringComparison.OrdinalIgnoreCase))
         {
             throw new FormMarkupException(
-                line, "a TabStrip holds Tabs; a control over its face belongs to the form");
+                line, "a TabStrip holds Tabs; a control over its face belongs to the form", endLine);
         }
 
         if (string.Equals(childType, "Tab", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(ownerType, "TabStrip", StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormMarkupException(line, "a Tab sits under a TabStrip");
+            throw new FormMarkupException(line, "a Tab sits under a TabStrip", endLine);
         }
 
         if (string.Equals(childType, "Page", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(ownerType, "MultiPage", StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormMarkupException(line, "a Page sits under a MultiPage");
+            throw new FormMarkupException(line, "a Page sits under a MultiPage", endLine);
         }
 
         if (!string.Equals(ownerType, "Form", StringComparison.OrdinalIgnoreCase)
             && !Containers.Contains(ownerType))
         {
             throw new FormMarkupException(
-                line, $"a {ownerType} holds no controls; only Frame, MultiPage, Page and TabStrip contain");
+                line, $"a {ownerType} holds no controls; only Frame, MultiPage, Page and TabStrip contain", endLine);
         }
     }
 
