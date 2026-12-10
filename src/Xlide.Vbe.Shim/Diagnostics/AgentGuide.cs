@@ -182,8 +182,8 @@ internal static class AgentGuide
             "Runs Debug > Compile and answers with the error dialog's own words, or that it compiled cleanly.",
             "POST compile", false, DoorPolicy.HttpOnly,
             "Starts the command and reads its modal from the pool thread; inside callers hold the very thread that must pump."),
-        new("sync", "GET|POST", "action=plan|apply direction=import|export folder=<path> project=<display>? mode=? select=?",
-            "Import and export through the same service the sync dialog uses: plan first, then apply.",
+        new("sync", "GET|POST", "action=plan|apply direction=import|export folder=<path> project=<display>? mode=? folderLayout=folders|flat? adjustFolder=adjust|keep? select=?",
+            "Import and export through the same service the sync dialog uses: plan first, then apply. folderLayout defaults to folders (honoring Rubberduck '@Folder annotations) and accepts flat. adjustFolder=adjust rewrites mismatched '@Folder annotations on import to match each file's disk subfolder.",
             "GET sync?action=plan&direction=export&folder=C:%5Ctemp%5Csrc", false, DoorPolicy.Open),
 
         // The editor surface.

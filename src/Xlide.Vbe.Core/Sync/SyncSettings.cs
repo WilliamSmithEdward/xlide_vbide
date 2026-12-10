@@ -28,6 +28,12 @@ public sealed record SyncChoice
     /// under source control", which is the truth.
     /// </summary>
     public string Repository { get; set; } = string.Empty;
+
+    /// <summary>
+    /// How module files are laid out on disk: "folders" (default, honors Rubberduck '@Folder
+    /// annotations as nested subfolders) or "flat" (all files at the export root).
+    /// </summary>
+    public string FolderLayout { get; set; } = "folders";
 }
 
 /// <summary>

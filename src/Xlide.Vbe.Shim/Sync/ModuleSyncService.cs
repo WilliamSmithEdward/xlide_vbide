@@ -176,7 +176,7 @@ internal static class ModuleSyncService
     }
 
     /// <summary>Reads the module files a folder holds. A file that will not read is reported, not dropped.</summary>
-    public static List<RepoFile> ReadFolder(string folder)
+    public static List<RepoFile> ReadFolder(string folder, bool recursive = false)
     {
         if (!Directory.Exists(folder))
         {
@@ -192,36 +192,114 @@ internal static class ModuleSyncService
         //
         // A file that will not read becomes a row saying so rather than an exception: one locked
         // file must not cost the developer the other twenty.
-        return Directory.EnumerateFiles(folder)
-            .Select(Path.GetFileName)
-            .Where(name => name is not null
-                && (ModuleSync.IsModuleFileName(name)
-                    || ModuleSync.IsDesignFileName(name)
-                    || ModuleSync.IsSidecarFileName(name)))
+        var relativePaths = EnumerateModuleRelativePaths(folder, recursive);
+
+        return relativePaths
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .AsParallel()
             .AsOrdered()
-            .Select(name =>
+            .Select(relPath =>
             {
                 // A SIDECAR IS LISTED AND NEVER READ. It is a form's controls in binary, and the
                 // planner's only question about it is whether it is there - a form's pair has to
                 // be whole before an import can create the form. Reading it as text would hand
                 // the plan a megabyte of mojibake to diff.
-                if (ModuleSync.IsSidecarFileName(name!))
+                if (ModuleSync.IsSidecarFileName(relPath))
                 {
-                    return new RepoFile(name!, string.Empty);
+                    return new RepoFile(relPath, string.Empty);
                 }
 
                 try
                 {
-                    return new RepoFile(name!, File.ReadAllText(Path.Combine(folder, name!), FileEncoding));
+                    var diskPath = Path.Combine(folder, relPath.Replace('/', Path.DirectorySeparatorChar));
+                    return new RepoFile(relPath, File.ReadAllText(diskPath, FileEncoding));
                 }
                 catch (Exception ex)
                 {
-                    return new RepoFile(name!, string.Empty, ex.Message);
+                    return new RepoFile(relPath, string.Empty, ex.Message);
                 }
             })
             .ToList();
+    }
+
+    private static List<string> EnumerateModuleRelativePaths(string rootFolder, bool recursive)
+    {
+        var results = new List<string>();
+        var pending = new Stack<(string Dir, string Prefix)>();
+        pending.Push((rootFolder, string.Empty));
+
+        while (pending.Count > 0)
+        {
+            var (dir, prefix) = pending.Pop();
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"sync: could not list files in {dir} ({ex.Message})");
+                continue;
+            }
+
+            foreach (var fullPath in files)
+            {
+                var name = Path.GetFileName(fullPath);
+                if (string.IsNullOrEmpty(name))
+                {
+                    continue;
+                }
+
+                if (ModuleSync.IsModuleFileName(name)
+                    || ModuleSync.IsDesignFileName(name)
+                    || ModuleSync.IsSidecarFileName(name))
+                {
+                    results.Add(prefix.Length == 0 ? name : $"{prefix}/{name}");
+                }
+            }
+
+            if (!recursive)
+            {
+                continue;
+            }
+
+            IEnumerable<string> subdirs;
+            try
+            {
+                subdirs = Directory.EnumerateDirectories(dir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"sync: could not list subdirectories in {dir} ({ex.Message})");
+                continue;
+            }
+
+            foreach (var subdir in subdirs)
+            {
+                var dirName = Path.GetFileName(subdir);
+                if (string.IsNullOrEmpty(dirName) || ModuleSync.SkippedScanDirectories.Contains(dirName))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    // Skip symlinks/junctions to avoid cycles or escaping the sync folder.
+                    if ((File.GetAttributes(subdir) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        continue;
+                    }
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+
+                pending.Push((subdir, prefix.Length == 0 ? dirName : $"{prefix}/{dirName}"));
+            }
+        }
+
+        return results;
     }
 
     /// <summary>
@@ -241,7 +319,8 @@ internal static class ModuleSyncService
         DispatchObject project,
         SyncPlan plan,
         IReadOnlySet<string> selected,
-        WriteModuleText write)
+        WriteModuleText write,
+        bool adjustFolderAnnotations = false)
     {
         using var folderLock = FolderLock.Take(plan.Folder);
         if (folderLock.HeldByAnother)
@@ -253,9 +332,16 @@ internal static class ModuleSyncService
         var skipped = new List<string>();
         var removed = new List<string>();
         var failed = new List<string>();
+        var deletedFiles = new List<string>();
 
-        foreach (var item in plan.Items.Where(item => selected.Contains(item.Id)))
+        foreach (var rawItem in plan.Items.Where(item => selected.Contains(item.Id)))
         {
+            var item = adjustFolderAnnotations
+                && plan.Direction == SyncDirection.Import
+                && rawItem.FolderAnnotationMismatch
+                && !rawItem.IsDesign
+                ? rawItem with { PayloadSource = FolderAnnotation.Set(rawItem.PayloadSource, rawItem.DiskFolder) }
+                : rawItem;
             try
             {
                 switch (item.Status)
@@ -276,6 +362,7 @@ internal static class ModuleSyncService
                         if (DeleteFile(plan.Folder, item.FileName))
                         {
                             removed.Add(item.FileName);
+                            deletedFiles.Add(item.FileName);
                         }
                         else
                         {
@@ -383,13 +470,18 @@ internal static class ModuleSyncService
                             break;
                         }
 
-                        var destination = Path.Combine(plan.Folder, item.FileName);
+                        var destination = Path.Combine(plan.Folder, item.FileName.Replace('/', Path.DirectorySeparatorChar));
+                        var destinationDir = Path.GetDirectoryName(destination);
+                        if (!string.IsNullOrEmpty(destinationDir))
+                        {
+                            Directory.CreateDirectory(destinationDir);
+                        }
                         form.Invoke("Export", destination);
                         changed.Add(item.FileName);
 
                         // The sidecar is written beside it by the exporter, under the same name.
                         var sidecar = Path.ChangeExtension(item.FileName, ".frx");
-                        if (File.Exists(Path.Combine(plan.Folder, sidecar)))
+                        if (File.Exists(Path.Combine(plan.Folder, sidecar.Replace('/', Path.DirectorySeparatorChar))))
                         {
                             changed.Add(sidecar);
                         }
@@ -415,29 +507,92 @@ internal static class ModuleSyncService
             }
         }
 
+        if (plan.Direction == SyncDirection.Export
+            && plan.ExportMode == ExportMode.TrueUp
+            && plan.FolderLayout == FolderLayout.Folders
+            && deletedFiles.Count > 0)
+        {
+            PruneEmptySubdirectories(plan.Folder, deletedFiles);
+        }
+
         return new SyncApplyResult(changed, skipped, removed, failed);
     }
 
     /// <summary>
-    /// A path is only allowed to name a file directly inside the folder the plan is about.
-    ///
-    /// Everything a row deletes is named by that row, and a row's file name comes from a module
-    /// name that a developer chose, so a name carrying separators or dots would otherwise be able
-    /// to walk out of the folder and delete something else. Checked immediately before the delete
-    /// rather than when the plan was built, because a plan can be applied later than it was made.
+    /// A path is only allowed to name a file inside the folder the plan is about (at the root
+    /// or inside safe nested subdirectories). Rooted paths, traversal segments ('.' / '..'),
+    /// and any resolved path outside the root folder are rejected.
     /// </summary>
     internal static bool IsInsideFolder(string folder, string fileName)
     {
-        if (fileName.Contains('/', StringComparison.Ordinal)
-            || fileName.Contains('\\', StringComparison.Ordinal)
-            || Path.IsPathRooted(fileName))
+        if (string.IsNullOrWhiteSpace(fileName) || Path.IsPathRooted(fileName))
         {
             return false;
         }
 
+        var segments = fileName.Split(['/', '\\']);
+        if (segments.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var segment in segments)
+        {
+            if (segment.Length == 0 || segment is "." or "..")
+            {
+                return false;
+            }
+        }
+
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        var target = Path.GetFullPath(Path.Combine(root, fileName));
-        return string.Equals(Path.GetDirectoryName(target), root, StringComparison.OrdinalIgnoreCase);
+        var target = Path.GetFullPath(Path.Combine(root, fileName.Replace('/', Path.DirectorySeparatorChar)));
+        return target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Removes empty subdirectories left behind after trueUp export deletes moved or stale files,
+    /// walking upward from each deleted file's parent and never removing the export root itself.
+    /// </summary>
+    internal static void PruneEmptySubdirectories(string rootFolder, IEnumerable<string> deletedRelativePaths)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootFolder));
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var relPath in deletedRelativePaths)
+        {
+            if (!IsInsideFolder(root, relPath))
+            {
+                continue;
+            }
+
+            var fullFile = Path.GetFullPath(Path.Combine(root, relPath.Replace('/', Path.DirectorySeparatorChar)));
+            var dir = Path.GetDirectoryName(fullFile);
+            while (!string.IsNullOrEmpty(dir)
+                && !string.Equals(dir, root, StringComparison.OrdinalIgnoreCase)
+                && dir.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!visited.Add(dir))
+                {
+                    // Another deleted file may have cleared a sibling subdirectory, so keep walking up.
+                }
+
+                try
+                {
+                    if (!Directory.Exists(dir) || Directory.EnumerateFileSystemEntries(dir).Any())
+                    {
+                        break;
+                    }
+
+                    Directory.Delete(dir, recursive: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    break;
+                }
+
+                dir = Path.GetDirectoryName(dir);
+            }
+        }
     }
 
     /// <summary>
@@ -547,10 +702,15 @@ internal static class ModuleSyncService
             throw new InvalidOperationException($"'{fileName}' does not name a file in this folder.");
         }
 
-        Directory.CreateDirectory(folder);
+        if (!IsInsideFolder(folder, fileName))
+        {
+            throw new InvalidOperationException($"'{fileName}' does not name a file in this folder.");
+        }
 
-        var path = Path.Combine(folder, fileName);
-        var partial = Path.Combine(folder, $".{fileName}.xlide-partial");
+        var path = Path.Combine(folder, fileName.Replace('/', Path.DirectorySeparatorChar));
+        var dir = Path.GetDirectoryName(path) ?? folder;
+        Directory.CreateDirectory(dir);
+        var partial = Path.Combine(dir, $".{Path.GetFileName(path)}.xlide-partial");
 
         try
         {
@@ -571,7 +731,7 @@ internal static class ModuleSyncService
             throw new InvalidOperationException($"'{fileName}' does not name a file in this folder.");
         }
 
-        var path = Path.Combine(folder, fileName);
+        var path = Path.Combine(folder, fileName.Replace('/', Path.DirectorySeparatorChar));
         if (!File.Exists(path))
         {
             return false;
@@ -689,7 +849,7 @@ internal static class ModuleSyncService
             return $"{item.FileName} does not name a file in this folder";
         }
 
-        var source = Path.Combine(folder, item.FileName);
+        var source = Path.Combine(folder, item.FileName.Replace('/', Path.DirectorySeparatorChar));
         if (!File.Exists(source))
         {
             return $"{item.FileName} is not in the folder any more";
@@ -704,12 +864,13 @@ internal static class ModuleSyncService
 
             if (ModuleSync.SidecarNamedBy(item.PayloadSource) is { Length: > 0 } named)
             {
-                if (!IsInsideFolder(folder, named))
+                var sidecarRel = ModuleSync.SiblingRelativePath(item.FileName, Path.GetFileName(named));
+                if (!IsInsideFolder(folder, sidecarRel))
                 {
                     return $"{item.FileName} names {named}, which is outside the folder";
                 }
 
-                var sidecar = Path.Combine(folder, named);
+                var sidecar = Path.Combine(folder, sidecarRel.Replace('/', Path.DirectorySeparatorChar));
                 if (!File.Exists(sidecar))
                 {
                     return $"{item.FileName} names {named}, which is not in the folder";

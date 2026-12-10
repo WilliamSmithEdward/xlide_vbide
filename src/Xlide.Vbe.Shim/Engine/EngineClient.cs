@@ -462,7 +462,8 @@ internal sealed class EngineClient : IAsyncDisposable
         string folder,
         string? mode,
         IReadOnlyList<Dictionary<string, object>> modules,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        string? folderLayout = null)
     {
         var payload = new Dictionary<string, object>
         {
@@ -475,6 +476,11 @@ internal sealed class EngineClient : IAsyncDisposable
         if (mode is { Length: > 0 })
         {
             payload["mode"] = mode;
+        }
+
+        if (folderLayout is { Length: > 0 })
+        {
+            payload["folderLayout"] = folderLayout;
         }
 
         return await CallAsync("sync/plan", payload, cancellation).ConfigureAwait(false);

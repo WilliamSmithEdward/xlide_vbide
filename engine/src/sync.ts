@@ -43,6 +43,8 @@ export interface SyncPlanParams {
     folder: string;
     /** exportAll | trueUp, or updateOnly | trueUpStandardClass. */
     mode?: string;
+    /** folders (default) or flat. */
+    folderLayout?: string;
     modules: SyncLiveModule[];
 }
 
@@ -221,6 +223,7 @@ export async function syncPlan(params: SyncPlanParams): Promise<ModuleSyncPlan> 
     // `projectPath` is the planner's name for it since the analyzer's 6.0.0 rename (a VB6
     // project is not a workbook); `workbookPath` stays ours, because it is the name on this
     // engine's own wire and the shim sends it.
+    const folderLayout = params.folderLayout === 'flat' ? 'flat' : 'folders';
     const plan = params.direction === 'import'
         ? withFormPairsCreatable(await buildImportModuleSyncPlan(bridge, {
             projectPath: params.workbookPath,
@@ -228,14 +231,16 @@ export async function syncPlan(params: SyncPlanParams): Promise<ModuleSyncPlan> 
             importMode: params.mode === 'trueUpStandardClass' ? 'trueUpStandardClass' : 'updateOnly',
             folderPathSource: 'session',
             importModeSource: 'session',
-        }), params.folder)
+            folderLayout,
+        } as Parameters<typeof buildImportModuleSyncPlan>[1]), params.folder)
         : await buildExportModuleSyncPlan(bridge, {
             projectPath: params.workbookPath,
             exportFolder: params.folder,
             exportMode: params.mode === 'trueUp' ? 'trueUp' : 'exportAll',
             folderPathSource: 'session',
             exportModeSource: 'session',
-        });
+            folderLayout,
+        } as Parameters<typeof buildExportModuleSyncPlan>[1]);
 
     return withoutPointlessComparisons(plan);
 }

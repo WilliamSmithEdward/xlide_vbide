@@ -907,4 +907,101 @@ public class ModuleSyncTests
         Assert.Contains("Debug.Print \"こんにちは\"", merged);
         Assert.DoesNotContain("???", merged);
     }
+
+    [Fact]
+    public void FolderAnnotationSetInsertsUpdatesAndRemovesAfterHeaders()
+    {
+        var withHeader = "Attribute VB_Name = \"Mod1\"\r\nOption Explicit\r\n\r\nPublic Sub Go()\r\nEnd Sub\r\n";
+        var inserted = Xlide.Vbe.Core.Vba.FolderAnnotation.Set(withHeader, "Core.Util");
+        Assert.Equal(
+            "Attribute VB_Name = \"Mod1\"\r\n'@Folder(\"Core.Util\")\r\nOption Explicit\r\n\r\nPublic Sub Go()\r\nEnd Sub\r\n",
+            inserted);
+
+        var updated = Xlide.Vbe.Core.Vba.FolderAnnotation.Set(
+            "Attribute VB_Name = \"Mod1\"\n'@Folder(Old.Place)\nOption Explicit\n",
+            "New.Home");
+        Assert.Equal(
+            "Attribute VB_Name = \"Mod1\"\n'@Folder(\"New.Home\")\nOption Explicit\n",
+            updated);
+
+        var removed = Xlide.Vbe.Core.Vba.FolderAnnotation.Set(updated, null);
+        Assert.Equal("Attribute VB_Name = \"Mod1\"\nOption Explicit\n", removed);
+    }
+
+    [Fact]
+    public void PlanExportHonorsFolderAnnotationsAndTrueUpDeletesMovedPaths()
+    {
+        var live = new[]
+        {
+            new LiveModule("ModA", "standard", "Attribute VB_Name = \"ModA\"\r\n'@Folder(\"Core.Util\")\r\nOption Explicit\r\n"),
+            new LiveModule("ModRoot", "standard", "Attribute VB_Name = \"ModRoot\"\r\nOption Explicit\r\n"),
+        };
+        var onDisk = new[]
+        {
+            new RepoFile("Legacy/ModA.bas", "Attribute VB_Name = \"ModA\"\r\n'@Folder(\"Legacy\")\r\nOption Explicit\r\n"),
+            new RepoFile("ModRoot.bas", "Attribute VB_Name = \"ModRoot\"\r\nOption Explicit\r\n"),
+        };
+
+        var foldersPlan = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, onDisk, ExportMode.TrueUp, folderLayout: FolderLayout.Folders);
+        Assert.Contains(foldersPlan.Items, item => item.FileName == "Core/Util/ModA.bas" && item.Status == SyncStatus.WillCreate);
+        Assert.Contains(foldersPlan.Items, item => item.FileName == "Legacy/ModA.bas" && item.Status == SyncStatus.WillRemove);
+        Assert.Contains(foldersPlan.Items, item => item.FileName == "ModRoot.bas" && item.Status == SyncStatus.Unchanged);
+
+        var flatPlan = ModuleSync.PlanExport("p", "Book.xlsm", @"C:\out", live, [], ExportMode.ExportAll, folderLayout: FolderLayout.Flat);
+        Assert.Contains(flatPlan.Items, item => item.FileName == "ModA.bas" && item.Status == SyncStatus.WillCreate);
+    }
+
+    [Fact]
+    public void FolderSegmentSanitizationBlocksTraversalAndPrefixesReservedNames()
+    {
+        Assert.Equal(["_CON", "Safe_Name", "_LPT1"], ModuleSync.FolderPathToSegments(".. . CON . Safe:Name . LPT1 . ."));
+    }
+
+    [Fact]
+    public void PlanImportFlagsDuplicateModuleNamesAcrossSubfoldersAndProtectsLiveModuleOnTrueUp()
+    {
+        var live = new[]
+        {
+            new LiveModule("SharedMod", "standard", "Attribute VB_Name = \"SharedMod\"\r\nOption Explicit\r\n"),
+        };
+        var onDisk = new[]
+        {
+            new RepoFile("Core/SharedMod.bas", "Attribute VB_Name = \"SharedMod\"\r\n'@Folder(\"Core\")\r\nOption Explicit\r\n"),
+            new RepoFile("Legacy/SharedMod.bas", "Attribute VB_Name = \"SharedMod\"\r\n'@Folder(\"Legacy\")\r\nOption Explicit\r\n"),
+        };
+
+        var plan = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, onDisk, ImportMode.TrueUpStandardClass, folderLayout: FolderLayout.Folders);
+
+        Assert.Equal(2, plan.Items.Count);
+        Assert.All(plan.Items, item =>
+        {
+            Assert.Equal(SyncStatus.SkippingImport, item.Status);
+            Assert.False(item.Checked);
+            Assert.True(item.CannotBeCreated);
+        });
+        Assert.DoesNotContain(plan.Items, item => item.Status == SyncStatus.WillRemove);
+        Assert.NotEmpty(plan.Warnings);
+    }
+
+    [Fact]
+    public void PlanImportDetectsFolderAnnotationMismatch()
+    {
+        var live = new[]
+        {
+            new LiveModule("Helper", "standard", "Attribute VB_Name = \"Helper\"\r\n'@Folder(\"Old\")\r\nOption Explicit\r\n"),
+        };
+        var onDisk = new[]
+        {
+            new RepoFile("Core/Util/Helper.bas", "Attribute VB_Name = \"Helper\"\r\n'@Folder(\"Old\")\r\nOption Explicit\r\n"),
+        };
+
+        var plan = ModuleSync.PlanImport("p", "Book.xlsm", @"C:\in", live, onDisk, ImportMode.UpdateOnly, folderLayout: FolderLayout.Folders);
+        var item = Assert.Single(plan.Items);
+
+        Assert.True(item.FolderAnnotationMismatch);
+        Assert.Equal("Core.Util", item.DiskFolder);
+        Assert.Equal("Old", item.AnnotatedFolder);
+        Assert.Equal(SyncStatus.WillUpdate, item.Status);
+        Assert.True(item.Checked);
+    }
 }

@@ -49,11 +49,15 @@ internal sealed partial class AddInSession : IDisposable
 
     /// <summary>ModuleSyncService.Apply under that hold: an apply removes and imports components.</summary>
     private SyncApplyResult ApplySyncHeld(
-        DispatchObject project, SyncPlan plan, IReadOnlySet<string> selected, ModuleSyncService.WriteModuleText write)
+        DispatchObject project,
+        SyncPlan plan,
+        IReadOnlySet<string> selected,
+        ModuleSyncService.WriteModuleText write,
+        bool adjustFolderAnnotations = false)
     {
         using (HoldCodePanes())
         {
-            return ModuleSyncService.Apply(project, plan, selected, write);
+            return ModuleSyncService.Apply(project, plan, selected, write, adjustFolderAnnotations);
         }
     }
 
@@ -177,6 +181,7 @@ internal sealed partial class AddInSession : IDisposable
             query.TryGetValue("project", out var project);
             query.TryGetValue("folder", out var asked);
             query.TryGetValue("mode", out var mode);
+            query.TryGetValue("folderLayout", out var folderLayoutText);
 
             var projectId = ProjectIdFromDisplay(project) ?? _shownProject;
             if (string.IsNullOrEmpty(projectId))
@@ -221,13 +226,17 @@ internal sealed partial class AddInSession : IDisposable
             var live = ModuleSyncService.ReadLiveModules(target, _controlDefaults, projectId);
             Log.Verbose($"sync: read {live.Count} module(s) from the editor in {readingAt.ElapsedMilliseconds}ms");
 
+            var folderLayout = ModuleSync.FolderLayoutFrom(
+                string.IsNullOrEmpty(folderLayoutText) ? remembered.FolderLayout : folderLayoutText);
+
             inputs = new SyncInputs(
                 projectId,
                 DisplayFromProjectId(projectId) ?? projectId,
                 folder,
                 live,
                 mode ?? (importing ? remembered.ImportMode : remembered.ExportMode),
-                importing);
+                importing,
+                folderLayout);
             return true;
         }
         catch (Exception ex)
@@ -248,7 +257,8 @@ internal sealed partial class AddInSession : IDisposable
         string Folder,
         List<LiveModule> Live,
         string? Mode,
-        bool Importing);
+        bool Importing,
+        FolderLayout FolderLayout = FolderLayout.Folders);
 
     /// <summary>
     /// Works out the plan, and says which planner did.
@@ -269,22 +279,22 @@ internal sealed partial class AddInSession : IDisposable
     private (SyncPlan Plan, string Planner) BuildPlan(SyncInputs inputs)
     {
         var folderAt = System.Diagnostics.Stopwatch.StartNew();
-        var onDisk = ModuleSyncService.ReadFolder(inputs.Folder);
+        var onDisk = ModuleSyncService.ReadFolder(inputs.Folder, recursive: inputs.FolderLayout == FolderLayout.Folders);
         Log.Verbose($"sync: read {onDisk.Count} file(s) from the folder in {folderAt.ElapsedMilliseconds}ms");
 
         var planningAt = System.Diagnostics.Stopwatch.StartNew();
         var wantsShared = !string.Equals(_settings.SyncEngine, "builtIn", StringComparison.OrdinalIgnoreCase);
         var shared = wantsShared
-            ? SharedPlan(inputs.ProjectId, inputs.DisplayName, inputs.Folder, inputs.Live, inputs.Mode, inputs.Importing)
+            ? SharedPlan(inputs.ProjectId, inputs.DisplayName, inputs.Folder, inputs.Live, inputs.Mode, inputs.Importing, inputs.FolderLayout)
             : null;
 
         var plan = shared ?? (inputs.Importing
             ? ModuleSync.PlanImport(
                 inputs.ProjectId, inputs.DisplayName, inputs.Folder, inputs.Live, onDisk,
-                ModuleSync.ImportModeFrom(inputs.Mode))
+                ModuleSync.ImportModeFrom(inputs.Mode), folderLayout: inputs.FolderLayout)
             : ModuleSync.PlanExport(
                 inputs.ProjectId, inputs.DisplayName, inputs.Folder, inputs.Live, onDisk,
-                ModuleSync.ExportModeFrom(inputs.Mode)));
+                ModuleSync.ExportModeFrom(inputs.Mode), folderLayout: inputs.FolderLayout));
 
         // A FORM'S DESIGN is this product's own row, and the SHARED planner cannot know about it:
         // the markup belongs to xlide_vbide and the companion editor has never heard of it. So the
@@ -294,7 +304,9 @@ internal sealed partial class AddInSession : IDisposable
             var designs = inputs.Importing
                 ? ModuleSync.DesignRowsForImport(inputs.Live, onDisk)
                 : ModuleSync.DesignRowsForExport(
-                    inputs.Live, onDisk.ToDictionary(one => one.FileName, StringComparer.OrdinalIgnoreCase));
+                    inputs.Live,
+                    onDisk.ToDictionary(one => ModuleSync.NormalizeRelativePath(one.FileName), StringComparer.OrdinalIgnoreCase),
+                    folderLayout: inputs.FolderLayout);
 
             if (designs.Count > 0)
             {
@@ -306,6 +318,7 @@ internal sealed partial class AddInSession : IDisposable
                     Folder = plan.Folder,
                     ExportMode = plan.ExportMode,
                     ImportMode = plan.ImportMode,
+                    FolderLayout = plan.FolderLayout,
                     Items = [.. plan.Items, .. designs],
                     Warnings = plan.Warnings,
                 };
@@ -353,6 +366,7 @@ internal sealed partial class AddInSession : IDisposable
             query.TryGetValue("project", out var syncProject);
             query.TryGetValue("folder", out var syncFolder);
             query.TryGetValue("mode", out var syncMode);
+            query.TryGetValue("folderLayout", out var syncFolderLayout);
             query.TryGetValue("select", out var syncSelect);
 
             var syncProjectId = ProjectIdFromDisplay(syncProject) ?? _shownProject;
@@ -368,7 +382,7 @@ internal sealed partial class AddInSession : IDisposable
                 if (syncAction == "settings")
                 {
                     var stored = LoadSyncSettings();
-                    if (syncFolder is not null || query.ContainsKey("exportMode") || query.ContainsKey("importMode"))
+                    if (syncFolder is not null || query.ContainsKey("exportMode") || query.ContainsKey("importMode") || query.ContainsKey("folderLayout"))
                     {
                         // FROM WHAT WAS REMEMBERED, not a fresh record: a fresh one names three
                         // fields and drops the fourth, the repository the Source Control pane
@@ -379,6 +393,9 @@ internal sealed partial class AddInSession : IDisposable
                             Folder = syncFolder ?? was.Folder,
                             ExportMode = query.TryGetValue("exportMode", out var em) ? em : was.ExportMode,
                             ImportMode = query.TryGetValue("importMode", out var im) ? im : was.ImportMode,
+                            FolderLayout = query.TryGetValue("folderLayout", out var fl)
+                                ? ModuleSync.NameOf(ModuleSync.FolderLayoutFrom(fl))
+                                : was.FolderLayout,
                         };
                         stored = stored.With(syncProjectId, choice);
                         SaveSyncSettings(stored);
@@ -386,7 +403,7 @@ internal sealed partial class AddInSession : IDisposable
 
                     var now = stored.For(syncProjectId);
                     return System.Text.Json.JsonSerializer.Serialize(
-                        new SyncSettingsReply(syncProjectId, now.Folder, now.ExportMode, now.ImportMode),
+                        new SyncSettingsReply(syncProjectId, now.Folder, now.ExportMode, now.ImportMode, now.FolderLayout),
                         SyncJsonContext.Default.SyncSettingsReply);
                 }
 
@@ -424,8 +441,10 @@ internal sealed partial class AddInSession : IDisposable
                 // import and export keep working when the engine is down, and it is what a
                 // developer chooses if they would rather the add-in never depended on it.
                 var mode = syncMode ?? (importing ? remembered.ImportMode : remembered.ExportMode);
+                var folderLayout = ModuleSync.FolderLayoutFrom(
+                    string.IsNullOrEmpty(syncFolderLayout) ? remembered.FolderLayout : syncFolderLayout);
                 var (plan, planner) = BuildPlan(
-                    new SyncInputs(syncProjectId, displayName, folder, live, mode, importing));
+                    new SyncInputs(syncProjectId, displayName, folder, live, mode, importing, folderLayout));
 
                 if (syncAction != "apply")
                 {
@@ -441,7 +460,7 @@ internal sealed partial class AddInSession : IDisposable
                 return ApplySyncWithPlan(
                     query,
                     body,
-                    new SyncInputs(syncProjectId, displayName, folder, live, mode, importing),
+                    new SyncInputs(syncProjectId, displayName, folder, live, mode, importing, folderLayout),
                     plan,
                     unwrittenBefore,
                     syncTarget);
@@ -471,6 +490,9 @@ internal sealed partial class AddInSession : IDisposable
         {
             query.TryGetValue("mode", out var syncMode);
             query.TryGetValue("select", out var syncSelect);
+            query.TryGetValue("adjustFolder", out var syncAdjustFolder);
+            var adjustFolderAnnotations = string.Equals(syncAdjustFolder, "adjust", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(syncAdjustFolder, "true", StringComparison.OrdinalIgnoreCase);
 
             var ownedTarget = openedTarget is null ? FindProjectByDisplayName(inputs.ProjectId) : null;
             try
@@ -509,7 +531,8 @@ internal sealed partial class AddInSession : IDisposable
                         }
 
                         return WriteModule(component, text, owner, hostRewrite: true, keepEveryCharacter: true);
-                    });
+                    },
+                    adjustFolderAnnotations);
 
                 SaveSyncSettings(LoadSyncSettings().With(inputs.ProjectId, remembered with
                 {
@@ -520,6 +543,7 @@ internal sealed partial class AddInSession : IDisposable
                     ImportMode = inputs.Importing
                         ? ModuleSync.ImportModeFrom(syncMode ?? remembered.ImportMode).ToString()
                         : remembered.ImportMode,
+                    FolderLayout = ModuleSync.NameOf(inputs.FolderLayout),
                 }));
 
                 if (inputs.Importing && (applied.Changed.Count > 0 || applied.Removed.Count > 0))
@@ -709,7 +733,7 @@ internal sealed partial class AddInSession : IDisposable
         if (chosen is null)
         {
             return System.Text.Json.JsonSerializer.Serialize(
-                new SyncSettingsReply(projectId, remembered.Folder, remembered.ExportMode, remembered.ImportMode),
+                new SyncSettingsReply(projectId, remembered.Folder, remembered.ExportMode, remembered.ImportMode, remembered.FolderLayout),
                 SyncJsonContext.Default.SyncSettingsReply);
         }
 
@@ -717,7 +741,7 @@ internal sealed partial class AddInSession : IDisposable
         SaveSyncSettings(settings);
         var now = settings.For(projectId);
         return System.Text.Json.JsonSerializer.Serialize(
-            new SyncSettingsReply(projectId, now.Folder, now.ExportMode, now.ImportMode),
+            new SyncSettingsReply(projectId, now.Folder, now.ExportMode, now.ImportMode, now.FolderLayout),
             SyncJsonContext.Default.SyncSettingsReply);
     }
 
@@ -736,7 +760,8 @@ internal sealed partial class AddInSession : IDisposable
         string folder,
         IReadOnlyList<LiveModule> live,
         string? mode,
-        bool importing)
+        bool importing,
+        FolderLayout folderLayout)
     {
         if (_analysis?.Engine is not { } engine)
         {
@@ -763,7 +788,8 @@ internal sealed partial class AddInSession : IDisposable
                     folder,
                     mode,
                     modules,
-                    cancellation.Token)
+                    cancellation.Token,
+                    ModuleSync.NameOf(folderLayout))
                 .GetAwaiter()
                 .GetResult();
 
@@ -773,7 +799,7 @@ internal sealed partial class AddInSession : IDisposable
                 return null;
             }
 
-            var read = SharedPlanFrom(json, projectId, displayName, folder, mode, importing);
+            var read = SharedPlanFrom(json, projectId, displayName, folder, mode, importing, folderLayout);
             if (read is null)
             {
                 // The one null path that used to say nothing, which is how a green suite ran on
@@ -807,9 +833,17 @@ internal sealed partial class AddInSession : IDisposable
         string displayName,
         string folder,
         string? mode,
-        bool importing)
+        bool importing,
+        FolderLayout folderLayout)
     {
         if (!json.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        // If folders layout was requested but the engine's planner predates folderLayout support
+        // (does not echo folderLayout), fall back to Core's built-in planner which honors '@Folder.
+        if (folderLayout == FolderLayout.Folders && !json.TryGetProperty("folderLayout", out _))
         {
             return null;
         }
@@ -857,6 +891,13 @@ internal sealed partial class AddInSession : IDisposable
                     ? [.. ModuleSync.Identical(payload)]
                     : DiffFrom(item, "diffWithHeaders"),
                 PayloadSource = payload,
+                DiskFolder = item.TryGetProperty("diskFolder", out var df) && df.ValueKind == JsonValueKind.String
+                    ? df.GetString()
+                    : null,
+                AnnotatedFolder = item.TryGetProperty("annotatedFolder", out var af) && af.ValueKind == JsonValueKind.String
+                    ? af.GetString()
+                    : null,
+                FolderAnnotationMismatch = Flag(item, "folderAnnotationMismatch"),
             });
         }
 
@@ -880,6 +921,7 @@ internal sealed partial class AddInSession : IDisposable
             Folder = folder,
             ExportMode = ModuleSync.ExportModeFrom(mode),
             ImportMode = ModuleSync.ImportModeFrom(mode),
+            FolderLayout = folderLayout,
             Items = rows,
             Warnings = warnings,
         };
@@ -1011,8 +1053,12 @@ internal sealed partial class AddInSession : IDisposable
             // 81,795 lines answered 15MB of which every byte was comparison lines, for a dialog
             // that shows one row at a time (2026-08-09).
             [.. ModuleSync.Condense(item.Diff).Select(SyncDiffRowFor)],
-            [.. ModuleSync.Condense(item.DiffWithHeaders).Select(SyncDiffRowFor)]))],
-        [.. plan.Warnings]);
+            [.. ModuleSync.Condense(item.DiffWithHeaders).Select(SyncDiffRowFor)],
+            item.DiskFolder,
+            item.AnnotatedFolder,
+            item.FolderAnnotationMismatch))],
+        [.. plan.Warnings],
+        ModuleSync.NameOf(plan.FolderLayout));
 
     private static SyncDiffRow SyncDiffRowFor(SyncDiffLine line) =>
         new(line.LeftNumber, line.RightNumber, line.Left, line.Right, ModuleSync.NameOf(line.Kind));

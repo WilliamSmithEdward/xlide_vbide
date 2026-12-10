@@ -100,4 +100,17 @@ public sealed class SyncSettingsTests
         var updated = parsed.With(@"c:\books\ledger.xlsm", choice with { Folder = @"C:\Books\src" });
         Assert.Equal(@"C:\Books\src", updated.For(@"C:\Books\Ledger.xlsm").Folder);
     }
+
+    [Fact]
+    public void FolderLayoutDefaultsToFoldersForLegacyFilesAndRoundTripsFlat()
+    {
+        var legacy = SyncSettings.Parse(ThreeKeyFile).For(@"C:\Books\Ledger.xlsm");
+        Assert.Equal("folders", legacy.FolderLayout);
+
+        var written = SyncSettings.Empty
+            .With("p", new SyncChoice { Folder = @"C:\f", FolderLayout = "flat" })
+            .ToJson();
+        var read = SyncSettings.Parse(written).For("p");
+        Assert.Equal("flat", read.FolderLayout);
+    }
 }
