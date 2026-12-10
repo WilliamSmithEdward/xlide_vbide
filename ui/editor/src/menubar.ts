@@ -8,6 +8,8 @@
  * chain, never by identifier, because identifiers repeat across the menus and positions do not.
  */
 
+import { hasOpenModal } from "./modal.js";
+
 export interface MenuItem {
   /** The item's real position in the host's control collection, one-based. */
   index: number;
@@ -117,6 +119,7 @@ export class Menubar {
     // native menu does, and the editor underneath must not also see what closes it.
     document.addEventListener("pointerdown", (event) => this.onPointerDownAnywhere(event), true);
     document.addEventListener("keydown", (event) => this.onKeyDown(event), true);
+    window.addEventListener("blur", () => this.closeAll(true, true));
   }
 
   /** True while any menu is dropped down. */
@@ -160,6 +163,7 @@ export class Menubar {
   }
 
   private renderBar(): void {
+    this.closeAll(false);
     this.root.replaceChildren();
 
     for (const item of this.top) {
@@ -351,13 +355,16 @@ export class Menubar {
 
     // Both opening a submenu and closing a neighbour's wait the same moment, so the pointer can
     // cut the corner across other items on its way into an open submenu without losing it.
-    const depth = this.levels.indexOf(level);
-
     this.hoverTimer = setTimeout(() => {
+      this.hoverTimer = undefined;
+      const currentDepth = this.levels.indexOf(level);
+      if (currentDepth < 0) {
+        return;
+      }
       if (item.popup && item.enabled) {
         this.openSub(level, i, row, false);
       } else {
-        this.clearFrom(depth + 1);
+        this.clearFrom(currentDepth + 1);
       }
     }, SUBMENU_HOVER_DELAY);
   }
@@ -425,6 +432,10 @@ export class Menubar {
   }
 
   private clearFrom(depth: number): void {
+    if (this.hoverTimer !== undefined) {
+      clearTimeout(this.hoverTimer);
+      this.hoverTimer = undefined;
+    }
     while (this.levels.length > depth) {
       const level = this.levels.pop();
       level?.dropdown.remove();
@@ -465,6 +476,9 @@ export class Menubar {
     }
 
     if (this.levels.length === 0) {
+      if (hasOpenModal()) {
+        return;
+      }
       this.onKeyWhileClosed(event);
       return;
     }

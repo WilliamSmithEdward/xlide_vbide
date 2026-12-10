@@ -249,17 +249,32 @@ class TypingAutomation {
     // key created on THIS editor is true only in this editor's context, so each rule matches
     // exactly the editor it belongs to.
     const scope = `xlideTypingScope${nextEditorScope++}`;
+    const tabCommand = `xlide.typing.tab.${scope}`;
+    const backspaceCommand = `xlide.typing.backspace.${scope}`;
     editor.createContextKey(scope, true);
 
-    editor.addCommand(
-      monaco.KeyCode.Tab,
-      () => this.smartTab(),
-      `${scope} && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`
-      + " && !editorTabMovesFocus && !inlineSuggestionVisible");
-    editor.addCommand(
-      monaco.KeyCode.Backspace,
-      () => this.smartBackspace(),
-      `${scope} && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`);
+    const registrations: monaco.IDisposable[] = [
+      monaco.editor.registerCommand(tabCommand, () => this.smartTab()),
+      monaco.editor.addKeybindingRule({
+        keybinding: monaco.KeyCode.Tab,
+        command: tabCommand,
+        when: `${scope} && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`
+          + " && !editorTabMovesFocus && !inlineSuggestionVisible",
+      }),
+      monaco.editor.registerCommand(backspaceCommand, () => this.smartBackspace()),
+      monaco.editor.addKeybindingRule({
+        keybinding: monaco.KeyCode.Backspace,
+        command: backspaceCommand,
+        when: `${scope} && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`,
+      }),
+    ];
+
+    editor.onDidDispose(() => {
+      this.reset();
+      for (const reg of registrations) {
+        reg.dispose();
+      }
+    });
 
     const model = editor.getModel();
     const position = editor.getPosition();
@@ -525,7 +540,15 @@ class TypingAutomation {
       return false;
     }
 
-    const kind = closerKind(lexerStrippedLine(model.getLineContent(typedLine)));
+    const rawLine = model.getLineContent(typedLine);
+    const stripped = lexerStrippedLine(rawLine);
+    // Do not absorb a closer line that chains another statement with `:`, as it may hold extra
+    // code or open another block on the same line.
+    if (stripped.includes(":")) {
+      return false;
+    }
+
+    const kind = closerKind(stripped);
     if (!kind) {
       return false;
     }
@@ -541,6 +564,15 @@ class TypingAutomation {
 
     const closerText = model.getLineContent(inserted.line);
     const indent = /^[ \t]*/.exec(closerText)?.[0] ?? "";
+    const typedRaw = rawLine.trim();
+    const normalizedTyped = typedRaw.toLowerCase().replace(/\s+/g, " ");
+    const bareCloser = closerText.trim().toLowerCase();
+    // Preserve extra text typed on the closer (such as Loop Until/While conditions, Next var, or
+    // trailing comments); only substitute the canonical auto-inserted bare closer when equivalent.
+    const keptLine = normalizedTyped === bareCloser
+      || (bareCloser === "end if" && normalizedTyped === "endif")
+      ? closerText
+      : `${indent}${typedRaw}`;
     const caret = this.editor.getModel() === model ? this.editor.getPosition() : null;
     const caretBetween = caret !== null && caret.lineNumber > typedLine && caret.lineNumber <= inserted.line;
     const eol = model.getEOL();
@@ -551,7 +583,7 @@ class TypingAutomation {
       this.editor.pushUndoStop();
       this.editor.executeEdits("xlide-closer-typed-over", [{
         range: new monaco.Range(typedLine, 1, inserted.line, model.getLineMaxColumn(inserted.line)),
-        text: caretBetween ? `${closerText}${eol}${indent}` : closerText,
+        text: caretBetween ? `${keptLine}${eol}${indent}` : keptLine,
       }]);
       this.editor.pushUndoStop();
       if (caretBetween) {

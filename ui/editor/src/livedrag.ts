@@ -59,29 +59,49 @@ export function installSplitterDrag(splitter: HTMLElement, drag: {
             /* the drag still tracks through the listeners below */
         }
         beginLiveDrag();
+        const pointerId = event.pointerId;
         let last = drag.positionOf(event);
+        let finished = false;
 
         const move = (moved: PointerEvent): void => {
+            if (moved.pointerId !== pointerId) {
+                return;
+            }
             const position = drag.positionOf(moved);
             drag.apply(position - last);
             last = position;
         };
 
-        const end = (ended: PointerEvent): void => {
+        const finish = (): void => {
+            if (finished) {
+                return;
+            }
+            finished = true;
             try {
-                splitter.releasePointerCapture(ended.pointerId);
+                splitter.releasePointerCapture(pointerId);
             } catch {
                 /* never captured; nothing to let go of */
             }
-            splitter.removeEventListener("pointermove", move);
-            splitter.removeEventListener("pointerup", end);
-            splitter.removeEventListener("pointercancel", end);
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", onPointerEnd);
+            window.removeEventListener("pointercancel", onPointerEnd);
+            window.removeEventListener("blur", finish);
+            splitter.removeEventListener("lostpointercapture", finish);
             endLiveDrag(drag.settle);
             drag.persist?.();
         };
 
-        splitter.addEventListener("pointermove", move);
-        splitter.addEventListener("pointerup", end);
-        splitter.addEventListener("pointercancel", end);
+        const onPointerEnd = (ended: PointerEvent): void => {
+            if (ended.pointerId !== pointerId) {
+                return;
+            }
+            finish();
+        };
+
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", onPointerEnd);
+        window.addEventListener("pointercancel", onPointerEnd);
+        window.addEventListener("blur", finish);
+        splitter.addEventListener("lostpointercapture", finish);
     });
 }

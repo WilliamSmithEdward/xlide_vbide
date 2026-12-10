@@ -38,6 +38,11 @@ export interface OpenModal {
 /** The cards standing, in the order they opened: the last is the one on top. */
 const standingCards: HTMLElement[] = [];
 
+/** True while any modal dialog is open on top of the page. */
+export function hasOpenModal(): boolean {
+  return standingCards.length > 0;
+}
+
 /**
  * Everything in the card the keyboard can land on, in DOM order. Queried live on every Tab
  * rather than snapshotted at open, because dialog content changes while it stands - the sync

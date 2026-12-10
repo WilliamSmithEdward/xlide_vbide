@@ -163,24 +163,31 @@ export class Blame {
     if (model) {
       this.adopt(model);
     }
-    editor.onDidChangeModel(() => {
-      const next = editor.getModel();
-      if (next) {
-        this.adopt(next);
-      }
-    });
-
-    editor.addAction({
-      id: "xlide.blame.toggle",
-      label: "Toggle Blame",
-      contextMenuGroupId: "1_xlide",
-      contextMenuOrder: 3,
-      run: () => {
-        const target = editor.getModel();
-        if (target) {
-          this.toggle(target);
+    const disposables: monaco.IDisposable[] = [
+      editor.onDidChangeModel(() => {
+        const next = editor.getModel();
+        if (next) {
+          this.adopt(next);
         }
-      },
+      }),
+      editor.addAction({
+        id: "xlide.blame.toggle",
+        label: "Toggle Blame",
+        contextMenuGroupId: "1_xlide",
+        contextMenuOrder: 3,
+        run: () => {
+          const target = editor.getModel();
+          if (target) {
+            this.toggle(target);
+          }
+        },
+      }),
+    ];
+
+    editor.onDidDispose(() => {
+      for (const one of disposables) {
+        one.dispose();
+      }
     });
   }
 

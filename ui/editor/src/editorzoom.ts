@@ -75,32 +75,40 @@ export function resetEditorZoom(): number {
 
 /** The three keys, and the same three names in the command palette, on one code editor. */
 export function addZoomActions(editor: monaco.editor.IStandaloneCodeEditor): void {
-  editor.addAction({
-    id: "xlide.zoomIn",
-    label: "Zoom In",
-    keybindings: [
-      monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal,
-      monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadAdd,
-    ],
-    run: () => void stepEditorZoom(1),
-  });
-  editor.addAction({
-    id: "xlide.zoomOut",
-    label: "Zoom Out",
-    keybindings: [
-      monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus,
-      monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadSubtract,
-    ],
-    run: () => void stepEditorZoom(-1),
-  });
-  editor.addAction({
-    id: "xlide.zoomReset",
-    label: "Reset Zoom",
-    keybindings: [
-      monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0,
-      monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad0,
-    ],
-    run: () => void resetEditorZoom(),
+  const disposables: monaco.IDisposable[] = [
+    editor.addAction({
+      id: "xlide.zoomIn",
+      label: "Zoom In",
+      keybindings: [
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal,
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadAdd,
+      ],
+      run: () => void stepEditorZoom(1),
+    }),
+    editor.addAction({
+      id: "xlide.zoomOut",
+      label: "Zoom Out",
+      keybindings: [
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus,
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadSubtract,
+      ],
+      run: () => void stepEditorZoom(-1),
+    }),
+    editor.addAction({
+      id: "xlide.zoomReset",
+      label: "Reset Zoom",
+      keybindings: [
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0,
+        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad0,
+      ],
+      run: () => void resetEditorZoom(),
+    }),
+  ];
+
+  editor.onDidDispose(() => {
+    for (const one of disposables) {
+      one.dispose();
+    }
   });
 }
 
