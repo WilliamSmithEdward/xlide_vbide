@@ -78,4 +78,26 @@ public sealed class SyncSettingsTests
         Assert.Equal(@"C:\f", read.Folder);
         Assert.Contains("\"Repository\"", written, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ProjectLookupIsCaseInsensitiveAndToleratesPartialOrDuplicateCaseEntries()
+    {
+        var parsed = SyncSettings.Parse("""
+            {
+              "Projects": {
+                "C:\\Books\\Ledger.xlsm": { "Repository": "C:\\Books\\repo" },
+                "c:\\books\\ledger.xlsm": { "Repository": "C:\\Books\\repo2" }
+              }
+            }
+            """);
+
+        var choice = parsed.For(@"C:\BOOKS\LEDGER.XLSM");
+        Assert.Equal(@"C:\Books\repo2", choice.Repository);
+        Assert.Equal(string.Empty, choice.Folder);
+        Assert.Equal("exportAll", choice.ExportMode);
+        Assert.Equal("updateOnly", choice.ImportMode);
+
+        var updated = parsed.With(@"c:\books\ledger.xlsm", choice with { Folder = @"C:\Books\src" });
+        Assert.Equal(@"C:\Books\src", updated.For(@"C:\Books\Ledger.xlsm").Folder);
+    }
 }

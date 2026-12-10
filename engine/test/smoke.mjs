@@ -1313,6 +1313,78 @@ try {
     check('the declaration beside them still follows', () =>
         assert.ok(notesAfter.includes('Dim w As Gadget'), notesAfter));
 
+    // Recasing a procedure, renaming a class from As Widget, renaming a UDT/Enum, type references
+    // ignoring prose/locals, and local rename producing zero false ambiguous entries.
+    const NAV_REG_A = [
+        'Option Explicit',
+        'Public Type Status',
+        '    Code As Long',
+        'End Type',
+        'Public Sub doWork()',
+        '    Dim i As Long',
+        '    Dim s As Status',
+        '    Dim w As Widget',
+        '    i = 1',
+        '    Debug.Print s.Code, i',
+        'End Sub',
+        'Public Sub Other()',
+        '    Dim i As Long',
+        '    Dim Status As Long',
+        '    \' Status in a comment',
+        '    Debug.Print "Status in a string", Status, i',
+        'End Sub',
+    ].join('\r\n');
+    const NAV_REG_WIDGET = ['Option Explicit', 'Public Sub Ping()', 'End Sub'].join('\r\n');
+
+    await call('project/open', {
+        projectId: 'NavReg',
+        generation: 1,
+        modules: [
+            { moduleName: 'Main', source: NAV_REG_A, type: 'standard' },
+            { moduleName: 'Widget', source: NAV_REG_WIDGET, type: 'class' },
+        ],
+    });
+
+    const recased = await call('textDocument/rename', {
+        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('doWork') + 2, newName: 'DoWork',
+    });
+    check('recasing an identifier succeeds instead of colliding with itself', () =>
+        assert.ok(!recased.refused && recased.modules[0]?.source.includes('Public Sub DoWork()'), JSON.stringify(recased)));
+
+    const classFromAs = await call('textDocument/rename', {
+        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('As Widget') + 4, newName: 'Gadget',
+    });
+    check('renaming a class module from As Widget delegates to module rename', () =>
+        assert.ok(!classFromAs.refused && classFromAs.module === 'Widget'
+            && classFromAs.modules[0]?.source.includes('Dim w As Gadget'), JSON.stringify(classFromAs)));
+
+    const typeRefs = await call('textDocument/references', {
+        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('As Status') + 4, includeDeclaration: true,
+    });
+    check('type references find declaration and As Status without matching comments, strings, or locals', () =>
+        assert.equal((typeRefs.locations ?? []).length, 2, JSON.stringify(typeRefs.locations)));
+
+    const typeRenamed = await call('textDocument/rename', {
+        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('Public Type Status') + 'Public Type St'.length, newName: 'RowStatus',
+    });
+    const mainAfterType = typeRenamed.modules?.find((m) => m.module === 'Main')?.source ?? '';
+    check('renaming a UDT updates both Public Type and As usages without touching unrelated locals', () =>
+        assert.ok(!typeRenamed.refused
+            && mainAfterType.includes('Public Type RowStatus')
+            && mainAfterType.includes('Dim s As RowStatus')
+            && mainAfterType.includes('Dim Status As Long'), mainAfterType));
+
+    const localRenamed = await call('textDocument/rename', {
+        projectId: 'NavReg', moduleName: 'Main', source: NAV_REG_A, moduleType: 'standard',
+        offset: NAV_REG_A.indexOf('Dim i As Long') + 4, newName: 'idx',
+    });
+    check('renaming a local variable reports no false ambiguous sites for unrelated same-named locals', () =>
+        assert.deepEqual(localRenamed.ambiguous ?? [], [], JSON.stringify(localRenamed.ambiguous)));
+
     // Analysis against sources the engine was never given must be refused, not answered from
     // whatever it happens to hold.
     let refused = false;

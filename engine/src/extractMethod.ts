@@ -164,6 +164,14 @@ export function extractMethodFor(
 
     for (const local of locals) {
         const usage = usageOf(local, symbols, moduleName, source, startLine, endLine);
+        const declaredInside = local.declaredAt !== undefined
+            && local.declaredAt.line >= startLine
+            && local.declaredAt.line <= endLine;
+
+        if (declaredInside && (usage.usedBefore || usage.usedAfter)) {
+            return refuse(`'${local.name}' is declared inside the selection and used outside it. Move its declaration above the selection first.`);
+        }
+
         if (!usage.usedInside) {
             continue;
         }
@@ -173,9 +181,15 @@ export function extractMethodFor(
 
         if (carriesValueBack) {
             // One value comes back as the result; VBA has only the one, so the rest go ByRef.
-            // A variable the callee must also be TOLD cannot be the result, because a function's
-            // return value starts empty - it has to be a ByRef parameter whatever its type.
-            if (!result && !needsIncomingValue && !local.isArray && VALUE_TYPES.has(local.type.toLowerCase())) {
+            // A variable that already holds a value before the selection (used before, or a
+            // parameter) cannot be promoted to a return value, because a conditional write inside
+            // the extracted Function would return a default zero/empty value and clobber the caller.
+            if (!result
+                && !needsIncomingValue
+                && !usage.usedBefore
+                && !local.isParameter
+                && !local.isArray
+                && VALUE_TYPES.has(local.type.toLowerCase())) {
                 result = local;
             } else {
                 byRef.push(local);
@@ -189,9 +203,12 @@ export function extractMethodFor(
         }
 
         if (usage.writesInside && !usage.usedAfter && !usage.usedBefore && !local.isParameter && !local.isConst) {
-            // Written here, read nowhere else: the variable belongs to the extracted code, so its
-            // declaration goes with it.
-            moved.push(local);
+            // Written here, read nowhere else: the variable belongs to the extracted code. When
+            // its declaration is already inside the selection, keep that in-place declaration
+            // rather than emitting a duplicate Dim at the top of the new procedure.
+            if (!declaredInside) {
+                moved.push(local);
+            }
             continue;
         }
 
@@ -343,11 +360,15 @@ function crossings(
         return 'The selection leaves the procedure with Exit, which in a new procedure would only leave that one. Select code that runs to its end.';
     }
 
-    // An Exit that leaves a loop is fine when the loop came too.
+    // An Exit that leaves a loop is fine only when an enclosing loop of that kind came too.
+    const selectionStart = starts[startLine - 1] as number;
     for (const match of body.matchAll(/\bExit\s+(For|Do|While)\b/gi)) {
         const loop = (match[1] as string).toLowerCase();
         const kind = loop === 'for' ? 'ForBlock' : loop === 'do' ? 'DoBlock' : 'WhileBlock';
+        const exitOffset = selectionStart + (match.index ?? 0);
         const enclosing = nodes.some((node) => node.kind === kind
+            && node.span.start <= exitOffset
+            && exitOffset < node.span.end
             && lineOf(node.span.start) >= startLine
             && lineOf(Math.max(node.span.start, node.span.end - 1)) <= endLine);
         if (!enclosing) {

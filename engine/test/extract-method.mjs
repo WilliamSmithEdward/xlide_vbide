@@ -221,6 +221,19 @@ const refusals = [
         '        If i = 2 Then Exit For', '    Next i', 'End Sub',
     ], 6, 6, /Exit For/i],
 
+    ['an Exit For after an unrelated inner For loop inside the selection', [
+        'Option Explicit', '', 'Public Sub One()', '    Dim i As Long', '    Dim k As Long',
+        '    For i = 1 To 3',
+        '        For k = 1 To 2', '            Debug.Print k', '        Next k',
+        '        If i = 2 Then Exit For',
+        '    Next i', 'End Sub',
+    ], 7, 10, /Exit For/i],
+
+    ['a Dim inside the selection that is still used outside it', [
+        'Option Explicit', '', 'Public Sub One()',
+        '    Dim x As Long', '    x = 1', '    Debug.Print x', 'End Sub',
+    ], 4, 5, /declared inside the selection/i],
+
     ['a GoTo whose label stayed behind', [
         'Option Explicit', '', 'Public Sub One()', '    On Error GoTo Fail',
         '    Debug.Print 1', '    Exit Sub', 'Fail:', '    Debug.Print 2', 'End Sub',
@@ -292,6 +305,26 @@ const withWhole = await extract([
 check('a With block taken whole carries its receiver',
     !withWhole.refused && withWhole.signature === 'Private Sub Rename()',
     withWhole.refused ?? withWhole.signature);
+
+const dimInside = await extract([
+    'Option Explicit', '', 'Public Sub One()',
+    '    Dim x As Long', '    x = 1', '    Debug.Print x', 'End Sub',
+], 4, 6, 'LocalWork');
+
+check('a Dim inside the selection used nowhere else is not duplicated',
+    !dimInside.refused && dimInside.lines.filter((one) => one.trim() === 'Dim x As Long').length === 1,
+    dimInside.refused ?? dimInside.lines.filter((one) => one.includes('Dim x')).join(' | '));
+
+const conditionalWrite = await extract([
+    'Option Explicit', '', 'Public Sub One(ByVal flag As Boolean)',
+    '    Dim total As Long', '    total = 99',
+    '    If flag Then total = 1',
+    '    Debug.Print total', 'End Sub',
+], 6, 6, 'MaybeUpdate');
+
+check('a variable written before the selection goes ByRef rather than becoming a Function result',
+    !conditionalWrite.refused && conditionalWrite.signature === 'Private Sub MaybeUpdate(ByVal flag As Boolean, ByRef total As Long)',
+    conditionalWrite.refused ?? conditionalWrite.signature);
 
 stop();
 done();
