@@ -1575,7 +1575,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.LineTyped = line =>
         {
             var previouslyHeld = _activeLineHold.Module;
-            if (_editorSurface?.Module is { } typedModule && _activeLineHold.Begin(typedModule, line))
+            if (_editorSurface?.Module is { } typedModule && _activeLineHold.Begin(typedModule, line, _editorSurface.Project))
             {
                 PublishMarkersToSurface(previouslyHeld, typedModule);
                 PublishFindingsToSurface();
@@ -1584,7 +1584,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.CaretLineSettled = line =>
         {
             var previouslyHeld = _activeLineHold.Module;
-            if (_activeLineHold.Release(_editorSurface?.Module, line))
+            if (_activeLineHold.Release(_editorSurface?.Module, line, _editorSurface?.Project))
             {
                 PublishMarkersToSurface(previouslyHeld);
                 PublishFindingsToSurface();
@@ -12757,7 +12757,7 @@ internal sealed partial class AddInSession : IDisposable
         // The engine's findings and this session's own - the attribute annotations' drift -
         // in one list, held to the same active-line rule.
         _editorSurface?.ShowFindings([.. _findings.Concat(AttributeFindings())
-            .Where(f => !_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine))
+            .Where(f => !_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine, DisplayFromProjectId(f.Project)))
             .Select(f => new SurfaceFinding(
                 f.Module,
                 f.Code,
@@ -13649,7 +13649,7 @@ internal sealed partial class AddInSession : IDisposable
                     continue;
                 }
 
-                if (_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine))
+                if (_activeLineHold.Hides(f.Module, f.StartLine, f.EndLine, project ?? DisplayFromProjectId(f.Project)))
                 {
                     continue;
                 }

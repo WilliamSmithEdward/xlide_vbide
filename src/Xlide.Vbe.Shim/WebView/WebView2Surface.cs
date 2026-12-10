@@ -481,22 +481,32 @@ internal sealed class WebView2Surface : IDisposable
 
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-        // Profiles left by hosts that are gone, before this one takes its own. Done here rather
-        // than at shutdown because a host that crashed never got to clean up, and that is exactly
-        // when one is left behind.
-        WebViewPaths.SweepAbandonedProfiles(localAppData, static pid =>
+        // Profiles left by hosts that are gone, cleaned up off the host thread so startup is
+        // never blocked deleting stale Chromium caches. Only a confirmed missing PID is removed;
+        // access-denied errors (for example an elevated host) are treated as alive.
+        _ = Task.Run(() => WebViewPaths.SweepAbandonedProfiles(localAppData, static pid =>
         {
+            if (pid == Environment.ProcessId)
+            {
+                return true;
+            }
+
             try
             {
                 using var held = System.Diagnostics.Process.GetProcessById(pid);
                 return !held.HasExited;
             }
-            catch (Exception)
+            catch (ArgumentException)
             {
                 // No such process: the folder is abandoned.
                 return false;
             }
-        });
+            catch (Exception)
+            {
+                // Cannot inspect (for example an elevated Office instance): leave its profile alone.
+                return true;
+            }
+        }));
 
         // PER PROCESS. WebView2 locks this folder, and a second Excel pointed at the same one
         // never finishes creating its environment: the add-in loads, the door answers, and the

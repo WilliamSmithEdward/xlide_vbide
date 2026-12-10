@@ -207,6 +207,7 @@ internal sealed partial class ImmediateEvaluator
             return new Result("The project would not accept a scratch module.", Failed: true);
         }
 
+        var notifiedStopped = false;
         try
         {
             component.SetString("Name", ScratchModule);
@@ -262,6 +263,7 @@ internal sealed partial class ImmediateEvaluator
             if (LeftDesignMode(project))
             {
                 _leftItRunning = true;
+                notifiedStopped = true;
                 StoppedUnexpectedly?.Invoke();
                 return new Result("The line could not be compiled.", Failed: true);
             }
@@ -281,7 +283,7 @@ internal sealed partial class ImmediateEvaluator
              * to sit after it, so the one case it existed for -- the project left stopped -- was
              * the one case it never fired in (2026-08-07).
              */
-            if (LeftDesignMode(project))
+            if (!notifiedStopped && LeftDesignMode(project))
             {
                 // Armed for the NEXT evaluation, which resets before deciding it is looking at a
                 // debugging session, and reported now as well so the reset can start rather than

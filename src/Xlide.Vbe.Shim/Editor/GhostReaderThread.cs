@@ -32,6 +32,7 @@ internal sealed class GhostReaderThread : IDisposable
 
     private Thread? _thread;
     private volatile bool _stopping;
+    private volatile bool _disposed;
 
     private LocalsReader.LocalsSnapshot? _locals;
     private IReadOnlyList<WatchReader.WatchRow>? _watches;
@@ -69,12 +70,39 @@ internal sealed class GhostReaderThread : IDisposable
     }
 
     /// <summary>Asks for a fresh read soon. Free to call every poll tick; wakes coalesce.</summary>
-    public void RequestRead() => _wake.Set();
+    public void RequestRead()
+    {
+        if (_stopping || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _wake.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposed concurrently during shutdown.
+        }
+    }
 
     public void ToggleLocal(int index, string expression, int depth, string? context)
     {
+        if (_stopping || _disposed)
+        {
+            return;
+        }
+
         Interlocked.Exchange(ref _pendingToggle, new ToggleRequest(index, expression, depth, context));
-        _wake.Set();
+        try
+        {
+            _wake.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposed concurrently during shutdown.
+        }
     }
 
     /// <summary>
@@ -171,18 +199,38 @@ internal sealed class GhostReaderThread : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _stopping = true;
-        _wake.Set();
+        try
+        {
+            _wake.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Already disposed.
+        }
 
         // Bounded: the thread may be inside a cross-thread accessibility call that THIS thread
         // has to pump to answer, so waiting forever here would deadlock the host. An abandoned
         // background thread costs nothing worse than a stale log line at process exit.
+        var joined = true;
         if (_thread is { } thread && !thread.Join(500))
         {
+            joined = false;
             Log.Warn("ghost reader: the reading thread did not stop in time; abandoned");
         }
 
         _thread = null;
+        _disposed = true;
+        if (joined)
+        {
+            _wake.Dispose();
+        }
+
         ClearReadings();
     }
 }

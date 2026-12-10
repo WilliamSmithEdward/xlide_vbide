@@ -421,9 +421,10 @@ internal static class ModuleSyncService
                 .Split('\n');
 
             var header = new List<string>();
+            var scanner = new ModuleSync.HeaderPreambleScanner();
             foreach (var line in lines)
             {
-                if (ModuleSync.IsAttributeLine(line) || ModuleSync.IsHeaderPreamble(line))
+                if (scanner.IsHeaderLine(line))
                 {
                     header.Add(RewriteName(line, name));
                     continue;
@@ -762,9 +763,10 @@ internal static class ModuleSyncService
     private static string HeaderOf(string source, string moduleName)
     {
         var header = new List<string>();
+        var scanner = new ModuleSync.HeaderPreambleScanner();
         foreach (var line in ModuleSync.NormaliseEol(source).Split('\n'))
         {
-            if (ModuleSync.IsAttributeLine(line) || ModuleSync.IsHeaderPreamble(line))
+            if (scanner.IsHeaderLine(line))
             {
                 header.Add(line);
                 continue;

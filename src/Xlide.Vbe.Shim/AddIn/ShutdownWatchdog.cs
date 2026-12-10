@@ -24,6 +24,7 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
 
     private nint _handle;
     private GCHandle _self;
+    private bool _disposed;
 
     /// <summary>Raised on the host thread at every tick, for as long as the watchdog lives.</summary>
     public Action? Ticked { get; set; }
@@ -61,7 +62,12 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
         if (handle == 0)
         {
             Log.Error($"watchdog: could not be created, error {Marshal.GetLastWin32Error()}");
-            watchdog._self.Free();
+            var self = watchdog._self;
+            watchdog._self = default;
+            if (self.IsAllocated)
+            {
+                self.Free();
+            }
             return null;
         }
 
@@ -140,6 +146,7 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
                             if (handle.Target is ShutdownWatchdog watchdog)
                             {
                                 watchdog._handle = 0;
+                                watchdog._self = default;
                             }
 
                             handle.Free();
@@ -162,6 +169,12 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         var handle = _handle;
         _handle = 0;
         Ticked = null;
@@ -173,9 +186,11 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
             return;
         }
 
-        if (_self.IsAllocated)
+        var self = _self;
+        _self = default;
+        if (self.IsAllocated)
         {
-            _self.Free();
+            self.Free();
         }
     }
 }

@@ -490,35 +490,42 @@ internal sealed unsafe class PropertyTypes
             return (null, null, false);
         }
 
-        var attr = (TypeAttr*)attrPointer;
-        var kind = attr->TypeKind;
-        var alias = attr->Alias;
-        var varCount = attr->VarCount;
-        target.Target.ReleaseTypeAttr(attrPointer);
-
-        var name = NameOf(target, -1);
-
-        if (kind == TypeKindEnum)
+        try
         {
-            var members = MembersOf(target, varCount);
-            return (name, members.Count == 0 ? null : members, false);
-        }
+            var attr = (TypeAttr*)attrPointer;
+            var kind = attr->TypeKind;
+            var alias = attr->Alias;
+            var varCount = attr->VarCount;
 
-        if (kind != TypeKindAlias)
+            var name = NameOf(target, -1);
+
+            if (kind == TypeKindEnum)
+            {
+                var members = MembersOf(target, varCount);
+                return (name, members.Count == 0 ? null : members, false);
+            }
+
+            if (kind != TypeKindAlias)
+            {
+                return (name, null, false);
+            }
+
+            // OLE_COLOR is an alias for a plain unsigned long, so only its NAME says what it is -
+            // and this is the one place a name decides anything, because the type system has
+            // nothing else to offer here.
+            if (string.Equals(name, "OLE_COLOR", StringComparison.OrdinalIgnoreCase))
+            {
+                return (name, null, true);
+            }
+
+            // Keep attrPointer alive until alias (which may hold a VT_PTR into TYPEATTR) is read.
+            var (_, aliasMembers, aliasColour) = TypeOf(target, alias, depth - 1);
+            return (name, aliasMembers, aliasColour);
+        }
+        finally
         {
-            return (name, null, false);
+            target.Target.ReleaseTypeAttr(attrPointer);
         }
-
-        // OLE_COLOR is an alias for a plain unsigned long, so only its NAME says what it is -
-        // and this is the one place a name decides anything, because the type system has
-        // nothing else to offer here.
-        if (string.Equals(name, "OLE_COLOR", StringComparison.OrdinalIgnoreCase))
-        {
-            return (name, null, true);
-        }
-
-        var (_, aliasMembers, aliasColour) = TypeOf(target, alias, depth - 1);
-        return (name, aliasMembers, aliasColour);
     }
 
     /// <summary>A variant tag as the language spells it, for the types that have no name of

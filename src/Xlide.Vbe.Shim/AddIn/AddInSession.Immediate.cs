@@ -279,8 +279,9 @@ internal sealed partial class AddInSession
         {
             evaluated.Task.Wait(120);
 
-            // Paused evaluation owns its notices and must never arm scratch recovery.
-            if (Volatile.Read(ref preserveDebugSession)) { continue; }
+            // Wait until the host callback has checked design mode; paused evaluation owns its
+            // notices and must never arm scratch recovery.
+            if (!Volatile.Read(ref started) || Volatile.Read(ref preserveDebugSession)) { continue; }
 
             foreach (var raised in DialogWatch.Dialogs())
             {
@@ -380,7 +381,12 @@ internal sealed partial class AddInSession
             }
         }
 
-        var ran = evaluated.Task.Wait(2000);
+        var remaining = nothingLeftToWaitFor
+            ? 0
+            : deadline == long.MaxValue
+                ? 2000
+                : (int)Math.Clamp(deadline - Environment.TickCount64, 0, 2000);
+        var ran = remaining > 0 ? evaluated.Task.Wait(remaining) : evaluated.Task.IsCompleted;
 
         if (caller == ImmediateCaller.Panel)
         {

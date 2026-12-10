@@ -12,7 +12,8 @@ namespace Xlide.Vbe.Shim.Engine;
 /// </summary>
 internal static class ReferenceTypeLibraryModels
 {
-    private static readonly Dictionary<string, EngineReferenceLibrary> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Lock CacheGate = new();
+    private static readonly Dictionary<string, EngineReferenceLibrary?> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> ModelledGuids = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -39,7 +40,14 @@ internal static class ReferenceTypeLibraryModels
             }
 
             var key = $"{reference.LibraryId}\0{reference.Name}\0{reference.FullPath}";
-            if (!Cache.TryGetValue(key, out var model))
+            EngineReferenceLibrary? model;
+            bool cached;
+            lock (CacheGate)
+            {
+                cached = Cache.TryGetValue(key, out model);
+            }
+
+            if (!cached)
             {
                 try
                 {
@@ -48,11 +56,13 @@ internal static class ReferenceTypeLibraryModels
                 catch (Exception ex)
                 {
                     // One damaged third-party typelib must not prevent the project's modules
-                    // and its other references from reaching the analyzer.
+                    // and its other references from reaching the analyzer. Remember the failure
+                    // so later analysis passes do not re-walk the same unreadable library.
                     Log.Info($"typelib: '{reference.Name}' could not be read ({ex.GetType().Name})");
-                    continue;
+                    model = null;
                 }
-                if (model is not null)
+
+                lock (CacheGate)
                 {
                     Cache[key] = model;
                 }

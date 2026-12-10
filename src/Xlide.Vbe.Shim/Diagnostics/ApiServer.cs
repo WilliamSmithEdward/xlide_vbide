@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -47,7 +48,9 @@ internal sealed class ApiServer : IDisposable
     /// <summary>The discovery file's schema number; bumped on breaking shape changes.</summary>
     private const int ApiVersion = 1;
 
+    private const int MaxConcurrentConnections = 32;
     private readonly TcpListener _listener;
+    private readonly SemaphoreSlim _concurrency = new(MaxConcurrentConnections, MaxConcurrentConnections);
     private readonly Func<ApiRequest, ApiReply> _answer;
     private readonly string _token;
     private readonly string _discoveryPath;
@@ -172,7 +175,31 @@ internal sealed class ApiServer : IDisposable
                 return;
             }
 
-            _ = Task.Run(() => Serve(client));
+            if (!_concurrency.Wait(0))
+            {
+                try
+                {
+                    client.Dispose();
+                }
+                catch
+                {
+                    // Refusing an excess connection cleanly.
+                }
+
+                continue;
+            }
+
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    Serve(client);
+                }
+                finally
+                {
+                    _concurrency.Release();
+                }
+            });
         }
     }
 
@@ -186,7 +213,14 @@ internal sealed class ApiServer : IDisposable
             stream.ReadTimeout = 5000;
             stream.WriteTimeout = 15000;
 
-            if (ReadRequest(stream) is not { } request)
+            var (parsed, errorStatus, errorBody) = ReadRequest(stream);
+            if (errorStatus is not null)
+            {
+                WriteReply(stream, errorStatus, ApiReply.Json(errorBody ?? """{"error":"bad request"}"""));
+                return;
+            }
+
+            if (parsed is not { } request)
             {
                 return;
             }
@@ -333,9 +367,12 @@ internal sealed class ApiServer : IDisposable
     /// property this reader exists to keep.
     /// </summary>
     private const int LargestBody = 32 * 1024 * 1024;
+    private const int RequestDeadlineMs = 15_000;
 
-    private static (string Method, string Target, string Body)? ReadRequest(NetworkStream stream)
+    private static ((string Method, string Target, string Body)? Request, string? ErrorStatus, string? ErrorBody) ReadRequest(NetworkStream stream)
     {
+        var deadline = Environment.TickCount64 + RequestDeadlineMs;
+
         // Headers first, into a buffer sized for headers. The BODY is read into its own buffer,
         // sized from Content-Length, because the two have nothing to do with each other and
         // treating them as one thing set the body's ceiling to whatever was left over after the
@@ -352,10 +389,17 @@ internal sealed class ApiServer : IDisposable
 
         while (held < buffer.Length)
         {
+            var remaining = deadline - Environment.TickCount64;
+            if (remaining <= 0)
+            {
+                return (null, null, null);
+            }
+
+            stream.ReadTimeout = (int)Math.Clamp(remaining, 1, 5000);
             var read = stream.Read(buffer, held, buffer.Length - held);
             if (read <= 0)
             {
-                return null;
+                return (null, null, null);
             }
 
             held += read;
@@ -368,7 +412,7 @@ internal sealed class ApiServer : IDisposable
 
         if (headerEnd < 0)
         {
-            return null;
+            return (null, "431 Request Header Fields Too Large", """{"error":"request headers too large"}""");
         }
 
         var head = Encoding.ASCII.GetString(buffer, 0, headerEnd);
@@ -377,16 +421,30 @@ internal sealed class ApiServer : IDisposable
         var parts = requestLine.Split(' ');
         if (parts.Length != 3)
         {
-            return null;
+            return (null, "400 Bad Request", """{"error":"malformed request line"}""");
         }
 
-        var contentLength = 0;
-        var tooLarge = false;
+        long? declaredLength = null;
         foreach (var header in head.Split("\r\n").Skip(1))
         {
-            if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(header["Content-Length:".Length..].Trim(), out var declared))
+            if (header.StartsWith("Transfer-Encoding:", StringComparison.OrdinalIgnoreCase))
             {
+                return (null, "501 Not Implemented", """{"error":"Transfer-Encoding is not supported"}""");
+            }
+
+            if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+            {
+                var raw = header["Content-Length:".Length..].Trim();
+                if (!long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+                {
+                    return (null, "400 Bad Request", """{"error":"invalid Content-Length"}""");
+                }
+
+                if (declaredLength is not null && declaredLength.Value != parsed)
+                {
+                    return (null, "400 Bad Request", """{"error":"conflicting Content-Length headers"}""");
+                }
+
                 // REFUSED rather than clamped. A body larger than the buffer used to be silently
                 // shortened to whatever fitted, and the caller most likely to send one is
                 // `module` POST - so an oversized module would be written to the workbook
@@ -396,22 +454,17 @@ internal sealed class ApiServer : IDisposable
                 //
                 // Non-ASCII brings the ceiling closer than it looks: this is a BYTE count, and a
                 // Cyrillic or CJK module costs two to three bytes a character.
-                if (declared > LargestBody)
+                if (parsed > LargestBody)
                 {
-                    tooLarge = true;
+                    Log.Info($"xlide api: a body of {parsed} bytes exceeded {LargestBody} and was refused rather than truncated");
+                    return (null, "413 Payload Too Large", """{"error":"request body too large"}""");
                 }
 
-                contentLength = Math.Clamp(declared, 0, LargestBody);
+                declaredLength = parsed;
             }
         }
 
-        if (tooLarge)
-        {
-            // Refused by closing rather than by answering: the request was never fully read, and
-            // a 200 for a body that was thrown away is the failure this exists to prevent.
-            Log.Info($"xlide api: a body over {LargestBody} bytes was refused rather than truncated");
-            return null;
-        }
+        var contentLength = (int)(declaredLength ?? 0L);
 
         // The body gets its own buffer, sized to what was declared, with whatever of it already
         // arrived alongside the headers copied in first.
@@ -426,10 +479,17 @@ internal sealed class ApiServer : IDisposable
         var bodyHeld = Math.Max(0, alreadyHere);
         while (bodyHeld < contentLength)
         {
+            var remaining = deadline - Environment.TickCount64;
+            if (remaining <= 0)
+            {
+                return (null, null, null);
+            }
+
+            stream.ReadTimeout = (int)Math.Clamp(remaining, 1, 5000);
             var read = stream.Read(bodyBytes, bodyHeld, contentLength - bodyHeld);
             if (read <= 0)
             {
-                return null;
+                return (null, null, null);
             }
 
             bodyHeld += read;
@@ -437,7 +497,7 @@ internal sealed class ApiServer : IDisposable
 
         var body = bodyHeld > 0 ? Encoding.UTF8.GetString(bodyBytes, 0, bodyHeld) : string.Empty;
 
-        return (parts[0], parts[1], body);
+        return ((parts[0], parts[1], body), null, null);
     }
 
     private static void WriteReply(NetworkStream stream, string status, ApiReply reply)

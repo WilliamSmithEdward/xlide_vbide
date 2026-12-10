@@ -78,13 +78,16 @@ internal static class Log
             + (exception.StackTrace is { Length: > 0 } stack ? $"\n{stack}" : string.Empty));
 
     /// <summary>
-    /// Whether verbose lines are written. ON by default while the product is in its development
-    /// phase: the developer runs live tests, and the log is the only witness anyone can read
-    /// afterwards, so it errs towards telling everything. Set XLIDE_VERBOSE=0 to quiet it;
-    /// release engineering (#15) owns flipping the default.
+    /// Whether verbose lines are written. ON by default in Debug builds (set XLIDE_VERBOSE=0 to
+    /// quiet); OFF by default in Release builds (set XLIDE_VERBOSE=1 to enable).
     /// </summary>
+#if DEBUG
     public static bool VerboseEnabled { get; } =
         Environment.GetEnvironmentVariable("XLIDE_VERBOSE") != "0";
+#else
+    public static bool VerboseEnabled { get; } =
+        Environment.GetEnvironmentVariable("XLIDE_VERBOSE") == "1";
+#endif
 
     /// <summary>
     /// A line for the development log: state transitions, event traffic, decisions taken.
@@ -105,8 +108,11 @@ internal static class Log
      * instead of written; the count is flushed when a different line arrives, so the shape of
      * the burst is preserved in one line.
      */
+    private const long MaxLogBytes = 50L * 1024 * 1024;
     private static string? _lastKey;
     private static int _suppressed;
+    private static long _lastFlushTick;
+    private static bool _sizeCapHit;
 
     private static void Write(string level, string message)
     {
@@ -129,6 +135,11 @@ internal static class Log
 
             lock (Gate)
             {
+                if (_sizeCapHit)
+                {
+                    return;
+                }
+
                 if (key == _lastKey)
                 {
                     _suppressed++;
@@ -150,13 +161,27 @@ internal static class Log
                     $"{DateTime.Now:HH:mm:ss.fff} [{level}] [{origin}] {message}{Environment.NewLine}");
 
                 var line = text.ToString();
+#if DEBUG
                 Debug.Write(line);
+#endif
 
                 if (_writer is { } writer)
                 {
-                    // Flushed per line: a crash must not eat the line that names it.
+                    if (writer.BaseStream.Position >= MaxLogBytes)
+                    {
+                        _sizeCapHit = true;
+                        writer.Write($"{DateTime.Now:HH:mm:ss.fff} [warn] [host] log size limit reached; further entries suppressed{Environment.NewLine}");
+                        writer.Flush();
+                        return;
+                    }
+
                     writer.Write(line);
-                    writer.Flush();
+                    var now = Environment.TickCount64;
+                    if (!string.Equals(level, "verb", StringComparison.Ordinal) || now - _lastFlushTick >= 1000)
+                    {
+                        writer.Flush();
+                        _lastFlushTick = now;
+                    }
                 }
             }
         }
