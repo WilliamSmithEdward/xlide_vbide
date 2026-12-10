@@ -49,6 +49,10 @@ export function completionsFor(
         implicitMembers: ctx.implicitMembers,
         // The host this engine runs in, when it is not Excel (the resolvers' default).
         model: ctx.hostModel,
+        ...(ctx.referencedProjectSurfaces?.length ? {
+            referencedProjectSurfaces: ctx.referencedProjectSurfaces,
+            referencedLookupOrder: ctx.referencedLookupOrder,
+        } : {}),
     });
 
     if (members.length > 0) {

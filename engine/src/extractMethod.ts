@@ -23,6 +23,7 @@
 
 import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
+import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine } from './refactorUtils';
 import type { ExtractMethodResult, LocationPayload } from './protocol';
 
 /**
@@ -136,7 +137,7 @@ export function extractMethodFor(
     }
 
     const nodes = flatten(procedure.body);
-    const refusal = crossings(nodes, source, starts, selected, startLine, endLine);
+    const refusal = crossings(nodes, source, starts, procedure.span.start, procedure.span.end, selected, startLine, endLine);
     if (refusal) {
         return refuse(refusal);
     }
@@ -170,6 +171,12 @@ export function extractMethodFor(
 
         if (declaredInside && (usage.usedBefore || usage.usedAfter)) {
             return refuse(`'${local.name}' is declared inside the selection and used outside it. Move its declaration above the selection first.`);
+        }
+
+        // A local or Const declared inside the selection with no external uses stays private to
+        // the extracted body and must never become a parameter or moved declaration.
+        if (declaredInside) {
+            continue;
         }
 
         if (!usage.usedInside) {
@@ -271,10 +278,7 @@ export function extractMethodFor(
     const leading = insertAt === source.length && !source.endsWith(eol) ? eol : '';
     edits.push({ start: insertAt, end: insertAt, text: `${leading}${eol}${extracted}${eol}` });
 
-    let rewritten = source;
-    for (const edit of edits.sort((a, b) => b.start - a.start)) {
-        rewritten = rewritten.slice(0, edit.start) + edit.text + rewritten.slice(edit.end);
-    }
+    const rewritten = applyOffsetEdits(source, edits);
 
     return {
         module: moduleName,
@@ -323,6 +327,8 @@ function crossings(
     nodes: readonly BodyNode[],
     source: string,
     starts: readonly number[],
+    procedureStart: number,
+    procedureEnd: number,
     selected: string,
     startLine: number,
     endLine: number,
@@ -391,8 +397,10 @@ function crossings(
     }
 
     if (labelsInside.size > 0) {
-        const outside = stripComments(source.slice(0, starts[startLine - 1] as number))
-            + stripComments(source.slice(endLine < starts.length ? (starts[endLine] as number) : source.length));
+        const selectionFrom = starts[startLine - 1] as number;
+        const selectionTo = endLine < starts.length ? (starts[endLine] as number) : source.length;
+        const outside = stripComments(source.slice(procedureStart, Math.max(procedureStart, selectionFrom)))
+            + stripComments(source.slice(Math.min(procedureEnd, selectionTo), procedureEnd));
         for (const match of outside.matchAll(/\b(?:GoTo|GoSub|Resume)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
             if (labelsInside.has((match[1] as string).toLowerCase())) {
                 return `'${match[1]}' is jumped to from outside the selection, so its label has to stay where it is.`;
@@ -438,50 +446,11 @@ function labelsOf(text: string): string[] {
 }
 
 /**
- * The text with comments and string literals blanked, so a keyword quoted in a message is not read
- * as the statement it names. Length is preserved, because the callers measure offsets in it.
+ * The text with comments (apostrophe and statement-start Rem) and string literals blanked, so a
+ * keyword quoted in a message is not read as the statement it names. Length is preserved.
  */
 function stripComments(text: string): string {
-    let out = '';
-    let inString = false;
-    let inComment = false;
-
-    for (let at = 0; at < text.length; at++) {
-        const character = text[at] as string;
-
-        if (character === '\n' || character === '\r') {
-            inString = false;
-            inComment = false;
-            out += character;
-            continue;
-        }
-
-        if (inComment) {
-            out += ' ';
-            continue;
-        }
-
-        if (character === '"') {
-            inString = !inString;
-            out += ' ';
-            continue;
-        }
-
-        if (inString) {
-            out += ' ';
-            continue;
-        }
-
-        if (character === "'") {
-            inComment = true;
-            out += ' ';
-            continue;
-        }
-
-        out += character;
-    }
-
-    return out;
+    return blankStringsAndComments(text);
 }
 
 /** Splits on any line ending without deciding which one the file uses. */
@@ -654,6 +623,10 @@ function cutDeclaration(
     // Inside the selection already: it moves with the text, and cutting it as well would take the
     // line out of the new procedure too.
     if (first >= startLine && first <= endLine) {
+        return undefined;
+    }
+
+    if (hasSiblingStatementOnLine(source, starts, first, group.span.start, group.span.end)) {
         return undefined;
     }
 

@@ -24,22 +24,17 @@
  * otherwise be asked for.
  */
 
-import { parseModule, type ParameterNode, type ProcedureNode, type ProcKind } from '../../../xlide_vscode/src/analyzer';
+import {
+    parseModule,
+    type HostObjectModel,
+    type MemberCompletionContext,
+    type ParameterNode,
+    type ProcedureNode,
+    type ProcKind,
+} from '../../../xlide_vscode/src/analyzer';
 import type { ProjectSymbols } from './navigation';
+import { isValueTypeName } from './refactorUtils';
 import type { ImplementInterfaceResult } from './protocol';
-
-/**
- * The types whose field becomes a Property Let rather than a Property Set.
- *
- * A public field in an interface is a property pair to whoever implements it, and VBA assigns an
- * object with Set and a value without it. Same list and same reason as Extract Method's: the
- * declared type is the only evidence, and `Variant` is absent because it can hold either - a Let
- * and a Set are both legal for one, and Let is the form that works for the values it usually holds.
- */
-const VALUE_TYPES = new Set([
-    'boolean', 'byte', 'currency', 'date', 'double', 'integer', 'long', 'longlong', 'longptr',
-    'single', 'string', 'variant',
-]);
 
 /** One member an interface requires of whoever implements it. */
 interface Required {
@@ -57,6 +52,7 @@ export function implementInterfaceFor(
     moduleName: string,
     source: string,
     interfaceName: string | undefined,
+    hostModel?: HostObjectModel,
 ): ImplementInterfaceResult {
     const refuse = (why: string): ImplementInterfaceResult => ({ refused: why });
 
@@ -96,7 +92,8 @@ export function implementInterfaceFor(
             return refuse(`This project has no module called '${name}', so what it requires cannot be read. Check the name on the Implements line.`);
         }
 
-        const members = requiredOf(held.source ?? '');
+        const projectClassMembers = symbols.project.projectMemberSurfaces(moduleName);
+        const members = requiredOf(held.source ?? '', projectClassMembers, hostModel);
         if (members.length === 0) {
             return refuse(`'${name}' declares no public members, so there is nothing to implement.`);
         }
@@ -161,10 +158,15 @@ function list(names: readonly string[]): string {
  * A field is a pair because that is what it is to an implementer - VBA offers no way to implement
  * a variable, and asks for the Get and the Let (or Set) the variable would have behaved as.
  */
-function requiredOf(source: string): Required[] {
+function requiredOf(
+    source: string,
+    projectClassMembers?: MemberCompletionContext['projectClassMembers'],
+    hostModel?: HostObjectModel,
+): Required[] {
     const required: Required[] = [];
+    const parsed = parseModule(source);
 
-    for (const member of parseModule(source).members) {
+    for (const member of parsed.members) {
         if (member.kind === 'Procedure') {
             if (isNonInterfaceProcedure(member.modifiers)) {
                 continue;
@@ -191,6 +193,7 @@ function requiredOf(source: string): Required[] {
         for (const declared of member.declarations) {
             const type = declared.asType ?? 'Variant';
             const array = declared.isArray ? '()' : '';
+            const isValue = isValueTypeName(type, parsed, projectClassMembers, hostModel);
             required.push({
                 name: declared.name,
                 kind: 'PropertyGet',
@@ -199,10 +202,10 @@ function requiredOf(source: string): Required[] {
             });
             required.push({
                 name: declared.name,
-                kind: VALUE_TYPES.has(type.toLowerCase()) && !declared.isArray ? 'PropertyLet' : 'PropertySet',
-                // RHS is VBA's own name for the value on the right of the assignment, and what the
-                // editor writes when it generates a property itself.
-                parameters: `ByVal RHS As ${type}${array}`,
+                kind: isValue ? 'PropertyLet' : 'PropertySet',
+                // RHS is VBA's own name for the value on the right of the assignment; arrays must
+                // be passed ByRef with () on the parameter name (`ByRef RHS() As T`).
+                parameters: declared.isArray ? `ByRef RHS() As ${type}` : `ByVal RHS As ${type}`,
             });
         }
     }

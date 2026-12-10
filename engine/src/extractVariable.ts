@@ -117,6 +117,19 @@ export function extractVariableFor(
         model: context.hostModel,
         projectClassMembers: context.projectClassMembers,
         projectVisibleSymbols: context.projectSymbols,
+        memberContext: {
+            codeNames: context.codeNames,
+            meType: context.meType,
+            meProjectType: context.meProjectType,
+            implicitMembers: context.implicitMembers,
+            projectClassMembers: context.projectClassMembers,
+            projectSymbols: context.projectSymbols,
+            model: context.hostModel,
+            ...(context.referencedProjectSurfaces?.length ? {
+                referencedProjectSurfaces: context.referencedProjectSurfaces,
+                referencedLookupOrder: context.referencedLookupOrder,
+            } : {}),
+        },
     });
 
     if (!resolved) {

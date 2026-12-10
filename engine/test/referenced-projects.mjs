@@ -184,6 +184,76 @@ console.log("\nthe referenced project changes:\n");
   check("and invalidates cached findings when reopened at generation 1 with different modules", reopened.length === 0, said(reopened));
 }
 
+console.log("\ncompletion and hover against a referenced project:\n");
+
+{
+  const memberSource = [
+    "Option Explicit",
+    "Public Sub CheckCompletion()",
+    "    Dim w As LibProject.Widget",
+    "    w.",
+    "End Sub",
+  ].join(CRLF);
+  const { common } = await findingsFor(memberSource, {
+    libraryModules: [
+      ...LIBRARY,
+      {
+        moduleName: "Widget",
+        type: "class",
+        exposed: true,
+        source: [
+          "Option Explicit",
+          "Public Size As Long",
+          "Public Function Describe(ByVal prefix As String) As String",
+          "    Describe = prefix",
+          "End Function",
+        ].join(CRLF),
+      },
+    ],
+  });
+  const dotOffset = memberSource.indexOf("w.") + 2;
+  const comp = await call("textDocument/completion", {
+    projectId: common.projectId, moduleName: "Uses", moduleType: "standard",
+    source: memberSource, offset: dotOffset,
+  });
+  const labels = (comp.items ?? []).map((item) => item.label);
+  check("completion offers exposed class members from referenced VBA projects",
+    labels.includes("Describe") && labels.includes("Size"),
+    labels.join(", "));
+
+  const hoverSource = [
+    "Option Explicit",
+    "Public Sub CheckHover()",
+    "    Dim w As LibProject.Widget",
+    "    Debug.Print w.Describe(\"x\")",
+    "End Sub",
+  ].join(CRLF);
+  const hoverOffset = hoverSource.indexOf("Describe") + 2;
+  const hov = await call("textDocument/hover", {
+    projectId: common.projectId, moduleName: "Uses", moduleType: "standard",
+    source: hoverSource, offset: hoverOffset,
+  });
+  check("hover describes exposed class members from referenced VBA projects",
+    Boolean(hov && hov.hover && /Describe/.test(hov.hover.signature ?? "")),
+    hov?.hover?.signature ?? "(none)");
+
+  const projCompSource = [
+    "Option Explicit",
+    "Public Sub CheckProjectComp()",
+    "    LibProject.",
+    "End Sub",
+  ].join(CRLF);
+  const projDot = projCompSource.indexOf("LibProject.") + "LibProject.".length;
+  const projComp = await call("textDocument/completion", {
+    projectId: common.projectId, moduleName: "Uses", moduleType: "standard",
+    source: projCompSource, offset: projDot,
+  });
+  const projLabels = (projComp.items ?? []).map((item) => item.label);
+  check("completion offers exposed members when qualified by referenced project name",
+    projLabels.includes("LibTwice") && projLabels.includes("LibGlobals"),
+    projLabels.join(", "));
+}
+
 stop();
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

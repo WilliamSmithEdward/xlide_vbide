@@ -6,7 +6,7 @@
 // same contract with a different transport, so it is reused rather than reimplemented, which keeps
 // one analysis path shared with the editor extension instead of two that can disagree.
 
-import { hostApp, setHostApp } from './hostApp.js';
+import { hostApp, hostModelOverrideWith, setHostApp } from './hostApp.js';
 import { analyzerKnowledge, objectModelKnowledge } from './knowledge.js';
 import { syncPlan, type SyncPlanParams } from './sync.js';
 import { AnalysisWorkerState } from '../../../xlide_vscode/src/analysisWorkerLogic';
@@ -51,6 +51,7 @@ import { canonicalCaseFor, loopSyncFor, smartEnterFor } from './onType';
 import {
     assembleSymbols,
     definitionsFor,
+    forgetReferencesFor,
     lineStarts,
     referencesFor,
     renameFor,
@@ -59,6 +60,11 @@ import {
     updateSymbols,
     type ProjectSymbols,
 } from './navigation';
+import { assembleContext, forgetModuleContextProject } from './moduleContext';
+import type {
+    ReferencedLookupOrder,
+    ReferencedProjectSurface,
+} from '../../../xlide_vscode/src/analyzer/symbols/referencedProjects';
 import { semanticTokensFor } from './semantic';
 import { signatureHelpFor } from './signature';
 import {
@@ -460,6 +466,7 @@ export class Dispatcher {
         seeded: readonly ModulePayload[] | undefined;
         referencedHosts: readonly string[] | undefined;
         conditionalConstants: string | undefined;
+        refProjectsToken: string | undefined;
         moduleType: string | undefined;
         documentType: string | undefined;
         result: SemanticTokensResult;
@@ -847,12 +854,32 @@ export class Dispatcher {
     private liveRequest<T extends { projectId: string }>(
         params: T,
         source: string,
-    ): T & { source: string; referencedHosts: readonly string[] | undefined; conditionalConstants: string | undefined } {
+    ): T & {
+        source: string;
+        referencedHosts: readonly string[] | undefined;
+        conditionalConstants: string | undefined;
+        referencedProjectSurfaces: readonly ReferencedProjectSurface[] | undefined;
+        referencedLookupOrder: ReferencedLookupOrder | undefined;
+        referencedProjectsToken: string | undefined;
+    } {
+        const referencedHosts = this.referencedHosts.get(params.projectId);
+        const refProjects = this.referencedProjectsOf(params.projectId);
+        const refLibs = this.referencedLibraries.get(params.projectId);
+        const referencedProjectSurfaces = refProjects?.surfaces.length ? refProjects.surfaces : undefined;
+        const referencedLookupOrder: ReferencedLookupOrder | undefined = referencedProjectSurfaces
+            ? {
+                libraries: refLibs?.names,
+                hostName: hostModelOverrideWith(referencedHosts)?.hostName ?? 'Excel',
+            }
+            : undefined;
         return {
             ...params,
             source,
-            referencedHosts: this.referencedHosts.get(params.projectId),
+            referencedHosts,
             conditionalConstants: this.conditionalConstants.get(params.projectId),
+            referencedProjectSurfaces,
+            referencedLookupOrder,
+            referencedProjectsToken: refProjects?.token,
         };
     }
 
@@ -891,6 +918,8 @@ export class Dispatcher {
 
         this.seededModules.delete(params.projectId);
         this.projectIndexes.delete(params.projectId);
+        forgetModuleContextProject(params.projectId);
+        forgetProjectInWorker(this.analysis, params.projectId);
 
         const prefix = `${params.projectId}\0`;
         for (const key of [...this.lastAnalysis.keys()]) {
@@ -935,6 +964,7 @@ export class Dispatcher {
             }
         }
 
+        forgetReferencesFor(this.symbolsMemo.get(params.projectId)?.symbols);
         this.symbolsMemo.delete(params.projectId);
         forgetProjectWords(params.projectId);
         return null;
@@ -1093,7 +1123,14 @@ export class Dispatcher {
             return { refused: 'This module is not one the engine holds.' };
         }
 
-        return encapsulateFieldFor(params.moduleName, source, params.fieldName);
+        const context = assembleContext(
+            this.seededModules.get(params.projectId) ?? [],
+            this.liveRequest(params, source),
+        );
+        return encapsulateFieldFor(params.moduleName, source, params.fieldName, {
+            projectClassMembers: context.projectClassMembers,
+            hostModel: context.hostModel,
+        });
     }
 
     private implementInterface(params: ImplementInterfaceParams): ImplementInterfaceResult {
@@ -1105,7 +1142,8 @@ export class Dispatcher {
         }
 
         const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        return implementInterfaceFor(symbols, params.moduleName, source, params.interfaceName);
+        const hostModel = hostModelOverrideWith(this.referencedHosts.get(params.projectId));
+        return implementInterfaceFor(symbols, params.moduleName, source, params.interfaceName, hostModel);
     }
 
     /**
@@ -1122,6 +1160,8 @@ export class Dispatcher {
             return { verdicts: refusingEvery(candidates, 'This module is not one the engine holds.') };
         }
 
+        const live = this.liveRequest(params, source);
+
         // A way to build the symbols, not the symbols: most carets are answered before a planner
         // needs them, and an edit makes building them the dearest part of the question.
         return {
@@ -1133,7 +1173,11 @@ export class Dispatcher {
                 source,
                 candidates,
                 {
-                    referencedHosts: this.referencedHosts.get(params.projectId),
+                    referencedHosts: live.referencedHosts,
+                    conditionalConstants: live.conditionalConstants,
+                    referencedProjectSurfaces: live.referencedProjectSurfaces,
+                    referencedLookupOrder: live.referencedLookupOrder,
+                    referencedProjectsToken: live.referencedProjectsToken,
                     moduleType: params.moduleType,
                     documentType: params.documentType,
                 }),
@@ -1275,12 +1319,14 @@ export class Dispatcher {
         const seeded = this.seededModules.get(params.projectId);
         const referencedHosts = this.referencedHosts.get(params.projectId);
         const conditionalConstants = this.conditionalConstants.get(params.projectId);
+        const refProjectsToken = this.referencedProjectsOf(params.projectId)?.token;
         const memo = this.semanticMemo.get(key);
         if (memo
             && memo.source === source
             && memo.seeded === seeded
             && memo.referencedHosts === referencedHosts
             && memo.conditionalConstants === conditionalConstants
+            && memo.refProjectsToken === refProjectsToken
             && memo.moduleType === params.moduleType
             && memo.documentType === params.documentType) {
             return memo.result;
@@ -1295,6 +1341,7 @@ export class Dispatcher {
             seeded,
             referencedHosts,
             conditionalConstants,
+            refProjectsToken,
             moduleType: params.moduleType,
             documentType: params.documentType,
             result,
@@ -1639,12 +1686,11 @@ export class Dispatcher {
             && memo.source === source
             && facts !== undefined
             && memo.facts === facts
-            && memo.request.generation === generation
             && memo.request.moduleType === moduleType
             && memo.request.designerClass === design.designerClass
             && memo.request.documentType === documentType
-            && memo.request.referencedHosts === referencedHosts
-            && memo.request.referencedLibraries === refLibs?.names
+            && sameStringList(memo.request.referencedHosts, referencedHosts)
+            && sameStringList(memo.request.referencedLibraries, refLibs?.names)
             && memo.request.projectName === refLibs?.projectName
             && memo.refProjectsToken === refProjectsToken
             && memo.conditionalConstants === conditionalConstants
@@ -2178,5 +2224,42 @@ export class Dispatcher {
         }
 
         return params as T;
+    }
+}
+
+function sameStringList(
+    left: readonly string[] | undefined,
+    right: readonly string[] | undefined,
+): boolean {
+    if (left === right) {
+        return true;
+    }
+    if (!left || !right || left.length !== right.length) {
+        return false;
+    }
+    for (let i = 0; i < left.length; i += 1) {
+        if (left[i] !== right[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Releases the closed workbook's ProjectState and cached completed results held inside
+ * AnalysisWorkerState so closed projects do not accumulate in memory across a session.
+ */
+function forgetProjectInWorker(analysis: AnalysisWorkerState, projectKey: string): void {
+    const internal = analysis as unknown as {
+        _workbooks?: Map<string, unknown>;
+        _completedByDoc?: Map<string, { projectKey?: string }>;
+    };
+    internal._workbooks?.delete(projectKey);
+    if (internal._completedByDoc) {
+        for (const [docKey, entry] of internal._completedByDoc) {
+            if (entry.projectKey === projectKey) {
+                internal._completedByDoc.delete(docKey);
+            }
+        }
     }
 }

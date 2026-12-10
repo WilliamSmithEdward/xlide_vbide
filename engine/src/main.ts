@@ -20,7 +20,11 @@ function pipePathFrom(argv: readonly string[]): string {
 
 function respond(socket: net.Socket, response: JsonRpcResponse): void {
     if (!socket.destroyed && socket.writable) {
-        socket.write(`${JSON.stringify(response)}\n`);
+        try {
+            socket.write(`${JSON.stringify(response)}\n`);
+        } catch {
+            // Socket closed between writable check and write.
+        }
     }
 }
 
@@ -42,12 +46,15 @@ function serve(socket: net.Socket, onShutdown: () => void): void {
     const decoder = new StringDecoder('utf8');
     let pending: string[] = [];
     let inFlight = 0;
+    let disconnected = false;
     let shutdownDone = false;
 
     const maybeFinishShutdown = (): void => {
-        if (!shutdownDone && dispatcher.shuttingDown && inFlight === 0) {
+        if (!shutdownDone && (dispatcher.shuttingDown || disconnected) && inFlight === 0) {
             shutdownDone = true;
-            socket.end();
+            if (!socket.destroyed) {
+                socket.end();
+            }
             onShutdown();
         }
     };
@@ -90,6 +97,11 @@ function serve(socket: net.Socket, onShutdown: () => void): void {
             pending.push(joined.slice(start));
         }
 
+        maybeFinishShutdown();
+    });
+
+    socket.on('close', () => {
+        disconnected = true;
         maybeFinishShutdown();
     });
 
@@ -162,29 +174,28 @@ function handleLine(
     try {
         const result = dispatcher.handle(request.method, request.params);
 
+        // AN ANSWER THAT IS NOT READY YET.
+        //
+        // Checked BEFORE the notification early return so an async notification without an id
+        // still tracks in-flight completion and cannot crash Node with UnhandledPromiseRejection.
+        if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function') {
+            const id = request.id;
+            void Promise.resolve(result).then(
+                (settled) => {
+                    if (id !== undefined) {
+                        respond(socket, { jsonrpc: '2.0', id, result: settled });
+                    }
+                },
+                fail,
+            ).catch(() => {
+                // Keep socket write or response errors from becoming unhandled rejections.
+            }).finally(onAsyncSettled);
+            return true;
+        }
+
         // A message with no id is a notification and is deliberately not answered.
         if (request.id === undefined) {
             return false;
-        }
-
-        // AN ANSWER THAT IS NOT READY YET.
-        //
-        // Every method here used to answer immediately, so the result went straight out. The
-        // import/export planner reads a folder, so it answers a promise, and a promise handed to
-        // JSON.stringify is `{}`, which is a valid reply carrying nothing. The caller got an empty
-        // object, decided the plan was unreadable and quietly used its own planner instead, and
-        // every test still passed because both planners agree (2026-08-09).
-        //
-        // Checked for rather than making everything async: the synchronous methods are the hot
-        // path, and an await on each would put a microtask between every keystroke and its answer.
-        if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function') {
-            // Held, because the narrowing above does not survive into the callback.
-            const id = request.id;
-            void Promise.resolve(result).then(
-                (settled) => respond(socket, { jsonrpc: '2.0', id, result: settled }),
-                fail,
-            ).finally(onAsyncSettled);
-            return true;
         }
 
         respond(socket, { jsonrpc: '2.0', id: request.id, result });

@@ -166,6 +166,10 @@ export function canonicalCaseFor(
             projectClassMembers: ctx.projectClassMembers,
             projectSymbols: ctx.projectSymbols,
             model: ctx.hostModel,
+            ...(ctx.referencedProjectSurfaces?.length ? {
+                referencedProjectSurfaces: ctx.referencedProjectSurfaces,
+                referencedLookupOrder: ctx.referencedLookupOrder,
+            } : {}),
         },
         identifier: {
             codeNames: ctx.codeNameList,

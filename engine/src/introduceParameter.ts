@@ -18,7 +18,13 @@
 
 import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
+import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine } from './refactorUtils';
 import type { IntroduceParameterResult, LocationPayload } from './protocol';
+
+const HOST_EVENT_PREFIXES = new Set([
+    'application', 'chart', 'class', 'detail', 'document', 'form', 'formfooter', 'formheader',
+    'pagefootersection', 'pageheadersection', 'report', 'userform', 'workbook', 'worksheet',
+]);
 
 export function introduceParameterFor(
     symbolsWhenNeeded: ProjectSymbols | (() => ProjectSymbols),
@@ -62,8 +68,22 @@ export function introduceParameterFor(
         return refuse(`'${group.declared}' is a Const, whose value is fixed at compile time. A parameter is not.`);
     }
 
+    if (group.isArray) {
+        return refuse(`'${group.declared}' is an array; add an array parameter by hand so ByRef semantics stay explicit.`);
+    }
+
     if (group.group.declarations.length > 1) {
         return refuse(`'${group.declared}' shares its declaration with other names. Give it a line of its own first.`);
+    }
+
+    const declFirst = toLineColumn(starts, group.group.span.start).line;
+    const declLast = toLineColumn(starts, Math.max(group.group.span.start, group.group.span.end - 1)).line;
+    if (declFirst !== declLast || hasSiblingStatementOnLine(source, starts, declFirst, group.group.span.start, group.group.span.end)) {
+        return refuse(`'${group.declared}' shares its declaration line with other code or spans multiple lines. Put it on its own line first.`);
+    }
+
+    if (procedure.procKind === 'PropertyLet' || procedure.procKind === 'PropertySet') {
+        return refuse(`'${procedure.name}' is a ${procedure.procKind === 'PropertyLet' ? 'Property Let' : 'Property Set'}, whose last parameter is the assigned value.`);
     }
 
     const symbols = typeof symbolsWhenNeeded === 'function' ? symbolsWhenNeeded() : symbolsWhenNeeded;
@@ -71,8 +91,17 @@ export function introduceParameterFor(
     const underscore = procedure.name.indexOf('_');
     if (underscore > 0) {
         const before = procedure.name.slice(0, underscore);
-        if (symbols.byModule.has(before.toLowerCase())) {
-            return refuse(`'${procedure.name}' is bound by its name to '${before}' - an event handler or an interface member - so its signature is not this project's to change.`);
+        const beforeLower = before.toLowerCase();
+        const withEventsPrefix = module.members.some((member) => member.kind === 'VariableGroup'
+            && member.withEvents
+            && member.declarations.some((one) => one.name.toLowerCase() === beforeLower));
+        const controlPrefix = (symbols.byModule.get(moduleName.toLowerCase())?.implicitMembers ?? [])
+            .some((one) => one.name.toLowerCase() === beforeLower);
+        if (symbols.byModule.has(beforeLower)
+            || HOST_EVENT_PREFIXES.has(beforeLower)
+            || withEventsPrefix
+            || controlPrefix) {
+            return refuse(`'${procedure.name}' is bound by its name to '${before}' (an event handler or interface member), so its signature is not this project's to change.`);
         }
     }
 
@@ -137,18 +166,23 @@ export function introduceParameterFor(
     // engine has the original in hand and can measure everything against it once.
     const callers = passAtCallSites(symbols, moduleName, source, procedure, value.text!);
 
+    const declCut = cutLine(source, starts, group.line);
+    const assignCut = cutLine(source, starts, assignment.line);
+    if ((callers.here ?? []).some((edit) =>
+        (edit.start >= assignCut.start && edit.start < assignCut.end)
+        || (edit.start >= declCut.start && edit.start < declCut.end))) {
+        return refuse(`'${group.declared}' is assigned using a recursive call to '${procedure.name}', which cannot be rewritten in place.`);
+    }
+
     const edits: { start: number; end: number; text: string }[] = [
         { start: header.from!, end: header.to!, text: withParameter },
         // The declaration and its assignment both go: the caller supplies the value now.
-        cutLine(source, starts, group.line),
-        cutLine(source, starts, assignment.line),
+        declCut,
+        assignCut,
         ...(callers.here ?? []),
     ];
 
-    let rewritten = source;
-    for (const edit of edits.sort((a, b) => b.start - a.start)) {
-        rewritten = rewritten.slice(0, edit.start) + edit.text + rewritten.slice(edit.end);
-    }
+    const rewritten = applyOffsetEdits(source, edits);
 
     const modules = [{ module: moduleName, source: rewritten }, ...callers.modules];
 
@@ -164,7 +198,7 @@ export function introduceParameterFor(
 
 /** The declaration of one local, with where its name sits and what type it carries. */
 function declarationOf(procedure: ProcedureNode, named: string, starts: readonly number[]):
-    { group: VariableGroupNode; declared: string; type: string; line: number; column: number } | null {
+    { group: VariableGroupNode; declared: string; type: string; isArray: boolean; line: number; column: number } | null {
     for (const node of flatten(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
@@ -180,6 +214,7 @@ function declarationOf(procedure: ProcedureNode, named: string, starts: readonly
             group: node,
             declared: found.name,
             type: found.asType ?? 'Variant',
+            isArray: found.isArray,
             line: at.line,
             column: at.column,
         };
@@ -209,7 +244,36 @@ function assignedValue(
         return { refused: `The line assigning '${declared}' does more than assign it, so what a caller would pass cannot be read from it.` };
     }
 
-    const text = line.slice(equals + 1).replace(/\r|\n/g, '').trim();
+    const rhsRaw = line.slice(equals + 1).replace(/\r|\n/g, '');
+    let inString = false;
+    let codeEnd = rhsRaw.length;
+    for (let i = 0; i < rhsRaw.length; i += 1) {
+        const ch = rhsRaw[i] as string;
+        if (ch === '"') {
+            if (inString && rhsRaw[i + 1] === '"') {
+                i += 1;
+            } else {
+                inString = !inString;
+            }
+            continue;
+        }
+        if (inString) {
+            continue;
+        }
+        if (ch === "'") {
+            codeEnd = i;
+            break;
+        }
+        if (ch === ':') {
+            if (rhsRaw[i + 1] === '=') {
+                i += 1;
+            } else {
+                return { refused: `The line assigning '${declared}' contains another statement after ':', so it cannot be removed safely.` };
+            }
+        }
+    }
+
+    const text = rhsRaw.slice(0, codeEnd).trim();
     if (text.length === 0 || text.endsWith('_')) {
         return { refused: `'${declared}' is assigned over more than one line, or nothing this can read.` };
     }
@@ -312,10 +376,7 @@ function passAtCallSites(
             continue;
         }
 
-        let updated = text;
-        for (const edit of edits.sort((a, b) => b.start - a.start)) {
-            updated = updated.slice(0, edit.start) + edit.text + updated.slice(edit.end);
-        }
+        const updated = applyOffsetEdits(text, edits);
 
         modules.push({ module: named, source: updated });
     }
@@ -390,9 +451,20 @@ function callEditFor(
         wsEnd += 1;
     }
 
-    // Parenthesised call: locate the matching closing ')' so nested calls (`Outer(Calc(10))`),
-    // compound expressions (`Calc(10) + Other(20)`), and multiple calls on one line never collide.
-    if (wsEnd < contentEnd && text[wsEnd] === '(') {
+    const before = text.slice(lineStart, at);
+    const beforeNoQualifier = before.replace(/(?:[\p{L}_][\p{L}\p{M}\p{N}_]*\s*\.\s*)+$/u, '');
+    const isExplicitCall = /(?:^|[\s:])Call\s+$/i.test(beforeNoQualifier);
+    const atStatementStart = !isExplicitCall && (
+        /^\s*$/.test(beforeNoQualifier)
+        || /(?:^|[\s:])(?:Then|Else)\s*$/i.test(beforeNoQualifier)
+        || /:\s*$/.test(beforeNoQualifier)
+    );
+
+    // Parenthesised argument list: only valid for Call statements, value-position expressions, or
+    // Function/PropertyGet calls with an argument list. A parenless Sub call like `Foo (10)` or
+    // `Foo (1 + 2) * 3` has parentheses around its first argument expression, not around the list.
+    const takesParenList = isExplicitCall || isValueProc || !atStatementStart;
+    if (takesParenList && wsEnd < contentEnd && text[wsEnd] === '(') {
         let depth = 0;
         let inString = false;
         let closeParen = -1;
@@ -435,15 +507,9 @@ function callEditFor(
             : { start: closeParen, end: closeParen, text: `, ${value}` };
     }
 
-    // A 0-argument Function/Property Get called without parentheses inside an expression
-    // (`Debug.Print Total`, `y = Total + 1`) needs parentheses once it takes an argument.
-    const before = text.slice(lineStart, at);
-    const beforeNoQualifier = before.replace(/(?:[\p{L}_][\p{L}\p{M}\p{N}_]*\s*\.\s*)+$/u, '');
-    const atStatementStart = /^\s*$/.test(beforeNoQualifier)
-        || /(?:^|[\s:])(?:Then|Else)\s*$/i.test(beforeNoQualifier)
-        || /:\s*$/.test(beforeNoQualifier);
-
-    if (isValueProc && !atStatementStart) {
+    // `Call Foo` (0 arguments) and 0-arg Function/PropertyGet in an expression both need
+    // parentheses once the callee gains a parameter.
+    if (isExplicitCall || (isValueProc && !atStatementStart)) {
         return { start: callEnd, end: callEnd, text: `(${value})` };
     }
 
@@ -538,10 +604,11 @@ function privateNamesOf(module: ModuleNode): Set<string> {
     return names;
 }
 
-/** Every identifier a stretch of text mentions, lowercased. */
+/** Every identifier a stretch of code mentions (outside strings and comments), lowercased. */
 function namesIn(text: string): Set<string> {
     const found = new Set<string>();
-    for (const match of text.matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
+    const code = blankStringsAndComments(text);
+    for (const match of code.matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
         found.add(match[0].toLowerCase());
     }
 

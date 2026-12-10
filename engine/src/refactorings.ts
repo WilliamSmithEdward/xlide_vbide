@@ -18,6 +18,11 @@
 
 import type { ProjectSymbols } from './navigation';
 import type { ModulePayload, RefactoringVerdict } from './protocol';
+import type {
+    ReferencedLookupOrder,
+    ReferencedProjectSurface,
+} from '../../../xlide_vscode/src/analyzer/symbols/referencedProjects';
+import { hostModelOverrideWith } from './hostApp.js';
 import { encapsulateFieldFor } from './encapsulateField';
 import { extractMethodFor } from './extractMethod';
 import { extractVariableFor } from './extractVariable';
@@ -35,6 +40,10 @@ const MOST_CANDIDATES = 16;
 /** Extra request context forwarded to planners that assemble a module context. */
 export interface RefactoringContext {
     referencedHosts?: readonly string[];
+    conditionalConstants?: string;
+    referencedProjectSurfaces?: readonly ReferencedProjectSurface[];
+    referencedLookupOrder?: ReferencedLookupOrder;
+    referencedProjectsToken?: string;
     moduleType?: string;
     documentType?: string;
 }
@@ -120,6 +129,10 @@ function refusalOf(
                 moduleType: context?.moduleType,
                 documentType: context?.documentType,
                 referencedHosts: context?.referencedHosts,
+                conditionalConstants: context?.conditionalConstants,
+                referencedProjectSurfaces: context?.referencedProjectSurfaces,
+                referencedLookupOrder: context?.referencedLookupOrder,
+                referencedProjectsToken: context?.referencedProjectsToken,
             } as Parameters<typeof extractVariableFor>[1]).refused ?? null;
         }
 
@@ -136,14 +149,24 @@ function refusalOf(
 
         case 'encapsulateField': {
             const fieldName = named(asked.fieldName);
-            return fieldName === null ? missing : encapsulateFieldFor(moduleName, source, fieldName).refused ?? null;
+            return fieldName === null
+                ? missing
+                : encapsulateFieldFor(moduleName, source, fieldName, {
+                    hostModel: hostModelOverrideWith(context?.referencedHosts),
+                }).refused ?? null;
         }
 
         case 'implementInterface': {
             const interfaceName = named(asked.interfaceName);
             return interfaceName === null
                 ? missing
-                : implementInterfaceFor(symbolsNow(), moduleName, source, interfaceName).refused ?? null;
+                : implementInterfaceFor(
+                    symbolsNow(),
+                    moduleName,
+                    source,
+                    interfaceName,
+                    hostModelOverrideWith(context?.referencedHosts),
+                ).refused ?? null;
         }
 
         default:

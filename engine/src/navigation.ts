@@ -199,6 +199,14 @@ const referencesHeld: {
 /** The symbols every held lookup was made against. */
 let referencesHeldFor: ProjectSymbols | null = null;
 
+/** Releases cached reference results for a closed project so its ProjectSymbols can be GC'd. */
+export function forgetReferencesFor(symbols: ProjectSymbols | undefined): void {
+    if (symbols === undefined || referencesHeldFor === symbols) {
+        referencesHeld.length = 0;
+        referencesHeldFor = null;
+    }
+}
+
 /** Enough for the questions one caret raises and a few carets back. */
 const REFERENCES_HELD = 8;
 
@@ -630,8 +638,24 @@ function mentionsOfModule(
     name: string,
 ): { start: number; length: number; qualified: boolean }[] {
     const wanted = name.toLowerCase();
-    const haystack = source.toLowerCase();
     const out: { start: number; length: number; qualified: boolean }[] = [];
+
+    // Match directly against `source` with a case-insensitive regex rather than indexing
+    // `source.toLowerCase()` so UTF-16 code-unit offsets never drift on characters whose
+    // lowercasing changes length (e.g. U+0130), and skip allocating `codePositions(source)`
+    // completely for modules that never mention `name`.
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matcher = new RegExp(escaped, 'gi');
+    const hits: number[] = [];
+    for (let m = matcher.exec(source); m !== null; m = matcher.exec(source)) {
+        hits.push(m.index);
+        if (m[0].length === 0) {
+            matcher.lastIndex += 1;
+        }
+    }
+    if (hits.length === 0) {
+        return out;
+    }
 
     // A class that implements an interface names each implemented member `Interface_Member`.
     // That prefix is part of the contract, not a coincidence: rename the interface and leave the
@@ -647,21 +671,21 @@ function mentionsOfModule(
         });
     const implementedProcedures = implementsIt ? implementedProcedureNames(source, wanted) : undefined;
 
-    // Only code counts. A module's name in a string is data, and in a comment it is prose - and
+    // Only code counts. A module's name in a string is data, and in a comment it is prose, and
     // prose ends in a full stop, which made `IShape.` read as a qualified reference and rewrote
     // one word of a sentence while leaving the two beside it (found by the fixture, 2026-08-06).
     const inCode = codePositions(source);
 
-    for (let at = haystack.indexOf(wanted); at >= 0; at = haystack.indexOf(wanted, at + 1)) {
+    for (const at of hits) {
         if (!inCode[at] || isIdentifierChar(source[at - 1])) {
             continue;
         }
 
-        const after = source[at + wanted.length];
+        const after = source[at + name.length];
 
         if (after === '_') {
             if (implementedProcedures && implementedProcedures.size > 0) {
-                let end = at + wanted.length + 1;
+                let end = at + name.length + 1;
                 while (end < source.length && isIdentifierChar(source[end])) {
                     end++;
                 }
@@ -680,7 +704,7 @@ function mentionsOfModule(
             continue;
         }
 
-        if (qualifies(source, at + wanted.length)) {
+        if (qualifies(source, at + name.length)) {
             // A member access (`order.Data.Value` or `.Data.Value` inside `With`) or a local/module
             // symbol shadowing the module name (`Dim Data As Record`) is not a module qualifier.
             if (precededByDot(source, at)) {
