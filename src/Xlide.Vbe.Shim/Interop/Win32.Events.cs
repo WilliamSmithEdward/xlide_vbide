@@ -89,6 +89,34 @@ internal static unsafe partial class Win32
         return length <= 0 ? string.Empty : new string(buffer, 0, length);
     }
 
+    private const uint WmGetText = 0x000D;
+    private const uint SmtoBlock = 0x0001;
+    private const uint SmtoAbortIfHung = 0x0002;
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    private static partial nint SendMessageTimeout(
+        nint window, uint message, nuint wParam, nint lParam,
+        uint flags, uint timeoutMs, out nuint result);
+
+    /// <summary>
+    /// Reads a window's text with a bounded timeout so a pool thread inspecting same-process
+    /// dialogs or forms never blocks indefinitely when the owning STA thread is stuck.
+    /// </summary>
+    public static string ReadWindowTextTimeout(nint window, uint timeoutMs = 200)
+    {
+        const int capacity = 512;
+        var buffer = stackalloc char[capacity];
+        buffer[0] = '\0';
+        if (SendMessageTimeout(
+            window, WmGetText, capacity, (nint)buffer, SmtoBlock | SmtoAbortIfHung, timeoutMs, out var written) == 0)
+        {
+            return string.Empty;
+        }
+
+        var length = (int)Math.Min(written, (nuint)(capacity - 1));
+        return length <= 0 ? string.Empty : new string(buffer, 0, length);
+    }
+
     [LibraryImport("user32.dll", EntryPoint = "SetWindowTextW", StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetWindowText(nint window, string text);

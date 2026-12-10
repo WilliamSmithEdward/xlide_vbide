@@ -600,16 +600,17 @@ internal sealed class AnalysisService : IAsyncDisposable
                 }
                 catch (OperationCanceledException)
                 {
-                    // Shutting down. Whatever is queued goes with it - but SAID, because a pass
-                    // that stops here publishes nothing and records nothing, so the panes keep
-                    // whatever they had and nothing on screen or in the log says why. That is
-                    // indistinguishable from the analyzer having gone quiet, and it cost an hour
-                    // of reading memo decisions that were all correct (2026-08-21).
+                    // Shutting down or a pipe call timed out. Say which, and when we are NOT
+                    // shutting down fall through so a wedged engine whose IsRunning flipped false
+                    // gets restarted right here instead of staying silent until the next edit.
                     Log.Warn("engine: a pass was abandoned before it published; "
                              + (_stoppingToken.IsCancellationRequested
                                 ? "the session is shutting down"
                                 : "a call it was waiting on gave up"));
-                    return;
+                    if (_stoppingToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
                 }
                 catch (Exception ex)
                 {

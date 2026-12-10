@@ -84,6 +84,24 @@ internal static class ModuleSyncService
         }
     }
 
+    /// <summary>Drops cached exported headers for projects that are no longer open.</summary>
+    public static void PruneExportedHeaders(IReadOnlyCollection<string> liveProjectIds)
+    {
+        if (ExportedHeaderCache.IsEmpty)
+        {
+            return;
+        }
+
+        var live = new HashSet<string>(liveProjectIds.Select(id => id.ToLowerInvariant()), StringComparer.Ordinal);
+        foreach (var key in ExportedHeaderCache.Keys)
+        {
+            if (!live.Contains(key.ProjectKey))
+            {
+                ExportedHeaderCache.TryRemove(key, out _);
+            }
+        }
+    }
+
     private static string HeaderProjectKey(DispatchObject project, string? explicitKey)
     {
         if (!string.IsNullOrEmpty(explicitKey))
@@ -123,7 +141,7 @@ internal static class ModuleSyncService
             }
 
             var name = component.GetString("Name");
-            if (string.IsNullOrEmpty(name) || TestRunService.IsGeneratedModule(name))
+            if (string.IsNullOrEmpty(name) || TestRunService.IsEphemeralGeneratedModule(name))
             {
                 continue;
             }
@@ -270,6 +288,7 @@ internal static class ModuleSyncService
                         RemoveComponent(project, item.ModuleName);
                         removed.Add(item.ModuleName);
                         DoubtSavedHeader(plan.ProjectId, item.ModuleName);
+                        InvalidateExportedHeaders(plan.ProjectId, item.ModuleName);
                         break;
 
                     // IMPORT COUNTS A ROW CHANGED ONLY IF THE MODULE TOOK IT.
@@ -291,6 +310,7 @@ internal static class ModuleSyncService
                         {
                             changed.Add(item.ModuleName);
                             DoubtSavedHeader(plan.ProjectId, item.ModuleName);
+                            InvalidateExportedHeaders(plan.ProjectId, item.ModuleName);
                         }
 
                         break;

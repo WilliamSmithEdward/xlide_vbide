@@ -73,6 +73,19 @@ internal sealed partial class AddInSession
     /// <summary>True once a walk has covered every open file, so the cache can be trusted.</summary>
     private bool _testsWalked;
 
+    private bool HasCachedTestsFor(string? projectId)
+    {
+        if (!_testsWalked || string.IsNullOrEmpty(projectId))
+        {
+            return false;
+        }
+
+        lock (_testsSeen)
+        {
+            return _testsSeen.ContainsKey(projectId);
+        }
+    }
+
     internal SetTestsMessage TestsSnapshot() => ComposeTests(_testsLive ?? Shown(ReadTestFiles()));
 
     /// <summary>
@@ -574,6 +587,7 @@ internal sealed partial class AddInSession
         // workbooks so their findings and cache entries do not leak across close/reopen.
         ForgetAttributeState(liveProjectIds);
         ForgetFolders(liveProjectIds);
+        Sync.ModuleSyncService.PruneExportedHeaders(liveProjectIds);
 
         return dropped;
     }

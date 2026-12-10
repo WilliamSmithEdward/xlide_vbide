@@ -831,18 +831,25 @@ internal sealed partial class AddInSession
             if (standingBefore is not null)
             {
                 var holderNow = _laneHolder;
-                return AnswerBlockedRequest(
+                var blocked = AnswerBlockedRequest(
                     standingBefore,
                     crossing.Done,
                     () => null,
                     request.Query.ContainsKey("keep"),
+                    out var completed,
                     holderNow,
                     holderNow is null
                         ? 0
                         : Environment.TickCount64 - System.Threading.Interlocked.Read(ref _laneHeldSince));
+                if (!completed)
+                {
+                    return blocked;
+                }
             }
-
-            return ApiError("the host thread did not answer in time");
+            else
+            {
+                return ApiError("the host thread did not answer in time");
+            }
         }
 
         if (crossing.Error is { } error)
@@ -3976,8 +3983,19 @@ internal sealed partial class AddInSession
         Func<string?> answerSoFar,
         bool keep,
         string? laneHolder = null,
+        long laneHeldMs = 0) =>
+        AnswerBlockedRequest(standingBefore, done, answerSoFar, keep, out _, laneHolder, laneHeldMs);
+
+    private static ApiServer.ApiReply AnswerBlockedRequest(
+        HashSet<string> standingBefore,
+        Task done,
+        Func<string?> answerSoFar,
+        bool keep,
+        out bool completed,
+        string? laneHolder = null,
         long laneHeldMs = 0)
     {
+        completed = false;
         var blocking = keep
             ? null
             : DialogWatch.Dialogs().FirstOrDefault(row => !standingBefore.Contains(row.Window));
@@ -4049,7 +4067,7 @@ internal sealed partial class AddInSession
 
         // The dismissal releases the host thread, and the work this request asked for was
         // queued before the dialog appeared, so it may complete on its own.
-        var completed = pressed is not null && done.Wait(TimeSpan.FromSeconds(3));
+        completed = pressed is not null && done.Wait(TimeSpan.FromSeconds(3));
 
         return completed && answerSoFar() is { } answer
             ? ApiServer.ApiReply.Json(answer)

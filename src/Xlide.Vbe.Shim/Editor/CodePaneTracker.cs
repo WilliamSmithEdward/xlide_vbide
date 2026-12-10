@@ -266,7 +266,7 @@ internal sealed class CodePaneTracker : IDisposable
                 using var candidate = windows!.GetItem(i);
                 if (candidate?.GetInt32("Type") == 10)
                 {
-                    _toolboxWindow = candidate.GetInt32("HWnd");
+                    _toolboxWindow = (nint)(uint)candidate.GetInt32("HWnd");
                     return _toolboxWindow;
                 }
             }

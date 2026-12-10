@@ -159,11 +159,17 @@ internal static partial class TestRunService
         && (string.Equals(name, DispatchModuleName, StringComparison.OrdinalIgnoreCase)
             || name.StartsWith(RunnerModulePrefix, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Transient modules created by XLIDE at runtime (test-run scaffolding and the Immediate
+    /// scratch module), never the developer's persistent XlideAssert module.
+    /// </summary>
+    internal static bool IsEphemeralGeneratedModule(string? name) =>
+        IsRunScaffolding(name)
+        || string.Equals(name, ImmediateEvaluator.ScratchModule, StringComparison.OrdinalIgnoreCase);
+
     internal static bool IsGeneratedModule(string name) =>
         string.Equals(name, AssertModuleName, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, DispatchModuleName, StringComparison.OrdinalIgnoreCase)
-        || name.StartsWith(RunnerModulePrefix, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "XlideImmediateScratch", StringComparison.OrdinalIgnoreCase);
+        || IsEphemeralGeneratedModule(name);
 
     /// <summary>
     /// The directive grammar, ported line for line: `' @xlide-test`, `-skip`, `-xfail`, then
