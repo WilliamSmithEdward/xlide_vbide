@@ -145,8 +145,10 @@ public sealed class SavedDesign
             }
 
             var changed = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-            ReadStorage(cfb, path, changed, string.Empty, 0);
-            design.forms[path[1..]] = changed;
+            if (ReadStorage(cfb, path, changed, string.Empty, 0))
+            {
+                design.forms[path[1..]] = changed;
+            }
         }
 
         return design;
@@ -159,22 +161,27 @@ public sealed class SavedDesign
     /// named `i` plus its site ID - `Options` with ID 6 lives in `i06` - which is measured rather
     /// than assumed: the fixture's four containers land on their four storages exactly.
     /// </summary>
-    private static void ReadStorage(
+    private static bool ReadStorage(
         CompoundFile cfb, string prefix, Dictionary<string, string[]> into, string path, int depth)
     {
         if (depth > 16)
         {
-            return;
+            return false;
         }
 
         var f = cfb.Read($"{prefix}/f");
         if (f.Length < 8)
         {
-            return;
+            return false;
         }
 
         var blocks = cfb.Read($"{prefix}/o");
-        var (formNames, sites) = ReadSites(f);
+        if (ReadSites(f) is not { } parsed)
+        {
+            return false;
+        }
+
+        var (formNames, sites) = parsed;
 
         void Record(string where, IEnumerable<string> names)
         {
@@ -253,40 +260,204 @@ public sealed class SavedDesign
 
             if (site.Kind is "Form" or "Frame" or "MultiPage")
             {
-                ReadStorage(cfb, $"{prefix}/i{site.Id:D2}", into, where, depth + 1);
+                if (!ReadStorage(cfb, $"{prefix}/i{site.Id:D2}", into, where, depth + 1))
+                {
+                    return false;
+                }
             }
         }
+
+        return true;
     }
 
-    private readonly record struct Site(
+    internal readonly record struct Site(
         string? Name, uint Id, int ObjectStreamSize, string? Kind, string[] Changed, int Length);
 
-    private static (string[] Form, List<Site> Sites) ReadSites(byte[] f)
-    {
-        var cbForm = BinaryPrimitives.ReadUInt16LittleEndian(f.AsSpan(2));
-        var formNames = Named(BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(4)), FormBits);
+    private static ReadOnlySpan<byte> StdPictureGuid =>
+        [0x04, 0x52, 0xE3, 0x0B, 0x91, 0x8F, 0xCE, 0x11, 0x9D, 0xE3, 0x00, 0xAA, 0x00, 0x4B, 0xB8, 0x51];
 
-        // StreamData holds the form's mouse icon, font and picture as GUID-prefixed blobs. Rather
-        // than decode three OLE structures to skip over them, find FormSiteData by its own
-        // arithmetic: the pair (CountOfSites, CountOfBytes) whose count covers what follows.
-        var at = -1;
-        for (var probe = 4 + cbForm; probe + 8 < f.Length; probe++)
+    private static ReadOnlySpan<byte> TextPropsGuid =>
+        [0x20, 0x09, 0xC2, 0xAF, 0x4E, 0xDA, 0xCE, 0x11, 0x9B, 0x94, 0x00, 0xAA, 0x00, 0x4B, 0x9C, 0x8A];
+
+    private static ReadOnlySpan<byte> StdFontGuid =>
+        [0x03, 0x52, 0xE3, 0x0B, 0x91, 0x8F, 0xCE, 0x11, 0x9D, 0xE3, 0x00, 0xAA, 0x00, 0x4B, 0xB8, 0x51];
+
+    private static bool SkipGuidAndPicture(byte[] f, ref int at)
+    {
+        if (at + 24 > f.Length || !f.AsSpan(at, 16).SequenceEqual(StdPictureGuid))
         {
-            var count = BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(probe));
-            var size = BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(probe + 4));
-            if (count is > 0 and < 1000 && probe + 8 + size <= f.Length)
-            {
-                at = probe;
-                break;
-            }
+            return false;
         }
 
-        if (at < 0)
+        var preamble = BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(at + 16));
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(at + 20));
+        if (preamble != 0x0000746Cu || size > (uint)(f.Length - at - 24))
+        {
+            return false;
+        }
+
+        at += 24 + (int)size;
+        return true;
+    }
+
+    private static bool SkipGuidAndFont(byte[] f, ref int at)
+    {
+        if (at + 16 > f.Length)
+        {
+            return false;
+        }
+
+        var guid = f.AsSpan(at, 16);
+        if (guid.SequenceEqual(TextPropsGuid))
+        {
+            if (at + 20 > f.Length)
+            {
+                return false;
+            }
+
+            var cbTextProps = BinaryPrimitives.ReadUInt16LittleEndian(f.AsSpan(at + 18));
+            if (at + 20 + cbTextProps > f.Length)
+            {
+                return false;
+            }
+
+            at += 20 + cbTextProps;
+            return true;
+        }
+
+        if (guid.SequenceEqual(StdFontGuid))
+        {
+            if (at + 27 > f.Length)
+            {
+                return false;
+            }
+
+            var faceLen = f[at + 26];
+            if (at + 27 + faceLen > f.Length)
+            {
+                return false;
+            }
+
+            at += 27 + faceLen;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static uint ReadBooleanProperties(byte[] f, uint formMask, int formEnd)
+    {
+        // [MS-OFORMS] 2.2.10.2-2.2.10.3: BooleanProperties defaults to 0x00000004 (Enabled,
+        // FORMFLAG_DONTSAVECLASSTABLE = 0). When bit 6 is set, it sits after bits 1, 2, 3 (each 4 bytes).
+        if ((formMask & (1u << 6)) == 0)
+        {
+            return 0x00000004u;
+        }
+
+        var p = 8;
+        if ((formMask & (1u << 1)) != 0) { p += 4; }
+        if ((formMask & (1u << 2)) != 0) { p += 4; }
+        if ((formMask & (1u << 3)) != 0) { p += 4; }
+        return p + 4 <= formEnd ? BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(p)) : 0x00000004u;
+    }
+
+    private static bool SkipSiteClassInfo(byte[] f, ref int at)
+    {
+        // [MS-OFORMS] 2.2.10.6: FormClassTable is CountOfSiteClassInfo (2 bytes) followed by
+        // CountOfSiteClassInfo ClassInfo records (each Version(2) + cbClassTable(2) + body).
+        if (at + 2 > f.Length)
+        {
+            return false;
+        }
+
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(f.AsSpan(at));
+        at += 2;
+        for (var i = 0; i < count; i++)
+        {
+            if (at + 4 > f.Length)
+            {
+                return false;
+            }
+
+            var cbClass = BinaryPrimitives.ReadUInt16LittleEndian(f.AsSpan(at + 2));
+            if (at + 4 + cbClass > f.Length)
+            {
+                return false;
+            }
+
+            at += 4 + cbClass;
+        }
+
+        return true;
+    }
+
+    internal static (string[] Form, List<Site> Sites)? ReadSites(byte[] f)
+    {
+        if (f.Length < 8)
+        {
+            return null;
+        }
+
+        var cbForm = BinaryPrimitives.ReadUInt16LittleEndian(f.AsSpan(2));
+        var formMask = BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(4));
+        var formNames = Named(formMask, FormBits);
+
+        // Deterministically skip FormStreamData ([MS-OFORMS] 2.2.10.5): MouseIcon (bit 15),
+        // Font (bit 20), and Picture (bit 21) in mask-bit order, then FormClassTable when
+        // FORMFLAG_DONTSAVECLASSTABLE (bit 15 of BooleanProperties) is clear.
+        var at = 4 + cbForm;
+        if (at > f.Length)
+        {
+            return null;
+        }
+
+        var booleanProperties = ReadBooleanProperties(f, formMask, at);
+
+        if ((formMask & (1u << 15)) != 0 && !SkipGuidAndPicture(f, ref at))
+        {
+            return null;
+        }
+
+        if ((formMask & (1u << 20)) != 0 && !SkipGuidAndFont(f, ref at))
+        {
+            return null;
+        }
+
+        if ((formMask & (1u << 21)) != 0 && !SkipGuidAndPicture(f, ref at))
+        {
+            return null;
+        }
+
+        const uint DontSaveClassTable = 0x00008000u;
+        if ((booleanProperties & DontSaveClassTable) == 0 && !SkipSiteClassInfo(f, ref at))
+        {
+            return null;
+        }
+
+        // Empty container with no FormSiteData trailing.
+        if (at == f.Length)
         {
             return (formNames, []);
         }
 
-        var sites = (int)BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(at));
+        if (at + 8 > f.Length)
+        {
+            return null;
+        }
+
+        var rawCount = BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(at));
+        var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(f.AsSpan(at + 4));
+        if (rawCount == 0)
+        {
+            return (formNames, []);
+        }
+
+        if (rawCount > 10_000 || rawSize > (uint)(f.Length - at - 8))
+        {
+            return null;
+        }
+
+        var sites = (int)rawCount;
         var p = at + 8;
 
         // SiteDepthsAndTypes: a FormObjectDepthTypeCount per run, two bytes, or three when the

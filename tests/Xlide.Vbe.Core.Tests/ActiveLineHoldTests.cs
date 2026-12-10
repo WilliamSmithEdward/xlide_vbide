@@ -101,4 +101,18 @@ public class ActiveLineHoldTests
         Assert.True(hold.Release());
         Assert.False(hold.IsHolding);
     }
+
+    [Fact]
+    public void HoldIsolatesSameNamedModulesAcrossProjects()
+    {
+        var hold = new ActiveLineHold();
+        Assert.True(hold.Begin("Module1", 40, "Book1.xlsm"));
+
+        Assert.True(hold.Hides("Module1", 40, 40, "Book1.xlsm"));
+        Assert.False(hold.Hides("Module1", 40, 40, "Book2.xlsm"));
+
+        // Moving the caret to the same module and line in a DIFFERENT workbook releases the hold.
+        Assert.True(hold.Release("Module1", 40, "Book2.xlsm"));
+        Assert.False(hold.IsHolding);
+    }
 }

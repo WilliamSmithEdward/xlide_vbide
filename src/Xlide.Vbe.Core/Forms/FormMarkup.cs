@@ -82,31 +82,60 @@ public static class FormMarkup
 
         text.AppendLine(">");
 
-        // Children under their container, containers in list order. Parent naming the form (or
-        // nothing) means top level; the designer walk spells top level with the form's name.
-        var byParent = new Dictionary<string, List<ControlSpec>>(StringComparer.OrdinalIgnoreCase);
-        var roots = new List<ControlSpec>();
-        foreach (var control in form.Controls)
+        // Children under their container by index rather than flat name, so duplicate names
+        // (including nested duplicates or sibling MultiPages each containing Page1) cannot cause
+        // duplicate output or infinite recursion.
+        var childrenByIndex = new Dictionary<int, List<int>>();
+        var roots = new List<int>();
+        for (var i = 0; i < form.Controls.Count; i++)
         {
+            var control = form.Controls[i];
             if (control.Parent is null || string.Equals(control.Parent, form.Name, StringComparison.OrdinalIgnoreCase))
             {
-                roots.Add(control);
+                roots.Add(i);
+                continue;
             }
-            else
+
+            // Match the nearest preceding control with that name (matching pre-order nesting),
+            // falling back to the first control with that name when constructed out of order.
+            var parentIndex = -1;
+            for (var p = i - 1; p >= 0; p--)
             {
-                if (!byParent.TryGetValue(control.Parent, out var siblings))
+                if (string.Equals(form.Controls[p].Name, control.Parent, StringComparison.OrdinalIgnoreCase))
+                {
+                    parentIndex = p;
+                    break;
+                }
+            }
+
+            if (parentIndex < 0)
+            {
+                for (var p = i + 1; p < form.Controls.Count; p++)
+                {
+                    if (string.Equals(form.Controls[p].Name, control.Parent, StringComparison.OrdinalIgnoreCase))
+                    {
+                        parentIndex = p;
+                        break;
+                    }
+                }
+            }
+
+            if (parentIndex >= 0)
+            {
+                if (!childrenByIndex.TryGetValue(parentIndex, out var siblings))
                 {
                     siblings = [];
-                    byParent[control.Parent] = siblings;
+                    childrenByIndex[parentIndex] = siblings;
                 }
 
-                siblings.Add(control);
+                siblings.Add(i);
             }
         }
 
-        foreach (var control in roots)
+        var visiting = new HashSet<int>();
+        foreach (var rootIndex in roots)
         {
-            AppendControl(text, 1, control, byParent);
+            AppendControl(text, 1, rootIndex, form.Controls, childrenByIndex, visiting);
         }
 
         text.AppendLine("</Form>");
@@ -122,46 +151,60 @@ public static class FormMarkup
     /// A control with no children closes itself, which keeps the common line to one line.
     /// </summary>
     private static void AppendControl(
-        StringBuilder text, int depth, ControlSpec control, Dictionary<string, List<ControlSpec>> byParent)
+        StringBuilder text, int depth, int index, IReadOnlyList<ControlSpec> controls,
+        Dictionary<int, List<int>> childrenByIndex, HashSet<int> visiting)
     {
-        text.Append(' ', depth * IndentWidth)
-            .Append('<').Append(control.Type).Append(" Name=\"").Append(control.Name).Append('"');
-        if (control.Caption is not null)
+        if (!visiting.Add(index))
         {
-            text.Append(" Caption=").Append(Quoted(control.Caption));
-        }
-
-        if (control.Left is { } left && control.Top is { } top)
-        {
-            text.Append(" Left=").Append(Quoted(Number(left)))
-                .Append(" Top=").Append(Quoted(Number(top)));
-        }
-
-        if (control.Width is { } width && control.Height is { } height)
-        {
-            text.Append(" Width=").Append(Quoted(Number(width)))
-                .Append(" Height=").Append(Quoted(Number(height)));
-        }
-
-        foreach (var property in control.Properties)
-        {
-            AppendAttribute(text, property);
-        }
-
-        var children = byParent.TryGetValue(control.Name, out var found) ? found : null;
-        if (children is null || children.Count == 0)
-        {
-            text.AppendLine(" />");
             return;
         }
 
-        text.AppendLine(">");
-        foreach (var child in children)
+        try
         {
-            AppendControl(text, depth + 1, child, byParent);
-        }
+            var control = controls[index];
+            text.Append(' ', depth * IndentWidth)
+                .Append('<').Append(control.Type).Append(" Name=\"").Append(control.Name).Append('"');
+            if (control.Caption is not null)
+            {
+                text.Append(" Caption=").Append(Quoted(control.Caption));
+            }
 
-        text.Append(' ', depth * IndentWidth).Append("</").Append(control.Type).AppendLine(">");
+            if (control.Left is { } left && control.Top is { } top)
+            {
+                text.Append(" Left=").Append(Quoted(Number(left)))
+                    .Append(" Top=").Append(Quoted(Number(top)));
+            }
+
+            if (control.Width is { } width && control.Height is { } height)
+            {
+                text.Append(" Width=").Append(Quoted(Number(width)))
+                    .Append(" Height=").Append(Quoted(Number(height)));
+            }
+
+            foreach (var property in control.Properties)
+            {
+                AppendAttribute(text, property);
+            }
+
+            var children = childrenByIndex.TryGetValue(index, out var found) ? found : null;
+            if (children is null || children.Count == 0)
+            {
+                text.AppendLine(" />");
+                return;
+            }
+
+            text.AppendLine(">");
+            foreach (var childIndex in children)
+            {
+                AppendControl(text, depth + 1, childIndex, controls, childrenByIndex, visiting);
+            }
+
+            text.Append(' ', depth * IndentWidth).Append("</").Append(control.Type).AppendLine(">");
+        }
+        finally
+        {
+            visiting.Remove(index);
+        }
     }
 
     /// <summary>
@@ -333,7 +376,18 @@ public static class FormMarkup
                 // text again and refuses it again, so an EMPTY document squiggled "the document
                 // is empty" twice on line 1 (found in the 2026-08-16 hunt). The round only
                 // continues when it has actually taken a line out of the way.
-                if (lines[refused.Line - 1].Length == 0)
+                var failedLine = lines[refused.Line - 1];
+                if (failedLine.Length == 0)
+                {
+                    break;
+                }
+
+                // Blanking a broken root <Form> opening tag makes every subsequent control line
+                // fail with "the document opens with a <Form> tag" (O(L^2) cascade); stop once
+                // the root <Form> itself is refused.
+                var trimmedFailed = failedLine.TrimStart();
+                if (trimmedFailed.StartsWith("<Form", StringComparison.OrdinalIgnoreCase)
+                    && (trimmedFailed.Length == 5 || char.IsWhiteSpace(trimmedFailed[5]) || trimmedFailed[5] is '>' or '/'))
                 {
                     break;
                 }
@@ -665,6 +719,10 @@ public static class FormMarkup
     /// nothing else is - which is the whole reason the printer leaves numbers bare, and the reason
     /// `Caption="True"` is a caption while `Enabled=True` is a flag.
     /// </summary>
+    private static bool IsColourProperty(string name) =>
+        name.EndsWith("Color", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith("Colour", StringComparison.OrdinalIgnoreCase);
+
     private static PropertySpec ReadValue(Attribute attribute)
     {
         var spelled = attribute.Value;
@@ -678,18 +736,19 @@ public static class FormMarkup
             return new PropertySpec(attribute.Name, flag ? "True" : "False", PropertyValueKind.Flag);
         }
 
-        // #c0dcc0 - the spelling the Properties panel shows and every developer already knows.
-        // Carried onward as the decimal the designer model takes, like every other colour.
-        if (spelled[0] == '#')
+        // Only interpret colour spellings on colour properties or unquoted values so quoted text
+        // properties (PasswordChar="#", Tag="&Help", GroupName="Desktop", Value="#bad") round-trip
+        // losslessly without failing to parse or being rewritten to OLE_COLOR integers.
+        var parseColour = !attribute.Quoted || IsColourProperty(attribute.Name);
+
+        if (parseColour && spelled[0] == '#')
         {
             return ReadColour(spelled) is { } rgb
                 ? new PropertySpec(attribute.Name, rgb.ToString(CultureInfo.InvariantCulture), PropertyValueKind.Colour)
                 : throw new FormMarkupException(attribute.Line, $"{spelled} is not a #rrggbb color");
         }
 
-        // &H8000000F& - VBA's own spelling, still taken from a hand-written document even though
-        // the printer now writes a system colour's NAME.
-        if (spelled.StartsWith("&H", StringComparison.OrdinalIgnoreCase))
+        if (parseColour && spelled.StartsWith("&H", StringComparison.OrdinalIgnoreCase))
         {
             var digits = spelled.TrimEnd('&')[2..];
             if (digits.Length is 0 or > 8
@@ -707,19 +766,12 @@ public static class FormMarkup
             return new PropertySpec(attribute.Name, spelled, PropertyValueKind.Number);
         }
 
-        // A bare word that names a system colour - `ButtonFace`, `Highlight`. Readable as a colour
-        // only because every other bare shape is taken and text is always quoted.
-        if (ReadColourName(spelled) is { } named)
+        if (parseColour && ReadColourName(spelled) is { } named)
         {
             return new PropertySpec(
                 attribute.Name, named.ToString(CultureInfo.InvariantCulture), PropertyValueKind.Colour);
         }
 
-        // Anything else is TEXT, which is the only honest default now that every attribute is
-        // quoted: `Caption="12"` and `MaxLength="12"` are spelled identically, so the document
-        // cannot carry the type and does not try to. The KIND read here is a good guess for the
-        // canvas and the printer; the APPLY does not rely on it, because it asks the property
-        // itself what it is (FormDesignService.InferKind) and a guess cannot mislead a write.
         return new PropertySpec(attribute.Name, spelled, PropertyValueKind.Text);
     }
 

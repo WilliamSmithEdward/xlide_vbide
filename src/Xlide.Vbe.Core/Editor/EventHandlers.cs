@@ -51,10 +51,11 @@ public static class EventHandlers
             return ($"{bare}\r\n\r\n{string.Join("\r\n", stub)}\r\n", Lines(bare).Length + 2);
         }
 
-        // Up over the handler's leading comments and the blank lines among them, then back down
-        // past the blank lines that close whatever stands above.
+        // Up over the handler's leading comments and the blank lines among them, stopping before
+        // module-level annotations (such as '@Folder or '@ModuleDescription) which must remain in
+        // the declarations section above the first procedure.
         var at = next;
-        while (at > 0 && (lines[at - 1].Trim().Length == 0 || IsComment(lines[at - 1])))
+        while (at > 0 && (lines[at - 1].Trim().Length == 0 || (IsComment(lines[at - 1]) && !IsModuleAnnotation(lines[at - 1]))))
         {
             at--;
         }
@@ -66,6 +67,12 @@ public static class EventHandlers
         var placed = lines.Take(at).Concat(stub).Append(string.Empty).Concat(lines.Skip(at));
         return (string.Join("\r\n", placed), at + 1);
     }
+
+    private static readonly Regex ModuleAnnotation = new(
+        @"^\s*'@\s*(?:Folder|PredeclaredId|Exposed|ModuleDescription|TestModule|IgnoreModule)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool IsModuleAnnotation(string line) => ModuleAnnotation.IsMatch(line);
 
     private static Regex Declaration(string name) => new(
         $@"^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?Sub\s+{name}\s*\(",

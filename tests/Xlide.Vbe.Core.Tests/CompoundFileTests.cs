@@ -138,4 +138,23 @@ public class CompoundFileTests
         var cfb = CompoundFile.TryRead(bytes);
         Assert.NotNull(cfb);
     }
+
+    [Fact]
+    public void PathsMatchCaseInsensitivelyAndVersion3IgnoresHighStreamSizeBits()
+    {
+        var bytes = Fixture("Version3Storage.cfb");
+        // Stamp garbage in the upper 32 bits of every directory entry's stream size field:
+        // per MS-CFB 2.6.1, version 3 readers must ignore those upper bits.
+        var dirSector = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(48));
+        var dirOffset = (int)((dirSector + 1) * 512);
+        for (var i = 0; i < 4 && dirOffset + ((i + 1) * 128) <= bytes.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(dirOffset + (i * 128) + 124), 0xDEAD_BEEFu);
+        }
+
+        var cfb = CompoundFile.TryRead(bytes);
+        Assert.NotNull(cfb);
+        Assert.Equal(Pattern(1, 100), cfb!.Read("/small"));
+        Assert.Equal(Pattern(3, 5000), cfb.Read("/vba/DIR"));
+    }
 }

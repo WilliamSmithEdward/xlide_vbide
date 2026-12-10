@@ -7,4 +7,8 @@
     <Description>Host-independent logic for the xlide_vbide add-in. No COM, no Win32, no UI.</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Xlide.Vbe.Core.Tests" />
+  </ItemGroup>
+
 </Project>

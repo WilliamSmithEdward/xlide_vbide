@@ -386,4 +386,74 @@ public class FormMarkupTests
             + "    <Label Name=\"Name_2\" Left=1 Top=1 Width=2 Height=2 />\n"
             + "    <TextBox Name=\"b\" Left=3 Top=3 Width=2 Height=2 />\n</Form>\n"));
     }
+
+    [Fact]
+    public void QuotedTextPropertiesStartingWithHashHexOrColourNamesRoundTripLosslessly()
+    {
+        var spec = new FormSpec(
+            "EntryForm", null, 300, 200, [],
+            [
+                Control("TextBox", "Pwd", null, null, 10, 10, 80, 20,
+                    Text("PasswordChar", "#"),
+                    Text("ControlTipText", "# of items"),
+                    Text("Tag", "&Help"),
+                    Text("Value", "#bad"),
+                    Text("GroupName", "Desktop")),
+                Control("TextBox", "Note", null, null, 10, 40, 80, 20,
+                    Text("Value", "Highlight"),
+                    Text("Tag", "Tooltip")),
+            ]);
+
+        var printed = FormMarkup.Print(spec);
+        var reparsed = FormMarkup.Parse(printed);
+
+        var pwd = reparsed.Controls.Single(c => c.Name == "Pwd");
+        Assert.Equal("#", pwd.Properties.Single(p => p.Path == "PasswordChar").Value);
+        Assert.Equal(PropertyValueKind.Text, pwd.Properties.Single(p => p.Path == "PasswordChar").Kind);
+        Assert.Equal("# of items", pwd.Properties.Single(p => p.Path == "ControlTipText").Value);
+        Assert.Equal("&Help", pwd.Properties.Single(p => p.Path == "Tag").Value);
+        Assert.Equal("#bad", pwd.Properties.Single(p => p.Path == "Value").Value);
+        Assert.Equal("Desktop", pwd.Properties.Single(p => p.Path == "GroupName").Value);
+
+        var note = reparsed.Controls.Single(c => c.Name == "Note");
+        Assert.Equal("Highlight", note.Properties.Single(p => p.Path == "Value").Value);
+        Assert.Equal("Tooltip", note.Properties.Single(p => p.Path == "Tag").Value);
+    }
+
+    [Fact]
+    public void PrintDoesNotStackOverflowOnDuplicateNestedContainerNamesOrDuplicateSiblingPages()
+    {
+        var nestedDup = FormMarkup.Parse(
+            "<Form Name=\"F\">\n    <Frame Name=\"A\">\n        <Frame Name=\"A\" />\n    </Frame>\n</Form>\n");
+        var printedDup = FormMarkup.Print(nestedDup);
+        Assert.Contains("<Frame Name=\"A\">", printedDup);
+
+        var twoMultiPages = new FormSpec("F", null, 300, 200, [],
+        [
+            Control("MultiPage", "M1", null, null, 10, 10, 100, 80),
+            Control("Page", "Page1", "P1", "M1"),
+            Control("Label", "L1", "One", "Page1", 4, 4, 40, 16),
+            Control("MultiPage", "M2", null, null, 120, 10, 100, 80),
+            Control("Page", "Page1", "P1", "M2"),
+            Control("Label", "L2", "Two", "Page1", 4, 4, 40, 16),
+        ]);
+        var printedPages = FormMarkup.Print(twoMultiPages);
+        Assert.Equal(1, printedPages.Split("Name=\"L1\"").Length - 1);
+        Assert.Equal(1, printedPages.Split("Name=\"L2\"").Length - 1);
+    }
+
+    [Fact]
+    public void LintStopsAfterBrokenRootFormTagInsteadOfCascading()
+    {
+        var lines = new List<string> { "<Form Name=\"F\" Width=360>" };
+        for (var i = 0; i < 40; i++)
+        {
+            lines.Add($"    <Label Name=\"L{i}\" Left=1 Top={i * 10} Width=20 Height=10 />");
+        }
+        lines.Add("</Form>");
+
+        var findings = FormMarkup.Lint(string.Join("\n", lines));
+        var only = Assert.Single(findings);
+        Assert.Equal(1, only.Line);
+    }
 }

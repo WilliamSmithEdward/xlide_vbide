@@ -49,6 +49,9 @@ public sealed class FolderLock : IDisposable
     /// or not-yet-created folder into a sync failure with a message about locking, which explains
     /// nothing. The export itself will fail on its own terms and say something true.
     /// </summary>
+    private const int SharingViolation = unchecked((int)0x80070020);
+    private const int LockViolation = unchecked((int)0x80070021);
+
     public static FolderLock Take(string folder)
     {
         if (string.IsNullOrWhiteSpace(folder))
@@ -58,51 +61,83 @@ public sealed class FolderLock : IDisposable
 
         var path = Path.Combine(folder, LockFileName);
 
-        try
+        // Retry briefly when Windows returns UnauthorizedAccessException for a lock file that
+        // still exists (STATUS_DELETE_PENDING while a closing DeleteOnClose handle overlaps a
+        // reader such as Describe, antivirus, or git status).
+        for (var attempt = 0; attempt < 5; attempt++)
         {
-            Directory.CreateDirectory(folder);
-
-            // READ IS SHARED, WRITE IS NOT, and the difference is the whole point of writing who
-            // we are into the file. With no sharing at all the identifying line can never be read
-            // by the instance that needs it, and every refusal says "another process" (caught by
-            // its own test, which is what the test was for). Sharing reads still refuses a second
-            // Take, because that asks for write access and this handle does not share it.
-            var held = new FileStream(
-                path,
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.Read,
-                bufferSize: 64,
-                FileOptions.DeleteOnClose);
-
-            // WHO holds it, for the other instance to read out of the message. Written and flushed
-            // rather than left in a buffer: the whole value of this line is that a second process
-            // can read it while this one is still holding the handle open.
-            using (var writer = new StreamWriter(held, System.Text.Encoding.UTF8, 64, leaveOpen: true))
+            FileStream? held = null;
+            try
             {
-                writer.Write($"xlide, process {Environment.ProcessId}, since {DateTime.Now:HH:mm:ss}");
-                writer.Flush();
-            }
+                Directory.CreateDirectory(folder);
 
-            held.Flush(true);
-            return new FolderLock(held, null);
+                // READ IS SHARED, WRITE IS NOT, and the difference is the whole point of writing who
+                // we are into the file. Sharing reads still refuses a second Take, because that asks
+                // for write access and this handle does not share it.
+                held = new FileStream(
+                    path,
+                    FileMode.Create,
+                    FileAccess.Write,
+                    FileShare.Read,
+                    bufferSize: 64,
+                    FileOptions.DeleteOnClose);
+
+                using (var writer = new StreamWriter(held, System.Text.Encoding.UTF8, 64, leaveOpen: true))
+                {
+                    writer.Write($"xlide, process {Environment.ProcessId}, since {DateTime.Now:HH:mm:ss}");
+                    writer.Flush();
+                }
+
+                held.Flush(true);
+                return new FolderLock(held, null);
+            }
+            catch (IOException ex)
+            {
+                held?.Dispose();
+
+                // Only sharing/lock violations indicate contention with another holder; non-contention
+                // I/O failures (disk full, path is a file, dead UNC share) let the export fail directly.
+                if (ex.HResult is SharingViolation or LockViolation)
+                {
+                    var who = Describe(path);
+                    return new FolderLock(
+                        null,
+                        $"Another Excel is syncing this folder ({who}). "
+                        + "Wait for it to finish, or choose a different folder.");
+                }
+
+                return new FolderLock(null, null);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                held?.Dispose();
+
+                if (File.Exists(path))
+                {
+                    if (attempt < 4)
+                    {
+                        Thread.Sleep(10);
+                        continue;
+                    }
+
+                    var who = Describe(path);
+                    return new FolderLock(
+                        null,
+                        $"Another Excel is syncing this folder ({who}). "
+                        + "Wait for it to finish, or choose a different folder.");
+                }
+
+                // Not contention: a folder this account cannot write to. Let the export say so itself.
+                return new FolderLock(null, null);
+            }
+            catch
+            {
+                held?.Dispose();
+                throw;
+            }
         }
-        catch (IOException)
-        {
-            // The expected refusal: another instance has it open with no sharing.
-            // Not logged from here: this assembly has no logger and should not grow one for a
-            // sentence the caller is already being handed.
-            var who = Describe(path);
-            return new FolderLock(
-                null,
-                $"Another Excel is syncing this folder ({who}). "
-                + "Wait for it to finish, or choose a different folder.");
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Not contention: a folder this account cannot write to. Let the export say so itself.
-            return new FolderLock(null, null);
-        }
+
+        return new FolderLock(null, null);
     }
 
     /// <summary>Whatever the holder wrote about itself, or a shrug that is still true.</summary>

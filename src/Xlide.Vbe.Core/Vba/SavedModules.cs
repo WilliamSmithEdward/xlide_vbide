@@ -65,18 +65,18 @@ public sealed class SavedModules
     private static readonly Dictionary<string, (DateTime Stamp, SavedModules? Modules)> Cache =
         new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Per document, the module names the saved file can no longer be trusted about.
-    /// Emptied when that document is read again, because a read only happens once its write time
-    /// has moved, and a save is what makes the file true.</summary>
-    private static readonly Dictionary<string, HashSet<string>> Doubted =
+    /// <summary>Per document, the module names the saved file can no longer be trusted about,
+    /// along with the document's write time when the doubt was recorded.</summary>
+    private static readonly Dictionary<string, Dictionary<string, DateTime>> Doubted =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Module name to the attribute lines its saved stream carries.</summary>
     private readonly Dictionary<string, string[]> attributes =
         new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Module name to where its whole source sits in the package, for the on-demand read.</summary>
-    private readonly Dictionary<string, (string Stream, int Offset)> streams =
+    /// <summary>Module name to its raw compressed stream bytes and source offset from the single
+    /// package walk, so <see cref="AttributesOf"/> never re-opens the ZIP or CFB per module.</summary>
+    private readonly Dictionary<string, (byte[] Raw, int Offset)> streams =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The whole attribute set of a module, read once per save and only when asked for.</summary>
@@ -85,12 +85,11 @@ public sealed class SavedModules
 
     /// <summary>
     /// Per document, the attribute sets this product itself wrote into modules since the document
-    /// was saved. An applied attribute is true of the module the moment the import lands, and the
-    /// saved file will not say so until the next save; the assertion stands in for the file until
-    /// then, and is emptied when the file is read again, because the save is what makes the file
-    /// true. Guarded like the other statics, for the same reason.
+    /// was saved, stamped with the document's write time when asserted. An assertion survives
+    /// cold cache misses and failed reads, and is cleared only once the file is saved at a newer
+    /// write time and successfully re-read.
     /// </summary>
-    private static readonly Dictionary<string, Dictionary<string, AttributeSet>> Asserted =
+    private static readonly Dictionary<string, Dictionary<string, (DateTime Stamp, AttributeSet Attributes)>> Asserted =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The whole of a module stream may be decompressed for its member attributes.</summary>
@@ -108,6 +107,18 @@ public sealed class SavedModules
     /// `VB_PredeclaredId = True` into a project - the editor's own New Class Module always writes
     /// False, and no interface changes it afterwards.
     /// </summary>
+    private static DateTime SafeWriteTimeUtc(string documentPath)
+    {
+        try
+        {
+            return File.Exists(documentPath) ? File.GetLastWriteTimeUtc(documentPath) : DateTime.MinValue;
+        }
+        catch
+        {
+            return DateTime.MinValue;
+        }
+    }
+
     public static void Doubt(string? documentPath, string moduleName)
     {
         if (string.IsNullOrWhiteSpace(documentPath) || string.IsNullOrWhiteSpace(moduleName))
@@ -115,15 +126,16 @@ public sealed class SavedModules
             return;
         }
 
+        var stamp = SafeWriteTimeUtc(documentPath);
         lock (Doubted)
         {
             if (!Doubted.TryGetValue(documentPath, out var names))
             {
-                names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                names = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
                 Doubted[documentPath] = names;
             }
 
-            names.Add(moduleName);
+            names[moduleName] = stamp;
         }
     }
 
@@ -131,7 +143,7 @@ public sealed class SavedModules
     {
         lock (Doubted)
         {
-            return Doubted.TryGetValue(path, out var names) && names.Contains(moduleName);
+            return Doubted.TryGetValue(path, out var names) && names.ContainsKey(moduleName);
         }
     }
 
@@ -167,27 +179,19 @@ public sealed class SavedModules
                 }
             }
 
-            // The file has moved on, so whatever was doubted about it is settled: a save is what
-            // makes the file describe the project again. What was asserted about it is settled
-            // the same way - the file now carries what was applied, or the developer saved
-            // without it, and either way the file is the truth again.
-            lock (Doubted)
-            {
-                Doubted.Remove(documentPath);
-            }
-            lock (Asserted)
-            {
-                Asserted.Remove(documentPath);
-            }
-
             // Walked OUTSIDE the lock, because it is the expensive half and two callers arriving
-            // together should wait on each other for the dictionary, not for the disk. The worst
-            // that costs is one duplicated walk, where holding the lock across it could park the
-            // user interface thread behind somebody else's file read.
+            // together should wait on each other for the dictionary, not for the disk. Do not
+            // clear Doubted or Asserted until the read succeeds, and only clear entries stamped
+            // at an older write time so cold cache misses and concurrent assertions survive.
             var read = Read(documentPath);
             lock (Cache)
             {
                 Cache[documentPath] = (stamp, read);
+            }
+
+            if (read is not null)
+            {
+                PruneOlderThan(documentPath, stamp);
             }
 
             return read;
@@ -197,6 +201,41 @@ public sealed class SavedModules
             // A document held, moved, encrypted or half-written is a project with no saved
             // header to read, which every caller here already knows how to be.
             return null;
+        }
+    }
+
+    private static void PruneOlderThan(string documentPath, DateTime stamp)
+    {
+        lock (Doubted)
+        {
+            if (Doubted.TryGetValue(documentPath, out var names))
+            {
+                foreach (var module in names.Where(pair => pair.Value < stamp).Select(pair => pair.Key).ToList())
+                {
+                    names.Remove(module);
+                }
+
+                if (names.Count == 0)
+                {
+                    Doubted.Remove(documentPath);
+                }
+            }
+        }
+
+        lock (Asserted)
+        {
+            if (Asserted.TryGetValue(documentPath, out var byModule))
+            {
+                foreach (var module in byModule.Where(pair => pair.Value.Stamp < stamp).Select(pair => pair.Key).ToList())
+                {
+                    byModule.Remove(module);
+                }
+
+                if (byModule.Count == 0)
+                {
+                    Asserted.Remove(documentPath);
+                }
+            }
         }
     }
 
@@ -216,14 +255,16 @@ public sealed class SavedModules
         {
             return;
         }
+
+        var stamp = SafeWriteTimeUtc(documentPath);
         lock (Asserted)
         {
             if (!Asserted.TryGetValue(documentPath, out var byModule))
             {
-                byModule = new Dictionary<string, AttributeSet>(StringComparer.OrdinalIgnoreCase);
+                byModule = new Dictionary<string, (DateTime Stamp, AttributeSet Attributes)>(StringComparer.OrdinalIgnoreCase);
                 Asserted[documentPath] = byModule;
             }
-            byModule[moduleName] = attributes;
+            byModule[moduleName] = (stamp, attributes);
         }
     }
 
@@ -236,8 +277,8 @@ public sealed class SavedModules
         }
         lock (Asserted)
         {
-            return Asserted.TryGetValue(documentPath, out var byModule) && byModule.TryGetValue(moduleName, out var set)
-                ? set
+            return Asserted.TryGetValue(documentPath, out var byModule) && byModule.TryGetValue(moduleName, out var held)
+                ? held.Attributes
                 : null;
         }
     }
@@ -273,9 +314,7 @@ public sealed class SavedModules
         try
         {
             if (streams.TryGetValue(moduleName, out var where)
-                && OfficePackage.ProjectBytes(path) is { } project
-                && CompoundFile.TryRead(project) is { } cfb
-                && VbaCompression.Decompress(cfb.Read($"/VBA/{where.Stream}"), where.Offset, MostModuleBytes) is { } text)
+                && VbaCompression.Decompress(where.Raw, where.Offset, MostModuleBytes) is { } text)
             {
                 // The stream is in the project's code page, and a description in it may be in
                 // any script that page can spell; Latin-1 here made every such description
@@ -285,7 +324,8 @@ public sealed class SavedModules
         }
         catch
         {
-            // Unreadable is unknown, the same answer as a module the file never held.
+            // Do not sticky-cache null on a transient failure.
+            return null;
         }
 
         lock (full)
@@ -385,14 +425,15 @@ public sealed class SavedModules
 
         foreach (var (name, stream, offset) in ModulesIn(dir))
         {
-            var text = VbaCompression.Decompress(cfb.Read($"/VBA/{stream}"), offset, HeaderBytes);
+            var raw = cfb.Read($"/VBA/{stream}");
+            var text = VbaCompression.Decompress(raw, offset, HeaderBytes);
             if (text is null)
             {
                 continue;
             }
 
             read.attributes[name] = HeaderLinesOf(text);
-            read.streams[name] = (stream, offset);
+            read.streams[name] = (raw, offset);
         }
 
         return read;
@@ -495,11 +536,12 @@ public sealed class SavedModules
                 continue;
             }
 
-            var size = (int)BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
-            if (size < 0 || at + 6 + size > dir.Length)
+            var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
+            if (rawSize > (uint)(dir.Length - at - 6))
             {
                 break;
             }
+            var size = (int)rawSize;
 
             var data = dir.AsSpan(at + 6, size);
             switch (id)
@@ -572,11 +614,12 @@ public sealed class SavedModules
         while (at + 6 <= dir.Length && seen < MostModules)
         {
             var id = BinaryPrimitives.ReadUInt16LittleEndian(dir.AsSpan(at));
-            var size = (int)BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
-            if (size < 0 || at + 6 + size > dir.Length)
+            var rawSize = BinaryPrimitives.ReadUInt32LittleEndian(dir.AsSpan(at + 2));
+            if (rawSize > (uint)(dir.Length - at - 6))
             {
                 yield break;
             }
+            var size = (int)rawSize;
 
             var data = dir.AsSpan(at + 6, size);
 

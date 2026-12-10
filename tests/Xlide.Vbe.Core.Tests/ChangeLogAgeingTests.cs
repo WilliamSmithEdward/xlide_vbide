@@ -69,8 +69,12 @@ public sealed class ChangeLogAgeingTests
         log.Close("one enormous round", Noon.AddSeconds(1));
         clock.Stop();
 
-        // It is over budget and says so honestly rather than having dropped the only round it has.
+        // It is over budget and says so honestly rather than having dropped the only round it has,
+        // while still sweeping superseded intermediate texts from the coalesced round.
         Assert.Single(log.Rounds());
+        Assert.True(
+            log.HeldBytes <= ChangeLog.LargestHeldBytes,
+            $"superseded intermediate texts were not swept: {log.HeldBytes} bytes held");
 
         Assert.True(
             clock.ElapsedMilliseconds < 2000,
