@@ -190,6 +190,7 @@ internal static class HostApplication
     private static IEnumerable<nint> PowerPointDocumentWindows()
     {
         var frames = new List<nint>();
+        var seen = new HashSet<nint>();
 
         nint frame = 0;
         while ((frame = NextProcessFrame("PPTFrameClass", frame)) != 0)
@@ -200,13 +201,19 @@ internal static class HostApplication
             {
                 foreach (var pane in DescendantsByClass(mdi, "paneClassDC", 0))
                 {
-                    yield return pane;
+                    if (seen.Add(pane))
+                    {
+                        yield return pane;
+                    }
                 }
             }
 
             foreach (var pane in DescendantsByClass(frame, "paneClassDC", 0))
             {
-                yield return pane;
+                if (seen.Add(pane))
+                {
+                    yield return pane;
+                }
             }
         }
 

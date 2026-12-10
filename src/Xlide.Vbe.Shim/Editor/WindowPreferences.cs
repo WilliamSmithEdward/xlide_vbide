@@ -49,10 +49,10 @@ internal sealed unsafe class WindowPreferences(UserStateStore store, string key)
             };
             var monitor = new MonitorInfo { Size = (uint)sizeof(MonitorInfo) };
             if (!Win32.GetMonitorInfo(Win32.MonitorFromRect(&rectangle, 2), &monitor)) return;
-            var x = monitor.Work.Left - monitor.Monitor.Left;
-            var y = monitor.Work.Top - monitor.Monitor.Top;
-            var fitted = geometry.Fit(new PixelRect(monitor.Work.Left - x, monitor.Work.Top - y,
-                monitor.Work.Right - x, monitor.Work.Bottom - y));
+            // WINDOWPLACEMENT workspace coordinates are always offset by the primary monitor's
+            // work-area origin (offsetX, offsetY), even when clamping against a secondary monitor.
+            var fitted = geometry.Fit(new PixelRect(monitor.Work.Left - offsetX, monitor.Work.Top - offsetY,
+                monitor.Work.Right - offsetX, monitor.Work.Bottom - offsetY));
             var placement = new WindowPlacement { Length = (uint)sizeof(WindowPlacement),
                 ShowCommand = fitted.Maximized ? 3u : 1u,
                 Normal = new Rect { Left = fitted.Left, Top = fitted.Top,

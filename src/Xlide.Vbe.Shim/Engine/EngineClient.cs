@@ -1115,7 +1115,10 @@ internal sealed class EngineClient : IAsyncDisposable
             // A BARRIER, not a message in a queue: everything asked after this must be answered
             // about the text it carries, so nothing may be let past it. The place in line is
             // taken here, synchronously, on the caller's thread - which is what orders it.
-            using var enterDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            // Exceeds the 30s request pipeDeadline so typing during a heavy diagnostics pass on a
+            // large module waits for the pass to finish instead of dropping didChange and retiring
+            // the quick lane.
+            using var enterDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
             await _oneCall.EnterAsync(CallKind.Barrier, enterDeadline.Token).ConfigureAwait(false);
             try
             {

@@ -183,7 +183,7 @@ internal static unsafe class DialogWatch
                 var kind = Win32.ReadClassName(child);
 
                 if (kind.Equals("Button", StringComparison.OrdinalIgnoreCase)
-                    && Plain(Win32.ReadWindowText(child)) is { Length: > 0 } caption
+                    && Plain(Win32.ReadWindowTextTimeout(child)) is { Length: > 0 } caption
                     && buttons.Count < 16)
                 {
                     buttons.Add(caption);
@@ -196,7 +196,7 @@ internal static unsafe class DialogWatch
                 // and a harness that only reads captions learns nothing about what went wrong
                 // (2026-08-07).
                 if (kind.Equals("Static", StringComparison.OrdinalIgnoreCase)
-                    && Win32.ReadWindowText(child) is { Length: > 0 } line
+                    && Win32.ReadWindowTextTimeout(child) is { Length: > 0 } line
                     && said.Count < 8)
                 {
                     said.Add(line.Trim());
@@ -205,7 +205,7 @@ internal static unsafe class DialogWatch
 
             rows.Add(new DialogRow(
                 $"0x{dialog:X}",
-                Win32.ReadWindowText(dialog),
+                Win32.ReadWindowTextTimeout(dialog),
                 string.Join(" ", said).Trim(),
                 [.. buttons],
                 Win32.IsWindowEnabled(dialog)));
@@ -271,15 +271,25 @@ internal static unsafe class DialogWatch
     /// Evidence, for callers that have to tell one kind of stop from another and have nothing
     /// else to go on. Empty until something has been answered.
     /// </summary>
-    public static (string Said, long At) LastAnswered { get; private set; } = (string.Empty, 0);
+    private sealed record AnsweredRecord(string Said, long At);
+    private static volatile AnsweredRecord _lastAnswered = new(string.Empty, 0);
+
+    public static (string Said, long At) LastAnswered
+    {
+        get
+        {
+            var current = _lastAnswered;
+            return (current.Said, current.At);
+        }
+    }
 
     /// <summary>Whether this watch answered something matching `phrase` within the last `withinMs`.</summary>
     public static bool AnsweredRecently(string phrase, int withinMs = 15000)
     {
-        var (said, at) = LastAnswered;
-        return at > 0
-            && Environment.TickCount64 - at <= withinMs
-            && said.Contains(phrase, StringComparison.OrdinalIgnoreCase);
+        var current = _lastAnswered;
+        return current.At > 0
+            && Environment.TickCount64 - current.At <= withinMs
+            && current.Said.Contains(phrase, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>What a dialog's static text says, joined - the same reading `Dialogs` reports.</summary>
@@ -289,7 +299,7 @@ internal static unsafe class DialogWatch
         foreach (var child in ChildrenOf(dialog))
         {
             if (Win32.ReadClassName(child).Equals("Static", StringComparison.OrdinalIgnoreCase)
-                && Win32.ReadWindowText(child) is { Length: > 0 } line
+                && Win32.ReadWindowTextTimeout(child) is { Length: > 0 } line
                 && said.Count < 8)
             {
                 said.Add(line.Trim());
@@ -311,7 +321,7 @@ internal static unsafe class DialogWatch
         foreach (var dialog in TopLevelDialogs())
         {
             if (window is not null && window != $"0x{dialog:X}") { continue; }
-            var title = Win32.ReadWindowText(dialog);
+            var title = Win32.ReadWindowTextTimeout(dialog);
             if (caption is { Length: > 0 }
                 && !title.Contains(caption, StringComparison.OrdinalIgnoreCase))
             {
@@ -325,7 +335,7 @@ internal static unsafe class DialogWatch
                     continue;
                 }
 
-                if (Plain(Win32.ReadWindowText(child)).Equals(Plain(button), StringComparison.OrdinalIgnoreCase))
+                if (Plain(Win32.ReadWindowTextTimeout(child)).Equals(Plain(button), StringComparison.OrdinalIgnoreCase))
                 {
                     // WHAT IT SAID, KEPT, and read BEFORE the click - a dismissed dialog cannot
                     // be asked afterwards. Every VBA compile error wears the same caption, so
@@ -334,7 +344,7 @@ internal static unsafe class DialogWatch
                     // stopped behind a compile error and a developer's own breakpoint inside a
                     // test look identical from every other angle, and one of them must never be
                     // cleared (#10).
-                    LastAnswered = (Said(dialog), Environment.TickCount64);
+                    _lastAnswered = new AnsweredRecord(Said(dialog), Environment.TickCount64);
                     Log.Info($"dialog watch: answering \"{title}\" with \"{button}\"");
                     Win32.PostMessage(child, BmClick, 0, 0);
                     return true;
@@ -357,7 +367,7 @@ internal static unsafe class DialogWatch
     /// Run command until it closes, and this is the instrument that watches it do so.
     /// </summary>
     public static string[] RunningForms() =>
-        [.. TopLevelRunForms().Select(Win32.ReadWindowText)];
+        [.. TopLevelRunForms().Select(form => Win32.ReadWindowTextTimeout(form))];
 
     /// <summary>
     /// The window handle of a running form, matched on caption the way the close is, or the
@@ -375,7 +385,7 @@ internal static unsafe class DialogWatch
         foreach (var form in TopLevelRunForms())
         {
             if (caption is not { Length: > 0 }
-                || Win32.ReadWindowText(form).Contains(caption, StringComparison.OrdinalIgnoreCase))
+                || Win32.ReadWindowTextTimeout(form).Contains(caption, StringComparison.OrdinalIgnoreCase))
             {
                 return form;
             }
@@ -392,7 +402,7 @@ internal static unsafe class DialogWatch
     {
         foreach (var form in TopLevelRunForms())
         {
-            var title = Win32.ReadWindowText(form);
+            var title = Win32.ReadWindowTextTimeout(form);
             if (caption is { Length: > 0 }
                 && !title.Contains(caption, StringComparison.OrdinalIgnoreCase))
             {

@@ -790,27 +790,54 @@ internal sealed partial class AddInSession
                 // THE MODULE NEVER LEAVES THE SURFACE. Its pane went with the old component; it is
                 // opened again HERE, before the tree and the tab strip are republished, so both
                 // lists still hold the module when they are drawn and nothing flickers out and
-                // back in. The native breakpoints went too, and this session's record puts them
-                // back through the same toggle a click makes; then the caret returns to where the
-                // developer had it, and the module that was showing before shows again if this
-                // was not it.
-                if (wasOpen || breakpoints.Length > 0)
+                // back in. Native breakpoints went with the removed component; restore them through
+                // the per-tick queue (never synchronously in one pump turn before GoTo, or posted
+                // toggles land on the wrong line or the wrong module).
+                if (breakpoints.Length > 0)
                 {
-                    GoTo(module, breakpoints.Length > 0 ? breakpoints[0] : caretLine, 1, display);
-                    foreach (var line in breakpoints)
-                    {
-                        ToggleBreakpoint(line);
-                    }
+                    var key = WrittenKey(module, display);
+                    _breakpoints[key] = new BreakpointRecord(module, display, new SortedSet<int>(breakpoints));
+                }
 
-                    if (wasShown)
+                if (wasShown)
+                {
+                    GoTo(module, caretLine, caretColumn, display);
+                    if (breakpoints.Length > 0)
+                    {
+                        if (_inBreak)
+                        {
+                            _selectionToPutBack = (module, caretLine, caretColumn, caretLine, caretColumn);
+                        }
+
+                        foreach (var line in breakpoints.OrderBy(line => line))
+                        {
+                            _pendingBreakpointRestores.Enqueue((module, owner, line));
+                        }
+
+                        PublishBreakpoints();
+                        UpdatePolling();
+                    }
+                }
+                else
+                {
+                    if (wasOpen)
                     {
                         GoTo(module, caretLine, caretColumn, display);
+                        if (shownBefore is not null)
+                        {
+                            GoTo(shownBefore, shownLineBefore, shownColumnBefore, shownProjectBefore);
+                        }
                     }
-                    else if (shownBefore is not null)
+
+                    if (breakpoints.Length > 0)
                     {
-                        // The developer was in another module; this one was open behind it, or
-                        // only carried breakpoints. Back to theirs, caret where it was.
-                        GoTo(shownBefore, shownLineBefore, shownColumnBefore, shownProjectBefore);
+                        _deferredBreakpointRestores.RemoveAll(entry =>
+                            string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+                        foreach (var line in breakpoints.OrderBy(line => line))
+                        {
+                            _deferredBreakpointRestores.Add((module, owner, line));
+                        }
                     }
                 }
             }

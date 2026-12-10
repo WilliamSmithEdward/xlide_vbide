@@ -354,9 +354,9 @@ internal sealed partial class AddInSession
 
         var holder = _laneHolder;
         var blocked = AnswerBlockedRequest(
-            standingBefore, crossing.Done, () => failure, keep: false, holder,
+            standingBefore, crossing.Done, () => failure, keep: false, out var completed, holder,
             holder is null ? 0 : Environment.TickCount64 - System.Threading.Interlocked.Read(ref _laneHeldSince));
-        return Encoding.UTF8.GetString(blocked.Bytes);
+        return completed ? failure : Encoding.UTF8.GetString(blocked.Bytes);
     }
 
     // ---------------------------------------------------------------- step one: gather (host)
@@ -567,7 +567,7 @@ internal sealed partial class AddInSession
                 using var component = components!.GetItem(i);
                 var componentName = component?.GetString("Name");
                 if (component is null || string.IsNullOrEmpty(componentName)
-                    || TestRunService.IsGeneratedModule(componentName)
+                    || TestRunService.IsEphemeralGeneratedModule(componentName)
                     || (oneModuleAtMost && !string.Equals(componentName, module, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
