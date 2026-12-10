@@ -163,6 +163,12 @@ internal abstract class GhostWindowReader : IDisposable
             ? runtimeId.TakeRuntimeId() : null;
         var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
             ? kind.TakeInt32() : 0;
+        return Describe(target, pointer, depth, identity, controlType);
+    }
+
+    private static WalkedElement? Describe(
+        IUIAutomationElement target, nint pointer, int depth, string? identity, int controlType)
+    {
         if (target.GetCachedPropertyValue(UiAutomationIds.NameProperty, out var name) < 0 || name.TakeString() is not { } text)
         {
             return null;
@@ -288,7 +294,9 @@ internal abstract class GhostWindowReader : IDisposable
 
                 var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
                     ? kind.TakeInt32() : 0;
-                var walked = controlType != 0 && wants(controlType) ? Describe(element.Pointer, depth) : null;
+                var walked = controlType != 0 && wants(controlType)
+                    ? Describe(target, element.Pointer, depth, identity, controlType)
+                    : null;
                 if (walked is { } offered)
                 {
                     take(offered);

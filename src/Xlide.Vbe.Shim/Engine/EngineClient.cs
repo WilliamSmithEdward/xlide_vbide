@@ -74,6 +74,7 @@ internal sealed class EngineClient : IAsyncDisposable
     /// </summary>
     private readonly object _sameOrder = new();
     private volatile bool _disposed;
+    private volatile bool _broken;
 
     private EngineClient(string executablePath, bool isQuickLane = false)
     {
@@ -88,7 +89,7 @@ internal sealed class EngineClient : IAsyncDisposable
     {
         get
         {
-            if (_disposed)
+            if (_disposed || _broken)
             {
                 return false;
             }
@@ -1331,7 +1332,7 @@ internal sealed class EngineClient : IAsyncDisposable
         var writer = _writer;
         var reader = _reader;
 
-        if (writer is null || reader is null)
+        if (_disposed || _broken || writer is null || reader is null)
         {
             return null;
         }
@@ -1370,13 +1371,38 @@ internal sealed class EngineClient : IAsyncDisposable
 
         try
         {
+            if (_disposed || _broken)
+            {
+                throw new IOException("The engine pipe was closed after a write failure.");
+            }
+
             var line = offloadWork
                 ? await Task.Run(
                     () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject),
                     deadline.Token).ConfigureAwait(false)
                 : JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject);
 
-            await writer.WriteLineAsync(line.AsMemory(), deadline.Token).ConfigureAwait(false);
+            // Check the caller's deadline before touching the pipe. Once writing begins, finish
+            // under an independent write deadline so cancelling a caller cannot leave a partial
+            // JSON line on the stream and permanently desynchronise framing.
+            deadline.Token.ThrowIfCancellationRequested();
+
+            var wrote = false;
+            try
+            {
+                using var writeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await writer.WriteLineAsync(line.AsMemory(), writeDeadline.Token).ConfigureAwait(false);
+                wrote = true;
+            }
+            catch
+            {
+                if (!wrote)
+                {
+                    _broken = true;
+                }
+
+                throw;
+            }
 
             /*
              * ONCE THE REQUEST IS WRITTEN, ITS ANSWER IS READ. The caller's deadline stops

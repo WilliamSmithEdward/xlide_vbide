@@ -1563,7 +1563,8 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.ApiRequested = OnApiRequested;
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
-        _editorSurface.LiveTextPushed = (module, full, edits, length) => _analysis?.NotifyLiveText(module, full, edits, length: length);
+        _editorSurface.LiveTextPushed = (module, project, full, edits, length) =>
+            _analysis?.NotifyLiveText(module, full, edits, projectId: ProjectIdFromDisplay(project), length: length);
 
         // The active-line hold: typing on a line hides the verdicts about it, and the caret
         // settling anywhere else brings them back. Both handlers run on the host thread, and

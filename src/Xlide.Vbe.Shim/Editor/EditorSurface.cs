@@ -19,7 +19,7 @@ namespace Xlide.Vbe.Shim.Editor;
 /// editor: they move, resize, and restack whenever the user rearranges anything, and a surface that
 /// sampled a rectangle at creation would drift away from the pane within seconds.
 /// </summary>
-internal sealed class EditorSurface : IDisposable
+internal sealed partial class EditorSurface : IDisposable
 {
     private readonly nint _host;
 
@@ -1047,13 +1047,14 @@ internal sealed class EditorSurface : IDisposable
     public Action? LiveAnalysisDue { get; set; }
 
     /// <summary>
-    /// Raised on the host thread with each change to a document's text: (module, whole text or
-    /// null, edits or null, the text's length once the edits apply). Whoever mirrors the text -
-    /// the engine - listens here, and is told about EVERY change to the shadow, from the page or
-    /// from the host, in the order the shadow took them: the mirror is exact only while that holds
-    /// (#105, where a sync from the host replaced the shadow and the engine never heard).
+    /// <summary>
+    /// Raised on the host thread with each change to a document's text: (module, project, whole
+    /// text or null, edits or null, the text's length once the edits apply). Whoever mirrors the
+    /// text (the engine) listens here, and is told about EVERY change to the shadow, from the page
+    /// or from the host, in the order the shadow took them: the mirror is exact only while that
+    /// holds (#105, where a sync from the host replaced the shadow and the engine never heard).
     /// </summary>
-    public Action<string, string?, EngineTextEdit[]?, int?>? LiveTextPushed { get; set; }
+    public Action<string, string?, string?, EngineTextEdit[]?, int?>? LiveTextPushed { get; set; }
 
     /// <summary>
     /// Whether the engine's copy of a module is this surface's to keep: true once the document's
@@ -1069,7 +1070,7 @@ internal sealed class EditorSurface : IDisposable
         doc.Text = text;
         if (doc.Mirrored)
         {
-            LiveTextPushed?.Invoke(doc.Module, text, null, null);
+            LiveTextPushed?.Invoke(doc.Module, doc.Project, text, null, null);
         }
     }
 
@@ -1083,7 +1084,7 @@ internal sealed class EditorSurface : IDisposable
         {
             Log.Info($"surface: {moduleName}'s mirror is missing in the engine; resending its {doc.Text.Length} character(s)");
             doc.Mirrored = true;
-            LiveTextPushed?.Invoke(doc.Module, doc.Text, null, null);
+            LiveTextPushed?.Invoke(doc.Module, doc.Project, doc.Text, null, null);
         }
     }
 
@@ -1476,6 +1477,11 @@ internal sealed class EditorSurface : IDisposable
     /// <summary>The lines the VBE rewrote one for one, or none when its rewrite moved lines.</summary>
     private static AdoptedLine[]? RewrittenLines(string moduleName, string written, string stored)
     {
+        if (string.Equals(written, stored, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         var before = written.Replace("\r\n", "\n").Split('\n');
         var after = stored.Replace("\r\n", "\n").Split('\n');
 
@@ -1491,6 +1497,11 @@ internal sealed class EditorSurface : IDisposable
         var lines = new List<AdoptedLine>();
         for (var at = 0; at < count; at++)
         {
+            if (string.Equals(before[at], after[at], StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             if (WithOurCasing(before[at], after[at]) is { } shown
                 && !string.Equals(before[at], shown, StringComparison.Ordinal))
             {
@@ -1501,8 +1512,8 @@ internal sealed class EditorSurface : IDisposable
         return lines.Count is > 0 and <= 200 ? [.. lines] : null;
     }
 
-    private static readonly System.Text.RegularExpressions.Regex Word =
-        new(@"(?<![&\w])[A-Za-z_]\w*", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![&\w])[A-Za-z_]\w*", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex WordPattern();
 
     /// <summary>
     /// The VBE's line with the editor's spelling of each word kept. The VBE also recases an
@@ -1516,8 +1527,9 @@ internal sealed class EditorSurface : IDisposable
     /// </summary>
     private static string WithOurCasing(string written, string stored)
     {
-        var ours = Word.Matches(written);
-        var theirs = Word.Matches(stored);
+        var word = WordPattern();
+        var ours = word.Matches(written);
+        var theirs = word.Matches(stored);
         if (ours.Count != theirs.Count)
         {
             return stored;
@@ -1658,7 +1670,7 @@ internal sealed class EditorSurface : IDisposable
         {
             if (doc.Mirrored)
             {
-                LiveTextPushed?.Invoke(doc.Module, doc.Text, null, null);
+                LiveTextPushed?.Invoke(doc.Module, doc.Project, doc.Text, null, null);
             }
             return;
         }
@@ -2477,7 +2489,7 @@ internal sealed class EditorSurface : IDisposable
                         Log.Info($"surface: {resentModule}: took the page's {pageText.Length} character(s) over a copy of {resentDoc.Text.Length}");
                         resentDoc.Text = pageText;
                         resentDoc.Mirrored = true;
-                        LiveTextPushed?.Invoke(resentDoc.Module, pageText, null, null);
+                        LiveTextPushed?.Invoke(resentDoc.Module, resentDoc.Project, pageText, null, null);
                         if (!resentDoc.WriteRefused)
                         {
                             resentDoc.Unwritten = true;
@@ -3773,7 +3785,7 @@ internal sealed class EditorSurface : IDisposable
                 // whole-text argument is never needed.
                 if (editedDoc.Mirrored)
                 {
-                    LiveTextPushed?.Invoke(editedDoc.Module, null, parsedEdits, updated.Length);
+                    LiveTextPushed?.Invoke(editedDoc.Module, editedDoc.Project, null, parsedEdits, updated.Length);
                 }
                 else
                 {
@@ -3781,7 +3793,7 @@ internal sealed class EditorSurface : IDisposable
                     // only onto a mirror, never onto the workbook's text as its last
                     // pass read it, which can be behind this copy.
                     editedDoc.Mirrored = true;
-                    LiveTextPushed?.Invoke(editedDoc.Module, updated, null, null);
+                    LiveTextPushed?.Invoke(editedDoc.Module, editedDoc.Project, updated, null, null);
                 }
 
                 // Read from the raw change set rather than the parsed edits, because

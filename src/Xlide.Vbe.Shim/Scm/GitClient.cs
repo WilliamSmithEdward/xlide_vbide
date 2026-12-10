@@ -163,8 +163,7 @@ internal sealed class GitClient
             // for ssh and the other tools git may start, and the MSYS system name those read.
             startInfo.Environment["PATH"] = string.Join(
                 Path.PathSeparator, [.. PathPrefix, Environment.GetEnvironmentVariable("PATH") ?? string.Empty]);
-            startInfo.Environment["MSYSTEM"] =
-                ExecutablePath.Contains("mingw32", StringComparison.OrdinalIgnoreCase) ? "MINGW32" : "MINGW64";
+            startInfo.Environment["MSYSTEM"] = MsysSystemFor(ExecutablePath);
         }
 
         var began = Stopwatch.GetTimestamp();
@@ -289,4 +288,17 @@ internal sealed class GitClient
     private static string Spelled(IReadOnlyList<string> args) =>
         string.Join(' ', args.Select(arg =>
             arg.Length == 0 || arg.Any(char.IsWhiteSpace) ? $"\"{arg.Replace("\"", "\\\"", StringComparison.Ordinal)}\"" : arg));
+
+    private static string MsysSystemFor(string executablePath)
+    {
+        foreach (var segment in executablePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            if (string.Equals(segment, "ucrt64", StringComparison.OrdinalIgnoreCase)) return "UCRT64";
+            if (string.Equals(segment, "clangarm64", StringComparison.OrdinalIgnoreCase)) return "CLANGARM64";
+            if (string.Equals(segment, "mingw32", StringComparison.OrdinalIgnoreCase)) return "MINGW32";
+            if (string.Equals(segment, "mingw64", StringComparison.OrdinalIgnoreCase)) return "MINGW64";
+        }
+
+        return "MINGW64";
+    }
 }

@@ -18,6 +18,7 @@ internal static unsafe partial class FilePicker
 {
     private const uint MustExist = 0x00001000 | 0x00000800; // FILEMUSTEXIST | PATHMUSTEXIST
     private const uint HideReadOnly = 0x00000004;
+    private const uint NoChangeDir = 0x00000008; // OFN_NOCHANGEDIR: never mutate host CurDir
     private const uint ExplorerStyle = 0x00080000;
 
     /// <summary>
@@ -61,7 +62,7 @@ internal static unsafe partial class FilePicker
                     MaxFile = (uint)chosen.Length,
                     InitialDirectory = directory is null ? 0 : (nint)directoryAt,
                     Title = (nint)titleAt,
-                    Flags = MustExist | HideReadOnly | ExplorerStyle,
+                    Flags = MustExist | HideReadOnly | NoChangeDir | ExplorerStyle,
                 };
 
                 if (!GetOpenFileNameW(ref request))
