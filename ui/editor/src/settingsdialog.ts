@@ -84,6 +84,15 @@ const OPTIONS = [
       + "to it open while the others fold, and everything folds away when the last tab closes. "
       + "Off leaves the tree exactly as you left it.",
   },
+  {
+    key: "outlineAutoExpand" as const,
+    kind: "toggle" as const,
+    label: "Auto-expand active member in Outline",
+    description:
+      "Moving the caret inside a procedure, Enum, or Type automatically expands that member in "
+      + "the Outline pane to show its parameters, locals, or fields, and scrolls it into view. "
+      + "Off keeps Outline expansion manual.",
+  },
   // NOT HERE: the Explorer's layout and the designer's snapping. Both are settings, and both
   // already have a control where they are used - the pane's own Tree and Folders tabs, and the
   // two snap toggles on the designer's toolbox row. A second control in this dialog is a second

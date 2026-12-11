@@ -1373,6 +1373,7 @@ function boot(): void {
     changesShown: () => changesPane?.shown(),
     scmShown: () => scmPane?.shown(),
     tagsShown: () => tagsPane?.shown(),
+    outlineShown: () => refreshOutlineNow(true),
   });
   bridge.shell = shell;
 
@@ -1694,11 +1695,51 @@ function boot(): void {
     blame.stamped();
   };
 
+  let outlineSeq = 0;
+  let outlineRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let outlineModule: string | null = null;
+  let outlineProject: string | null = null;
+
+  function refreshOutlineNow(force = false): void {
+    clearTimeout(outlineRefreshTimer);
+    const mod = outlineModule;
+    const proj = outlineProject;
+    if (!mod) {
+      shell?.setOutline(null, null, []);
+      return;
+    }
+    if (!force && !shell?.isOutlineVisible()) {
+      return;
+    }
+    const seq = ++outlineSeq;
+    void bridge.requestOutlineSymbols(mod, proj ?? undefined).then((symbols) => {
+      if (seq !== outlineSeq || mod !== outlineModule || proj !== outlineProject || !symbols) {
+        return;
+      }
+      shell?.setOutline(mod, proj, symbols);
+      const pos = workspace.activeEditor().getPosition();
+      if (pos) {
+        shell?.setOutlineCaret(mod, proj, pos.lineNumber);
+      }
+    });
+  }
+
+  function scheduleOutlineRefresh(): void {
+    if (!shell?.isOutlineVisible()) {
+      return;
+    }
+    clearTimeout(outlineRefreshTimer);
+    outlineRefreshTimer = setTimeout(() => refreshOutlineNow(false), 250);
+  }
+
   // Both panes' Current Module scope follows the same tab, and the shell is where every road
   // to a changed active module already meets - the host's own setActive and the workspace's
   // tab activation both land there. The Blame button follows the tab too, since it says whether
   // blame is on for the module NOW on screen.
   shell.activeModuleChanged = (module, project) => {
+    outlineModule = module;
+    outlineProject = project;
+    refreshOutlineNow(false);
     testsPane?.setActiveModule(module, project);
     tagsPane?.setActiveModule(module, project);
     scmPane?.blameChanged();
@@ -1866,26 +1907,32 @@ function boot(): void {
   // provider answers only for its model. A background group's model gets no engine answers -
   // honest, where an answer computed against the wrong module's text would not be.
   const completionProvider: monaco.languages.CompletionItemProvider = {
-    triggerCharacters: ["."],
-    provideCompletionItems: async (model, position) => {
+    triggerCharacters: [".", ",", "(", "=", " ", "+"],
+    provideCompletionItems: async (model, position, context, token) => {
       const immediate = isImmediateModel(model);
       if (!immediate && model !== bridge.hostActiveModel()) {
         return { suggestions: [] };
       }
 
+      const triggerCharacter = context.triggerKind === monaco.languages.CompletionTriggerKind.TriggerCharacter
+        ? context.triggerCharacter
+        : undefined;
+      if (triggerCharacter) {
+        const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+        if (shouldSkipAutoTrigger(linePrefix, triggerCharacter)) {
+          return { suggestions: [] };
+        }
+      }
+
+      const version = model.getVersionId();
       // The Immediate entry line is answered in the scope it will run in (#97).
       const items = immediate
-        ? await bridge.requestImmediateCompletions(model.getValue(), model.getOffsetAt(position))
-        : await bridge.requestCompletions(model.getOffsetAt(position));
-      if (model.isDisposed()) {
+        ? await bridge.requestImmediateCompletions(model.getValue(), model.getOffsetAt(position), triggerCharacter)
+        : await bridge.requestCompletions(model.getOffsetAt(position), triggerCharacter);
+      if (token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version) {
         return { suggestions: [] };
       }
-      const word = model.getWordUntilPosition(position);
-      const range = new monaco.Range(
-        position.lineNumber,
-        word.startColumn,
-        position.lineNumber,
-        word.endColumn);
+      const range = completionRangeAt(model, position);
 
       // A completion that cannot be typed is not a completion - `_CodeName` under ThisWorkbook
       // inserted a line the VBE refuses outright (the owner, 2026-08-30). The page filtered on
@@ -2500,6 +2547,7 @@ function boot(): void {
     // A use added or taken away anywhere in the project changes a count here, and the analysis
     // moving is the only word of it this page gets.
     lenses.analysisMoved();
+    scheduleOutlineRefresh();
     clearTimeout(semanticRefreshTimer);
     semanticRefreshTimer = setTimeout(() => semanticRefresh.fire(), 250);
   };
@@ -2583,17 +2631,18 @@ function boot(): void {
   // the space, because VBA calls procedures without parentheses too.
   const signatureProvider: monaco.languages.SignatureHelpProvider = {
     signatureHelpTriggerCharacters: ["(", ",", " "],
-    signatureHelpRetriggerCharacters: [","],
-    provideSignatureHelp: async (model, position) => {
+    signatureHelpRetriggerCharacters: [",", "=", " "],
+    provideSignatureHelp: async (model, position, token) => {
       const immediate = isImmediateModel(model);
       if (!immediate && model !== bridge.hostActiveModel()) {
         return null;
       }
 
+      const version = model.getVersionId();
       const info = immediate
         ? await bridge.requestImmediateSignatureHelp(model.getValue(), model.getOffsetAt(position))
         : await bridge.requestSignatureHelp(model.getOffsetAt(position));
-      if (!info) {
+      if (!info || token.isCancellationRequested || model.isDisposed() || model.getVersionId() !== version) {
         return null;
       }
 
@@ -3350,13 +3399,109 @@ const COMPLETION_KINDS: Record<string, monaco.languages.CompletionItemKind> = {
   object: monaco.languages.CompletionItemKind.Class,
   collection: monaco.languages.CompletionItemKind.Class,
   keyword: monaco.languages.CompletionItemKind.Keyword,
+  color: monaco.languages.CompletionItemKind.Color,
 };
+
+/** Fast line-local check for whether `prefix` ends inside a VBA string literal or comment. */
+function linePrefixIsInStringOrComment(prefix: string): boolean {
+  let inString = false;
+  for (let i = 0; i < prefix.length; i += 1) {
+    const ch = prefix[i]!;
+    if (inString) {
+      if (ch === "\"") {
+        if (prefix[i + 1] === "\"") {
+          i += 1;
+        } else {
+          inString = false;
+        }
+      }
+      continue;
+    }
+    if (ch === "\"") {
+      inString = true;
+    } else if (ch === "'") {
+      return true;
+    }
+  }
+  return inString;
+}
+
+/**
+ * Cheap client-side gate for auto-triggered completions so typing spaces or punctuation in
+ * comments, strings, indentation, or after already-completed literals skips IPC completely.
+ */
+function shouldSkipAutoTrigger(linePrefix: string, triggerCharacter: string): boolean {
+  if (linePrefixIsInStringOrComment(linePrefix)) {
+    return true;
+  }
+  if (triggerCharacter === " ") {
+    const trimmed = linePrefix.replace(/[ \t]+$/, "");
+    if (trimmed.length === 0) {
+      return true;
+    }
+    const last = trimmed[trimmed.length - 1]!;
+    if (last === ")" || last === "\"") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Replacement range at `position`, handling `#` directives, `$` suffixes, and `[Bracketed]` members. */
+function completionRangeAt(model: monaco.editor.ITextModel, position: monaco.Position): monaco.Range {
+  const line = model.getLineContent(position.lineNumber);
+  const col0 = position.column - 1;
+
+  // Bracketed member after a dot: `Me.[Unit` or `Me.[Unit Price]`.
+  let openBracket = col0;
+  while (openBracket > 0 && line[openBracket - 1] !== "[" && line[openBracket - 1] !== "]") {
+    openBracket -= 1;
+  }
+  if (openBracket > 0 && line[openBracket - 1] === "[" && /\.[ \t]*$/.test(line.slice(0, openBracket - 1))) {
+    const closeBracket = line.indexOf("]", openBracket);
+    const end0 = closeBracket >= 0 ? closeBracket + 1 : col0;
+    return new monaco.Range(position.lineNumber, openBracket, position.lineNumber, end0 + 1);
+  }
+
+  let start = col0;
+  if (start > 0 && line[start - 1] === "$" && /[\p{L}\p{M}0-9_]/u.test(line[start - 2] ?? "")) {
+    start -= 1;
+  }
+  while (start > 0 && /[\p{L}\p{M}0-9_]/u.test(line[start - 1]!)) {
+    start -= 1;
+  }
+  if (start === col0 && start > 0 && line[start - 1] === "#") {
+    start -= 1;
+  }
+
+  let end = col0;
+  while (end < line.length && /[\p{L}\p{M}0-9_]/u.test(line[end]!)) {
+    end += 1;
+  }
+  if (end > start && line[end] === "$") {
+    end += 1;
+  }
+
+  return new monaco.Range(position.lineNumber, start + 1, position.lineNumber, end + 1);
+}
 
 function toSuggestion(item: HostCompletionItem, range: monaco.Range): monaco.languages.CompletionItem {
   const insertText = item.insertText ?? item.label;
+  // Show enum/color numeric values inline on every row (Monaco only shows `detail` on the
+  // focused row, whereas CompletionItemLabel.description renders on every visible row).
+  let label: string | monaco.languages.CompletionItemLabel = item.label;
+  if ((item.kind === "enumMember" || item.kind === "color") && item.detail) {
+    const eqIndex = item.detail.indexOf(" = ");
+    if (eqIndex >= 0) {
+      label = {
+        label: item.label,
+        description: item.detail.slice(eqIndex + 1),
+      };
+    }
+  }
 
   const suggestion: monaco.languages.CompletionItem = {
-    label: item.label,
+    label,
     kind: COMPLETION_KINDS[item.kind] ?? monaco.languages.CompletionItemKind.Text,
     insertText,
     range,
@@ -3370,6 +3515,8 @@ function toSuggestion(item: HostCompletionItem, range: monaco.Range): monaco.lan
   }
   if (item.filterText) {
     suggestion.filterText = item.filterText;
+  } else if (typeof label !== "string") {
+    suggestion.filterText = item.label;
   }
   if (item.sortText) {
     suggestion.sortText = item.sortText;

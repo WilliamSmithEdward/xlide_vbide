@@ -144,11 +144,18 @@ public sealed record ProductSettings
 
     /// <summary>
     /// How an unfolded module lists its members: "code" in the order they are written, "name"
-    /// alphabetically, "kind" by kind (Enums, Types, Subs, Functions, Properties) and then by
-    /// name. A property's Get, Let and Set sit together under every order (#92).
+    /// alphabetically, "kind" by kind, or "visibility" (Public, Friend, Private).
+    /// A property's Get, Let and Set sit together under every order (#92).
     /// </summary>
     [JsonPropertyName("explorer.sort")]
     public string ExplorerSort { get; set; } = "code";
+
+    /// <summary>
+    /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)
+    /// when the editor caret moves inside it.
+    /// </summary>
+    [JsonPropertyName("outline.autoExpand")]
+    public bool OutlineAutoExpand { get; set; } = true;
 
     /// <summary>
     /// Saving the workbook first writes every module's attribute annotations into its attributes
@@ -368,6 +375,7 @@ public sealed record ProductSettings
         {
             "name" => "name",
             "kind" => "kind",
+            "visibility" => "visibility",
             _ => "code",
         },
     };

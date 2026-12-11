@@ -307,7 +307,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Whether the code editors show the minimap.</summary>
     [property: JsonPropertyName("minimap")] bool Minimap = true,
     /// <summary>Projects ignored by linting, Problems, and Tests (#344).</summary>
-    [property: JsonPropertyName("ignoredProjects")] string[]? IgnoredProjects = null);
+    [property: JsonPropertyName("ignoredProjects")] string[]? IgnoredProjects = null,
+    /// <summary>Whether the Outline pane auto-expands the active member on cursor follow.</summary>
+    [property: JsonPropertyName("outlineAutoExpand")] bool OutlineAutoExpand = true);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(
@@ -1028,22 +1030,27 @@ public sealed record SemanticTokensResultMessage(
     [property: JsonPropertyName("tokens")] SurfaceSemanticToken[] Tokens,
     [property: JsonPropertyName("failed")] bool Failed);
 
-/// <summary>One procedure in a module's outline, the kind spelled the way the tree shows it.</summary>
+/// <summary>One symbol in a module's outline, with optional end line, visibility, detail, and child symbols.</summary>
 public sealed record SurfaceOutlineProcedure(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("line")] int Line);
+    [property: JsonPropertyName("line")] int Line,
+    [property: JsonPropertyName("endLine")] int? EndLine = null,
+    [property: JsonPropertyName("visibility")] string? Visibility = null,
+    [property: JsonPropertyName("detail")] string? Detail = null,
+    [property: JsonPropertyName("children")] SurfaceOutlineProcedure[]? Children = null);
 
 /// <summary>
-/// The answer to one outline request: the module's procedures in declaration order. Failed
-/// marks an answer that is a shrug rather than a statement - the engine timed out or threw -
-/// so the page keeps what it already shows instead of blanking an unfolded list.
+/// The answer to one outline request: the module's procedures in declaration order, plus the
+/// full hierarchical symbol tree for the Outline pane. Failed marks an answer that is a shrug
+/// rather than a statement so the page keeps what it already shows.
 /// </summary>
 public sealed record OutlineResultMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("procedures")] SurfaceOutlineProcedure[] Procedures,
-    [property: JsonPropertyName("failed")] bool Failed = false);
+    [property: JsonPropertyName("failed")] bool Failed = false,
+    [property: JsonPropertyName("symbols")] SurfaceOutlineProcedure[]? Symbols = null);
 
 /// <summary>One event of a code-window object, with the parameters its handler declares (#101).</summary>
 public sealed record SurfaceCodeObjectEvent(

@@ -5270,6 +5270,7 @@ internal sealed partial class AddInSession
                         IgnoredProjects = request.Query.TryGetValue("ignoredProjects", out var ignoredRaw)
                             ? [.. ignoredRaw.Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
                             : settings.IgnoredProjects,
+                        OutlineAutoExpand = Flag("outlineAutoExpand", settings.OutlineAutoExpand),
                     }).Normalized();
 
                     OnSettingsChanged(settings);
@@ -5296,7 +5297,8 @@ internal sealed partial class AddInSession
                         settings.EditorZoom,
                         settings.UiFontSize,
                         settings.Minimap,
-                        settings.IgnoredProjects?.ToArray() ?? []),
+                        settings.IgnoredProjects?.ToArray() ?? [],
+                        settings.OutlineAutoExpand),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

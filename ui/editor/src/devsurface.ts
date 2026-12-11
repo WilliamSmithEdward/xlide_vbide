@@ -1822,8 +1822,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     explorerSort: (args) => {
       const sort = String(args.sort ?? "");
-      if (sort !== "code" && sort !== "name" && sort !== "kind") {
-        return { did: false, detail: `sort must be code, name or kind, not "${sort}"` };
+      if (sort !== "code" && sort !== "name" && sort !== "kind" && sort !== "visibility") {
+        return { did: false, detail: `sort must be code, name, kind or visibility, not "${sort}"` };
       }
       const select = document.getElementById("explorer-sort") as HTMLSelectElement | null;
       if (!select) {
@@ -2828,7 +2828,10 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const answer = await parts.providers.completion.provideCompletionItems(
         where.model,
         where.position,
-        { triggerKind: 0, triggerCharacter: args.trigger === undefined ? undefined : String(args.trigger) } as never,
+        {
+          triggerKind: args.trigger === undefined ? 0 : 1,
+          triggerCharacter: args.trigger === undefined ? undefined : String(args.trigger),
+        } as never,
         NO_CANCEL);
 
       const items = answer?.suggestions ?? [];

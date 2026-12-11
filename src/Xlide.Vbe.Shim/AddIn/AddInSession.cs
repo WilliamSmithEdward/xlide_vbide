@@ -9190,14 +9190,14 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>Answers a completion request from the surface.</summary>
-    private void OnCompletionRequested(int requestId, int offset) =>
+    private void OnCompletionRequested(int requestId, int offset, string? triggerCharacter) =>
         AnswerFromEngine<SurfaceCompletionItem[]>(
             "completion",
             $"@{offset}",
             [],
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.CompleteAsync(module, source, offset, token)
+                var answered = await analysis.CompleteAsync(module, source, offset, token, triggerCharacter: triggerCharacter)
                     .ConfigureAwait(false);
                 return answered is null ? [] : [.. answered.Select(item => new SurfaceCompletionItem(
                     item.Label,
@@ -9288,7 +9288,7 @@ internal sealed partial class AddInSession : IDisposable
     /// Answers one of the code window's three questions about the Immediate entry line (#97),
     /// through the same engine round trip and the same replies the code window gets.
     /// </summary>
-    private void OnImmediateQuestion(string kind, int requestId, string line, int offset)
+    private void OnImmediateQuestion(string kind, int requestId, string line, int offset, string? triggerCharacter)
     {
         var scope = ImmediateScopeFor(line);
         if (scope is null)
@@ -9314,7 +9314,7 @@ internal sealed partial class AddInSession : IDisposable
                     [],
                     async (analysis, module, source, token) =>
                     {
-                        var answered = await analysis.CompleteAsync(module, source, at, token, sendSource: true)
+                        var answered = await analysis.CompleteAsync(module, source, at, token, sendSource: true, triggerCharacter: triggerCharacter)
                             .ConfigureAwait(false);
                         return answered is null ? [] : [.. answered
                             .Where(item => !string.Equals(item.Label, ImmediateProbeName, StringComparison.OrdinalIgnoreCase))
@@ -9930,18 +9930,30 @@ internal sealed partial class AddInSession : IDisposable
         _ = Task.Run(async () =>
         {
             SurfaceOutlineProcedure[] procedures = [];
+            SurfaceOutlineProcedure[]? symbols = null;
             var failed = false;
 
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await analysis.OutlineAsync(moduleName, projectId, source: null, deadline.Token)
+                var answered = await analysis.OutlineFullAsync(moduleName, projectId, source: null, deadline.Token)
                     .ConfigureAwait(false);
 
                 if (answered is not null)
                 {
-                    procedures = [.. answered.Select(procedure =>
-                        new SurfaceOutlineProcedure(procedure.Name, procedure.Kind, procedure.Line))];
+                    static SurfaceOutlineProcedure MapOutline(EngineOutlineProcedure item) => new(
+                        item.Name,
+                        item.Kind,
+                        item.Line,
+                        item.EndLine,
+                        item.Visibility,
+                        item.Detail,
+                        item.Children is { Length: > 0 } kids ? [.. kids.Select(MapOutline)] : null);
+
+                    procedures = [.. answered.Procedures.Select(MapOutline)];
+                    symbols = answered.Symbols is not null
+                        ? [.. answered.Symbols.Select(MapOutline)]
+                        : procedures;
                 }
                 else
                 {
@@ -9956,7 +9968,7 @@ internal sealed partial class AddInSession : IDisposable
                 Log.Info($"outline: {moduleName} failed ({ex.GetType().Name})");
             }
 
-            surface.RunOnHostThread(() => surface.ShowOutline(requestId, procedures, failed));
+            surface.RunOnHostThread(() => surface.ShowOutline(requestId, procedures, failed, symbols));
         });
     }
 

@@ -470,15 +470,20 @@ public sealed record EngineSemanticToken(
 public sealed record EngineSemanticTokens(
     [property: JsonPropertyName("tokens")] EngineSemanticToken[] Tokens);
 
-/// <summary>One procedure: the kind as a tree spells it ("Sub", "Property Get") and its 1-based line.</summary>
+/// <summary>One symbol in a module's outline, with optional end line, visibility, detail, and child symbols.</summary>
 public sealed record EngineOutlineProcedure(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("kind")] string Kind,
-    [property: JsonPropertyName("line")] int Line);
+    [property: JsonPropertyName("line")] int Line,
+    [property: JsonPropertyName("endLine")] int? EndLine = null,
+    [property: JsonPropertyName("visibility")] string? Visibility = null,
+    [property: JsonPropertyName("detail")] string? Detail = null,
+    [property: JsonPropertyName("children")] EngineOutlineProcedure[]? Children = null);
 
-/// <summary>A module's procedures, in declaration order.</summary>
+/// <summary>A module's procedures and full symbol tree, in declaration order.</summary>
 public sealed record EngineOutline(
-    [property: JsonPropertyName("procedures")] EngineOutlineProcedure[] Procedures);
+    [property: JsonPropertyName("procedures")] EngineOutlineProcedure[] Procedures,
+    [property: JsonPropertyName("symbols")] EngineOutlineProcedure[]? Symbols = null);
 
 /// <summary>One event an object raises, with its parameters as a handler declares them (#101).</summary>
 public sealed record EngineCodeObjectEvent(

@@ -790,7 +790,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         string source,
         int offset,
         CancellationToken cancellation,
-        bool sendSource = false)
+        bool sendSource = false,
+        string? triggerCharacter = null)
     {
         if (_engine is not { IsRunning: true } engine)
         {
@@ -802,7 +803,7 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.CompleteAsync(home.ProjectId, moduleName, home.ModuleType, sendSource ? source : null, offset, cancellation)
+        var result = await engine.CompleteAsync(home.ProjectId, moduleName, home.ModuleType, sendSource ? source : null, offset, cancellation, triggerCharacter)
             .ConfigureAwait(false);
 
         return result?.Items;
@@ -1381,7 +1382,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         return result?.Objects;
     }
 
-    public async Task<EngineOutlineProcedure[]?> OutlineAsync(
+    public async Task<EngineOutline?> OutlineFullAsync(
         string moduleName,
         string? projectId,
         string? source,
@@ -1397,7 +1398,17 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        var result = await engine.OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, null, cancellation)
+        return await engine.OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, null, cancellation)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<EngineOutlineProcedure[]?> OutlineAsync(
+        string moduleName,
+        string? projectId,
+        string? source,
+        CancellationToken cancellation)
+    {
+        var result = await OutlineFullAsync(moduleName, projectId, source, cancellation)
             .ConfigureAwait(false);
 
         return result?.Procedures;

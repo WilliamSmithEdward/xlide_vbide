@@ -1302,7 +1302,9 @@ public sealed record DebugSettingsReply(
     /// <summary>Whether the code editors show the minimap.</summary>
     [property: JsonPropertyName("minimap")] bool Minimap = true,
     /// <summary>Projects excluded from linting, Problems, and Tests (#344).</summary>
-    [property: JsonPropertyName("ignoredProjects")] string[]? IgnoredProjects = null);
+    [property: JsonPropertyName("ignoredProjects")] string[]? IgnoredProjects = null,
+    /// <summary>Whether the Outline pane auto-expands the active member on cursor follow.</summary>
+    [property: JsonPropertyName("outlineAutoExpand")] bool OutlineAutoExpand = true);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(

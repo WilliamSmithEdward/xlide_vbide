@@ -6,15 +6,25 @@
 // behaviour shared between the two products instead of two that drift.
 
 import {
+    hasDocContent,
+    renderDocMarkdown,
+    resolveArgumentValueCompletion,
     resolveIdentifierCompletions,
     resolveKeywordCompletions,
     resolveMemberCompletions,
+    resolveProcedureLabelCompletions,
     resolveTypeCompletions,
+    type ArgumentValueCompletion,
+    type CompletionCursorContext,
+    type HostConstant,
     type IdentifierCompletion,
     type KeywordCompletion,
     type MemberCompletion,
     type TypeCompletion,
+    type VbaProcedureLabelCompletion,
 } from '../../../xlide_vscode/src/analyzer';
+import { resolveAssignmentValueCompletion } from '../../../xlide_vscode/src/analyzer/completion/assignmentValueCompletion';
+import { completionLineCursorContext } from '../../../xlide_vscode/src/analyzer/completion/cursorContext';
 import { assembleContext } from './moduleContext';
 import type { CompletionItemPayload, CompletionParams, ModulePayload } from './protocol';
 
@@ -22,23 +32,15 @@ export function completionsFor(
     seeded: readonly ModulePayload[],
     params: CompletionParams & { source: string },
 ): CompletionItemPayload[] {
-    const ctx = assembleContext(seeded, params);
-
-    // In a declaration's type position - after As, most visibly - type names are the whole
-    // answer: built-ins, the host model's objects, and the project's own classes and types.
-    // First, the way the extension orders it; this resolver was simply never called here, and
-    // "Dim i As Int" offered nothing (2026-08-04).
-    const types = resolveTypeCompletions(params.source, params.offset, {
-        projectTypes: ctx.projectTypes,
-        model: ctx.hostModel,
-    });
-
-    if (types.length > 0) {
-        return types.map(typeItem);
+    const cursor = completionLineCursorContext(params.source, params.offset);
+    if (cursor.inComment || cursor.inString) {
+        return [];
     }
 
-    // After a dot, the members of the receiver are the only sensible answer.
-    const members = resolveMemberCompletions(params.source, params.offset, {
+    const trigger = params.triggerCharacter;
+    const ctx = assembleContext(seeded, params);
+
+    const memberCtx = {
         codeNames: ctx.codeNames,
         meType: ctx.meType,
         meProjectType: ctx.meProjectType,
@@ -53,17 +55,68 @@ export function completionsFor(
             referencedProjectSurfaces: ctx.referencedProjectSurfaces,
             referencedLookupOrder: ctx.referencedLookupOrder,
         } : {}),
-    });
+    };
 
+    // After a dot, only members of the receiver are valid; never fall through to global identifiers.
+    if (trigger === '.') {
+        const members = resolveMemberCompletions(params.source, params.offset, memberCtx);
+        return members.map(memberItem);
+    }
+
+    // In a declaration's type position (after As / As New), type names are the whole answer:
+    // built-ins, the host model's objects, and the project's own classes and types.
+    const types = resolveTypeCompletions(params.source, params.offset, {
+        projectTypes: ctx.projectTypes,
+        model: ctx.hostModel,
+    });
+    if (types.length > 0) {
+        return types.map(typeItem);
+    }
+
+    // After a dot (for manual Ctrl+Space or typing a member prefix), the receiver's members are
+    // the only sensible answer.
+    const members = resolveMemberCompletions(params.source, params.offset, memberCtx);
     if (members.length > 0) {
         return members.map(memberItem);
     }
 
-    // A grammar position that admits only keywords shows only keywords; anywhere else, the
-    // identifiers in scope and the keywords share the list, the way the extension offers them.
+    // After GoTo, GoSub, On Error GoTo, or Resume, offer the enclosing procedure's line labels.
+    const labels = resolveProcedureLabelCompletions(params.source, params.offset);
+    if (labels.length > 0) {
+        return labels.map(labelItem);
+    }
+
+    // A grammar position that admits only keywords shows only keywords (for example End, Exit,
+    // Option, On Error).
     const keywords = resolveKeywordCompletions(params.source, params.offset);
     if (keywords.exclusive) {
         return keywords.items.map(keywordItem);
+    }
+
+    // An assignment or call argument whose target declares an enum, Boolean, or color property
+    // has a known set of legal values.
+    const valueCompletion = resolveAssignmentValueCompletion(params.source, params.offset, {
+        ...memberCtx,
+        moduleName: ctx.current.name,
+        moduleKind: ctx.moduleKind,
+    }) ?? resolveArgumentValueCompletion(params.source, params.offset, {
+        ...memberCtx,
+        moduleName: ctx.current.name,
+        moduleSource: params.source,
+        projectProcedures: ctx.projectProcedures,
+    });
+
+    // Auto-trigger characters (",", "(", "=", "+", " ") only open the popup when the slot
+    // actually expects an enum/Boolean/color value (types, members, labels, and exclusive
+    // keywords already returned above). Non-enum slots stay quiet.
+    if (trigger === ',' || trigger === '(' || trigger === '=' || trigger === '+') {
+        return valueCompletion ? valueCompletionItems(valueCompletion) : [];
+    }
+    if (trigger === ' ') {
+        if (!valueCompletion || !spaceOpensValueSlot(cursor)) {
+            return [];
+        }
+        return valueCompletionItems(valueCompletion);
     }
 
     const identifiers = resolveIdentifierCompletions(params.source, params.offset, {
@@ -77,7 +130,126 @@ export function completionsFor(
         model: ctx.hostModel,
     });
 
-    return [...identifiers.map(identifierItem), ...keywords.items.map(keywordItem)];
+    if (!valueCompletion) {
+        return [...identifiers.map(identifierItem), ...keywords.items.map(keywordItem)];
+    }
+
+    // Prioritize the expected enum/Boolean/color values at the top while keeping local variables
+    // and expressions available below them (for example `MsgBox "hi", myButtonsVar`).
+    const preferred = new Set(valueCompletion.constants.map((c) => c.name.toLowerCase()));
+    const identifiersByName = new Map(identifiers.map((id) => [id.name.toLowerCase(), id]));
+    const isSameEnumBinding = (id: IdentifierCompletion): boolean =>
+        (valueCompletion.origin !== 'host' && valueCompletion.origin !== 'runtime'
+            && id.detail === `${valueCompletion.enumName} member`
+            && id.enumOwner?.toLowerCase() === valueCompletion.qualifiedEnumName?.toLowerCase())
+        || (id.kind === 'constant'
+            && /^(VBA|.+\/Office) constant As /.test(id.detail)
+            && id.detail.endsWith(` As ${valueCompletion.enumName}`))
+        || id.detail === 'Boolean literal';
+
+    const valueItems = valueCompletionItems(valueCompletion, identifiersByName, isSameEnumBinding);
+    const remainingIdentifiers = identifiers
+        .filter((id) => {
+            const lower = id.name.toLowerCase();
+            if (valueCompletion.enumName === 'ColorConstants' && lower === 'rgb') {
+                return false;
+            }
+            return !preferred.has(lower) || !isSameEnumBinding(id);
+        })
+        .map(identifierItem);
+
+    return [...valueItems, ...remainingIdentifiers, ...keywords.items.map(keywordItem)];
+}
+
+/**
+ * Whether a space at `cursor` opens a value position (after `,`, `(`, `=`, `:=`, `+`, bitwise
+ * operators `Or`/`And`/`Xor`/`Not`, or right after a bare Sub/method callee with no arguments
+ * yet). Returns false after an already-typed value (such as `MsgBox "hi", vbYesNo `) so the
+ * enum popup does not re-open between tokens that require an operator.
+ */
+function spaceOpensValueSlot(cursor: CompletionCursorContext): boolean {
+    if (cursor.partialToken) {
+        return false;
+    }
+    const tokens = cursor.significantTokens;
+    let stmtStart = tokens.length;
+    while (stmtStart > 0 && tokens[stmtStart - 1]!.start >= cursor.statementStart) {
+        stmtStart -= 1;
+    }
+    const stmt = tokens.slice(stmtStart);
+    const last = stmt.at(-1);
+    if (!last) {
+        return false;
+    }
+    const raw = last.rawText.toLowerCase();
+    if (raw === ',' || raw === '(' || raw === '=' || raw === ':=' || raw === '+'
+        || raw === 'or' || raw === 'and' || raw === 'xor' || raw === 'not') {
+        return true;
+    }
+    const hasArgOrAssign = stmt.some((t) =>
+        t.rawText === ',' || t.rawText === '(' || t.rawText === '=' || t.rawText === ':=');
+    if (!hasArgOrAssign && (last.kind === 'identifier' || last.kind === 'keyword' || last.kind === 'bracketedIdentifier')) {
+        return stmt.every((t, idx) =>
+            idx % 2 === 0
+                ? (t.kind === 'identifier' || t.kind === 'keyword' || t.kind === 'bracketedIdentifier')
+                : t.rawText === '.');
+    }
+    return false;
+}
+
+function valueCompletionItems(
+    accepted: ArgumentValueCompletion,
+    identifiersByName?: ReadonlyMap<string, IdentifierCompletion>,
+    isSameEnumBinding?: (id: IdentifierCompletion) => boolean,
+): CompletionItemPayload[] {
+    const items: CompletionItemPayload[] = [];
+    if (accepted.enumName === 'ColorConstants') {
+        items.push({
+            label: 'RGB',
+            kind: 'color',
+            detail: 'RGB(Red, Green, Blue) As Long',
+            insertText: 'RGB(${1:0}, ${2:0}, ${3:0})',
+            filterText: 'RGB',
+            sortText: '0:RGB',
+        });
+    }
+    for (const constant of accepted.constants) {
+        const item = argumentValueItem(constant, accepted);
+        if (identifiersByName && isSameEnumBinding) {
+            const binding = identifiersByName.get(constant.name.toLowerCase());
+            if (binding && !isSameEnumBinding(binding)) {
+                const qualifier = accepted.qualifiedEnumName ?? accepted.enumName;
+                item.insertText = `${qualifier}.${constant.name}`;
+            }
+        }
+        items.push(item);
+    }
+    return items;
+}
+
+function argumentValueItem(
+    constant: HostConstant,
+    accepted: ArgumentValueCompletion,
+): CompletionItemPayload {
+    const documentation = hasDocContent(constant.doc) ? renderDocMarkdown(constant.doc) : undefined;
+    return {
+        label: constant.name,
+        kind: accepted.enumName === 'ColorConstants' ? 'color' : 'enumMember',
+        detail: constant.value === undefined
+            ? accepted.enumName
+            : `${accepted.enumName} = ${constant.value}`,
+        ...(documentation ? { documentation } : {}),
+        sortText: `0:${constant.name}`,
+    };
+}
+
+function labelItem(label: VbaProcedureLabelCompletion): CompletionItemPayload {
+    return {
+        label: label.label,
+        kind: 'value',
+        detail: label.detail || 'Line label',
+        sortText: `0:${label.label}`,
+    };
 }
 
 function typeItem(type: TypeCompletion): CompletionItemPayload {
