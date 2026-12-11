@@ -38,6 +38,8 @@ import { extractDialogProbe } from "./extractdialog.js";
 import { syncDialogProbe } from "./syncdialog.js";
 import { saveSnippets, snippetProblem, snippets, type Snippet } from "./snippets.js";
 import type { BookmarkRow, BookmarksPaneState } from "./bookmarkspane.js";
+import type { CodeTagItem, TagsGroupMode } from "./codetags.js";
+import type { TagsPaneState } from "./tagspane.js";
 import type { LensDrawn, LensReading } from "./lenses.js";
 import type { VimModeState } from "./vimmode.js";
 
@@ -225,6 +227,8 @@ export interface UiSnapshot {
   bookmarks: number[];
   /** The Bookmarks pane: its file filter (null while it shows every file), the files it offers, and its rows as drawn. */
   bookmarksPane: BookmarksPaneState;
+  /** The Tags pane: grouping, filters, and drawn rows across open projects (#352). */
+  tagsPane: TagsPaneState;
   /**
    * What is at a position, when `ui` was asked with `line`/`column` or `word`.
    *
@@ -349,6 +353,17 @@ export interface DevSurfaceParts {
   };
   bookmarks: { marksOn(model: monaco.editor.ITextModel): number[] };
   bookmarksPane: { rows(): BookmarkRow[]; state(): BookmarksPaneState; showFile(file: string | null): boolean; goTo(i: number): boolean; removeAt(i: number): boolean; clearAll(): void };
+  tagsPane: {
+    rows(): CodeTagItem[];
+    state(): TagsPaneState;
+    setGroup(mode: TagsGroupMode): void;
+    setTagFilter(tag: string | null): boolean;
+    setQuery(text: string): void;
+    showFile(file: string | null): boolean;
+    goTo(i: number): boolean;
+    refresh(): void;
+    resetFilters(): void;
+  };
   blame: {
     blameOn(model: monaco.editor.ITextModel): {
       on: boolean; lines: number; uncommitted: number; painted: number; refused: string | null;
@@ -861,6 +876,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       return model ? parts.bookmarks.marksOn(model) : [];
     })(),
     bookmarksPane: parts.bookmarksPane.state(),
+    tagsPane: parts.tagsPane.state(),
     at: at ? describeAt(at) : null,
   });
 
@@ -3802,6 +3818,68 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: true, detail: `removed the bookmark on ${named}` };
       }
       return { did: false, detail: `press must be goto, remove or clear; got ${press}` };
+    },
+
+    /**
+     * Drives the Tags pane through its own controls (#352): `{group}` ("tag" | "module" | "flat"),
+     * `{tag}` (tag name or "all"), `{query}`, `{file}` (file name or "all"), `{press: "refresh"}`,
+     * `{press: "reset"}`, or `{row, press: "goto"}`.
+     */
+    tagsPane: (args) => {
+      if (args.group !== undefined) {
+        const mode = String(args.group).toLowerCase();
+        if (mode !== "tag" && mode !== "module" && mode !== "flat") {
+          return { did: false, detail: `group must be tag, module or flat; got ${mode}` };
+        }
+        parts.tagsPane.setGroup(mode);
+        return { did: true, detail: `grouped tags by ${mode}` };
+      }
+
+      if (args.tag !== undefined) {
+        const tag = String(args.tag);
+        const all = tag.toLowerCase() === "all" || tag === "";
+        const picked = parts.tagsPane.setTagFilter(all ? null : tag);
+        return picked
+          ? { did: true, detail: all ? "showing all tags" : `filtering tags to ${tag.toUpperCase()}` }
+          : { did: false, detail: `tag filter does not offer ${tag}` };
+      }
+
+      if (args.query !== undefined) {
+        const text = String(args.query);
+        parts.tagsPane.setQuery(text);
+        return { did: true, detail: text.length > 0 ? `filtered tags by "${text}"` : "cleared tag search" };
+      }
+
+      if (args.file !== undefined) {
+        const file = String(args.file);
+        const all = file.toLowerCase() === "all";
+        const picked = parts.tagsPane.showFile(all ? null : file);
+        return picked
+          ? { did: true, detail: all ? "showing every file" : `showing ${file} only` }
+          : { did: false, detail: `the filter does not offer ${file}` };
+      }
+
+      const press = String(args.press ?? "goto").toLowerCase();
+      if (press === "refresh") {
+        parts.tagsPane.refresh();
+        return { did: true, detail: "pressed Refresh on Tags" };
+      }
+      if (press === "reset") {
+        parts.tagsPane.resetFilters();
+        return { did: true, detail: "reset Tags filters" };
+      }
+
+      const row = Number(args.row);
+      const rows = parts.tagsPane.rows();
+      if (!Number.isInteger(row) || row < 0 || row >= rows.length) {
+        return { did: false, detail: `row must be 0 to ${rows.length - 1}; the pane has ${rows.length} row(s)` };
+      }
+      const target = rows[row]!;
+      if (press === "goto") {
+        parts.tagsPane.goTo(row);
+        return { did: true, detail: `went to ${target.module} line ${target.line} col ${target.column}` };
+      }
+      return { did: false, detail: `press must be goto, refresh or reset; got ${press}` };
     },
 
     /**

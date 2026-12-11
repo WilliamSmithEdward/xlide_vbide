@@ -613,7 +613,7 @@ internal static partial class TestRunService
         body.Append("' Generated for one XLIDE test run; removed when the run ends.\r\n");
         body.Append("Public Sub XlideInvokeTarget(ByVal MacroName As String)\r\n");
         body.Append("    On Error GoTo Caught\r\n");
-        body.Append($"    {AssertModuleName}.RecordTargetOutcome 0, \"\", \"\"\r\n");
+        body.Append($"    {AssertModuleName}.RecordTargetOutcome 0, vbNullString, vbNullString\r\n");
         body.Append("    Dim targetKey As String\r\n");
         body.Append("    targetKey = LCase$(Trim$(MacroName))\r\n");
 

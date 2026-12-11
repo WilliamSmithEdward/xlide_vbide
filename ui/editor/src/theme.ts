@@ -18,6 +18,11 @@ export type XlideTheme = string;
 const darkRules: monaco.editor.ITokenThemeRule[] = [
   { token: "comment", foreground: "6a9955", fontStyle: "italic" },
   { token: "comment.annotation", foreground: "4ec9b8", fontStyle: "italic" },
+  { token: "comment.tag", foreground: "f0a030", fontStyle: "bold" },
+  { token: "comment.tag.bug", foreground: "f46b6b", fontStyle: "bold" },
+  { token: "comment.tag.fixme", foreground: "e8834a", fontStyle: "bold" },
+  { token: "comment.tag.hack", foreground: "c586c0", fontStyle: "bold" },
+  { token: "comment.tag.note", foreground: "4fc1ff", fontStyle: "bold" },
   { token: "keyword", foreground: "c586c0" },
   { token: "keyword.option", foreground: "ce9178" },
   { token: "keyword.continuation", foreground: "808080" },
@@ -53,6 +58,11 @@ const darkRules: monaco.editor.ITokenThemeRule[] = [
 const lightRules: monaco.editor.ITokenThemeRule[] = [
   { token: "comment", foreground: "008000", fontStyle: "italic" },
   { token: "comment.annotation", foreground: "267f99", fontStyle: "italic" },
+  { token: "comment.tag", foreground: "a14700", fontStyle: "bold" },
+  { token: "comment.tag.bug", foreground: "c62828", fontStyle: "bold" },
+  { token: "comment.tag.fixme", foreground: "b83b00", fontStyle: "bold" },
+  { token: "comment.tag.hack", foreground: "7e22ce", fontStyle: "bold" },
+  { token: "comment.tag.note", foreground: "005fb8", fontStyle: "bold" },
   { token: "keyword", foreground: "af00db" },
   { token: "keyword.option", foreground: "a31515" },
   { token: "keyword.continuation", foreground: "808080" },

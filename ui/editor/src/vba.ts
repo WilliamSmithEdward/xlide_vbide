@@ -181,6 +181,17 @@ export function buildVbaMonarch(
       // Rubberduck annotations ('@EntryPoint, '@Folder, etc.) and XLIDE directives (' @xlide-*).
       [/('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*\s_[ \t]*)$/, ["comment", "comment.annotation", { token: "comment", next: "@carriedComment" }]],
       [/('(?!'')[ \t]*)(@[A-Za-z][A-Za-z0-9-]*)(?=$|[\s(])(.*)$/, ["comment", "comment.annotation", "comment"]],
+      // Structured comment tags ('TODO, 'BUG, 'FIXME, 'NOTE, 'HACK, 'TAG, with optional |Category|Subcategory) (#352).
+      [/('(?!'')[ \t]*)(bug(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.bug", { token: "comment", next: "@carriedComment" }]],
+      [/('(?!'')[ \t]*)(bug(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.bug", "comment"]],
+      [/('(?!'')[ \t]*)(fixme(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.fixme", { token: "comment", next: "@carriedComment" }]],
+      [/('(?!'')[ \t]*)(fixme(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.fixme", "comment"]],
+      [/('(?!'')[ \t]*)(hack(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.hack", { token: "comment", next: "@carriedComment" }]],
+      [/('(?!'')[ \t]*)(hack(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.hack", "comment"]],
+      [/('(?!'')[ \t]*)(note(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag.note", { token: "comment", next: "@carriedComment" }]],
+      [/('(?!'')[ \t]*)(note(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag.note", "comment"]],
+      [/('(?!'')[ \t]*)((?:todo|tag)(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*\s_[ \t]*)$/, ["comment", "comment.tag", { token: "comment", next: "@carriedComment" }]],
+      [/('(?!'')[ \t]*)((?:todo|tag)(?:\|[^\s|:]+){0,2})(?=$|[\s:])(.*)$/, ["comment", "comment.tag", "comment"]],
       [/'.*\s_[ \t]*$/, { token: "comment", next: "@carriedComment" }],
       [/'.*$/, "comment"],
 

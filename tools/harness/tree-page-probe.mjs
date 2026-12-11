@@ -157,7 +157,7 @@ const DRIVE = `(async () => {
   // copy of that list (2026-08-20).
   const bookMenu = act('treeMenu', { project: 'Book1.xlsm' });
   check('the workbook menu offers the dialogs a row cannot otherwise reach',
-    bookMenu.did && bookMenu.detail === 'References... | Project Properties...', bookMenu.detail);
+    bookMenu.did && bookMenu.detail === 'References... | Project Properties... | Ignore Project', bookMenu.detail);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
   // NOTHING GOES WITHOUT THE QUESTION.

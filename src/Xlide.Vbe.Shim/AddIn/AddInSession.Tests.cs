@@ -323,9 +323,10 @@ internal sealed partial class AddInSession
     {
         // The folder view rides the same snapshot, for the same reason: every module's text is
         // in hand, and a folder is a comment at the top of it. So does the drift between the
-        // attribute annotations and the saved module's attributes.
+        // attribute annotations and the saved module's attributes, and the comment tags pane.
         RememberFolders(projectId, modules);
         RememberAttributeDrift(projectId, modules);
+        RememberTags(projectId, modules);
 
         var pairs = new List<(string Name, string Source)>();
         string? assertSource = null;
@@ -586,10 +587,11 @@ internal sealed partial class AddInSession
         // stamp it would tap the pane with is about a project the pane no longer lists.
         ForgetScmState(liveProjectIds);
 
-        // Drop attribute findings, drift cache, annotation shapes, and cached folders for closed
-        // workbooks so their findings and cache entries do not leak across close/reopen.
+        // Drop attribute findings, drift cache, annotation shapes, cached folders, and tags for
+        // closed workbooks so their findings and cache entries do not leak across close/reopen.
         ForgetAttributeState(liveProjectIds);
         ForgetFolders(liveProjectIds);
+        ForgetTags(liveProjectIds);
         Sync.ModuleSyncService.PruneExportedHeaders(liveProjectIds);
 
         return dropped;

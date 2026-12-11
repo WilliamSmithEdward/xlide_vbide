@@ -35,7 +35,7 @@ export interface BookmarkEntry {
 }
 
 /**
- * The module and project a live model URI names: `xlide:/<project>/<module>`. Uri.parse has
+ * The module and project a live model URI names: `xlide://doc/<project>/<module>`. Uri.parse has
  * already decoded the path, and neither a VBA module name nor a file name holds a slash.
  */
 function nameOf(uri: monaco.Uri): { module: string; projectKey: string } {

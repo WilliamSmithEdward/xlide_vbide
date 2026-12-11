@@ -235,7 +235,7 @@ export interface DiagnosticPayload {
     /**
      * How the finding should be PRESENTED, where that is not the severity's business.
      *
-     * `unnecessary` is code the module does not need - the four dead-code rules - and an editor
+     * `unnecessary` is code the module does not need - the dead-code rules - and an editor
      * fades it rather than underlining it, which is the whole difference between "here are forty
      * three things you got wrong" and "these forty three lines are doing nothing". The analyzer
      * carries it per rule in its own metadata; it is attached per FINDING here so a caller needs

@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isImmediateModel } from "./immediateentry.js";
 import { DocumentStore, HISTORY_URI_SCHEME, docKeyOf, knownFace, type DocumentId } from "./documents.js";
+import type { CodeTagItem } from "./codetags.js";
 import type { ExplorerProject } from "./explorer.js";
 import { setSystemColours, type SystemColour } from "./colourpicker.js";
 import { setInstallPath } from "./helpdialog.js";
@@ -78,6 +79,7 @@ export type HostMessage =
   | { type: "setFindings"; findings: ShellFinding[] }
   | { type: "setProjects"; projects: ExplorerProject[]; host?: string }
   | { type: "setDiagnostics"; moduleName: string; project?: string | null; markers: HostMarker[] }
+  | { type: "analysisMoved" }
   | { type: "setCurrentLine"; line: number | null }
   | { type: "setBreakpoints"; lines: number[] }
   | { type: "confirmClose"; name: string; project?: string | null }
@@ -123,6 +125,7 @@ export type HostMessage =
   | { type: "changesStamp"; stamp: number }
   | { type: "scmStamp"; stamp: number }
   | { type: "setLanguageFacts"; types: string[]; procedures: string[] }
+  | { type: "setTags"; tags: CodeTagItem[] }
   | ({ type: "setTests" } & SetTestsState)
   | { type: "setLocals"; stopped: boolean; context: string | null; rows: { expression: string; value: string; kind: string; depth?: number; expandable?: boolean; expanded?: boolean; nativeIndex?: number }[] }
   | { type: "setWatches"; stopped: boolean; rows: { expression: string; value: string; kind: string; context: string }[] }
@@ -673,6 +676,7 @@ export type ClientMessage =
   | { type: "setRuleSeverity"; code: string; severity: string }
   | { type: "suppressFinding"; module: string; project: string | null; line: number; code: string }
   | { type: "testsAction"; action: string; test?: string; file?: string; tags?: string; outcomes?: string }
+  | { type: "requestTags"; refresh?: boolean }
   | { type: "trace"; text: string };
 
 export interface HostTransport {
@@ -1140,6 +1144,14 @@ export class EditorBridge {
 
   /** The Tests pane's whole picture arrived; the pane repaints from it. */
   testsChanged: ((tests: SetTestsState) => void) | null = null;
+
+  /** Asks the host for project-wide comment tags; `refresh: true` forces a fresh scan. */
+  requestTags(refresh = false): void {
+    this.transport.post({ type: "requestTags", ...(refresh ? { refresh: true } : {}) });
+  }
+
+  /** Project-wide comment tags arrived; the Tags pane repaints from them. */
+  tagsChanged: ((tags: CodeTagItem[]) => void) | null = null;
 
   /** A canvas double-click: the host writes or shows the control's default event handler.
    * A null control means the form itself. */
@@ -2384,6 +2396,12 @@ export class EditorBridge {
         this.outlineByDoc.clear();
         this.semanticsMayHaveMoved?.();
         return;
+      case "analysisMoved":
+        this.analysisEpoch += 1;
+        this.colouringByDoc.clear();
+        this.outlineByDoc.clear();
+        this.semanticsMayHaveMoved?.();
+        return;
       case "setCurrentLine":
         this.setCurrentLine(message.line);
         return;
@@ -2693,6 +2711,9 @@ export class EditorBridge {
       case "setTests":
         this.testRows = message.rows;
         this.testsChanged?.(message);
+        return;
+      case "setTags":
+        this.tagsChanged?.(message.tags);
         return;
       case "obLibrariesResult":
       case "obTypesResult":
