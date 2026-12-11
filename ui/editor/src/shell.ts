@@ -305,6 +305,8 @@ export class Shell {
   /** True between submitting a line and its first answer, when focus belongs back at the prompt. */
   private immediateAwaitingResult = false;
   private immediateScrollQueued = false;
+  private lastLocalsSignature: string | null = null;
+  private lastWatchesSignature: string | null = null;
 
   private findings: ShellFinding[] = [];
 
@@ -1831,6 +1833,12 @@ export class Shell {
    * while the editor sits at a breakpoint, whatever the reader managed to see.
    */
   setLocals(stopped: boolean, context: string | null, rows: { expression: string; value: string; kind: string; depth?: number; expandable?: boolean; expanded?: boolean; nativeIndex?: number }[]): void {
+    const signature = `${stopped ? "1" : "0"}\u0000${context ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
+    if (signature === this.lastLocalsSignature) {
+      return;
+    }
+    this.lastLocalsSignature = signature;
+
     this.localsContext.textContent = context ?? "";
     this.localsContext.hidden = context === null;
 
@@ -1943,7 +1951,15 @@ export class Shell {
    * means no watches are set.
    */
   setWatches(stopped: boolean, rows: { expression: string; value: string; kind: string; context: string }[]): void {
+    const signature = `${stopped ? "1" : "0"}\u0000${rows.map((r) => `${r.expression}|${r.value}|${r.kind}|${r.context}`).join("\u0001")}`;
+    if (signature === this.lastWatchesSignature) {
+      return;
+    }
+    this.lastWatchesSignature = signature;
+
     const scrollTop = stopped ? this.watchTable.scrollTop : 0;
+    const at = document.activeElement;
+    const focused = at instanceof HTMLElement && this.watchTable.contains(at) ? at.dataset.watch ?? null : null;
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -1967,10 +1983,12 @@ export class Shell {
     }
     fragment.appendChild(header);
 
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
+      const watchKey = `${index}|${row.expression}|${row.context}`;
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
       line.tabIndex = 0;
+      line.dataset.watch = watchKey;
       line.setAttribute("role", "row");
 
       for (const text of [row.expression, row.value, row.kind, row.context]) {
@@ -1987,6 +2005,15 @@ export class Shell {
     this.watchTable.replaceChildren(fragment);
     if (scrollTop !== 0) {
       this.watchTable.scrollTop = scrollTop;
+    }
+
+    if (focused !== null) {
+      for (const target of this.watchTable.querySelectorAll<HTMLElement>(".watch-row:not(.locals-header)")) {
+        if (target.dataset.watch === focused) {
+          target.focus({ preventScroll: true });
+          break;
+        }
+      }
     }
   }
 

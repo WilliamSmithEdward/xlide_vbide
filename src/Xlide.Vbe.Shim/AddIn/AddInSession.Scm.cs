@@ -1132,12 +1132,15 @@ internal sealed partial class AddInSession
 
     private static string RepoPath(string rel, string file) => rel == "." ? file : $"{rel}/{file}";
 
-    /// <summary>Whether a root-relative path is a file directly inside the module folder.</summary>
+    /// <summary>Whether a root-relative path is a file inside the module folder (including @Folder subdirectories).</summary>
     private static bool InFolder(string rel, string path)
     {
-        var cut = path.LastIndexOf('/');
-        var directory = cut < 0 ? "." : path[..cut];
-        return string.Equals(directory, rel, StringComparison.OrdinalIgnoreCase);
+        if (rel == ".")
+        {
+            return true;
+        }
+
+        return path.StartsWith($"{rel}/", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Every module file at HEAD directly under the folder: file name to text, header and all.</summary>
@@ -1195,11 +1198,11 @@ internal sealed partial class AddInSession
     private static Dictionary<string, string> FolderFiles(string folder)
     {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in ModuleSyncService.ReadFolder(folder))
+        foreach (var file in ModuleSyncService.ReadFolder(folder, recursive: true))
         {
             if (file.ReadError is null && ModuleSync.IsModuleFileName(file.FileName))
             {
-                files[file.FileName] = file.Source;
+                files[Path.GetFileName(file.FileName)] = file.Source;
             }
         }
 
@@ -1365,16 +1368,16 @@ internal sealed partial class AddInSession
 
         if (g.Module is { Length: > 0 })
         {
-            // The module's file, or every file it could be when it is not live any more.
-            if (g.LiveKind is not null)
+            // The module's file, or every file it could be when it is not live any more (both at
+            // the folder root and inside @Folder subdirectories).
+            var names = g.LiveKind is not null
+                ? new[] { ModuleSync.FileNameFor(g.Module, g.LiveKind) }
+                : new[] { $"{g.Module}.bas", $"{g.Module}.cls", $"{g.Module}.frm" };
+            var globPrefix = repo.Rel == "." ? ":(glob)**/" : $":(glob){repo.Rel}/**/";
+            foreach (var name in names)
             {
-                args.Add(RepoPath(repo.Rel, ModuleSync.FileNameFor(g.Module, g.LiveKind)));
-            }
-            else
-            {
-                args.Add(RepoPath(repo.Rel, $"{g.Module}.bas"));
-                args.Add(RepoPath(repo.Rel, $"{g.Module}.cls"));
-                args.Add(RepoPath(repo.Rel, $"{g.Module}.frm"));
+                args.Add(RepoPath(repo.Rel, name));
+                args.Add($"{globPrefix}{name}");
             }
         }
         else
@@ -1424,6 +1427,33 @@ internal sealed partial class AddInSession
             if (shown.Ok)
             {
                 return (file, shown.StdOut);
+            }
+        }
+
+        // Fall back to nested @Folder subdirectories inside repo.Rel.
+        var listed = Git(repo.Git, repo.Root, GitDeadline, "ls-tree", "-r", "--name-only", reference, "--", repo.Rel);
+        if (listed.Ok)
+        {
+            var wanted = new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in listed.StdOut.Split('\n'))
+            {
+                var path = raw.TrimEnd('\r');
+                if (path.Length == 0 || !InFolder(repo.Rel, path))
+                {
+                    continue;
+                }
+
+                var leaf = Path.GetFileName(path);
+                if (!wanted.Contains(leaf))
+                {
+                    continue;
+                }
+
+                var shown = Git(repo.Git, repo.Root, GitDeadline, "show", $"{reference}:{path}");
+                if (shown.Ok)
+                {
+                    return (leaf, shown.StdOut);
+                }
             }
         }
 
@@ -1588,16 +1618,73 @@ internal sealed partial class AddInSession
         }
 
         // The files a row stands for: its code file, the earlier name's file for a rename, and a
-        // form's design and sidecar beside its .frm. Only what exists on disk or in HEAD is
-        // named to git; a path it knows nothing about is an error, not a no-op.
+        // form's design and sidecar beside its .frm (at the root or in @Folder subdirectories).
+        // Only what exists on disk or in HEAD is named to git; a path it knows nothing about is an
+        // error, not a no-op.
+        var diskByLeaf = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(g.Folder))
+        {
+            foreach (var full in Directory.EnumerateFiles(g.Folder, "*", SearchOption.AllDirectories))
+            {
+                var relPath = Path.GetRelativePath(g.Folder, full).Replace('\\', '/');
+                if (relPath.Split('/').Any(seg => seg.StartsWith('.')))
+                {
+                    continue;
+                }
+
+                var leaf = Path.GetFileName(relPath);
+                if (!diskByLeaf.TryGetValue(leaf, out var list))
+                {
+                    list = [];
+                    diskByLeaf[leaf] = list;
+                }
+
+                list.Add(relPath);
+            }
+        }
+
+        var headByLeaf = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hp in headPaths)
+        {
+            if (!InFolder(repo.Rel, hp))
+            {
+                continue;
+            }
+
+            var leaf = Path.GetFileName(hp);
+            if (!headByLeaf.TryGetValue(leaf, out var list))
+            {
+                list = [];
+                headByLeaf[leaf] = list;
+            }
+
+            list.Add(hp);
+        }
+
         var paths = new List<string>();
         void Name(string file)
         {
-            var path = RepoPath(repo.Rel, file);
-            if (!paths.Contains(path, StringComparer.OrdinalIgnoreCase)
-                && (File.Exists(Path.Combine(g.Folder, file)) || headPaths.Contains(path)))
+            if (diskByLeaf.TryGetValue(file, out var diskMatches))
             {
-                paths.Add(path);
+                foreach (var relPath in diskMatches)
+                {
+                    var repoPath = RepoPath(repo.Rel, relPath);
+                    if (!paths.Contains(repoPath, StringComparer.OrdinalIgnoreCase))
+                    {
+                        paths.Add(repoPath);
+                    }
+                }
+            }
+
+            if (headByLeaf.TryGetValue(file, out var headMatches))
+            {
+                foreach (var hp in headMatches)
+                {
+                    if (!paths.Contains(hp, StringComparer.OrdinalIgnoreCase))
+                    {
+                        paths.Add(hp);
+                    }
+                }
             }
         }
 

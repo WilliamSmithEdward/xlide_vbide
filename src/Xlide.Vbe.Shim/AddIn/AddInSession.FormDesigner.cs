@@ -189,27 +189,27 @@ internal sealed partial class AddInSession
             return HostError($"{module} has no designer");
         }
 
-        var progId = FormDesignService.ProgIdFor(type);
-        if (progId is null)
-        {
-            return HostError(
-                $"'{type}' is not a control kind; pass a ProgID or one of label, textBox, comboBox, " +
-                "listBox, checkBox, optionButton, toggleButton, frame, commandButton, tabStrip, " +
-                "multiPage, scrollBar, spinButton, image");
-        }
-
-        using var owner = parent is { Length: > 0 }
-            ? FormDesignService.FindContainerControls(designer, parent, 0)
-            : designer.GetObject("Controls");
-        if (owner is null)
-        {
-            return HostError(parent is { Length: > 0 }
-                ? $"no container named {parent} on {module}; a MultiPage takes controls on its Pages, by page name"
-                : $"{module}'s designer has no controls collection");
-        }
-
         try
         {
+            var progId = FormDesignService.ProgIdFor(type);
+            if (progId is null)
+            {
+                return HostError(
+                    $"'{type}' is not a control kind; pass a ProgID or one of label, textBox, comboBox, " +
+                    "listBox, checkBox, optionButton, toggleButton, frame, commandButton, tabStrip, " +
+                    "multiPage, scrollBar, spinButton, image");
+            }
+
+            using var owner = parent is { Length: > 0 }
+                ? FormDesignService.FindContainerControls(designer, parent, 0)
+                : designer.GetObject("Controls");
+            if (owner is null)
+            {
+                return HostError(parent is { Length: > 0 }
+                    ? $"no container named {parent} on {module}; a MultiPage takes controls on its Pages, by page name"
+                    : $"{module}'s designer has no controls collection");
+            }
+
             var (actualName, actualType) = FormDesignService.AddControl(owner, progId, name, left, top, width, height);
             Log.Info($"designer: added {actualType} '{actualName}' to {module}{(parent is { Length: > 0 } ? $" in {parent}" : "")}");
             FormDesignService.KeepDesignerDown(component);
@@ -222,6 +222,10 @@ internal sealed partial class AddInSession
         catch (Exception ex)
         {
             return HostError(ex.Message);
+        }
+        finally
+        {
+            FormDesignService.KeepDesignerDown(component);
         }
     }
 
@@ -250,17 +254,24 @@ internal sealed partial class AddInSession
             return HostError($"{module} has no designer");
         }
 
-        if (!FormDesignService.RemoveControl(designer, name))
+        try
         {
-            return HostError($"no control named {name} on {module}");
-        }
+            if (!FormDesignService.RemoveControl(designer, name))
+            {
+                return HostError($"no control named {name} on {module}");
+            }
 
-        Log.Info($"designer: removed '{name}' from {module}");
-        FormDesignService.KeepDesignerDown(component);
-        RefreshDesignerTabFor(module, projectId);
-        return JsonSerializer.Serialize(
-            new DebugDesignerEditReply(true, "remove", name, null, $"removed from {module}"),
-            DebugJsonContext.Default.DebugDesignerEditReply);
+            Log.Info($"designer: removed '{name}' from {module}");
+            FormDesignService.KeepDesignerDown(component);
+            RefreshDesignerTabFor(module, projectId);
+            return JsonSerializer.Serialize(
+                new DebugDesignerEditReply(true, "remove", name, null, $"removed from {module}"),
+                DebugJsonContext.Default.DebugDesignerEditReply);
+        }
+        finally
+        {
+            FormDesignService.KeepDesignerDown(component);
+        }
     }
 
     /// <summary>
@@ -294,18 +305,22 @@ internal sealed partial class AddInSession
             {
                 return HostError($"no control named {name} on {module}");
             }
+
+            Log.Info($"designer: {name} sent to the {(toFront ? "front" : "back")} on {module}");
+            FormDesignService.KeepDesignerDown(component);
+            RefreshDesignerTabFor(module, projectId);
+            return JsonSerializer.Serialize(
+                new DebugDesignerEditReply(true, "zorder", name, null, $"{name} is at the {(toFront ? "front" : "back")}"),
+                DebugJsonContext.Default.DebugDesignerEditReply);
         }
         catch (Exception ex)
         {
             return HostError(ex.Message);
         }
-
-        Log.Info($"designer: {name} sent to the {(toFront ? "front" : "back")} on {module}");
-        FormDesignService.KeepDesignerDown(component);
-        RefreshDesignerTabFor(module, projectId);
-        return JsonSerializer.Serialize(
-            new DebugDesignerEditReply(true, "zorder", name, null, $"{name} is at the {(toFront ? "front" : "back")}"),
-            DebugJsonContext.Default.DebugDesignerEditReply);
+        finally
+        {
+            FormDesignService.KeepDesignerDown(component);
+        }
     }
 
     /// <summary>
@@ -348,6 +363,10 @@ internal sealed partial class AddInSession
         catch (Exception ex)
         {
             return HostError($"{targetLabel}.{property} refused the write ({ex.Message.Trim()})");
+        }
+        finally
+        {
+            FormDesignService.KeepDesignerDown(component);
         }
     }
 

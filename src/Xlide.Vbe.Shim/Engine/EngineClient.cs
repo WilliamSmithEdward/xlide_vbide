@@ -1485,7 +1485,13 @@ internal sealed class EngineClient : IAsyncDisposable
              * is not ours is a leftover from a call that gave up - skipped, said once, and the
              * pipe is back in step instead of broken for good.
              */
-            using var pipeDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var pipeDeadline = method == "shutdown"
+                ? CancellationTokenSource.CreateLinkedTokenSource(cancellation)
+                : new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            if (method == "shutdown")
+            {
+                pipeDeadline.CancelAfter(TimeSpan.FromSeconds(30));
+            }
             JsonDocument? document = null;
 
             try

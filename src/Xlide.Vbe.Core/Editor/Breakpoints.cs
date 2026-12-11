@@ -182,6 +182,17 @@ public static class Breakpoints
                 {
                     rest = rest[6..].TrimStart();
                 }
+                else if (modifier == "Static")
+                {
+                    foreach (var access in (string[])["Public", "Private", "Friend"])
+                    {
+                        if (StartsWithWord(rest, access))
+                        {
+                            rest = rest[access.Length..].TrimStart();
+                            break;
+                        }
+                    }
+                }
 
                 return StartsWithWord(rest, "Sub", "Function", "Property");
             }
@@ -274,6 +285,12 @@ public static class Breakpoints
             }
             else if (ch == ':')
             {
+                if (i + 1 < text.Length && text[i + 1] == '=')
+                {
+                    i++;
+                    continue;
+                }
+
                 var after = text[(i + 1)..].TrimStart();
                 return after.Length > 0 && !after.StartsWith('\'') && !StartsWithWord(after, "Rem");
             }

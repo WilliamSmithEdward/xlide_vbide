@@ -330,18 +330,31 @@ function arrivingAt(
     }
 
     // Refuse if any Private declaration in the target module would shadow a non-local identifier
-    // referenced by the moved procedure.
+    // referenced by the moved procedure, or if a Public declaration in the target module shares a
+    // name with a Public declaration in the source module that the procedure references bare.
     const targetPrivates = privateNamesOf(targetModule);
-    if (targetPrivates.size > 0) {
+    const targetPublics = publicNamesOf(targetModule);
+    const sourcePublics = publicNamesOf(sourceModule, procedure);
+    if (targetPrivates.size > 0 || (targetPublics.size > 0 && sourcePublics.size > 0)) {
         const localNames = localAndParamNamesOf(procedure);
         const usedBare = bareNamesIn(source.slice(procedure.span.start, procedure.span.end));
-        const shadowed = [...targetPrivates.keys()]
+        const shadowedPrivate = [...targetPrivates.keys()]
             .filter((one) => !localNames.has(one) && usedBare.has(one));
-        if (shadowed.length > 0) {
-            const names = shadowed.slice(0, 4).map((one) => `'${targetPrivates.get(one)}'`).join(', ');
-            const more = shadowed.length > 4 ? `, and ${shadowed.length - 4} more` : '';
+        if (shadowedPrivate.length > 0) {
+            const names = shadowedPrivate.slice(0, 4).map((one) => `'${targetPrivates.get(one)}'`).join(', ');
+            const more = shadowedPrivate.length > 4 ? `, and ${shadowedPrivate.length - 4} more` : '';
             return {
                 refused: `'${targetName}' declares Private ${names}${more}, which would shadow what '${procedure.name}' references.`,
+            };
+        }
+
+        const shadowedPublic = [...targetPublics.keys()]
+            .filter((one) => sourcePublics.has(one) && !localNames.has(one) && usedBare.has(one));
+        if (shadowedPublic.length > 0) {
+            const names = shadowedPublic.slice(0, 4).map((one) => `'${targetPublics.get(one)}'`).join(', ');
+            const more = shadowedPublic.length > 4 ? `, and ${shadowedPublic.length - 4} more` : '';
+            return {
+                refused: `'${targetName}' declares Public ${names}${more}, which would shadow what '${procedure.name}' references.`,
             };
         }
     }
@@ -571,6 +584,59 @@ function privateNamesOf(module: ModuleNode, moving?: ProcedureNode): Map<string,
 
             case 'Declare':
                 if (/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
+                    names.set(member.name.toLowerCase(), member.name);
+                }
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    return names;
+}
+
+/** Public (non-Private) module-level declarations in a standard module, by lowercase name. */
+function publicNamesOf(module: ModuleNode, moving?: ProcedureNode): Map<string, string> {
+    const names = new Map<string, string>();
+    const isPrivate = (modifiers: readonly (string | undefined)[]): boolean =>
+        modifiers.some((one) => /^private$/i.test(one ?? ''));
+
+    for (const member of module.members) {
+        switch (member.kind) {
+            case 'Procedure':
+                if (member !== moving && !isPrivate(member.modifiers)) {
+                    names.set(member.name.toLowerCase(), member.name);
+                }
+                break;
+
+            case 'VariableGroup':
+                if (/^(public|global)$/i.test(member.modifier ?? '')) {
+                    for (const one of member.declarations) {
+                        names.set(one.name.toLowerCase(), one.name);
+                    }
+                }
+                break;
+
+            case 'Type':
+                if (!/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
+                    names.set(member.name.toLowerCase(), member.name);
+                }
+                break;
+
+            case 'Enum':
+                if (!/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
+                    names.set(member.name.toLowerCase(), member.name);
+                    for (const item of (member as { members?: readonly { name?: string }[] }).members ?? []) {
+                        if (item.name) {
+                            names.set(item.name.toLowerCase(), item.name);
+                        }
+                    }
+                }
+                break;
+
+            case 'Declare':
+                if (!/^private$/i.test((member as { visibility?: string }).visibility ?? '')) {
                     names.set(member.name.toLowerCase(), member.name);
                 }
                 break;

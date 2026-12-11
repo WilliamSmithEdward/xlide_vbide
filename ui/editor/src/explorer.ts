@@ -594,12 +594,13 @@ export class Explorer {
           }
           return;
         }
-        if (row.classList.contains("tree-proc") && row.dataset.procModule) {
+        const parentMod = row.dataset.procModule ?? row.dataset.designerModule;
+        if (row.classList.contains("tree-proc") && parentMod) {
           event.preventDefault();
-          const proj = row.dataset.inProject;
+          const proj = row.dataset.procProject ?? row.dataset.designerProject;
           const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
           this.root.querySelector<HTMLElement>(
-            `[data-component="${CSS.escape(row.dataset.procModule)}"]${projSel}`)?.focus();
+            `[data-component="${CSS.escape(parentMod)}"]${projSel}`)?.focus();
           return;
         }
         const compName = row.dataset.component;

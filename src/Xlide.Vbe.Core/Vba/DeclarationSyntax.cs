@@ -14,7 +14,7 @@ internal static class DeclarationSyntax
 
     /// <summary>A Sub, Function or Property leg, with its name in <c>name</c>.</summary>
     public static readonly Regex ProcedureHeader = new(
-        @"^\s*(?:(?:public|private|friend)\s+)?(?:static\s+)?(?:sub|function|property\s+(?:get|let|set))\s+(?<name>\p{L}[\p{L}\p{N}_]*)",
+        @"^\s*(?:(?:public|private|friend)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend)\s+)?)?(?:sub|function|property\s+(?:get|let|set))\s+(?<name>\p{L}[\p{L}\p{N}_]*)",
         Options);
 
     /// <summary>An API Declare Sub/Function in the declarations section, with its name in <c>name</c>.</summary>
