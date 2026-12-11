@@ -690,7 +690,8 @@ public static class TextPositions
 
     /// <summary>
     /// Converts a one-based line and column to a character offset without allocating a full
-    /// <see cref="LineStarts"/> array. Ideal for single-position lookups and single-edit deltas.
+    /// <see cref="LineStarts"/> array, matching <see cref="ToOffset(int[], int, int)"/> semantics
+    /// (does not clamp past <see cref="string.Length"/> so out-of-bounds edits remain detectable).
     /// </summary>
     public static int ToOffset(string text, int line, int column)
     {
@@ -710,12 +711,48 @@ public static class TextPositions
             currentLine++;
         }
 
-        return Math.Min(lineStart + Math.Max(0, column - 1), text.Length);
+        return lineStart + Math.Max(0, column - 1);
+    }
+
+    /// <summary>
+    /// Converts a one-based caret line and column to a character offset clamped to the line's
+    /// content (before <c>\r\n</c>) or <see cref="string.Length"/> when past the last line.
+    /// </summary>
+    public static int ToClampedOffset(string text, int line, int column)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var targetLine = Math.Max(1, line);
+        var lineStart = 0;
+        var currentLine = 1;
+        while (currentLine < targetLine && lineStart < text.Length)
+        {
+            var nl = text.IndexOf('\n', lineStart);
+            if (nl < 0)
+            {
+                return text.Length;
+            }
+            lineStart = nl + 1;
+            currentLine++;
+        }
+
+        var lineEnd = text.IndexOf('\n', lineStart);
+        if (lineEnd < 0)
+        {
+            lineEnd = text.Length;
+        }
+        if (lineEnd > lineStart && text[lineEnd - 1] == '\r')
+        {
+            lineEnd--;
+        }
+
+        return Math.Min(lineStart + Math.Max(0, column - 1), lineEnd);
     }
 
     /// <summary>
     /// Converts a start and end (line, column) pair to character offsets in a single forward scan,
-    /// avoiding a full <see cref="LineStarts"/> allocation for single-change edits.
+    /// avoiding a full <see cref="LineStarts"/> allocation for single-change edits. Matches
+    /// <see cref="ToOffset(int[], int, int)"/> semantics without clamping to <see cref="string.Length"/>.
     /// </summary>
     public static (int Start, int End) ToRangeOffsets(
         string text, int startLine, int startColumn, int endLine, int endColumn)
@@ -731,19 +768,21 @@ public static class TextPositions
 
         var lineStart = 0;
         var currentLine = 1;
+        var atLastLine = false;
         while (currentLine < targetStart && lineStart < text.Length)
         {
             var nl = text.IndexOf('\n', lineStart);
             if (nl < 0)
             {
+                atLastLine = true;
                 break;
             }
             lineStart = nl + 1;
             currentLine++;
         }
-        var startOffset = Math.Min(lineStart + Math.Max(0, startColumn - 1), text.Length);
+        var startOffset = lineStart + Math.Max(0, startColumn - 1);
 
-        while (currentLine < targetEnd && lineStart < text.Length)
+        while (!atLastLine && currentLine < targetEnd && lineStart < text.Length)
         {
             var nl = text.IndexOf('\n', lineStart);
             if (nl < 0)
@@ -753,7 +792,7 @@ public static class TextPositions
             lineStart = nl + 1;
             currentLine++;
         }
-        var endOffset = Math.Min(lineStart + Math.Max(0, endColumn - 1), text.Length);
+        var endOffset = lineStart + Math.Max(0, endColumn - 1);
 
         return (startOffset, endOffset);
     }

@@ -15,7 +15,7 @@
 
 import type { OpenFiles } from "./changespane.js";
 import { showContextMenu } from "./contextmenu.js";
-import { drawDiffRows, type SyncDiffLine } from "./diffview.js";
+import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
 import { openModal } from "./modal.js";
@@ -1282,6 +1282,28 @@ export class ScmPane {
       if (event.key === "Enter" && event.target === entry) {
         event.preventDefault();
         void this.openRow(row.module);
+        return;
+      }
+      if (event.key === " " && event.target === entry) {
+        event.preventDefault();
+        tick.checked = !tick.checked;
+        tick.dispatchEvent(new Event("change"));
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+        const rows = [...this.list.querySelectorAll<HTMLElement>(".scm-entry")];
+        const idx = rows.indexOf(entry);
+        if (idx >= 0 && rows.length > 0) {
+          event.preventDefault();
+          const next = event.key === "Home"
+            ? rows[0]
+            : event.key === "End"
+              ? rows[rows.length - 1]
+              : event.key === "ArrowDown"
+                ? rows[Math.min(rows.length - 1, idx + 1)]
+                : rows[Math.max(0, idx - 1)];
+          next?.focus();
+        }
       }
     });
     return entry;
@@ -1766,6 +1788,19 @@ export class ScmPane {
     named.className = "scm-diff-title";
     named.textContent = title ?? "";
     head.appendChild(named);
+
+    if (rows.length > 0) {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "scm-diff-copy";
+      copyBtn.title = "Copy unified diff";
+      copyBtn.setAttribute("aria-label", "Copy unified diff");
+      copyBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
+      copyBtn.addEventListener("click", () => {
+        void navigator.clipboard?.writeText(formatUnifiedDiff(title ?? "diff", rows)).catch(() => {});
+      });
+      head.appendChild(copyBtn);
+    }
 
     const showing = this.showing;
     if (showing?.kind === "file") {

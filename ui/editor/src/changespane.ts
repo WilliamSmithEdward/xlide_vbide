@@ -16,27 +16,8 @@
  */
 
 import { showContextMenu } from "./contextmenu.js";
-import { drawDiffRows, type SyncDiffLine } from "./diffview.js";
+import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
 import { openModal } from "./modal.js";
-
-function formatUnifiedDiff(title: string, rows: SyncDiffLine[]): string {
-  const lines = [`--- ${title} (before)`, `+++ ${title} (after)`];
-  for (const row of rows) {
-    if (row.kind === "equal") {
-      lines.push(` ${row.right}`);
-    } else if (row.kind === "added") {
-      lines.push(`+${row.right}`);
-    } else if (row.kind === "removed") {
-      lines.push(`-${row.left}`);
-    } else if (row.kind === "changed") {
-      lines.push(`-${row.left}`);
-      lines.push(`+${row.right}`);
-    } else if (row.kind === "gap") {
-      lines.push(`@@ ... @@`);
-    }
-  }
-  return lines.join("\n");
-}
 
 /** One module's before and after within a round, as the host reports it. */
 export interface ChangeEntry {

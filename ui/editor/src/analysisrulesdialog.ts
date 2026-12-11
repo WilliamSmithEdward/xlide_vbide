@@ -158,6 +158,7 @@ export function openAnalysisRulesDialog(
       tick.addEventListener("change", () => {
         if (tick.checked) { overrides.delete(rule.code); } else { overrides.set(rule.code, "off"); }
         access.set(rule.code, tick.checked ? "default" : "off");
+        syncOverrideButtons();
       });
       control.appendChild(tick);
     } else if (canDowngrade) {
@@ -169,6 +170,7 @@ export function openAnalysisRulesDialog(
       tick.addEventListener("change", () => {
         if (tick.checked) { overrides.set(rule.code, "warning"); } else { overrides.delete(rule.code); }
         access.set(rule.code, tick.checked ? "warning" : "default");
+        syncOverrideButtons();
       });
       const asWarning = document.createElement("label");
       asWarning.className = "analysis-rule-hint";

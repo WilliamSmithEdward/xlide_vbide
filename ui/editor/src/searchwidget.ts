@@ -306,8 +306,18 @@ export class SearchWidget {
     const summaryBar = this.note(
       `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}`
       + (truncated ? " (narrow the query for the rest)" : ""));
+    let toggleAllBtn: HTMLButtonElement | null = null;
+    const syncToggleAll = (): void => {
+      if (!toggleAllBtn) {
+        return;
+      }
+      const headers = [...this.results.querySelectorAll<HTMLButtonElement>(".search-group")];
+      const anyOpen = headers.some((h) => h.getAttribute("aria-expanded") !== "false");
+      toggleAllBtn.textContent = anyOpen ? "Collapse All" : "Expand All";
+    };
     if (grouped.length > 1) {
       const toggleAll = document.createElement("button");
+      toggleAllBtn = toggleAll;
       toggleAll.type = "button";
       toggleAll.className = "search-collapse-all";
       toggleAll.textContent = "Collapse All";
@@ -325,7 +335,7 @@ export class SearchWidget {
             r.hidden = anyOpen;
           }
         }
-        toggleAll.textContent = anyOpen ? "Expand All" : "Collapse All";
+        syncToggleAll();
       });
       summaryBar.appendChild(toggleAll);
     }
@@ -357,6 +367,7 @@ export class SearchWidget {
         for (const r of this.results.querySelectorAll<HTMLElement>(`.search-row[data-group="${CSS.escape(groupKey)}"]`)) {
           r.hidden = expanded;
         }
+        syncToggleAll();
       });
       fragment.appendChild(header);
 
@@ -1176,6 +1187,7 @@ export class SearchWidget {
       const preview = document.createElement("span");
       preview.className = "search-preview";
       const line = model?.getLineContent(range.startLineNumber) ?? "";
+      row.dataset.copyLine = line.trim();
       preview.textContent = line.trim();
       preview.title = line;
       row.appendChild(preview);

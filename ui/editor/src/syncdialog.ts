@@ -12,7 +12,7 @@
  * project exactly where the api would have left it. That is the whole reason the dialog is thin.
  */
 
-import { drawDiffRows, type SyncDiffLine } from "./diffview.js";
+import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
 import { openModal } from "./modal.js";
 
 interface SyncItem {
@@ -400,12 +400,33 @@ export function openSyncDialog(
   const listHead = document.createElement("div");
   listHead.className = "sync-list-head";
 
+  const filterInput = document.createElement("input");
+  filterInput.id = "sync-filter";
+  filterInput.type = "search";
+  filterInput.className = "modal-text-input";
+  filterInput.placeholder = "Filter modules...";
+  filterInput.setAttribute("aria-label", "Filter modules");
+  filterInput.dataset.escapeClear = "true";
+
+  const visibleItems = (): SyncItem[] => {
+    const needle = filterInput.value.trim().toLowerCase();
+    const all = plan?.items ?? [];
+    if (needle.length === 0) {
+      return all;
+    }
+    return all.filter((item) =>
+      item.module.toLowerCase().includes(needle)
+      || item.file.toLowerCase().includes(needle)
+      || item.status.toLowerCase().includes(needle)
+      || item.detail.toLowerCase().includes(needle));
+  };
+
   const selectAll = document.createElement("button");
   selectAll.type = "button";
   selectAll.className = "sync-link";
   selectAll.textContent = "All";
   selectAll.addEventListener("click", () => {
-    for (const item of plan?.items ?? []) {
+    for (const item of visibleItems()) {
       if (actionable(item)) {
         ticked.add(item.id);
       }
@@ -419,7 +440,9 @@ export function openSyncDialog(
   selectNone.className = "sync-link";
   selectNone.textContent = "None";
   selectNone.addEventListener("click", () => {
-    ticked.clear();
+    for (const item of visibleItems()) {
+      ticked.delete(item.id);
+    }
     drawList();
   });
 
@@ -427,6 +450,18 @@ export function openSyncDialog(
   counts.className = "sync-counts";
 
   listHead.append(counts, selectAll, selectNone);
+
+  filterInput.addEventListener("input", () => drawList());
+  filterInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && filterInput.value.length > 0) {
+      event.preventDefault();
+      filterInput.value = "";
+      drawList();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      list.focus();
+    }
+  });
 
   const list = document.createElement("div");
   list.id = "sync-list";
@@ -494,7 +529,7 @@ export function openSyncDialog(
     }
   });
 
-  listSide.append(listHead, list);
+  listSide.append(filterInput, listHead, list);
 
   const diffSide = document.createElement("div");
   diffSide.id = "sync-diff-side";
@@ -522,7 +557,25 @@ export function openSyncDialog(
     "The VERSION and Attribute lines a file carries. They are what makes an exported file come back "
     + "as the same kind of module, and they are rarely edited by hand, so they are hidden by default.";
 
-  diffHead.append(leftTitle, rightTitle, headerToggle);
+  const copyDiffBtn = document.createElement("button");
+  copyDiffBtn.type = "button";
+  copyDiffBtn.className = "sync-copy-diff";
+  copyDiffBtn.title = "Copy unified diff";
+  copyDiffBtn.setAttribute("aria-label", "Copy unified diff");
+  copyDiffBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
+  copyDiffBtn.disabled = true;
+  copyDiffBtn.addEventListener("click", () => {
+    const item = (plan?.items ?? []).find((candidate) => candidate.id === selectedId);
+    if (!item) {
+      return;
+    }
+    const lines = showHeaders ? item.diffWithHeaders : item.diff;
+    if (lines.length > 0) {
+      void navigator.clipboard?.writeText(formatUnifiedDiff(item.file, lines)).catch(() => {});
+    }
+  });
+
+  diffHead.append(leftTitle, rightTitle, headerToggle, copyDiffBtn);
 
   const diff = document.createElement("div");
   diff.id = "sync-diff";
@@ -626,13 +679,19 @@ export function openSyncDialog(
     const scrollTop = list.scrollTop;
     const fragment = document.createDocumentFragment();
 
-    const items = plan?.items ?? [];
-    if (items.length === 0) {
+    const allItems = plan?.items ?? [];
+    const items = visibleItems();
+    if (allItems.length === 0) {
       const empty = document.createElement("div");
       empty.className = "sync-empty";
       empty.textContent = direction === "export"
         ? "This project has no modules to export."
         : "There are no .bas or .cls files in this folder.";
+      fragment.appendChild(empty);
+    } else if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "sync-empty";
+      empty.textContent = `No modules matching "${filterInput.value.trim()}".`;
       fragment.appendChild(empty);
     }
 
@@ -717,9 +776,12 @@ export function openSyncDialog(
   }
 
   function drawCounts(): void {
-    const items = plan?.items ?? [];
-    const willAct = items.filter((item) => ticked.has(item.id)).length;
-    counts.textContent = `${items.length} module${items.length === 1 ? "" : "s"}, ${willAct} selected`;
+    const allItems = plan?.items ?? [];
+    const shown = visibleItems();
+    const willAct = allItems.filter((item) => ticked.has(item.id)).length;
+    counts.textContent = shown.length !== allItems.length
+      ? `${shown.length} of ${allItems.length} modules, ${willAct} selected`
+      : `${allItems.length} module${allItems.length === 1 ? "" : "s"}, ${willAct} selected`;
     apply.disabled = busy || willAct === 0;
   }
 
@@ -730,6 +792,7 @@ export function openSyncDialog(
     if (!item) {
       leftTitle.textContent = "";
       rightTitle.textContent = "";
+      copyDiffBtn.disabled = true;
       const hint = document.createElement("div");
       hint.className = "sync-empty";
       hint.textContent = "Choose a module to see what would change.";
@@ -741,6 +804,7 @@ export function openSyncDialog(
     rightTitle.textContent = item.rightTitle;
 
     const lines = showHeaders ? item.diffWithHeaders : item.diff;
+    copyDiffBtn.disabled = lines.length === 0;
     if (lines.length === 0) {
       const hint = document.createElement("div");
       hint.className = "sync-empty";

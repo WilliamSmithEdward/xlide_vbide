@@ -697,6 +697,26 @@ export class OutlinePane {
       return;
     }
 
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && active
+      && !(window.getSelection()?.toString().length)) {
+      const key = active.dataset.outlineKey;
+      const sym = key ? this.symbolByKey.get(key) : undefined;
+      if (sym) {
+        event.preventDefault();
+        void navigator.clipboard?.writeText(sym.name).catch(() => {});
+      }
+      return;
+    }
+
+    if (event.key === "Home" || event.key === "End") {
+      const rows = [...this.list.querySelectorAll<HTMLElement>(".outline-row")];
+      if (rows.length > 0) {
+        event.preventDefault();
+        (event.key === "Home" ? rows[0] : rows[rows.length - 1])?.focus();
+      }
+      return;
+    }
+
     if (event.key === "ArrowDown") {
       event.preventDefault();
       const next = active ? active.nextElementSibling : this.list.firstElementChild;

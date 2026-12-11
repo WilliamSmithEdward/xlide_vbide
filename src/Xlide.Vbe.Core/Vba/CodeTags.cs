@@ -39,7 +39,8 @@ public static class CodeTags
         while (pos < source.Length)
         {
             var lineStart = pos;
-            var lineEnd = source.IndexOfAny(['\r', '\n'], pos);
+            var relEnd = source.AsSpan(pos).IndexOfAny('\r', '\n');
+            var lineEnd = relEnd < 0 ? -1 : pos + relEnd;
             if (lineEnd < 0)
             {
                 lineEnd = source.Length;
@@ -58,6 +59,12 @@ public static class CodeTags
             if (inCarriedComment)
             {
                 inCarriedComment = EndsWithLineContinuation(line);
+                continue;
+            }
+
+            // Fast path: skip lines with no apostrophe and no line continuation.
+            if (line.IndexOf('\'') < 0 && !EndsWithLineContinuation(line))
+            {
                 continue;
             }
 

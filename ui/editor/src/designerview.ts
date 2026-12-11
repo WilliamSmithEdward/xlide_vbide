@@ -477,7 +477,8 @@ export class DesignerView {
   private readonly snapToggle: HTMLButtonElement;
   private readonly alignToggle: HTMLButtonElement;
 
-  /** The zoom control at the end of the palette row: it wears the percentage it is showing. */
+  /** The zoom control and live bounds readout at the end of the palette row. */
+  private readonly boundsReadout: HTMLSpanElement;
   private readonly zoomButton: HTMLButtonElement;
   private readonly unwatchSettings: () => void;
 
@@ -648,6 +649,11 @@ export class DesignerView {
      * which page is open is view state for the same reason, and a big form wants Fit where the
      * one beside it wants 100%.
      */
+    this.boundsReadout = document.createElement("span");
+    this.boundsReadout.className = "designer-bounds";
+    this.boundsReadout.setAttribute("aria-live", "polite");
+    toolboxRow.appendChild(this.boundsReadout);
+
     this.zoomButton = document.createElement("button");
     this.zoomButton.type = "button";
     this.zoomButton.className = "designer-zoom";
@@ -3223,6 +3229,27 @@ export class DesignerView {
         return;
       }
 
+      // Zoom keyboard shortcuts: Ctrl+= / Ctrl+- / Ctrl+0 (100%) / Ctrl+9 (Fit).
+      if (key === "=" || key === "+" || key === "-" || key === "0" || key === "9") {
+        event.preventDefault();
+        if (key === "0") {
+          this.setZoom(1);
+        } else if (key === "9") {
+          this.setZoom("fit");
+        } else {
+          const stops = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+          const cur = this.zoom;
+          if (key === "=" || key === "+") {
+            const next = stops.find((s) => s > cur + 0.01) ?? stops[stops.length - 1]!;
+            this.setZoom(next);
+          } else {
+            const prev = [...stops].reverse().find((s) => s < cur - 0.01) ?? stops[0]!;
+            this.setZoom(prev);
+          }
+        }
+        return;
+      }
+
       if (key === "z" || key === "y") {
         // The MODEL's own undo rather than `editor.trigger("undo")`. The undo stack belongs to
         // the document both halves share, and this half has no editor of its own to route
@@ -3265,7 +3292,7 @@ export class DesignerView {
     }
 
     const step = NUDGE[event.key];
-    if (!step || event.altKey || this.selectedName === null) {
+    if (!step || this.selectedName === null) {
       return;
     }
 
@@ -3277,6 +3304,11 @@ export class DesignerView {
 
     // Without this the canvas scrolls under the thing the developer is placing.
     event.preventDefault();
+
+    // Alt+Arrow steps by the designer grid size (default 6pt); plain Arrow steps by 1pt.
+    const mult = event.altKey ? Math.max(1, currentSettings().designerGridSize) : 1;
+    const dx = step.dx * mult;
+    const dy = step.dy * mult;
 
     // SHIFT resizes where a bare arrow moves, the native designer's own pairing: the same two
     // deltas, applied to the extent rather than to the origin.
@@ -3290,8 +3322,8 @@ export class DesignerView {
     const room = this.roomFor(element);
     const floor = this.selectedName === "" ? MIN_FORM : MIN_CONTROL;
     const box = this.clamp(event.shiftKey
-      ? { ...base, width: base.width + step.dx, height: base.height + step.dy }
-      : { ...base, left: base.left + step.dx, top: base.top + step.dy }, room, floor);
+      ? { ...base, width: base.width + dx, height: base.height + dy }
+      : { ...base, left: base.left + dx, top: base.top + dy }, room, floor);
 
     // A nudge carries the whole group, like a drag; a Shift+arrow resizes the anchor alone, for
     // the same reason its handles do.
@@ -4713,7 +4745,24 @@ export class DesignerView {
 
     const name = this.selectedName;
     if (name === null) {
+      this.boundsReadout.textContent = "";
       return;
+    }
+
+    if (this.extras.size > 0) {
+      this.boundsReadout.textContent = `${this.extras.size + 1} selected`;
+    } else {
+      const header = this.headerOf(name);
+      const el = this.elementOf(name);
+      if (header && el) {
+        const b = this.baseBox(header, el);
+        const label = name === "" ? "Form" : name;
+        this.boundsReadout.textContent = name === ""
+          ? `${label}: ${Math.round(b.width)} × ${Math.round(b.height)}`
+          : `${label}: ${Math.round(b.left)}, ${Math.round(b.top)} · ${Math.round(b.width)} × ${Math.round(b.height)}`;
+      } else {
+        this.boundsReadout.textContent = "";
+      }
     }
 
     const target = name === ""

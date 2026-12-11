@@ -28,6 +28,7 @@ import {
   type TreeSplit,
 } from "./docktree.js";
 import { ALL_ZONES, DragCompass, EDGE_ZONES, STRIP_DRAG_REACH, zoneRect, type DropZone } from "./dragcompass.js";
+import { showContextMenu } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
@@ -660,6 +661,51 @@ export class PanelDocks {
       this.seats.get(name)?.onShown?.();
     });
 
+    strip.addEventListener("mousedown", (event) => {
+      if (event.button === 1 && (event.target as HTMLElement).closest(".panel-tab")) {
+        event.preventDefault();
+      }
+    });
+
+    strip.addEventListener("auxclick", (event) => {
+      if (event.button !== 1) {
+        return;
+      }
+      const tab = (event.target as HTMLElement).closest(".panel-tab") as HTMLElement | null;
+      const name = tab?.dataset.panel;
+      if (name) {
+        event.preventDefault();
+        this.close(name);
+      }
+    });
+
+    strip.addEventListener("contextmenu", (event) => {
+      const tab = (event.target as HTMLElement).closest(".panel-tab") as HTMLElement | null;
+      const name = tab?.dataset.panel;
+      if (!name) {
+        return;
+      }
+      event.preventDefault();
+      const seat = this.seats.get(name);
+      const closableOthers = group.tabs.filter((other) => other !== name && !this.seats.get(other)?.permanent);
+      showContextMenu(event.clientX, event.clientY, [
+        {
+          label: `Close ${seat?.title ?? name}`,
+          enabled: !seat?.permanent,
+          run: () => this.close(name),
+        },
+        {
+          label: "Close Other Panes",
+          enabled: closableOthers.length > 0,
+          run: () => {
+            for (const other of closableOthers) {
+              this.close(other);
+            }
+          },
+        },
+      ]);
+    });
+
     strip.addEventListener("pointerdown", (event) => this.armDrag(event, group));
   }
 
@@ -1047,6 +1093,13 @@ export class PanelDocks {
       persist: () => this.persist(),
     });
 
+    splitter.addEventListener("dblclick", () => {
+      this.sizes[side] = DEFAULT_SIZES[side];
+      this.dockElements[side].style.setProperty("--dock-size", `${this.sizes[side]}px`);
+      this.handlers.layoutChanged();
+      this.persist();
+    });
+
     splitter.addEventListener("keydown", (event) => {
       const step = horizontal
         ? event.key === "ArrowUp" ? -KEYBOARD_STEP : event.key === "ArrowDown" ? KEYBOARD_STEP : 0
@@ -1090,6 +1143,22 @@ export class PanelDocks {
       apply,
       settle: () => this.handlers.layoutChanged(),
       persist: () => this.persist(),
+    });
+
+    splitter.addEventListener("dblclick", () => {
+      const a = node.sizes[index] ?? 0;
+      const b = node.sizes[index + 1] ?? 0;
+      const half = (a + b) / 2;
+      if (half > 0) {
+        node.sizes[index] = half;
+        node.sizes[index + 1] = half;
+        const cells = [...container.children].filter((child) => child.classList.contains("dock-cell")) as HTMLElement[];
+        cells.forEach((cell, cellIndex) => {
+          cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;
+        });
+        this.handlers.layoutChanged();
+        this.persist();
+      }
     });
 
     splitter.addEventListener("keydown", (event) => {
