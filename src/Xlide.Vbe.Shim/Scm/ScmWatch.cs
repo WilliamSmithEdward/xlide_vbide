@@ -30,7 +30,7 @@ internal sealed class ScmWatch : IDisposable
         _changed = changed;
         _timer = new Timer(_ => Fire(), null, Timeout.Infinite, Timeout.Infinite);
 
-        _folder = TryWatch(folder, includeSubdirectories: false, OnFolderEvent);
+        _folder = TryWatch(folder, includeSubdirectories: true, OnFolderEvent);
         _git = TryWatch(Path.Combine(root, ".git"), includeSubdirectories: true, OnGitEvent);
     }
 
@@ -70,11 +70,20 @@ internal sealed class ScmWatch : IDisposable
 
     private void OnFolderEvent(object sender, FileSystemEventArgs e)
     {
-        // The export's own lock and partial files, and .gitignore: not modules, and the export
-        // that writes them also writes the module files, which are the events that matter.
-        if (e.Name is null || e.Name.StartsWith('.'))
+        // The export's own lock and partial files, .gitignore, and dot-directories (.git): not
+        // modules, and the export that writes them also writes the module files, which are the
+        // events that matter.
+        if (e.Name is null)
         {
             return;
+        }
+
+        foreach (var segment in e.Name.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment.StartsWith('.'))
+            {
+                return;
+            }
         }
 
         Touch();

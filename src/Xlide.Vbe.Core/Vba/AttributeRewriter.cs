@@ -451,6 +451,10 @@ public static class AttributeRewriter
                     break;
                 }
                 var match = ProcedureHeader.Match(lines[at]);
+                if (!match.Success)
+                {
+                    match = DeclareHeader.Match(lines[at]);
+                }
                 if (match.Success && match.Groups["name"].Value.Equals(annotation.Target, StringComparison.OrdinalIgnoreCase))
                 {
                     seen++;

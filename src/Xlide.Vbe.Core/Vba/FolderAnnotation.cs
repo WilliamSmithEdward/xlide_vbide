@@ -41,7 +41,7 @@ public static class FolderAnnotation
     // The first line of a procedure ends the declarations section. Visibility and Static are
     // optional; the keyword that decides is the one right after them.
     private static readonly Regex ProcedureHeader = new(
-        @"^\s*(?:(?:public|private|friend)\s+)?(?:static\s+)?(?:sub|function|property)\b",
+        @"^\s*(?:(?:public|private|friend)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend)\s+)?)?(?:sub|function|property)\b",
         Options);
 
     /// <summary>

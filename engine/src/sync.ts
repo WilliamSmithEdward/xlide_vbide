@@ -158,6 +158,10 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
             detail?: string;
             unsupportedDirectCreation?: boolean;
             rightTitle?: string;
+            leftRawCode?: string;
+            folderMismatch?: boolean;
+            diskFolder?: string;
+            annotatedFolder?: string;
         }[];
         warnings?: string[];
     };
@@ -173,9 +177,20 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
             return item;
         }
 
-        const sidecar = `${file.slice(0, -'.frm'.length)}.frx`;
-        if (!existsSync(join(folder, sidecar))) {
-            return item;
+        const raw = item.leftRawCode ?? '';
+        const blobMatch = /OleObjectBlob\s*=\s*"([^"]+)"/i.exec(raw);
+        if (blobMatch) {
+            const named = blobMatch[1]!.replace(/\\/g, '/').split('/').pop() ?? '';
+            const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+            const sidecarPath = dir ? join(folder, dir, named) : join(folder, named);
+            if (!existsSync(sidecarPath)) {
+                return item;
+            }
+        } else if (!raw) {
+            const sidecar = `${file.slice(0, -'.frm'.length)}.frx`;
+            if (!existsSync(join(folder, sidecar))) {
+                return item;
+            }
         }
 
         if (item.warning) {
@@ -185,11 +200,15 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
             promotedModules.add(item.moduleName.toLowerCase());
         }
 
+        const preservedWarning = item.folderMismatch
+            ? `Folder mismatch: file is in '${item.diskFolder || '(root)'}', but @Folder declares '${item.annotatedFolder || '(none)'}'.`
+            : undefined;
+
         return {
             ...item,
             status: 'will-create',
             checked: true,
-            warning: undefined,
+            warning: preservedWarning,
             detail: 'Will create',
             unsupportedDirectCreation: false,
             rightTitle: `File: ${item.moduleName ?? file} (will create)`,

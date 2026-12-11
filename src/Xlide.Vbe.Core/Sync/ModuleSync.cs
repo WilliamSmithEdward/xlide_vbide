@@ -1493,24 +1493,47 @@ public static class ModuleSync
         IReadOnlySet<string>? blockedModules = null)
     {
         var byModuleName = modules.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
+        var designFiles = folderFiles.Where(one => IsDesignFileName(one.FileName)).ToList();
+        var designByModule = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in designFiles)
+        {
+            var name = ModuleNameFromFileName(file.FileName);
+            if (!designByModule.TryGetValue(name, out var paths))
+            {
+                paths = [];
+                designByModule[name] = paths;
+            }
+            paths.Add(file.FileName);
+        }
+
+        var duplicateDesigns = designByModule
+            .Where(pair => pair.Value.Count > 1)
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        foreach (var (dupModule, paths) in duplicateDesigns.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            warnings?.Add($"Duplicate form design '{dupModule}' found in multiple locations: {string.Join(", ", paths)}. Resolve the conflict before importing.");
+        }
+
         var rows = new List<SyncItem>();
 
-        foreach (var file in folderFiles.Where(one => IsDesignFileName(one.FileName)))
+        foreach (var file in designFiles)
         {
             var moduleName = ModuleNameFromFileName(file.FileName);
             var existing = byModuleName.GetValueOrDefault(moduleName);
+            var isDuplicate = duplicateDesigns.TryGetValue(moduleName, out var duplicatePaths);
 
             // THE FORM MAY BE ARRIVING IN THE SAME IMPORT. A design row used to be skipped
             // outright when the project held no such form; now that a form can be created from
             // its own pair, the row that follows the create is a real row - the creates run
             // first, because the module rows come first in the plan.
-            var arriving = existing is null
+            var arriving = !isDuplicate
+                && existing is null
                 && (blockedModules is null || !blockedModules.Contains(moduleName))
                 && CreatableFormFor(moduleName, folderFiles);
-            var missing = existing is null && !arriving;
+            var missing = !isDuplicate && existing is null && !arriving;
             var status = file.ReadError is not null
                 ? SyncStatus.ReadError
-                : missing
+                : isDuplicate || missing
                     ? SyncStatus.SkippingImport
                     : existing is not null && SameText(file.Source, existing.Design ?? string.Empty)
                         ? SyncStatus.Unchanged
@@ -1544,25 +1567,27 @@ public static class ModuleSync
                 Checked = status == SyncStatus.WillUpdate && !arriving,
                 Detail = status == SyncStatus.WillUpdate ? "Apply the design" : DetailFor(status),
                 Warning = file.ReadError
-                    ?? (missing
-                        ? "This is a form's design. Add the form first and this will build its controls."
-                        : arriving
-                            ? "The form is being created from its own binary in this import, which already "
-                                + "carries every control. Tick this only to make the form match this file "
-                                + "exactly - a control the file does not name would be removed."
-                            : status == SyncStatus.WillUpdate
-                                ? "The controls this names are added, moved and set on the form itself. "
-                                    + "A control the file does not name is removed."
-                                : null),
+                    ?? (isDuplicate
+                        ? $"Duplicate form design '{moduleName}' exists in multiple paths ({string.Join(", ", duplicatePaths!)}). Remove the duplicate file before importing."
+                        : missing
+                            ? "This is a form's design. Add the form first and this will build its controls."
+                            : arriving
+                                ? "The form is being created from its own binary in this import, which already "
+                                    + "carries every control. Tick this only to make the form match this file "
+                                    + "exactly - a control the file does not name would be removed."
+                                : status == SyncStatus.WillUpdate
+                                    ? "The controls this names are added, moved and set on the form itself. "
+                                        + "A control the file does not name is removed."
+                                    : null),
                 ExistsInProject = existing is not null,
                 ExistsInFolder = true,
-                CannotBeCreated = missing,
+                CannotBeCreated = isDuplicate || missing,
                 IsDesign = true,
                 LeftTitle = file.FileName,
                 RightTitle = status switch
                 {
                     SyncStatus.WillUpdate => $"{moduleName}'s design (applied)",
-                    SyncStatus.SkippingImport => $"{moduleName} (no such form)",
+                    SyncStatus.SkippingImport => isDuplicate ? $"{moduleName} (duplicate conflict)" : $"{moduleName} (no such form)",
                     _ => moduleName,
                 },
                 Diff = designDiff,

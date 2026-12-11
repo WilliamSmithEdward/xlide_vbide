@@ -75,7 +75,7 @@ public static class EventHandlers
     private static bool IsModuleAnnotation(string line) => ModuleAnnotation.IsMatch(line);
 
     private static Regex Declaration(string name) => new(
-        $@"^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?Sub\s+{name}\s*\(",
+        $@"^\s*(?:(?:Public|Private|Friend)\s+(?:Static\s+)?|Static\s+(?:(?:Public|Private|Friend)\s+)?)?Sub\s+{name}\s*\(",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static string[] Lines(string source) => source.Replace("\r\n", "\n").Split('\n');

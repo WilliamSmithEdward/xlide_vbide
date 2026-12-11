@@ -613,6 +613,7 @@ internal sealed partial class AddInSession : IDisposable
         string? refusal = null;
         HashSet<string>? unwrittenBefore = null;
 
+        var handedOff = false;
         if (isApply)
         {
             if (Interlocked.CompareExchange(ref _syncApplyInFlight, 1, 0) != 0)
@@ -623,73 +624,82 @@ internal sealed partial class AddInSession : IDisposable
                 _editorSurface?.ShowSyncResult(requestId, busyJson);
                 return;
             }
-
-            unwrittenBefore = CaptureUnwrittenAndFlushForSync();
-        }
-        else if (isPlan)
-        {
-            _editorSurface?.FlushEdits();
         }
 
-        var offloadPlan = (isPlan || isApply) && TryGatherSyncInputs(arguments, out inputs, out refusal);
-
-        if (offloadPlan)
+        try
         {
-            var surface = _editorSurface;
-            var argsCopy = new Dictionary<string, string>(arguments, StringComparer.OrdinalIgnoreCase);
-            _ = Task.Run(() =>
+            if (isApply)
             {
-                try
+                unwrittenBefore = CaptureUnwrittenAndFlushForSync();
+            }
+            else if (isPlan)
+            {
+                _editorSurface?.FlushEdits();
+            }
+
+            var offloadPlan = (isPlan || isApply) && TryGatherSyncInputs(arguments, out inputs, out refusal);
+
+            if (offloadPlan)
+            {
+                var surface = _editorSurface;
+                var argsCopy = new Dictionary<string, string>(arguments, StringComparer.OrdinalIgnoreCase);
+                handedOff = true;
+                _ = Task.Run(() =>
                 {
-                    var (plan, planner) = BuildPlan(inputs!);
-                    if (isApply)
+                    try
                     {
-                        var queued = surface?.RunOnHostThread(() =>
+                        var (plan, planner) = BuildPlan(inputs!);
+                        if (isApply)
                         {
-                            try
+                            var queued = surface?.RunOnHostThread(() =>
                             {
-                                var appliedJson = ApplySyncWithPlan(argsCopy, body, inputs!, plan, unwrittenBefore!);
-                                surface.ShowSyncResult(requestId, appliedJson);
-                            }
-                            finally
+                                try
+                                {
+                                    var appliedJson = ApplySyncWithPlan(argsCopy, body, inputs!, plan, unwrittenBefore!);
+                                    surface.ShowSyncResult(requestId, appliedJson);
+                                }
+                                finally
+                                {
+                                    Volatile.Write(ref _syncApplyInFlight, 0);
+                                }
+                            }) == true;
+                            if (!queued)
                             {
                                 Volatile.Write(ref _syncApplyInFlight, 0);
                             }
-                        }) == true;
-                        if (!queued)
+
+                            return;
+                        }
+
+                        var answer = System.Text.Json.JsonSerializer.Serialize(
+                            SyncPlanReplyFor(plan, planner),
+                            SyncJsonContext.Default.SyncPlanReply);
+                        surface?.RunOnHostThread(() => surface.ShowSyncResult(requestId, answer));
+                    }
+                    catch (Exception ex)
+                    {
+                        if (isApply)
                         {
                             Volatile.Write(ref _syncApplyInFlight, 0);
                         }
 
-                        return;
+                        Log.Error("sync: the plan could not be worked out", ex);
+                        var answer = System.Text.Json.JsonSerializer.Serialize(
+                            new SyncErrorReply(ex.Message.Trim()),
+                            SyncJsonContext.Default.SyncErrorReply);
+                        surface?.RunOnHostThread(() => surface.ShowSyncResult(requestId, answer));
                     }
+                });
 
-                    var answer = System.Text.Json.JsonSerializer.Serialize(
-                        SyncPlanReplyFor(plan, planner),
-                        SyncJsonContext.Default.SyncPlanReply);
-                    surface?.RunOnHostThread(() => surface.ShowSyncResult(requestId, answer));
-                }
-                catch (Exception ex)
-                {
-                    if (isApply)
-                    {
-                        Volatile.Write(ref _syncApplyInFlight, 0);
-                    }
-
-                    Log.Error("sync: the plan could not be worked out", ex);
-                    var answer = System.Text.Json.JsonSerializer.Serialize(
-                        new SyncErrorReply(ex.Message.Trim()),
-                        SyncJsonContext.Default.SyncErrorReply);
-                    surface?.RunOnHostThread(() => surface.ShowSyncResult(requestId, answer));
-                }
-            });
-
-            return;
+                return;
+            }
         }
-
-        if (isApply)
+        finally
         {
-            Volatile.Write(ref _syncApplyInFlight, 0);
+            if (isApply && !handedOff)
+            {
+                Volatile.Write(ref _syncApplyInFlight, 0);
+            }
         }
 
         if (refusal is null && action == "browse")
@@ -6042,149 +6052,157 @@ internal sealed partial class AddInSession : IDisposable
         {
             using var component = FindPropertiesComponent(formName, out _);
             using var designer = component?.GetObject("Designer");
-            using var control = designer is null
-                ? null
-                : FormDesignService.FindControlNamed(designer, controlName, 0);
-            if (component is null || control is null)
+            try
             {
-                // The control is gone (removed, or renamed via markup). Fall back to the form
-                // rather than showing rows of nothing.
-                _propertiesControl = null;
-                PublishProperties();
-                return;
-            }
-
-            var kind = FormDesignService.FriendlyTypeOf(control);
-            var entries = new List<SurfacePropertyEntry>
-            {
-                new("(Name)", controlName, true, false),
-            };
-
-            var described = _propertyTypes.Describe(control);
-            var candidateNames = new List<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var name in _propertyTypes.NamesOf(control))
-            {
-                if (seen.Add(name))
+                using var control = designer is null
+                    ? null
+                    : FormDesignService.FindControlNamed(designer, controlName, 0);
+                if (component is null || control is null)
                 {
-                    candidateNames.Add(name);
-                }
-            }
-
-            foreach (var extender in ControlExtenderProperties)
-            {
-                if (seen.Add(extender) && control.GetDispId(extender) != DispId.Unknown)
-                {
-                    candidateNames.Add(extender);
-                }
-            }
-
-            foreach (var name in candidateNames)
-            {
-                if (name.StartsWith('_') || NotDesignControlProperties.Contains(name))
-                {
-                    continue;
+                    // The control is gone (removed, or renamed via markup). Fall back to the form
+                    // rather than showing rows of nothing.
+                    _propertiesControl = null;
+                    PublishProperties();
+                    return;
                 }
 
-                described.TryGetValue(name, out var meaning);
-                if (meaning is { Hidden: true })
+                var kind = FormDesignService.FriendlyTypeOf(control);
+                var entries = new List<SurfacePropertyEntry>
                 {
-                    continue;
+                    new("(Name)", controlName, true, false),
+                };
+
+                var described = _propertyTypes.Describe(control);
+                var candidateNames = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var name in _propertyTypes.NamesOf(control))
+                {
+                    if (seen.Add(name))
+                    {
+                        candidateNames.Add(name);
+                    }
                 }
 
-                if (string.Equals(name, "Font", StringComparison.OrdinalIgnoreCase))
+                foreach (var extender in ControlExtenderProperties)
                 {
+                    if (seen.Add(extender) && control.GetDispId(extender) != DispId.Unknown)
+                    {
+                        candidateNames.Add(extender);
+                    }
+                }
+
+                foreach (var name in candidateNames)
+                {
+                    if (name.StartsWith('_') || NotDesignControlProperties.Contains(name))
+                    {
+                        continue;
+                    }
+
+                    described.TryGetValue(name, out var meaning);
+                    if (meaning is { Hidden: true })
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(name, "Font", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            using var font = control.GetDispId("Font") != DispId.Unknown ? control.GetObject("Font") : null;
+                            entries.AddRange(FontRows(font));
+                        }
+                        catch
+                        {
+                            // A control without a readable font shows none.
+                        }
+
+                        continue;
+                    }
+
+                    if (FormDesignService.IsPictureSlot(name))
+                    {
+                        if (control.GetDispId(name) != DispId.Unknown)
+                        {
+                            entries.Add(PictureRow(control, name));
+                        }
+
+                        continue;
+                    }
+
+                    if (meaning is { Settable: false })
+                    {
+                        continue;
+                    }
+
+                    VarEnum variantKind;
+                    string display;
                     try
                     {
-                        using var font = control.GetDispId("Font") != DispId.Unknown ? control.GetObject("Font") : null;
-                        entries.AddRange(FontRows(font));
+                        (variantKind, display) = control.ReadProperty(name);
                     }
                     catch
                     {
-                        // A control without a readable font shows none.
+                        // Some properties (for example, runtime-only or unsupported on this control
+                        // class) decline to read at design time. Skip them rather than failing the
+                        // whole panel.
+                        continue;
                     }
 
-                    continue;
-                }
-
-                if (FormDesignService.IsPictureSlot(name))
-                {
-                    if (control.GetDispId(name) != DispId.Unknown)
+                    var takesAValue = variantKind is VarEnum.VT_BSTR or VarEnum.VT_BOOL
+                        or VarEnum.VT_I2 or VarEnum.VT_I4 or VarEnum.VT_INT
+                        or VarEnum.VT_UI2 or VarEnum.VT_UI4
+                        or VarEnum.VT_R4 or VarEnum.VT_R8
+                        or VarEnum.VT_EMPTY or VarEnum.VT_NULL;
+                    if (!takesAValue)
                     {
-                        entries.Add(PictureRow(control, name));
+                        continue;
                     }
 
-                    continue;
+                    var shape = meaning is null || (meaning.Members is null && !meaning.Colour)
+                        ? null
+                        : new PropertyTypes.Shape(meaning.Members, meaning.Colour);
+
+                    if (shape is not null)
+                    {
+                        var spelled = PropertyTypes.Spell(shape, display);
+                        var options = shape.Members is { Count: > 0 } members
+                            ? members.Select(member => member.Name).ToArray()
+                            : null;
+                        var swatch = shape.Colour
+                            && int.TryParse(display, System.Globalization.NumberStyles.Integer,
+                                System.Globalization.CultureInfo.InvariantCulture, out var ole)
+                            ? FormDesignService.OleColorToCss(ole)
+                            : null;
+                        entries.Add(new SurfacePropertyEntry(name, spelled, true, false, options, swatch));
+                    }
+                    else if (variantKind == VarEnum.VT_BOOL)
+                    {
+                        entries.Add(new SurfacePropertyEntry(name, display, true, true));
+                    }
+                    else if (variantKind is VarEnum.VT_R4 or VarEnum.VT_R8
+                        && double.TryParse(display, System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out var number))
+                    {
+                        entries.Add(new SurfacePropertyEntry(name, FormDesignService.FormatNumber(number), true, false));
+                    }
+                    else
+                    {
+                        entries.Add(new SurfacePropertyEntry(name, display, true, false));
+                    }
                 }
 
-                if (meaning is { Settable: false })
+                entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+                surface.ShowProperties(controlName, kind, [.. entries]);
+                Log.Info($"properties: {formName}.{controlName} ({kind}), showing {entries.Count} control row(s)");
+            }
+            finally
+            {
+                if (component is not null && designer is not null)
                 {
-                    continue;
-                }
-
-                VarEnum variantKind;
-                string display;
-                try
-                {
-                    (variantKind, display) = control.ReadProperty(name);
-                }
-                catch
-                {
-                    // Some properties (for example, runtime-only or unsupported on this control
-                    // class) decline to read at design time. Skip them rather than failing the
-                    // whole panel.
-                    continue;
-                }
-
-                var takesAValue = variantKind is VarEnum.VT_BSTR or VarEnum.VT_BOOL
-                    or VarEnum.VT_I2 or VarEnum.VT_I4 or VarEnum.VT_INT
-                    or VarEnum.VT_UI2 or VarEnum.VT_UI4
-                    or VarEnum.VT_R4 or VarEnum.VT_R8
-                    or VarEnum.VT_EMPTY or VarEnum.VT_NULL;
-                if (!takesAValue)
-                {
-                    continue;
-                }
-
-                var shape = meaning is null || (meaning.Members is null && !meaning.Colour)
-                    ? null
-                    : new PropertyTypes.Shape(meaning.Members, meaning.Colour);
-
-                if (shape is not null)
-                {
-                    var spelled = PropertyTypes.Spell(shape, display);
-                    var options = shape.Members is { Count: > 0 } members
-                        ? members.Select(member => member.Name).ToArray()
-                        : null;
-                    var swatch = shape.Colour
-                        && int.TryParse(display, System.Globalization.NumberStyles.Integer,
-                            System.Globalization.CultureInfo.InvariantCulture, out var ole)
-                        ? FormDesignService.OleColorToCss(ole)
-                        : null;
-                    entries.Add(new SurfacePropertyEntry(name, spelled, true, false, options, swatch));
-                }
-                else if (variantKind == VarEnum.VT_BOOL)
-                {
-                    entries.Add(new SurfacePropertyEntry(name, display, true, true));
-                }
-                else if (variantKind is VarEnum.VT_R4 or VarEnum.VT_R8
-                    && double.TryParse(display, System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out var number))
-                {
-                    entries.Add(new SurfacePropertyEntry(name, FormDesignService.FormatNumber(number), true, false));
-                }
-                else
-                {
-                    entries.Add(new SurfacePropertyEntry(name, display, true, false));
+                    FormDesignService.KeepDesignerDown(component);
                 }
             }
-
-            FormDesignService.KeepDesignerDown(component);
-
-            entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            surface.ShowProperties(controlName, kind, [.. entries]);
-            Log.Info($"properties: {formName}.{controlName} ({kind}), showing {entries.Count} control row(s)");
         }
         catch (Exception ex)
         {
@@ -8268,15 +8286,21 @@ internal sealed partial class AddInSession : IDisposable
                     return;
                 }
 
-                if (!FormDesignService.ZOrderControl(designer, controlName, toFront))
+                try
                 {
-                    surface.Notify($"no control named {controlName} on {moduleName}");
-                    return;
-                }
+                    if (!FormDesignService.ZOrderControl(designer, controlName, toFront))
+                    {
+                        surface.Notify($"no control named {controlName} on {moduleName}");
+                        return;
+                    }
 
-                FormDesignService.KeepDesignerDown(component);
-                surface.Notify($"{controlName} moved to the {(toFront ? "front" : "back")}.");
-                Log.Info($"designer: {controlName} to the {(toFront ? "front" : "back")} on {moduleName}");
+                    surface.Notify($"{controlName} moved to the {(toFront ? "front" : "back")}.");
+                    Log.Info($"designer: {controlName} to the {(toFront ? "front" : "back")} on {moduleName}");
+                }
+                finally
+                {
+                    FormDesignService.KeepDesignerDown(component);
+                }
             }
             catch (Exception why)
             {
@@ -8312,9 +8336,17 @@ internal sealed partial class AddInSession : IDisposable
                     return;
                 }
 
-                var shown = FormDesignService.SetControlProperty(
-                    component, designer, controlName, property, value, null);
-                FormDesignService.KeepDesignerDown(component);
+                string shown;
+                try
+                {
+                    shown = FormDesignService.SetControlProperty(
+                        component, designer, controlName, property, value, null);
+                }
+                finally
+                {
+                    FormDesignService.KeepDesignerDown(component);
+                }
+
                 Log.Info($"designer: {controlName}.{property} is {shown} on {moduleName}");
                 RefreshDesignerTabFor(moduleName, projectId);
             }
@@ -8355,18 +8387,27 @@ internal sealed partial class AddInSession : IDisposable
                 if (controlName is { Length: > 0 })
                 {
                     using var designer = component.GetObject("Designer");
-                    using var control = designer is null
-                        ? null
-                        : FormDesignService.FindControlNamed(designer, controlName, 0);
-                    if (control is null)
+                    try
                     {
-                        surface.Notify($"no control named {controlName} on {moduleName}");
-                        return;
-                    }
+                        using var control = designer is null
+                            ? null
+                            : FormDesignService.FindControlNamed(designer, controlName, 0);
+                        if (control is null)
+                        {
+                            surface.Notify($"no control named {controlName} on {moduleName}");
+                            return;
+                        }
 
-                    owner = controlName;
-                    defaultEvent = FormDesignService.DefaultEventFor(FormDesignService.FriendlyTypeOf(control));
-                    FormDesignService.KeepDesignerDown(component);
+                        owner = controlName;
+                        defaultEvent = FormDesignService.DefaultEventFor(FormDesignService.FriendlyTypeOf(control));
+                    }
+                    finally
+                    {
+                        if (designer is not null)
+                        {
+                            FormDesignService.KeepDesignerDown(component);
+                        }
+                    }
                 }
 
                 var source = ProjectReader.ReadSource(component) ?? string.Empty;
@@ -10170,12 +10211,7 @@ internal sealed partial class AddInSession : IDisposable
                 // What each module holds now, so this can be put back. Read before the first
                 // write, and read from the MODULES rather than reused from the engine's input,
                 // because the editor rewrites what it is handed.
-                _undoableRename = new RenameUndo(
-                    oldName ?? string.Empty,
-                    newName,
-                    null,
-                    targetProjectId,
-                    CaptureBefore(modules.Select(entry => entry.Module), targetProjectId));
+                var before = CaptureBefore(modules.Select(entry => entry.Module), targetProjectId);
 
                 var written = new List<string>(modules.Length);
                 string? stopped = null;
@@ -10207,6 +10243,16 @@ internal sealed partial class AddInSession : IDisposable
                         Log.Error($"rename: writing {entry.Module} failed", ex);
                         break;
                     }
+                }
+
+                if (written.Count > 0)
+                {
+                    _undoableRename = new RenameUndo(
+                        oldName ?? string.Empty,
+                        newName,
+                        null,
+                        targetProjectId,
+                        before);
                 }
 
                 Log.Info($"rename: {oldName} -> {newName}, {replaced} use(s) in {written.Count} module(s)");
@@ -10343,12 +10389,15 @@ internal sealed partial class AddInSession : IDisposable
                     }
                 }
 
-                _undoableRename = new RenameUndo(
-                    made.Parameter ?? string.Empty,
-                    made.Procedure ?? module,
-                    null,
-                    targetProjectId,
-                    before);
+                if (written.Count > 0)
+                {
+                    _undoableRename = new RenameUndo(
+                        made.Parameter ?? string.Empty,
+                        made.Procedure ?? module,
+                        null,
+                        targetProjectId,
+                        before);
+                }
 
                 Log.Info($"parameter: {made.Parameter} As {made.Type} on {made.Procedure}, "
                     + $"{made.CallSites ?? 0} call site(s)");
@@ -10445,12 +10494,15 @@ internal sealed partial class AddInSession : IDisposable
                     }
                 }
 
-                _undoableRename = new RenameUndo(
-                    made.From ?? module,
-                    made.To ?? targetModule,
-                    null,
-                    targetProjectId,
-                    before);
+                if (written.Count > 0)
+                {
+                    _undoableRename = new RenameUndo(
+                        made.From ?? module,
+                        made.To ?? targetModule,
+                        null,
+                        targetProjectId,
+                        before);
+                }
 
                 Log.Info($"move: {made.Moved} from {made.From} to {made.To}, "
                     + $"{written.Count} module(s), {made.Requalified ?? 0} call site(s) repointed");
@@ -11171,8 +11223,15 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var found = FindComponent(undo.NewName, undo.ProjectId, out _);
-                found?.SetString("Name", component);
-                AdoptRename(undo.NewName, component, undo.ProjectId);
+                if (found is null)
+                {
+                    stopped = $"'{undo.NewName}' could not be found, so it could not be renamed back to '{component}'.";
+                }
+                else
+                {
+                    found.SetString("Name", component);
+                    AdoptRename(undo.NewName, component, undo.ProjectId);
+                }
             }
             catch (Exception ex)
             {

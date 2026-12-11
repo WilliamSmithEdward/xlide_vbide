@@ -852,9 +852,10 @@ class TypingAutomation {
       if (previous.position.lineNumber !== event.position.lineNumber) {
         // A typed closer over the one Smart Enter wrote replaces that line outright, already in
         // the inserted one's spelling, so there is nothing left of it to recase.
-        if (!this.absorbDuplicateCloser(model, previous.position.lineNumber)) {
-          void this.recaseLine(model, previous.position.lineNumber, true);
+        if (this.absorbDuplicateCloser(model, previous.position.lineNumber)) {
+          return;
         }
+        void this.recaseLine(model, previous.position.lineNumber, true);
       } else if (
         event.reason === monaco.editor.CursorChangeReason.Explicit
         && !previous.position.equals(event.position)

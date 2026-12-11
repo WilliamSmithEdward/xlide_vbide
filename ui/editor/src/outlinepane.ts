@@ -376,7 +376,7 @@ export class OutlinePane {
       this.syncActiveRowClass();
     }
 
-    if (nextActiveKey && !this.list.matches(":hover")) {
+    if ((expansionChanged || activeChanged) && nextActiveKey && !this.list.matches(":hover")) {
       this.scrollActiveIntoView(match?.topKey ?? nextActiveKey, nextActiveKey);
     }
   }

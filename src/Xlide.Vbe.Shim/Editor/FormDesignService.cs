@@ -85,8 +85,9 @@ internal static partial class FormDesignService
         // without one prints identity alone and would pay for an answer it cannot use.
         var saved = defaults is null ? null : Core.Forms.SavedDesign.For(WorkbookOf(component));
 
+        var baseline = FormBaselineOf(component, designer);
         Walk(designer, null, string.Empty, rows, seen, 0,
-            new WalkContext(defaults, FormBaselineOf(component, designer), saved, module));
+            new WalkContext(defaults, baseline, saved, module));
         var controls = rows.Select(row => row.Spec).ToList();
 
         // The form's own properties, from the component's Properties collection FIRST - the
@@ -96,15 +97,15 @@ internal static partial class FormDesignService
         // rule is that an unspoken property is one an apply can never erase - so a document
         // without the line leaves a custom colour standing, and printing defaults on every
         // form would bury the real choices.
+        var formBack = baseline.BackColor;
+        var formFore = baseline.ForeColor;
         var properties = new List<PropertySpec>();
-        if ((PropertyInt(component, "BackColor") ?? TryInt(designer, "BackColor")) is { } backColor
-            && backColor != DefaultFormBackColor)
+        if (formBack is { } backColor && backColor != DefaultFormBackColor)
         {
             properties.Add(new PropertySpec("BackColor", backColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
         }
 
-        if ((PropertyInt(component, "ForeColor") ?? TryInt(designer, "ForeColor")) is { } foreColor
-            && foreColor != DefaultFormForeColor)
+        if (formFore is { } foreColor && foreColor != DefaultFormForeColor)
         {
             properties.Add(new PropertySpec("ForeColor", foreColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
         }
@@ -119,8 +120,8 @@ internal static partial class FormDesignService
 
         KeepDesignerDown(component);
         lastWalkRows = rows;
-        lastWalkFormBack = PropertyInt(component, "BackColor") ?? TryInt(designer, "BackColor");
-        lastWalkFormFore = PropertyInt(component, "ForeColor") ?? TryInt(designer, "ForeColor");
+        lastWalkFormBack = formBack;
+        lastWalkFormFore = formFore;
         lastWalkFormInsideWidth = TryNumber(designer, "InsideWidth");
         lastWalkFormInsideHeight = TryNumber(designer, "InsideHeight");
         lastWalkFormPicture = PictureFaceOf(designer);

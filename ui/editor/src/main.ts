@@ -2131,8 +2131,9 @@ function boot(): void {
       if (isImmediateModel(model)) {
         // Quick info on the entry line, from the scope the line will run in (#97). The span is
         // the host's, mapped back into the line.
+        const version = model.getVersionId();
         const hover = await bridge.requestImmediateHover(model.getValue(), model.getOffsetAt(position));
-        if (!hover || model.isDisposed() || token.isCancellationRequested) {
+        if (!hover || model.isDisposed() || token.isCancellationRequested || model.getVersionId() !== version) {
           return null;
         }
         const start = model.getPositionAt(hover.start);
@@ -2171,14 +2172,15 @@ function boot(): void {
       }
 
       const offset = model.getOffsetAt(position);
-      const cacheKey = `${model.uri.toString()}@${model.getVersionId()}#${hoverAnalysisEpoch}`;
+      const version = model.getVersionId();
+      const cacheKey = `${model.uri.toString()}@${version}#${hoverAnalysisEpoch}`;
       const cached = lookupHoverCache(cacheKey, offset);
       let hover: HostHoverPayload | null;
       if (cached !== undefined) {
         hover = cached;
       } else {
         hover = await bridge.requestHover(offset);
-        if (model.isDisposed() || token.isCancellationRequested) {
+        if (model.isDisposed() || token.isCancellationRequested || model.getVersionId() !== version) {
           return null;
         }
         // Only cache non-null answers that match the current model version and analysis epoch
