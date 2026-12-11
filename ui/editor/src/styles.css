@@ -1052,6 +1052,10 @@ span.prop-value.readonly {
   border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
 }
 
+#explorer-views[hidden] {
+  display: none;
+}
+
 .explorer-view-tabs {
   display: flex;
   flex-shrink: 0;
@@ -2842,6 +2846,10 @@ body.live-resize .minimap {
   justify-content: space-between;
   gap: 16px;
   padding: 10px 14px;
+}
+
+.settings-row[hidden] {
+  display: none;
 }
 
 .settings-row + .settings-row {
@@ -5426,11 +5434,16 @@ body.objbrowser-page #objbrowser-card {
   cursor: pointer;
 }
 
+.search-row[hidden] {
+  display: none;
+}
+
 .search-row:hover {
   background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
 }
 
 .search-line {
+  flex: 0 0 auto;
   min-width: 34px;
   opacity: 0.55;
   text-align: right;
@@ -5438,6 +5451,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .search-preview {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -9284,11 +9299,13 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .search-collapse-all {
+  flex: 0 0 auto;
   margin-left: auto;
   border: 0;
   background: transparent;
   color: var(--vscode-textLink-foreground, #3794ff);
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
 }
 

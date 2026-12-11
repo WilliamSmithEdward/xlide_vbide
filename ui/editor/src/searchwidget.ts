@@ -243,7 +243,7 @@ export class SearchWidget {
     // Ids are monotonic, so "not older than what we asked for last" is the acceptance test.
     // Equality was a race: a transport that answers synchronously - the demo does - delivered
     // the result before the id assignment landed, and the panel ignored its own answer.
-    if (id < this.pendingSearchId || this.scope() === "module" || this.scope() !== this.askedScope) {
+    if (!this.isOpen || id < this.pendingSearchId || this.scope() === "module" || this.scope() !== this.askedScope) {
       return;
     }
 
@@ -898,14 +898,10 @@ export class SearchWidget {
       return;
     }
 
-    if (options?.scope && this.scopeSelect.value !== options.scope) {
-      // Set AND announced. `change` does not fire for a value assigned in script, and everything
-      // that reacts to a scope change hangs off that event: clearing the previous scope's
-      // decorations, emptying its match table, re-running the search under the new one. Assigning
-      // alone left the select reading "project" over a live module-scope result - the same
-      // mistake the toggle buttons below are pressed rather than set to avoid, one control over.
+    const wasOpen = this.isOpen;
+    const scopeSwitched = Boolean(options?.scope && this.scopeSelect.value !== options.scope);
+    if (options?.scope && scopeSwitched) {
       this.scopeSelect.value = options.scope;
-      this.scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
     // A selected run of text is what the developer wants found; multi-line selections
@@ -927,7 +923,11 @@ export class SearchWidget {
     for (const key of this.openKeys.values()) {
       key.set(true);
     }
-    this.scopeChanged();
+    if (!wasOpen || scopeSwitched) {
+      this.scopeChanged();
+    } else if (this.scope() === "module") {
+      this.findInModule(false);
+    }
     const focused = options?.withReplace ? this.replaceInput : this.findInput;
     focused.focus();
     focused.select();
@@ -958,6 +958,7 @@ export class SearchWidget {
 
   close(): void {
     this.cancelPendingModuleWork();
+    this.askedScope = null;
     this.root.hidden = true;
     this.isOpen = false;
     for (const key of this.openKeys.values()) {
@@ -1016,6 +1017,7 @@ export class SearchWidget {
     // A pattern that does not parse is answered here. Nothing is asked of the host, so a
     // Replace All with a broken pattern cannot reach a module.
     if (regex && !isValidPattern(query)) {
+      this.askedScope = null;
       this.scopedResult = { matches: 0, truncated: false, replaced: 0, invalid: true };
       this.results.replaceChildren(this.note(SearchWidget.INVALID_PATTERN));
       return;

@@ -171,11 +171,16 @@ internal sealed class GitClient
             ?? throw new InvalidOperationException($"{ProductIdentity.GitFileName} did not start");
 
         // Drain stdout and stderr BEFORE writing stdin so a child that fills either output pipe
-        // while reading stdin cannot deadlock against WriteAsync. Bound drain after exit/kill so
-        // an inherited pipe handle in a detached child cannot hang the call indefinitely.
+        // while reading stdin cannot deadlock against WriteAsync. Bound drain after exit/kill with
+        // Task.WhenAny because Windows anonymous pipes created by Process.Start are synchronous
+        // (non-overlapped), so ReadAsync/CopyToAsync ignore CancellationToken once blocked.
         using var drainCts = new CancellationTokenSource();
-        var stdoutTask = ReadAllAsync(process.StandardOutput.BaseStream, drainCts.Token);
-        var stderrTask = ReadTextAsync(process.StandardError, drainCts.Token);
+        var stdoutGate = new object();
+        var stdoutBuffer = new MemoryStream();
+        var stderrGate = new object();
+        var stderrBuffer = new StringBuilder();
+        var stdoutTask = ReadAllAsync(process.StandardOutput.BaseStream, stdoutBuffer, stdoutGate, drainCts.Token);
+        var stderrTask = ReadTextAsync(process.StandardError, stderrBuffer, stderrGate, drainCts.Token);
 
         var timedOut = false;
         using (var timeout = new CancellationTokenSource(deadline))
@@ -223,8 +228,27 @@ internal sealed class GitClient
         }
 
         drainCts.CancelAfter(TimeSpan.FromSeconds(2));
-        var stdoutBytes = await stdoutTask.ConfigureAwait(false);
-        var stderr = await stderrTask.ConfigureAwait(false);
+        var bothDrained = Task.WhenAll(stdoutTask, stderrTask);
+        try
+        {
+            await bothDrained.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // A detached child inherited the synchronous pipe handle; keep what arrived so far.
+        }
+        byte[] stdoutBytes;
+        lock (stdoutGate)
+        {
+            stdoutBytes = stdoutBuffer.ToArray();
+        }
+
+        string stderr;
+        lock (stderrGate)
+        {
+            stderr = stderrBuffer.ToString();
+        }
+
         var elapsed = (long)Stopwatch.GetElapsedTime(began).TotalMilliseconds;
         var exitCode = timedOut || !process.HasExited ? -1 : process.ExitCode;
 
@@ -244,24 +268,33 @@ internal sealed class GitClient
         return new GitResult(exitCode, stdout, stderr, stdoutBytes, elapsed, timedOut);
     }
 
-    private static async Task<byte[]> ReadAllAsync(Stream stream, CancellationToken cancellationToken)
+    private static async Task ReadAllAsync(Stream stream, MemoryStream target, object gate, CancellationToken cancellationToken)
     {
-        using var held = new MemoryStream();
+        var buffer = new byte[8192];
         try
         {
-            await stream.CopyToAsync(held, cancellationToken).ConfigureAwait(false);
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                lock (gate)
+                {
+                    target.Write(buffer, 0, read);
+                }
+            }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException)
         {
             // Keep bytes already received if a detached child held the pipe open past grace.
         }
-
-        return held.ToArray();
     }
 
-    private static async Task<string> ReadTextAsync(StreamReader reader, CancellationToken cancellationToken)
+    private static async Task ReadTextAsync(StreamReader reader, StringBuilder target, object gate, CancellationToken cancellationToken)
     {
-        var sb = new StringBuilder();
         var buffer = new char[4096];
         try
         {
@@ -273,15 +306,16 @@ internal sealed class GitClient
                     break;
                 }
 
-                sb.Append(buffer, 0, read);
+                lock (gate)
+                {
+                    target.Append(buffer, 0, read);
+                }
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException)
         {
             // Keep stderr already received if a detached child held the pipe open past grace.
         }
-
-        return sb.ToString();
     }
 
     /// <summary>The arguments as a shell would read them, for the log.</summary>
