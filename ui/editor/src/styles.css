@@ -16,6 +16,11 @@ body {
   background: var(--vscode-editor-background, #1e1e1e);
 }
 
+/* Guarantee the HTML hidden attribute always wins over author display: flex/grid/block rules. */
+[hidden] {
+  display: none !important;
+}
+
 /* THE LIGHT SURFACE (#114). Every colour below is read through a theme variable whose fallback is
    the dark value, so dark needs nothing defined and light is these definitions alone, under the
    root's data-theme="light" - which theme.ts sets from the Theme setting, and under "system" from
@@ -101,6 +106,8 @@ body {
     /* Named, because unnamed it fell back to the dark surface's green: 1.9:1 on this ground.
        The added green, since the word beside it says which of the two happened. */
     --vscode-gitDecoration-renamedResourceForeground: #1f6b26;
+    --vscode-gitDecoration-conflictingResourceForeground: #b3121a;
+    --vscode-editorGhostText-foreground: #6b6b75;
     --vscode-charts-blue: #005fb8;
     --vscode-charts-green: #1f6b26;
     --vscode-charts-purple: #6b2fa0;
@@ -3120,6 +3127,7 @@ body.live-resize .minimap {
 /* The chrome every modal card shares; width and padding stay with each dialog's own id rule,
    because a confirm, a settings sheet and a 960px sync planner are not one size. */
 .modal-card {
+  box-sizing: border-box;
   max-width: calc(100vw - 40px);
 
   /* AND A CEILING: whatever the backdrop leaves it. A card taller than that ran off the bottom
@@ -3187,7 +3195,7 @@ body.live-resize .minimap {
 }
 
 #close-confirm-card {
-  max-width: 460px;
+  max-width: min(460px, calc(100vw - 40px));
   padding: 16px;
 }
 
@@ -4031,6 +4039,10 @@ body.live-resize .minimap {
 #bookmarks-summary {
   font-size: 12px;
   opacity: 0.7;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #bookmarks-list {
@@ -4145,9 +4157,7 @@ body.live-resize .minimap {
    The first cut fell back LIGHT while the text stayed theme-light, which in the dark theme
    was pale grey words on a white box (the owner's screenshot, 2026-08-31). */
 .tag-select-popup {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
   z-index: 70;
   min-width: 180px;
   max-height: 260px;
@@ -7074,6 +7084,11 @@ body.objbrowser-page #objbrowser-card {
   margin-left: auto;
   opacity: 0.7;
   font-size: 11px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #changes-body {
@@ -7122,6 +7137,8 @@ body.objbrowser-page #objbrowser-card {
   padding: 0 5px;
   border-radius: 3px;
   border: 1px solid transparent;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .changes-by-agent {
@@ -7197,6 +7214,8 @@ body.objbrowser-page #objbrowser-card {
   gap: 6px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .changes-added {
@@ -8399,6 +8418,11 @@ body.objbrowser-page #objbrowser-card {
   margin-left: auto;
   opacity: 0.7;
   font-size: 11px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #scm-body {
@@ -8710,6 +8734,7 @@ body.objbrowser-page #objbrowser-card {
   font-size: 11px;
   cursor: pointer;
   opacity: 0.8;
+  white-space: nowrap;
 }
 
 .scm-undo:hover:not(:disabled) {
@@ -8726,6 +8751,8 @@ body.objbrowser-page #objbrowser-card {
   font-family: var(--vscode-editor-font-family, Consolas, monospace);
   font-size: 11px;
   opacity: 0.6;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .scm-subject {
@@ -8739,6 +8766,7 @@ body.objbrowser-page #objbrowser-card {
 .scm-author {
   font-size: 11px;
   opacity: 0.6;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 

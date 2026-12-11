@@ -1415,7 +1415,7 @@ internal sealed partial class AddInSession
     /// kind says which extension to ask for; a module no longer live is looked for under all
     /// three.
     /// </summary>
-    private static (string File, string Text)? FileAtRef(ScmGather g, ScmRepo repo, string module, string reference)
+    private static (string File, string RepoPath, string Text)? FileAtRef(ScmGather g, ScmRepo repo, string module, string reference)
     {
         var candidates = g.LiveKind is not null
             ? [ModuleSync.FileNameFor(module, g.LiveKind)]
@@ -1423,10 +1423,11 @@ internal sealed partial class AddInSession
 
         foreach (var file in candidates)
         {
-            var shown = Git(repo.Git, repo.Root, GitDeadline, "show", $"{reference}:{RepoPath(repo.Rel, file)}");
+            var repoPath = RepoPath(repo.Rel, file);
+            var shown = Git(repo.Git, repo.Root, GitDeadline, "show", $"{reference}:{repoPath}");
             if (shown.Ok)
             {
-                return (file, shown.StdOut);
+                return (file, repoPath, shown.StdOut);
             }
         }
 
@@ -1452,7 +1453,7 @@ internal sealed partial class AddInSession
                 var shown = Git(repo.Git, repo.Root, GitDeadline, "show", $"{reference}:{path}");
                 if (shown.Ok)
                 {
-                    return (leaf, shown.StdOut);
+                    return (leaf, path, shown.StdOut);
                 }
             }
         }
@@ -1533,7 +1534,7 @@ internal sealed partial class AddInSession
                 ScmJsonContext.Default.ScmBlameReply);
         }
 
-        var blamed = Git(repo.Git, repo.Root, GitDeadline, "blame", "--porcelain", "HEAD", "--", RepoPath(repo.Rel, at.Value.File));
+        var blamed = Git(repo.Git, repo.Root, GitDeadline, "blame", "--porcelain", "HEAD", "--", at.Value.RepoPath);
         if (!blamed.Ok)
         {
             return ScmError($"blame failed: {blamed.Words}");

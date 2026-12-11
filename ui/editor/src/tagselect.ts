@@ -193,6 +193,24 @@ export class TagSelect {
     this.popup.hidden = !open;
     this.button.setAttribute("aria-expanded", String(open));
     if (open) {
+      const rect = this.button.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom - 8;
+      const above = rect.top - 8;
+      const desired = Math.min(260, Math.max(this.popup.scrollHeight + 10, 80));
+      let top: number;
+      let maxHeight: number;
+      if (below >= desired || below >= above) {
+        top = rect.bottom + 4;
+        maxHeight = Math.max(80, Math.min(260, below));
+      } else {
+        maxHeight = Math.max(80, Math.min(260, above));
+        top = Math.max(4, rect.top - 4 - Math.min(desired, maxHeight));
+      }
+      const width = this.popup.offsetWidth || 180;
+      const left = Math.max(4, Math.min(rect.left, window.innerWidth - width - 4));
+      this.popup.style.left = `${Math.round(left)}px`;
+      this.popup.style.top = `${Math.round(top)}px`;
+      this.popup.style.maxHeight = `${Math.round(maxHeight)}px`;
       this.popup.querySelector("input")?.focus();
     }
   }

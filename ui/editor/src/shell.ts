@@ -450,7 +450,7 @@ export class Shell {
     }, { passive: true });
     this.propertiesList.addEventListener("focusout", (event) => {
       const next = event.relatedTarget;
-      if (next instanceof Node && this.propertiesList.contains(next)) {
+      if (next instanceof HTMLInputElement && this.propertiesList.contains(next)) {
         return;
       }
       queueMicrotask(() => this.flushDeferredProperties());
@@ -700,76 +700,83 @@ export class Shell {
       document.addEventListener("keydown", movedOn, { capture: true, once: true });
 
       void (async () => {
-        const formattedFinding = `${module} (${line}, ${column})${code ? ` [${code}]` : ""}: ${message}`;
-        const items: ContextMenuItem[] = [
-          { label: "Go To", run: () => this.goTo(row) },
-          { label: "Copy Message", run: () => { void navigator.clipboard?.writeText(message).catch(() => {}); } },
-          { label: "Copy Finding", run: () => { void navigator.clipboard?.writeText(formattedFinding).catch(() => {}); } },
-          {
-            label: "Copy All Visible",
-            run: () => {
-              const all = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")].map((r) => {
-                const m = r.dataset.moduleName ?? "";
-                const l = r.dataset.line ?? "1";
-                const c = r.dataset.column ?? "1";
-                const rc = r.dataset.code ?? "";
-                const msg = r.querySelector(".message")?.textContent ?? "";
-                return `${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`;
-              }).join("\n");
-              if (all) {
-                void navigator.clipboard?.writeText(all).catch(() => {});
-              }
+        try {
+          const formattedFinding = `${module} (${line}, ${column})${code ? ` [${code}]` : ""}: ${message}`;
+          const items: ContextMenuItem[] = [
+            { label: "Go To", run: () => this.goTo(row) },
+            { label: "Copy Message", run: () => { void navigator.clipboard?.writeText(message).catch(() => {}); } },
+            { label: "Copy Finding", run: () => { void navigator.clipboard?.writeText(formattedFinding).catch(() => {}); } },
+            {
+              label: "Copy All Visible",
+              run: () => {
+                const all = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")].map((r) => {
+                  const m = r.dataset.moduleName ?? "";
+                  const l = r.dataset.line ?? "1";
+                  const c = r.dataset.column ?? "1";
+                  const rc = r.dataset.code ?? "";
+                  const msg = r.querySelector(".message")?.textContent ?? "";
+                  return `${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`;
+                }).join("\n");
+                if (all) {
+                  void navigator.clipboard?.writeText(all).catch(() => {});
+                }
+              },
             },
-          },
-        ];
+          ];
 
-        if (code.length > 0 && module.length > 0 && line >= 1) {
-          items.push({});
-
-          // THE FINDING'S OWN FIXES, the ones the lightbulb offers at its squiggle, so the pane is
-          // a place to fix from and not only to look from (the owner, 2026-09-05: "missing on
-          // right click here too?"). Asked of the host for the finding's module, which need not
-          // be the shown one. A module the page holds no text for gets the one item that goes
-          // there and opens the editor's own menu, since there is nothing here to place a fix on.
-          const fixes = await this.handlers.quickFixesFor(module, project, line, column);
-          if (fixes === null) {
-            items.push({ label: "Quick Fix...", run: () => this.handlers.quickFixAt(module, project, line, column) });
+          if (code.length > 0 && module.length > 0 && line >= 1) {
             items.push({});
-          } else if (fixes.length > 0) {
-            for (const fix of fixes) {
-              items.push({ label: fix.title, run: fix.run });
+
+            // THE FINDING'S OWN FIXES, the ones the lightbulb offers at its squiggle, so the pane is
+            // a place to fix from and not only to look from (the owner, 2026-09-05: "missing on
+            // right click here too?"). Asked of the host for the finding's module, which need not
+            // be the shown one. A module the page holds no text for gets the one item that goes
+            // there and opens the editor's own menu, since there is nothing here to place a fix on.
+            try {
+              const fixes = await this.handlers.quickFixesFor(module, project, line, column);
+              if (fixes === null) {
+                items.push({ label: "Quick Fix...", run: () => this.handlers.quickFixAt(module, project, line, column) });
+                items.push({});
+              } else if (fixes.length > 0) {
+                for (const fix of fixes) {
+                  items.push({ label: fix.title, run: fix.run });
+                }
+                items.push({});
+              }
+            } catch {
+              // Omit quick fixes if the host/engine request failed, and still show the rest of the menu.
             }
-            items.push({});
+
+            // CURATED, the way every menu in this product is: an entry that can never apply to this
+            // finding is left out rather than shown disabled. The directive rule's own findings take
+            // no suppression comment, and a rule the analyzer will not allow off has no machine-wide
+            // switch to offer - the dialog's Always-on section is where that fact lives.
+            if (this.handlers.canSuppressRule(code)) {
+              items.push({
+                label: `Suppress '${code}' Here (inline comment)`,
+                run: () => this.handlers.suppressFinding(module, project, line, code),
+              });
+            }
+
+            if (this.handlers.canTurnOffRule(code)) {
+              items.push({
+                label: `Turn Off '${code}' on This Machine`,
+                run: () => this.handlers.turnOffRule(code),
+              });
+            }
+
+            items.push({ label: "Analyzer Rules...", run: () => this.handlers.openAnalysisRules(code) });
           }
 
-          // CURATED, the way every menu in this product is: an entry that can never apply to this
-          // finding is left out rather than shown disabled. The directive rule's own findings take
-          // no suppression comment, and a rule the analyzer will not allow off has no machine-wide
-          // switch to offer - the dialog's Always-on section is where that fact lives.
-          if (this.handlers.canSuppressRule(code)) {
-            items.push({
-              label: `Suppress '${code}' Here (inline comment)`,
-              run: () => this.handlers.suppressFinding(module, project, line, code),
-            });
+          if (asked !== this.problemMenuAsked) {
+            return;
           }
 
-          if (this.handlers.canTurnOffRule(code)) {
-            items.push({
-              label: `Turn Off '${code}' on This Machine`,
-              run: () => this.handlers.turnOffRule(code),
-            });
-          }
-
-          items.push({ label: "Analyzer Rules...", run: () => this.handlers.openAnalysisRules(code) });
+          showContextMenu(at.x, at.y, items);
+        } finally {
+          document.removeEventListener("pointerdown", movedOn, { capture: true });
+          document.removeEventListener("keydown", movedOn, { capture: true });
         }
-
-        document.removeEventListener("pointerdown", movedOn, { capture: true });
-        document.removeEventListener("keydown", movedOn, { capture: true });
-        if (asked !== this.problemMenuAsked) {
-          return;
-        }
-
-        showContextMenu(at.x, at.y, items);
       })();
     });
 
@@ -1220,6 +1227,11 @@ export class Shell {
       if (!latest) {
         continue;
       }
+      const swatch = row.querySelector<HTMLElement>(".prop-swatch");
+      if (swatch && latest.swatch) {
+        swatch.style.background = latest.swatch;
+      }
+
       const input = row.querySelector<HTMLInputElement>("input.prop-value");
       if (input) {
         if (input === activeInput) {
@@ -2644,11 +2656,16 @@ export class Shell {
    * where a name can be edited by hand for anyone who wants only that.
    */
   private beginRename(name: string, project: string | null): void {
+    if (document.getElementById("rename-module-backdrop")) {
+      return;
+    }
+
     const { card, dismiss } = openModal({
       backdropId: "rename-module-backdrop",
       cardId: "rename-module-card",
       label: `Rename ${name}`,
       role: "dialog",
+      closed: () => this.handlers.menuClosed(),
     });
 
     const title = document.createElement("h2");

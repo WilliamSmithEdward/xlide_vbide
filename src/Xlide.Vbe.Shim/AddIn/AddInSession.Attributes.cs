@@ -913,6 +913,34 @@ internal sealed partial class AddInSession
                 _writtenModules.Remove(key);
             }
 
+            if (_pendingBreakpointRestores.Count > 0)
+            {
+                var keepPending = _pendingBreakpointRestores.Where(entry =>
+                    !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))).ToList();
+                _pendingBreakpointRestores.Clear();
+                foreach (var entry in keepPending)
+                {
+                    _pendingBreakpointRestores.Enqueue(entry);
+                }
+            }
+
+            _deferredBreakpointRestores.RemoveAll(entry =>
+                string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+
+            if (_pendingUserBreakpointToggles.Count > 0)
+            {
+                var keepToggles = _pendingUserBreakpointToggles.Where(entry =>
+                    !(string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase))).ToList();
+                _pendingUserBreakpointToggles.Clear();
+                foreach (var entry in keepToggles)
+                {
+                    _pendingUserBreakpointToggles.Enqueue(entry);
+                }
+            }
+
             _editorSurface?.DiscardEdits(module, display);
 
             // THE PANE TRACKER IS HELD from the remove until the module is back on the surface:

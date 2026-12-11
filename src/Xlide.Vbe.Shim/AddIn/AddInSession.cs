@@ -1491,6 +1491,9 @@ internal sealed partial class AddInSession : IDisposable
 
             _frameSubclass?.Dispose();
             _frameSubclass = null;
+
+            _ghostReaders?.Dispose();
+            _ghostReaders = null;
         }
 
         if (_editorSurface is not null)
@@ -5111,6 +5114,10 @@ internal sealed partial class AddInSession : IDisposable
             }
         }
 
+        _deferredBreakpointRestores.RemoveAll(entry =>
+            string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase));
+
         // ToggleBreakpoint is posted asynchronously by the VBE, so restoring multiple breakpoints
         // synchronously in one loop overwrites the pane selection before the first toggle lands.
         // Restore the first immediately when no toggle is already in flight on this tick, and queue
@@ -5118,9 +5125,6 @@ internal sealed partial class AddInSession : IDisposable
         var missing = wanted.Where(line => !held.Contains(line)).OrderBy(line => line).ToList();
         if (!shown)
         {
-            _deferredBreakpointRestores.RemoveAll(entry =>
-                string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase));
             foreach (var line in missing)
             {
                 _deferredBreakpointRestores.Add((component, ownerProject, line));
@@ -5412,10 +5416,14 @@ internal sealed partial class AddInSession : IDisposable
             return BreakpointToggleOutcome.Rejected;
         }
 
-        if (clearing && _pendingBreakpointRestores.Any(entry =>
+        if (clearing && (_pendingBreakpointRestores.Any(entry =>
             string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
             && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
-            && entry.Line == line))
+            && entry.Line == line)
+            || _deferredBreakpointRestores.Any(entry =>
+            string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+            && entry.Line == line)))
         {
             // The native breakpoint was not re-armed yet; cancelling the queued restore clears it cleanly.
             var remaining = _pendingBreakpointRestores.Where(entry =>
@@ -5427,6 +5435,11 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _pendingBreakpointRestores.Enqueue(entry);
             }
+
+            _deferredBreakpointRestores.RemoveAll(entry =>
+                string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                && entry.Line == line);
 
             recorded!.Lines.Remove(line);
             _editorSurface?.ShowBreakpoints([.. recorded.Lines]);
@@ -6725,6 +6738,37 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _deferredBreakpointRestores[index] = (newName, entry.ProjectId, entry.Line);
             }
+        }
+
+        if (_pendingUserBreakpointToggles.Count > 0)
+        {
+            var rekeyedToggles = _pendingUserBreakpointToggles.Select(entry =>
+                string.Equals(entry.Component, oldName, StringComparison.OrdinalIgnoreCase)
+                && MatchesProject(entry.ProjectId)
+                    ? (newName, entry.ProjectId, entry.Line)
+                    : entry).ToList();
+            _pendingUserBreakpointToggles.Clear();
+            foreach (var entry in rekeyedToggles)
+            {
+                _pendingUserBreakpointToggles.Enqueue(entry);
+            }
+        }
+
+        if (_returnAfterDeferredRestore is { } ret
+            && string.Equals(ret.Component, oldName, StringComparison.OrdinalIgnoreCase)
+            && MatchesProject(ret.ProjectId))
+        {
+            _returnAfterDeferredRestore = (newName, ret.ProjectId, ret.Line, ret.Column);
+        }
+
+        if (_saidAboutWrite.Remove(WrittenKey(oldName, display), out var saidWrite))
+        {
+            _saidAboutWrite[WrittenKey(newName, display)] = saidWrite;
+        }
+
+        if (_saidAboutConversion.Remove(WrittenKey(oldName, display), out var saidConv))
+        {
+            _saidAboutConversion[WrittenKey(newName, display)] = saidConv;
         }
 
         if (_selectionToPutBack is { } sel
@@ -14298,6 +14342,8 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _writtenModules.Remove(key);
                 _breakpoints.Remove(key);
+                _saidAboutWrite.Remove(key);
+                _saidAboutConversion.Remove(key);
             }
 
             // Purge any queued/deferred breakpoint restores or toggles for the removed module so
@@ -14331,8 +14377,16 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
 
+            if (_returnAfterDeferredRestore is { } savedReturn
+                && string.Equals(savedReturn.Component, removed, StringComparison.OrdinalIgnoreCase)
+                && (removedProject is null || string.Equals(savedReturn.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)))
+            {
+                _returnAfterDeferredRestore = null;
+            }
+
             if (_selectionToPutBack is { } savedSel
-                && string.Equals(savedSel.Component, removed, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(savedSel.Component, removed, StringComparison.OrdinalIgnoreCase)
+                && (removedProject is null || string.Equals(_shownProject, removedProject, StringComparison.OrdinalIgnoreCase)))
             {
                 _selectionToPutBack = null;
             }
@@ -14412,6 +14466,27 @@ internal sealed partial class AddInSession : IDisposable
             using var pane = FindCodePane(component, projectId);
             if (pane is null)
             {
+                if (switching && _editorSurface?.Module is { } stillModule && _deferredBreakpointRestores.Count > 0)
+                {
+                    var resumed = false;
+                    for (var index = _deferredBreakpointRestores.Count - 1; index >= 0; index--)
+                    {
+                        var entry = _deferredBreakpointRestores[index];
+                        if (string.Equals(entry.Component, stillModule, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _pendingBreakpointRestores.Enqueue(entry);
+                            _deferredBreakpointRestores.RemoveAt(index);
+                            resumed = true;
+                        }
+                    }
+
+                    if (resumed)
+                    {
+                        UpdatePolling();
+                    }
+                }
+
                 Log.Warn($"modules: nothing named {component} to show"
                     + (projectDisplay is null ? string.Empty : $" in {projectDisplay}"));
                 return $"no module named {component}"
