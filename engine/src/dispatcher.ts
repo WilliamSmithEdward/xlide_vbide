@@ -1995,6 +1995,11 @@ export class Dispatcher {
             ? {}
             : seededDesignOf(seeded, params.moduleName);
 
+        const effectiveImplicitMembers = params.implicitMembers
+            ?? (params.projectId === undefined
+                ? undefined
+                : seededMembersOf(seeded, params.moduleName));
+
         const shape = JSON.stringify([
             moduleTypeWithDesign(params.moduleType, design.type) ?? null,
             design.designerClass ?? null,
@@ -2018,10 +2023,10 @@ export class Dispatcher {
             // And the projects it references, by each one's generation: a Public procedure added
             // to the library clears `Variable not defined` here without this module changing.
             refProjectsToken,
-            // Project conditional compilation constants (`#If` flags) and per-request implicit
+            // Project conditional compilation constants (`#If` flags) and effective implicit
             // members also decide diagnostics without moving module text.
             conditionalConstants,
-            params.implicitMembers ?? null,
+            effectiveImplicitMembers ?? null,
         ]);
 
         const caret = params.activeIncompleteExpressionOffset ?? null;
@@ -2120,10 +2125,7 @@ export class Dispatcher {
             // a per-request supply. The .frm header fallback below both is dead for Excel
             // forms, which is why one of these two must carry it.
             // A standalone analysis names no project, and standalone modules have no designer.
-            implicitMembers: params.implicitMembers
-                ?? (params.projectId === undefined
-                    ? undefined
-                    : seededMembersOf(this.seededModules.get(params.projectId), params.moduleName)),
+            implicitMembers: effectiveImplicitMembers,
             severityOverrides: params.severityOverrides,
             activeIncompleteExpressionOffset: params.activeIncompleteExpressionOffset,
         };

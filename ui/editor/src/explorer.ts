@@ -514,8 +514,9 @@ export class Explorer {
           const proj = row.dataset.inProject;
           if (row.getAttribute("aria-expanded") !== "true") {
             this.toggleModule(compName, proj);
+            const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
             this.root.querySelector<HTMLElement>(
-              `[data-component="${CSS.escape(compName)}"]`)?.focus();
+              `[data-component="${CSS.escape(compName)}"]${projSel}`)?.focus();
           } else {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
@@ -549,16 +550,20 @@ export class Explorer {
         }
         if (row.classList.contains("tree-proc") && row.dataset.procModule) {
           event.preventDefault();
+          const proj = row.dataset.inProject;
+          const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
           this.root.querySelector<HTMLElement>(
-            `[data-component="${CSS.escape(row.dataset.procModule)}"]`)?.focus();
+            `[data-component="${CSS.escape(row.dataset.procModule)}"]${projSel}`)?.focus();
           return;
         }
         const compName = row.dataset.component;
         if (compName && row.getAttribute("aria-expanded") === "true") {
           event.preventDefault();
-          this.toggleModule(compName, row.dataset.inProject);
+          const proj = row.dataset.inProject;
+          this.toggleModule(compName, proj);
+          const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
           this.root.querySelector<HTMLElement>(
-            `[data-component="${CSS.escape(compName)}"]`)?.focus();
+            `[data-component="${CSS.escape(compName)}"]${projSel}`)?.focus();
           return;
         }
         return;

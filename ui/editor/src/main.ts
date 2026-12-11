@@ -71,7 +71,7 @@ import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/context
 import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions.js";
 
 import "./styles.css";
-import { EditorBridge, MARKER_OWNER, demoTransport, webView2Transport, type HostCodeAction, type HostCompletionItem, type HostLocation, type HostRefactorCandidate, type HostRenameAnswer } from "./bridge.js";
+import { EditorBridge, MARKER_OWNER, demoTransport, webView2Transport, type HostCodeAction, type HostCompletionItem, type HostHoverPayload, type HostLocation, type HostRefactorCandidate, type HostRenameAnswer } from "./bridge.js";
 import { showContextMenu } from "./contextmenu.js";
 import { installDevSurface, reportSemanticMisfits } from "./devsurface.js";
 import { tokensFitTheText } from "./semanticfit.js";
@@ -692,6 +692,10 @@ function boot(): void {
     wordWrap: "off",
     smoothScrolling: false,
     fixedOverflowWidgets: true,
+    // Snappier hover popup (Monaco defaults to 300ms).
+    hover: {
+      delay: 120,
+    },
     // Asked for outright. The default defers to the theme, and a standalone theme has no way to
     // say yes: the flag is hardcoded off on every one of them, so a provider would be registered,
     // asked nothing, and paint nothing.
@@ -1867,7 +1871,21 @@ function boot(): void {
   // hook claims it first when it is listening; this is the page's own answer for every moment
   // it is not, so the shortcut never depends on which corner of the surface has focus.
   document.addEventListener("keydown", (event) => {
-    if (hasOpenModal() || !event.ctrlKey || event.shiftKey || event.altKey) {
+    if (hasOpenModal() || !event.ctrlKey || event.altKey) {
+      return;
+    }
+
+    // Ctrl+Shift+T reopens the most recently closed tab.
+    if (event.shiftKey && event.code === "KeyT") {
+      const last = workspace.popClosedTab();
+      if (last) {
+        event.preventDefault();
+        workspace.handlers.activate(last);
+      }
+      return;
+    }
+
+    if (event.shiftKey) {
       return;
     }
 
@@ -1953,16 +1971,53 @@ function boot(): void {
   // The developer's own snippets (#256), offered beside whatever the engine answers.
   registerSnippetCompletion(VBA_LANGUAGE_ID, isImmediateModel);
 
+  // Client-side 32-entry LRU hover cache keyed by (uri, model version, analysis epoch).
+  // Cleared whenever analysis semantics move so repeated hovers over the same symbol answer in 0ms.
+  const HOVER_CACHE_MAX = 32;
+  let hoverAnalysisEpoch = 0;
+  interface HoverCacheEntry {
+    key: string;
+    start: number;
+    end: number;
+    hover: HostHoverPayload | null;
+  }
+  const hoverCache: HoverCacheEntry[] = [];
+  const lookupHoverCache = (key: string, offset: number): { hit: true; hover: HostHoverPayload | null } | { hit: false } => {
+    for (let i = 0; i < hoverCache.length; i++) {
+      const entry = hoverCache[i]!;
+      if (entry.key === key && offset >= entry.start && offset <= entry.end) {
+        if (i > 0) {
+          hoverCache.splice(i, 1);
+          hoverCache.unshift(entry);
+        }
+        return { hit: true, hover: entry.hover };
+      }
+    }
+    return { hit: false };
+  };
+  const storeHoverCache = (key: string, offset: number, hover: HostHoverPayload | null): void => {
+    const start = hover ? hover.start : offset;
+    const end = hover ? hover.end : offset;
+    hoverCache.unshift({ key, start, end, hover });
+    if (hoverCache.length > HOVER_CACHE_MAX) {
+      hoverCache.length = HOVER_CACHE_MAX;
+    }
+  };
+
   // Hovers come from the same engine: the identifier under the cursor described by its
   // declaration line, its origin, and its documentation. The signature renders as VBA code, the
   // way the extension renders it.
   const hoverProvider: monaco.languages.HoverProvider = {
-    provideHover: async (model, position) => {
+    provideHover: async (model, position, token) => {
+      if (token.isCancellationRequested) {
+        return null;
+      }
+
       if (isImmediateModel(model)) {
         // Quick info on the entry line, from the scope the line will run in (#97). The span is
         // the host's, mapped back into the line.
         const hover = await bridge.requestImmediateHover(model.getValue(), model.getOffsetAt(position));
-        if (!hover || model.isDisposed()) {
+        if (!hover || model.isDisposed() || token.isCancellationRequested) {
           return null;
         }
         const start = model.getPositionAt(hover.start);
@@ -1990,9 +2045,28 @@ function boot(): void {
       const word = model.getWordAtPosition(position);
       const live = word ? bridge.localValue(model, word.word) : null;
 
-      const hover = await bridge.requestHover(model.getOffsetAt(position));
-      if (model.isDisposed()) {
-        return null;
+      // Client-side pre-gate: when the cursor is not on an identifier and there is no live debug
+      // value, only lines with `@` (attribute/comment annotations) or `"` (macro-name strings) can
+      // resolve a hover. Skip IPC on blank lines, operators, and ordinary punctuation.
+      if (!word && !live) {
+        const lineText = model.getLineContent(position.lineNumber);
+        if (!lineText.includes("@") && !lineText.includes('"')) {
+          return null;
+        }
+      }
+
+      const offset = model.getOffsetAt(position);
+      const cacheKey = `${model.uri.toString()}@${model.getVersionId()}#${hoverAnalysisEpoch}`;
+      const cached = lookupHoverCache(cacheKey, offset);
+      let hover: HostHoverPayload | null;
+      if (cached.hit) {
+        hover = cached.hover;
+      } else {
+        hover = await bridge.requestHover(offset);
+        if (model.isDisposed() || token.isCancellationRequested) {
+          return null;
+        }
+        storeHoverCache(cacheKey, offset, hover);
       }
 
       if (!hover) {
@@ -2549,6 +2623,8 @@ function boot(): void {
   bridge.semanticsMayHaveMoved = () => {
     // A use added or taken away anywhere in the project changes a count here, and the analysis
     // moving is the only word of it this page gets.
+    hoverAnalysisEpoch++;
+    hoverCache.length = 0;
     lenses.analysisMoved();
     scheduleOutlineRefresh();
     clearTimeout(semanticRefreshTimer);
@@ -2642,7 +2718,7 @@ function boot(): void {
       }
 
       const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-      if (linePrefix.trim().length === 0 || linePrefixIsInStringOrComment(linePrefix)) {
+      if (linePrefix.trim().length === 0 || linePrefixIsInComment(linePrefix)) {
         return null;
       }
 
@@ -3446,6 +3522,30 @@ function linePrefixIsInStringOrComment(prefix: string): boolean {
     }
   }
   return inString;
+}
+
+/** True when the end of `prefix` sits inside a VBA comment (but NOT a string literal). */
+function linePrefixIsInComment(prefix: string): boolean {
+  let inString = false;
+  for (let i = 0; i < prefix.length; i += 1) {
+    const ch = prefix[i];
+    if (inString) {
+      if (ch === "\"") {
+        if (prefix[i + 1] === "\"") {
+          i += 1;
+        } else {
+          inString = false;
+        }
+      }
+      continue;
+    }
+    if (ch === "\"") {
+      inString = true;
+    } else if (ch === "'") {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

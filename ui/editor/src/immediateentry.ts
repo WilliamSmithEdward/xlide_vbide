@@ -142,6 +142,9 @@ export class ImmediateEntry {
     if (this.history.length === 0) {
       return;
     }
+    if (this.historyIndex === this.history.length && step > 0) {
+      return;
+    }
 
     if (this.historyIndex === this.history.length && step < 0) {
       this.draft = this.model.getValue();

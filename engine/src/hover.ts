@@ -5,6 +5,7 @@
 // origin, and its documentation when any is known.
 
 import {
+    hoverMayResolveAt,
     resolveHover,
     type HoverContext,
     type MemberCompletionContext,
@@ -16,6 +17,10 @@ export function hoverFor(
     seeded: readonly ModulePayload[],
     params: HoverParams & { source: string },
 ): HoverPayload | null {
+    if (!hoverMayResolveAt(params.source, params.offset)) {
+        return null;
+    }
+
     const ctx = assembleContext(seeded, params);
 
     const hoverCtx: HoverContext & Pick<MemberCompletionContext, 'projectSymbols' | 'referencedProjectSurfaces' | 'referencedLookupOrder'> = {

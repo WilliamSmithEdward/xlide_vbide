@@ -44,6 +44,7 @@ body {
     --vscode-list-hoverBackground: #e8e8ec;
     --vscode-list-activeSelectionBackground: #cce4f7;
     --vscode-list-activeSelectionForeground: #1b1b1f;
+    --vscode-list-inactiveSelectionBackground: #e4e4e8;
 
     --vscode-input-background: #ffffff;
     --vscode-input-foreground: #1b1b1f;
@@ -8985,4 +8986,84 @@ body.objbrowser-page #objbrowser-card {
 
 #rename-module-card .modal-text-input {
   margin-bottom: 14px;
+}
+
+#properties-filter {
+  flex: 0 0 auto;
+  width: calc(100% - 12px);
+  margin: 4px 6px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: var(--ui-font-size, 12px);
+  color: inherit;
+  background: var(--vscode-input-background, #3c3c3c);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+#properties-filter:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
+.scm-section-act {
+  margin-left: auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-textLink-foreground, #3794ff);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scm-section-act:hover {
+  text-decoration: underline;
+}
+
+.tests-module {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tests-module-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tests-module-run {
+  opacity: 0;
+  flex: 0 0 auto;
+}
+
+.tests-module:hover .tests-module-run,
+.tests-module:focus-within .tests-module-run {
+  opacity: 1;
+}
+
+.bookmark-remove {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-descriptionForeground, #858585);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.bookmark-row:hover .bookmark-remove,
+.bookmark-row:focus-within .bookmark-remove {
+  opacity: 1;
+}
+
+.bookmark-remove:hover {
+  color: var(--vscode-foreground, #cccccc);
 }

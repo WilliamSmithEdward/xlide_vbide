@@ -12,6 +12,7 @@
  */
 
 import type { SetTestsState, TestRow } from "./bridge.js";
+import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
 import { TagSelect, type TagEntry } from "./tagselect.js";
 
@@ -615,6 +616,9 @@ export class TestsPane {
     // Two headings, and the outer one only when it is telling the developer something: with one
     // file's tests on screen every row would carry the same file name, which is noise.
     const fragment = document.createDocumentFragment();
+    const installedFiles = new Set(
+      this.state.files.filter((file) => file.support === "installed").map((file) => file.file.toLowerCase()),
+    );
     const manyFiles = new Set(visible.map((row) => row.file.toLowerCase())).size > 1;
     let lastFile = "";
     let lastModule = "";
@@ -629,13 +633,31 @@ export class TestsPane {
       if (row.module !== lastModule || row.file !== lastFile) {
         const heading = document.createElement("div");
         heading.className = "tests-module";
-        heading.textContent = row.module;
+        const modName = document.createElement("span");
+        modName.className = "tests-module-name";
+        modName.textContent = row.module;
+        heading.appendChild(modName);
+
+        const modReady = installedFiles.has(row.file.toLowerCase());
+        const runMod = document.createElement("button");
+        runMod.type = "button";
+        runMod.className = "tests-act tests-module-run codicon codicon-play";
+        runMod.title = `Run all tests in ${row.module}`;
+        runMod.setAttribute("aria-label", `Run all tests in ${row.module}`);
+        runMod.disabled = this.state.running || !modReady;
+        const modFile = row.file;
+        const modId = row.module;
+        runMod.addEventListener("click", (event) => {
+          event.stopPropagation();
+          this.deps.act("runModule", modId, modFile);
+        });
+        heading.appendChild(runMod);
         fragment.appendChild(heading);
       }
 
       lastFile = row.file;
       lastModule = row.module;
-      fragment.appendChild(this.renderRow(row));
+      fragment.appendChild(this.renderRow(row, installedFiles));
     }
 
     this.list.replaceChildren(fragment);
@@ -653,7 +675,7 @@ export class TestsPane {
     }
   }
 
-  private renderRow(row: TestRow): HTMLElement {
+  private renderRow(row: TestRow, installedFiles: ReadonlySet<string>): HTMLElement {
     const shape = STATUS_GLYPH[row.status] ?? UNKNOWN_STATUS;
     const line = document.createElement("div");
     line.className = `tests-row ${shape.className}`;
@@ -715,8 +737,7 @@ export class TestsPane {
 
     // A row's own acts name its file, because its id alone does not: the same test name can be
     // open in two files at once. Both are gated on THAT file's support module.
-    const ready = this.state.files
-      .find((file) => file.file.toLowerCase() === row.file.toLowerCase())?.support === "installed";
+    const ready = installedFiles.has(row.file.toLowerCase());
 
     const run = document.createElement("button");
     run.type = "button";
@@ -733,6 +754,41 @@ export class TestsPane {
     debug.addEventListener("click", () => this.deps.act("debug", row.id, row.file));
 
     line.append(glyph, name, meta, time, run, debug);
+
+    line.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const items: ContextMenuItem[] = [
+        {
+          label: "Run Test",
+          enabled: !this.state.running && ready,
+          run: () => this.deps.act("runOne", row.id, row.file),
+        },
+        {
+          label: "Debug Test",
+          enabled: !this.state.running && ready,
+          run: () => this.deps.act("debug", row.id, row.file),
+        },
+        {
+          label: "Go To Test",
+          run: () => this.deps.navigate(row.module, row.line, row.file),
+        },
+        {},
+        {
+          label: "Copy Test Name",
+          run: () => { void navigator.clipboard?.writeText(row.id).catch(() => {}); },
+        },
+      ];
+      if (row.message) {
+        items.push({
+          label: "Copy Failure Details",
+          run: () => {
+            const detail = `${row.id}: ${row.message}`;
+            void navigator.clipboard?.writeText(detail).catch(() => {});
+          },
+        });
+      }
+      showContextMenu(event.clientX, event.clientY, items);
+    });
 
     if (row.message || row.output.length > 0) {
       const holder = document.createElement("div");

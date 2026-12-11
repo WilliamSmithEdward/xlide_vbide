@@ -70,6 +70,7 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
     private AnalysisService? _analysis;
+    private CancellationTokenSource? _hoverCts;
     private ImmediateEvaluator? _immediate;
     private ImmediateReader? _immediateReader;
     private bool _immediateEvaluationBusy;
@@ -9153,7 +9154,8 @@ internal sealed partial class AddInSession : IDisposable
         Action<EditorSurface, T> reply,
         Func<T, string> describe,
         string? forModule = null,
-        string? forSource = null)
+        string? forSource = null,
+        CancellationToken outer = default)
     {
         // The shown module unless a caller names another, with that module's text in hand.
         var surface = _editorSurface;
@@ -9176,9 +9178,16 @@ internal sealed partial class AddInSession : IDisposable
 
             try
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                using var deadline = outer.CanBeCanceled
+                    ? CancellationTokenSource.CreateLinkedTokenSource(outer)
+                    : new CancellationTokenSource();
+                deadline.CancelAfter(TimeSpan.FromSeconds(3));
                 value = await ask(analysis, module, source, deadline.Token).ConfigureAwait(false);
                 Log.Info($"{verb}: {module}{locus} -> {describe(value)}");
+            }
+            catch (OperationCanceledException) when (outer.IsCancellationRequested)
+            {
+                // Superseded by a newer request; settle quietly with empty.
             }
             catch (Exception ex)
             {
@@ -9186,7 +9195,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             surface.RunOnHostThread(() => reply(surface, value));
-        });
+        }, CancellationToken.None);
     }
 
     /// <summary>Answers a completion request from the surface.</summary>
@@ -9377,6 +9386,18 @@ internal sealed partial class AddInSession : IDisposable
     /// <summary>Answers a hover request from the surface, the same way a completion is.</summary>
     private void OnHoverRequested(int requestId, int offset)
     {
+        // Supersede any in-flight hover so rapid mouse movement never queues behind stale waits.
+        try
+        {
+            _hoverCts?.Cancel();
+            _hoverCts?.Dispose();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        var hoverCts = new CancellationTokenSource();
+        _hoverCts = hoverCts;
+
         // An attribute annotation under the caret is this session's to explain, not the engine's:
         // what it writes, and what the module has now.
         if (_editorSurface is { Module: { } hoveredModule, Text: { } hoveredText } surface
@@ -9402,7 +9423,8 @@ internal sealed partial class AddInSession : IDisposable
                     answered.Span.End);
             },
             (surface, payload) => surface.ShowHover(requestId, payload),
-            payload => payload is null ? "nothing" : payload.Signature);
+            payload => payload is null ? "nothing" : payload.Signature,
+            outer: hoverCts.Token);
     }
 
     /// <summary>Answers a call-tip request from the surface, the same way a hover is answered.</summary>
@@ -9530,7 +9552,8 @@ internal sealed partial class AddInSession : IDisposable
             [],
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.CodeActionsAsync(module, start, end, token)
+                var answered = await analysis.CodeActionsAsync(
+                        module, start, end, token, projectId: forModule is null ? null : projectId)
                     .ConfigureAwait(false);
                 return [.. answered.Select(action => new SurfaceCodeAction(
                     action.Title,
@@ -11349,8 +11372,34 @@ internal sealed partial class AddInSession : IDisposable
             analysis.Reanalyse();
         }
 
-        var lineStarts = TextPositions.LineStarts(source);
-        var caretOffset = TextPositions.ToOffset(lineStarts, surface.CaretLine, surface.CaretColumn);
+        var caretOffset = OffsetOfLineColumn(source, surface.CaretLine, surface.CaretColumn);
+
+        static int OffsetOfLineColumn(string text, int line, int column)
+        {
+            var targetLine = Math.Max(1, line);
+            var offset = 0;
+            var currentLine = 1;
+            while (currentLine < targetLine && offset < text.Length)
+            {
+                var nl = text.IndexOf('\n', offset);
+                if (nl < 0)
+                {
+                    return text.Length;
+                }
+                offset = nl + 1;
+                currentLine++;
+            }
+            var lineEnd = text.IndexOf('\n', offset);
+            if (lineEnd < 0)
+            {
+                lineEnd = text.Length;
+            }
+            if (lineEnd > offset && text[lineEnd - 1] == '\r')
+            {
+                lineEnd--;
+            }
+            return Math.Min(offset + Math.Max(0, column - 1), lineEnd);
+        }
 
         // Captured on the host thread now: the answer replaces this project's copy of the
         // module, never a same-named module in another workbook.

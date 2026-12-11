@@ -117,6 +117,15 @@ export function openModal(options: ModalOptions): OpenModal {
         return;
       }
 
+      // A search/filter input with non-empty text clears itself on the first Escape before a
+      // second Escape dismisses the modal.
+      if (event.target instanceof HTMLInputElement
+        && event.target.dataset.escapeClear !== undefined
+        && event.target.value.length > 0
+        && card.contains(event.target)) {
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
       dismiss();

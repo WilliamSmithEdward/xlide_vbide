@@ -16,6 +16,7 @@
 
 import { webView2Transport } from "./bridge.js";
 import type { HostTransport, ObLibrary, ObMember, ObType } from "./bridge.js";
+import { showContextMenu } from "./contextmenu.js";
 import { effectiveTheme, isThemeSetting, showTheme, THEME_DARK, THEME_LIGHT } from "./theme.js";
 
 const TYPE_ICONS: Record<string, string> = {
@@ -346,7 +347,112 @@ export function bootObjectBrowserPage(): void {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      host.close();
+      if (search.value.length > 0) {
+        search.value = "";
+        renderTypes();
+        renderMembers();
+        search.focus();
+      } else {
+        host.close();
+      }
+    }
+  });
+
+  // Keyboard navigation across the Types and Members lists: ArrowUp/Down/Home/End move selection,
+  // ArrowRight jumps from Types to Members, ArrowLeft returns from Members to Types, Ctrl+C copies.
+  const installListNav = (pane: HTMLElement, side: "types" | "members"): void => {
+    pane.addEventListener("keydown", (event) => {
+      const current = (event.target as HTMLElement).closest<HTMLElement>(".objbrowser-row");
+      if (!current) {
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+        const text = current.dataset.copySignature || current.dataset.copyName || "";
+        if (text) {
+          event.preventDefault();
+          void navigator.clipboard?.writeText(text).catch(() => {});
+        }
+        return;
+      }
+      if (event.key === "ArrowRight" && side === "types") {
+        const target = membersPane.querySelector<HTMLElement>(".objbrowser-row.selected, .objbrowser-row");
+        if (target) {
+          event.preventDefault();
+          target.focus();
+          target.click();
+        }
+        return;
+      }
+      if (event.key === "ArrowLeft" && side === "members") {
+        const target = typesPane.querySelector<HTMLElement>(".objbrowser-row.selected, .objbrowser-row");
+        if (target) {
+          event.preventDefault();
+          target.focus();
+        }
+        return;
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+        return;
+      }
+      const rows = [...pane.querySelectorAll<HTMLElement>(".objbrowser-row")];
+      const idx = rows.indexOf(current);
+      if (idx < 0 || rows.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const nextIndex = event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? rows.length - 1
+          : Math.max(0, Math.min(rows.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)));
+      const next = rows[nextIndex];
+      if (next && next !== current) {
+        next.focus();
+        next.click();
+      }
+    });
+  };
+  installListNav(typesPane, "types");
+  installListNav(membersPane, "members");
+
+  const installCopyContextMenu = (pane: HTMLElement): void => {
+    pane.addEventListener("contextmenu", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>(".objbrowser-row");
+      if (!row) {
+        return;
+      }
+      const copyName = row.dataset.copyName ?? "";
+      const copySig = row.dataset.copySignature ?? "";
+      if (!copyName && !copySig) {
+        return;
+      }
+      event.preventDefault();
+      showContextMenu(event.clientX, event.clientY, [
+        {
+          label: "Copy Name",
+          enabled: copyName.length > 0,
+          run: () => { void navigator.clipboard?.writeText(copyName).catch(() => {}); },
+        },
+        {
+          label: "Copy Signature",
+          enabled: copySig.length > 0,
+          run: () => { void navigator.clipboard?.writeText(copySig).catch(() => {}); },
+        },
+      ]);
+    });
+  };
+  installCopyContextMenu(typesPane);
+  installCopyContextMenu(membersPane);
+
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      const first = typesPane.querySelector<HTMLElement>(".objbrowser-row")
+        ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");
+      if (first) {
+        event.preventDefault();
+        first.focus();
+        first.click();
+      }
     }
   });
 
@@ -417,6 +523,8 @@ export function bootObjectBrowserPage(): void {
           item.className = "objbrowser-row";
           item.setAttribute("role", "option");
           item.tabIndex = 0;
+          item.dataset.copyName = member.name;
+          item.dataset.copySignature = member.signature || member.name;
 
           const glyph = document.createElement("span");
           glyph.className = `codicon codicon-${memberIcon(member.kind)}`;
@@ -622,6 +730,8 @@ export function bootObjectBrowserPage(): void {
       item.className = "objbrowser-row";
       item.setAttribute("role", "option");
       item.tabIndex = 0;
+      item.dataset.copyName = type.name;
+      item.dataset.copySignature = `${type.kind} ${type.name}`;
 
       if (type.name === selectedType) {
         item.classList.add("selected");

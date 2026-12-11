@@ -466,6 +466,23 @@ internal sealed partial class AddInSession
             return [];
         }
 
+        // Short-circuit before building a full LineStarts array (which can hit LOH on huge modules).
+        var hasCandidate = false;
+        foreach (var one in _findings)
+        {
+            if (string.Equals(one.Code, "undeclared-variable", StringComparison.Ordinal)
+                && string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
+                && (one.Project is null || string.Equals(one.Project, projectId, StringComparison.OrdinalIgnoreCase)))
+            {
+                hasCandidate = true;
+                break;
+            }
+        }
+        if (!hasCandidate)
+        {
+            return [];
+        }
+
         var lineStarts = TextPositions.LineStarts(source);
         var (fromLine, fromColumn) = TextPositions.ToLineColumn(lineStarts, start);
         var (toLine, toColumn) = TextPositions.ToLineColumn(lineStarts, end);
@@ -541,16 +558,33 @@ internal sealed partial class AddInSession
     /// </summary>
     private static SurfaceHoverPayload? AttributeHover(string module, string? projectId, string source, int offset)
     {
-        var line = LineOfOffset(source, offset);
-        var lineStart = OffsetOfLine(source, line);
+        if (source.Length == 0)
+        {
+            return null;
+        }
+
+        // Fast O(line-length) check on the hovered line before scanning the full prefix for line numbers.
+        var clamped = Math.Clamp(offset, 0, source.Length);
+        var lineStart = clamped > 0 ? source.LastIndexOf('\n', clamped - 1) + 1 : 0;
+        var lineEnd = source.IndexOf('\n', lineStart);
+        if (lineEnd < 0)
+        {
+            lineEnd = source.Length;
+        }
+        if (lineEnd > lineStart && source[lineEnd - 1] == '\r')
+        {
+            lineEnd--;
+        }
 
         // Only a comment holding an at-sign can be one of ours, and that is decided from the one
         // line before the whole module is read for its annotations on every hover.
-        var lineText = source.AsSpan(lineStart, LineLength(source, line)).TrimStart();
+        var lineText = source.AsSpan(lineStart, lineEnd - lineStart).TrimStart();
         if (lineText.Length == 0 || lineText[0] != '\'' || lineText.IndexOf('@') < 0)
         {
             return null;
         }
+
+        var line = LineOfOffset(source, clamped);
 
         var annotations = AttributeAnnotations.Read(source);
         var annotation = annotations.Annotations.FirstOrDefault(one => one.Line == line);

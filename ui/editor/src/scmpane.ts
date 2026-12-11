@@ -14,6 +14,7 @@
  */
 
 import type { OpenFiles } from "./changespane.js";
+import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, type SyncDiffLine } from "./diffview.js";
 import { installSplitterDrag } from "./livedrag.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
@@ -534,6 +535,12 @@ export class ScmPane {
     });
 
     this.message.addEventListener("input", () => this.enable());
+    this.message.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !this.commit.disabled) {
+        event.preventDefault();
+        this.commit.click();
+      }
+    });
 
     this.draw();
   }
@@ -1202,6 +1209,32 @@ export class ScmPane {
     number.className = "scm-section-count";
     number.textContent = String(count);
     head.append(label, number);
+
+    if (name === "Changes" && count > 1 && this.state) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "scm-section-act";
+      const allSelected = this.state.rows.every((row) => !this.unticked.has(row.module.toLowerCase()));
+      toggle.textContent = allSelected ? "None" : "All";
+      toggle.title = allSelected ? "Uncheck all changed modules" : "Check all changed modules";
+      toggle.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (!this.state) {
+          return;
+        }
+        if (allSelected) {
+          for (const row of this.state.rows) {
+            this.unticked.add(row.module.toLowerCase());
+          }
+        } else {
+          this.unticked.clear();
+        }
+        this.enable();
+        this.draw();
+      });
+      head.appendChild(toggle);
+    }
+
     return head;
   }
 
@@ -1316,6 +1349,24 @@ export class ScmPane {
         this.opened.add(commit.short);
       }
       this.draw();
+    });
+    head.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const fullMessage = commit.body ? `${commit.subject}\n\n${commit.body}` : commit.subject;
+      showContextMenu(event.clientX, event.clientY, [
+        {
+          label: "Copy Commit Hash",
+          run: () => { void navigator.clipboard?.writeText(commit.hash).catch(() => {}); },
+        },
+        {
+          label: "Copy Short Hash",
+          run: () => { void navigator.clipboard?.writeText(commit.short).catch(() => {}); },
+        },
+        {
+          label: "Copy Commit Message",
+          run: () => { void navigator.clipboard?.writeText(fullMessage).catch(() => {}); },
+        },
+      ]);
     });
 
     const top = document.createElement("div");

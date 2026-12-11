@@ -60,6 +60,7 @@
     <div id="explorer-views"></div>
     <div id="sidebar-tree" role="tree" aria-label="Project explorer"></div>
     <div id="properties-object" aria-label="Selected object"></div>
+    <input id="properties-filter" type="search" aria-label="Filter properties" placeholder="Filter properties...">
     <div id="properties-list" role="list" aria-label="Properties of the selected component"></div>
     <div id="outline-actions" role="toolbar" aria-label="Outline controls"></div>
     <div id="outline-list" role="tree" aria-label="Module outline"></div>
@@ -140,7 +141,7 @@
         <div id="scm-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the changes and history" title="Drag to resize the changes and history" tabindex="0"><div id="scm-grip"></div></div>
         <div id="scm-detail">
           <div id="scm-notice" role="status" aria-live="polite"></div>
-          <textarea id="scm-message" rows="3" spellcheck="true" aria-label="Commit message" placeholder="Commit message"></textarea>
+          <textarea id="scm-message" rows="3" spellcheck="true" aria-label="Commit message" placeholder="Commit message (Ctrl+Enter to commit)"></textarea>
           <div id="scm-diff" aria-label="Comparison"></div>
         </div>
       </div>
