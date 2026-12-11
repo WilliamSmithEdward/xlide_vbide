@@ -1017,12 +1017,22 @@ internal static class ModuleSyncService
                 continue;
             }
 
-            if (string.Equals(component.GetString("Name"), name, StringComparison.OrdinalIgnoreCase))
+            var transferred = false;
+            try
             {
-                return component;
+                if (string.Equals(component.GetString("Name"), name, StringComparison.OrdinalIgnoreCase))
+                {
+                    transferred = true;
+                    return component;
+                }
             }
-
-            component.Dispose();
+            finally
+            {
+                if (!transferred)
+                {
+                    component.Dispose();
+                }
+            }
         }
 
         return null;

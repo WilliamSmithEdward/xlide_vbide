@@ -138,14 +138,15 @@ export function openSnippetsDialog(closed: () => void): void {
   });
 
   const renderList = (): void => {
-    list.replaceChildren();
+    const scrollTop = list.scrollTop;
+    const fragment = document.createDocumentFragment();
     const needle = filter.value.trim().toLowerCase();
 
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "snippets-empty";
       empty.textContent = "No snippets yet. Give one a keyword and some code.";
-      list.appendChild(empty);
+      fragment.appendChild(empty);
     }
 
     let shownCount = 0;
@@ -170,14 +171,19 @@ export function openSnippetsDialog(closed: () => void): void {
       what.textContent = snippet.description;
       row.append(name, what);
       row.addEventListener("click", () => show(index));
-      list.appendChild(row);
+      fragment.appendChild(row);
     });
 
     if (items.length > 0 && shownCount === 0) {
       const empty = document.createElement("div");
       empty.className = "snippets-empty";
       empty.textContent = `No snippets matching "${filter.value.trim()}".`;
-      list.appendChild(empty);
+      fragment.appendChild(empty);
+    }
+
+    list.replaceChildren(fragment);
+    if (scrollTop !== 0) {
+      list.scrollTop = scrollTop;
     }
 
     duplicate.disabled = editing < 0;
@@ -233,12 +239,22 @@ export function openSnippetsDialog(closed: () => void): void {
       return;
     }
     const taken = new Set(items.map((one) => one.keyword.toLowerCase()));
-    let copyKey = `${source.keyword}_copy`;
+    const maxKeywordLength = 60;
+    const makeCopyKey = (suffix: string): string => {
+      const base = source.keyword.slice(0, Math.max(1, maxKeywordLength - suffix.length));
+      return `${base}${suffix}`;
+    };
+    let copyKey = makeCopyKey("_copy");
     let n = 2;
     while (taken.has(copyKey.toLowerCase())) {
-      copyKey = `${source.keyword}_copy${n++}`;
+      copyKey = makeCopyKey(`_copy${n++}`);
     }
     const next: Snippet = { ...source, keyword: copyKey };
+    const wrong = snippetProblem(next, items);
+    if (wrong !== null) {
+      problem.textContent = wrong;
+      return;
+    }
     items.push(next);
     saveSnippets(items);
     show(items.length - 1);

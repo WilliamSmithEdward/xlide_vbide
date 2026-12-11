@@ -1291,7 +1291,7 @@ export class ScmPane {
         return;
       }
       if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
-        const rows = [...this.list.querySelectorAll<HTMLElement>(".scm-entry")];
+        const rows = [...this.list.querySelectorAll<HTMLElement>('.scm-entry[tabindex="0"]')];
         const idx = rows.indexOf(entry);
         if (idx >= 0 && rows.length > 0) {
           event.preventDefault();

@@ -587,12 +587,39 @@ internal sealed partial class AddInSession
         // stamp it would tap the pane with is about a project the pane no longer lists.
         ForgetScmState(liveProjectIds);
 
-        // Drop attribute findings, drift cache, annotation shapes, cached folders, and tags for
-        // closed workbooks so their findings and cache entries do not leak across close/reopen.
+        // Drop attribute findings, drift cache, annotation shapes, cached folders, tags, and
+        // per-workbook module baselines/breakpoints for closed workbooks so stale baselines never
+        // corrupt a newly opened workbook with the same display name or pin LOH strings.
         ForgetAttributeState(liveProjectIds);
         ForgetFolders(liveProjectIds);
         ForgetTags(liveProjectIds);
         Sync.ModuleSyncService.PruneExportedHeaders(liveProjectIds);
+
+        var liveDisplays = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in liveProjectIds)
+        {
+            var display = DisplayFromProjectId(id);
+            if (!string.IsNullOrEmpty(display))
+            {
+                liveDisplays.Add(display);
+            }
+        }
+
+        static void PruneByDisplayPrefix<TValue>(Dictionary<string, TValue> map, HashSet<string> live)
+        {
+            foreach (var key in map.Keys.ToList())
+            {
+                var sep = key.IndexOf('\0', StringComparison.Ordinal);
+                if (sep > 0 && !live.Contains(key[..sep]))
+                {
+                    map.Remove(key);
+                }
+            }
+        }
+
+        PruneByDisplayPrefix(_savedBaselines, liveDisplays);
+        PruneByDisplayPrefix(_writtenModules, liveDisplays);
+        PruneByDisplayPrefix(_breakpoints, liveDisplays);
 
         return dropped;
     }

@@ -499,7 +499,30 @@ public sealed class ChangeLog
             return null;
         }
 
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
+        // Stream UTF-8 bytes in fixed stack chunks so hashing large modules never allocates a
+        // full-module byte[] on the Large Object Heap.
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var encoder = Encoding.UTF8.GetEncoder();
+        Span<byte> buffer = stackalloc byte[4096];
+        var span = text.AsSpan();
+        while (!span.IsEmpty)
+        {
+            encoder.Convert(span, buffer, flush: false, out var charsUsed, out var bytesUsed, out _);
+            if (bytesUsed > 0)
+            {
+                sha.AppendData(buffer[..bytesUsed]);
+            }
+            span = span[charsUsed..];
+        }
+        encoder.Convert(ReadOnlySpan<char>.Empty, buffer, flush: true, out _, out var finalBytes, out _);
+        if (finalBytes > 0)
+        {
+            sha.AppendData(buffer[..finalBytes]);
+        }
+
+        Span<byte> digest = stackalloc byte[32];
+        sha.GetHashAndReset(digest);
+        var key = Convert.ToHexString(digest).ToLowerInvariant();
         if (_texts.TryAdd(key, text))
         {
             _held += text.Length * 2L;

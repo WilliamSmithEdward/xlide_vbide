@@ -2743,7 +2743,11 @@ export class DesignerView {
     // Recompute travel after carryInto, which rebases drag.startX/startY when crossing containers.
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
-    this.paintBox(drag.element, this.proposal(drag, this.toPoints(dx), this.toPoints(dy), event.altKey));
+    const proposed = this.proposal(drag, this.toPoints(dx), this.toPoints(dy), event.altKey);
+    this.paintBox(drag.element, proposed);
+    if (this.extras.size === 0) {
+      this.updateBoundsReadout({ name: drag.name, box: proposed });
+    }
     event.preventDefault();
   }
 
@@ -3143,6 +3147,7 @@ export class DesignerView {
       this.redraw();
     } else if (drag.moved) {
       this.paintBox(drag.element, drag.origin);
+      this.updateBoundsReadout();
     }
   }
 
@@ -3350,7 +3355,7 @@ export class DesignerView {
    */
   private writeBoxes(moves: { name: string; box: Box; sized: boolean }[]): boolean {
     const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
-    const painted: { element: HTMLElement; box: Box }[] = [];
+    const painted: { name: string; element: HTMLElement; box: Box }[] = [];
 
     for (const move of moves) {
       const element = this.elementOf(move.name);
@@ -3377,7 +3382,7 @@ export class DesignerView {
           + (header.close === "/>" ? " />" : ">")
           + header.tail,
       });
-      painted.push({ element, box });
+      painted.push({ name: move.name, element, box });
     }
 
     if (edits.length === 0) {
@@ -3392,8 +3397,16 @@ export class DesignerView {
     // machine's own rounding (both halves measured live, 2026-08-15).
     this.model.pushStackElement();
     this.model.pushEditOperations([], edits, () => null);
-    for (const { element, box } of painted) {
+    let selectedPainted: { name: string; box: Box } | undefined;
+    for (const { name, element, box } of painted) {
       this.paintBox(element, box);
+      if (name === this.selectedName) {
+        selectedPainted = { name, box };
+      }
+    }
+
+    if (selectedPainted && this.extras.size === 0) {
+      this.updateBoundsReadout(selectedPainted);
     }
 
     this.lintNow();
@@ -4716,6 +4729,38 @@ export class DesignerView {
     send(this.canvasScroll, "pointerup", from.x + this.toPixels(dx), from.y + this.toPixels(dy));
   }
 
+  private updateBoundsReadout(live?: { name: string; box: Box }): void {
+    const name = live ? live.name : this.selectedName;
+    if (name === null) {
+      this.boundsReadout.textContent = "";
+      return;
+    }
+
+    if (this.extras.size > 0) {
+      this.boundsReadout.textContent = `${this.extras.size + 1} selected`;
+      return;
+    }
+
+    let box: Box | null = live ? live.box : null;
+    if (!box) {
+      const header = this.headerOf(name);
+      const el = this.elementOf(name);
+      if (header && el) {
+        box = this.baseBox(header, el);
+      }
+    }
+
+    if (!box) {
+      this.boundsReadout.textContent = "";
+      return;
+    }
+
+    const label = name === "" ? "Form" : name;
+    this.boundsReadout.textContent = name === ""
+      ? `${label}: ${Math.round(box.width)} × ${Math.round(box.height)}`
+      : `${label}: ${Math.round(box.left)}, ${Math.round(box.top)} · ${Math.round(box.width)} × ${Math.round(box.height)}`;
+  }
+
   private dressSelection(): void {
     for (const dressed of this.canvasScroll.querySelectorAll(".dc-selection")) {
       dressed.remove();
@@ -4749,21 +4794,7 @@ export class DesignerView {
       return;
     }
 
-    if (this.extras.size > 0) {
-      this.boundsReadout.textContent = `${this.extras.size + 1} selected`;
-    } else {
-      const header = this.headerOf(name);
-      const el = this.elementOf(name);
-      if (header && el) {
-        const b = this.baseBox(header, el);
-        const label = name === "" ? "Form" : name;
-        this.boundsReadout.textContent = name === ""
-          ? `${label}: ${Math.round(b.width)} × ${Math.round(b.height)}`
-          : `${label}: ${Math.round(b.left)}, ${Math.round(b.top)} · ${Math.round(b.width)} × ${Math.round(b.height)}`;
-      } else {
-        this.boundsReadout.textContent = "";
-      }
-    }
+    this.updateBoundsReadout();
 
     const target = name === ""
       ? this.canvasScroll.querySelector<HTMLElement>(".dc-form")
