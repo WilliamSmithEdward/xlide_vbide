@@ -1168,6 +1168,18 @@ function boot(): void {
         }
       }
     },
+    designerCommand: (id, command) => {
+      const view = designerViews.get(docKeyOf(id.module, id.project, id.face));
+      if (!view) {
+        return false;
+      }
+      if (command === "undo") {
+        view.undo();
+      } else {
+        view.redo();
+      }
+      return true;
+    },
     historyBody: (id) => (isHistoryFace(id) ? historyViewFor(id).root : null),
   });
   bridge.workspace = workspace;

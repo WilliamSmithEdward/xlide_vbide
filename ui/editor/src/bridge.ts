@@ -2334,11 +2334,17 @@ export class EditorBridge {
     // the rest, so looking them up finds nothing and they have to be triggered by name. Undo goes
     // through the surface's own decision so the button agrees with Ctrl+Z about what it undoes.
     if (command.id === "undo") {
+      if (this.workspace?.runActiveDesignerCommand("undo")) {
+        return;
+      }
       this.undoOnSurface(editor);
       return;
     }
 
     if (command.id === "redo") {
+      if (this.workspace?.runActiveDesignerCommand("redo")) {
+        return;
+      }
       editor.trigger("xlide", command.id, null);
       return;
     }
@@ -2909,11 +2915,17 @@ export class EditorBridge {
     editor.focus();
 
     if (id === "undo") {
+      if (this.workspace?.runActiveDesignerCommand("undo")) {
+        return;
+      }
       this.undoOnSurface(editor);
       return;
     }
 
     if (id === "redo") {
+      if (this.workspace?.runActiveDesignerCommand("redo")) {
+        return;
+      }
       editor.trigger("xlide", id, null);
       return;
     }

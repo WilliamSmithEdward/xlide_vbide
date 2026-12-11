@@ -1276,7 +1276,12 @@ export class SearchWidget {
   }
 
   private step(direction: number): void {
-    if (this.scope() !== "module" || this.matches.length === 0) {
+    if (this.scope() !== "module") {
+      return;
+    }
+
+    this.flushPendingRefind();
+    if (this.matches.length === 0) {
       return;
     }
 

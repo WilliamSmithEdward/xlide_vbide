@@ -732,9 +732,9 @@ internal static partial class FormDesignService
     {
         try
         {
-            return control.GetDispId(name) == DispId.Unknown
-                ? (System.Runtime.InteropServices.VarEnum.VT_EMPTY, null)
-                : control.ReadProperty(name);
+            return control.TryReadProperty(name, out var read)
+                ? read
+                : (System.Runtime.InteropServices.VarEnum.VT_EMPTY, null);
         }
         catch
         {
@@ -995,14 +995,9 @@ internal static partial class FormDesignService
 
     internal static bool? TryFlag(DispatchObject target, string name)
     {
-        if (target.GetDispId(name) == DispId.Unknown)
-        {
-            return null;
-        }
-
         try
         {
-            return target.GetBool(name);
+            return target.TryGetBool(name, out var value) ? value : null;
         }
         catch
         {
@@ -1067,14 +1062,9 @@ internal static partial class FormDesignService
 
     internal static string? TryText(DispatchObject target, string name)
     {
-        if (target.GetDispId(name) == DispId.Unknown)
-        {
-            return null;
-        }
-
         try
         {
-            return target.GetString(name);
+            return target.TryGetString(name, out var value) ? value : null;
         }
         catch
         {
@@ -1084,14 +1074,9 @@ internal static partial class FormDesignService
 
     internal static double? TryNumber(DispatchObject target, string name)
     {
-        if (target.GetDispId(name) == DispId.Unknown)
-        {
-            return null;
-        }
-
         try
         {
-            return target.GetDouble(name);
+            return target.TryGetDouble(name, out var value) ? value : null;
         }
         catch
         {
@@ -1101,14 +1086,9 @@ internal static partial class FormDesignService
 
     internal static int? TryInt(DispatchObject target, string name)
     {
-        if (target.GetDispId(name) == DispId.Unknown)
-        {
-            return null;
-        }
-
         try
         {
-            return target.GetInt32(name);
+            return target.TryGetInt32(name, out var value) ? value : null;
         }
         catch
         {
@@ -1367,7 +1347,8 @@ internal static partial class FormDesignService
                 var survived = match is not null
                     && string.Equals(match.Type, spec.Type, StringComparison.OrdinalIgnoreCase)
                     && SameParent(spec, match, module)
-                    && !removedSet.Contains(match.Name);
+                    && !removedSet.Contains(match.Name)
+                    && controlsByName.ContainsKey(spec.Name);
 
                 if (isPage && match is null)
                 {

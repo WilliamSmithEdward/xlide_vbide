@@ -22,7 +22,7 @@
  * or a name, and reading either has no side effect - so the atomic rule settles this one too.
  */
 
-import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
+import { parseModule, type BodyNode, type ExprNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { definitionsFor, lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine, precededByMemberOp } from './refactorUtils';
 import type { InlineVariableResult, LocationPayload } from './protocol';
@@ -164,6 +164,17 @@ export function inlineVariableFor(
         return refuse(`'${declared.name}' references itself in its own assignment, so it cannot be inlined.`);
     }
 
+    const byRefLocalCallee = findByRefArgumentCallee(
+        procedure.body,
+        declared.name.toLowerCase(),
+        symbols,
+        moduleName,
+        source,
+    );
+    if (byRefLocalCallee) {
+        return refuse(`'${declared.name}' is passed ByRef to '${byRefLocalCallee}', so inlining it could change what gets modified.`);
+    }
+
     /* ---- the initialiser ---------------------------------------------------------------------- */
 
     const assignedLine = assignment.line;
@@ -299,6 +310,18 @@ export function inlineVariableFor(
                     return refuse(`'${value}' is modified before '${declared.name}' finishes being read, so inlining it would change the value.`);
                 }
                 segPos += segment.length + 1;
+            }
+
+            const byRefRhsCallee = findByRefArgumentCallee(
+                procedure.body,
+                (segments[0] as string).toLowerCase(),
+                symbols,
+                moduleName,
+                source,
+                { after: assignOffset, before: mutationWindowEnd },
+            );
+            if (byRefRhsCallee) {
+                return refuse(`'${value}' is passed ByRef to '${byRefRhsCallee}' before '${declared.name}' finishes being read, so inlining it could change the value.`);
             }
 
             if (memberChainUnresolved && mutationWindowEnd > lineEnd) {
@@ -548,4 +571,159 @@ function enclosingScopesAt(body: readonly BodyNode[], offset: number): ControlSc
     };
     visit(body);
     return scopes;
+}
+
+/**
+ * Finds a project procedure call where `varLower` is passed as a bare (unparenthesized) argument
+ * to a parameter that is not explicitly `ByVal` (VBA defaults to `ByRef`).
+ */
+function findByRefArgumentCallee(
+    body: readonly BodyNode[],
+    varLower: string,
+    symbols: ProjectSymbols,
+    moduleName: string,
+    source: string,
+    window?: { after: number; before: number },
+): string | null {
+    const parsedCache = new Map<string, ReturnType<typeof parseModule>>();
+    const calleeNameOffset = (callee: ExprNode): number => {
+        if (callee.exprKind === 'MemberAccessExpr') {
+            return callee.memberSpan?.start ?? callee.span.start;
+        }
+        return callee.span.start;
+    };
+    const calleeDisplayName = (callee: ExprNode): string => {
+        if (callee.exprKind === 'MemberAccessExpr') {
+            return callee.member;
+        }
+        if (callee.exprKind === 'IdentifierExpr') {
+            return callee.name;
+        }
+        return source.slice(callee.span.start, callee.span.end).trim();
+    };
+
+    const isByRefParam = (callee: ExprNode, argIndex: number, argName: string | undefined): boolean => {
+        const defs = definitionsFor(symbols, moduleName, source, calleeNameOffset(callee));
+        for (const def of defs) {
+            const entry = symbols.byModule.get(def.module.toLowerCase());
+            if (!entry) {
+                continue;
+            }
+            let parsed = parsedCache.get(entry.moduleName.toLowerCase());
+            if (!parsed) {
+                parsed = parseModule(entry.source);
+                parsedCache.set(entry.moduleName.toLowerCase(), parsed);
+            }
+            const targetProc = parsed.members.find(
+                (m): m is ProcedureNode => m.kind === 'Procedure'
+                    && m.name.toLowerCase() === calleeDisplayName(callee).toLowerCase(),
+            );
+            if (!targetProc) {
+                continue;
+            }
+            const param = argName
+                ? targetProc.params.find((p) => p.name.toLowerCase() === argName.toLowerCase())
+                : targetProc.params[argIndex];
+            if (!param) {
+                continue;
+            }
+            const paramText = entry.source.slice(param.span.start, param.span.end);
+            if (!/^\s*(?:optional\s+)?byval\b/i.test(paramText)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    const checkCall = (
+        callee: ExprNode,
+        args: readonly { name?: string | null; value?: ExprNode | null }[],
+        spanStart: number,
+    ): string | null => {
+        if (window && (spanStart <= window.after || spanStart >= window.before)) {
+            return null;
+        }
+        for (let i = 0; i < args.length; i += 1) {
+            const arg = args[i];
+            const val = arg?.value;
+            if (val?.exprKind === 'IdentifierExpr' && val.name.toLowerCase() === varLower) {
+                if (isByRefParam(callee, i, arg?.name ?? undefined)) {
+                    return calleeDisplayName(callee);
+                }
+            }
+        }
+        return null;
+    };
+
+    const visitExpr = (expr: ExprNode | null | undefined): string | null => {
+        if (!expr) {
+            return null;
+        }
+        switch (expr.exprKind) {
+            case 'IndexExpr': {
+                const hit = checkCall(expr.callee, expr.args, expr.span.start);
+                if (hit) {
+                    return hit;
+                }
+                const fromCallee = visitExpr(expr.callee);
+                if (fromCallee) {
+                    return fromCallee;
+                }
+                for (const arg of expr.args) {
+                    const fromArg = visitExpr(arg.value);
+                    if (fromArg) {
+                        return fromArg;
+                    }
+                }
+                return null;
+            }
+            case 'MemberAccessExpr':
+                return visitExpr(expr.object);
+            case 'ParenExpr':
+                return visitExpr(expr.inner);
+            case 'UnaryExpr':
+                return visitExpr(expr.operand);
+            case 'BinaryExpr':
+                return visitExpr(expr.left) ?? visitExpr(expr.right);
+            default:
+                return null;
+        }
+    };
+
+    const visitNodes = (nodes: readonly BodyNode[]): string | null => {
+        for (const node of nodes) {
+            if (node.kind === 'Call') {
+                const hit = checkCall(node.callee, node.args, node.span.start);
+                if (hit) {
+                    return hit;
+                }
+                const fromCallee = visitExpr(node.callee);
+                if (fromCallee) {
+                    return fromCallee;
+                }
+                for (const arg of node.args) {
+                    const fromArg = visitExpr(arg.value);
+                    if (fromArg) {
+                        return fromArg;
+                    }
+                }
+            } else if (node.kind === 'Assignment') {
+                const hit = visitExpr(node.lhs) ?? visitExpr(node.rhs);
+                if (hit) {
+                    return hit;
+                }
+            }
+
+            const nested = (node as { body?: readonly BodyNode[] }).body;
+            if (nested) {
+                const fromNested = visitNodes(nested);
+                if (fromNested) {
+                    return fromNested;
+                }
+            }
+        }
+        return null;
+    };
+
+    return visitNodes(body);
 }

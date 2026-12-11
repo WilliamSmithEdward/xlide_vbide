@@ -104,6 +104,7 @@ public static class AttributeAnnotations
         var pending = new List<(AnnotationKind Kind, int Line, string? Argument)>();
         var inDeclarations = true;
         var defaultMemberAt = 0;
+        var enumeratorAt = 0;
 
         var number = 0;
         var start = 0;
@@ -264,7 +265,29 @@ public static class AttributeAnnotations
                         problems.Add(new AnnotationProblem(at, $"'@DefaultMember appears again; a class has one default member, and line {defaultMemberAt} already names it."));
                         continue;
                     }
+                    if (found.Exists(one => one.Kind == AnnotationKind.Enumerator
+                        && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        problems.Add(new AnnotationProblem(at, $"'@DefaultMember cannot be combined with '@Enumerator on '{name}'; both write VB_UserMemId."));
+                        continue;
+                    }
                     defaultMemberAt = at;
+                }
+
+                if (kind == AnnotationKind.Enumerator)
+                {
+                    if (enumeratorAt != 0)
+                    {
+                        problems.Add(new AnnotationProblem(at, $"'@Enumerator appears again; a class has one enumerator, and line {enumeratorAt} already names it."));
+                        continue;
+                    }
+                    if (found.Exists(one => one.Kind == AnnotationKind.DefaultMember
+                        && string.Equals(one.Target, name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        problems.Add(new AnnotationProblem(at, $"'@Enumerator cannot be combined with '@DefaultMember on '{name}'; both write VB_UserMemId."));
+                        continue;
+                    }
+                    enumeratorAt = at;
                 }
 
                 var duplicate = found.Find(one => one.Kind == kind
