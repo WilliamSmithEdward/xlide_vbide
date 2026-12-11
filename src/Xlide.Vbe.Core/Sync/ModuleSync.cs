@@ -1489,7 +1489,8 @@ public static class ModuleSync
         IReadOnlyList<LiveModule> modules,
         IReadOnlyList<RepoFile> folderFiles,
         List<string>? warnings = null,
-        bool includeDiffs = true)
+        bool includeDiffs = true,
+        IReadOnlySet<string>? blockedModules = null)
     {
         var byModuleName = modules.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
         var rows = new List<SyncItem>();
@@ -1503,7 +1504,9 @@ public static class ModuleSync
             // outright when the project held no such form; now that a form can be created from
             // its own pair, the row that follows the create is a real row - the creates run
             // first, because the module rows come first in the plan.
-            var arriving = existing is null && CreatableFormFor(moduleName, folderFiles);
+            var arriving = existing is null
+                && (blockedModules is null || !blockedModules.Contains(moduleName))
+                && CreatableFormFor(moduleName, folderFiles);
             var missing = existing is null && !arriving;
             var status = file.ReadError is not null
                 ? SyncStatus.ReadError
@@ -1680,9 +1683,12 @@ public static class ModuleSync
             {
                 diskFolder = FolderPathFromRelativeName(file.FileName);
                 annotatedFolder = FolderAnnotation.Of(file.Source);
+                var expectedDiskFolder = annotatedFolder is { Length: > 0 }
+                    ? string.Join('.', FolderPathToSegments(annotatedFolder))
+                    : string.Empty;
                 folderMismatch = !string.Equals(
                     diskFolder ?? string.Empty,
-                    annotatedFolder ?? string.Empty,
+                    expectedDiskFolder,
                     StringComparison.OrdinalIgnoreCase);
             }
 
@@ -1775,7 +1781,10 @@ public static class ModuleSync
             };
         }).ToList();
 
-        items.AddRange(DesignRowsForImport(modules, normalizedFiles, warnings, includeDiffs));
+        var duplicateNames = duplicates.Count > 0
+            ? new HashSet<string>(duplicates.Keys, StringComparer.OrdinalIgnoreCase)
+            : null;
+        items.AddRange(DesignRowsForImport(modules, normalizedFiles, warnings, includeDiffs, duplicateNames));
 
         if (mode == ImportMode.TrueUpStandardClass)
         {

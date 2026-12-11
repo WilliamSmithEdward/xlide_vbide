@@ -701,6 +701,7 @@ function typeOfSuffix(suffix: string | undefined): string {
     switch (suffix) {
         case '%': return 'Integer';
         case '&': return 'Long';
+        case '^': return 'LongLong';
         case '@': return 'Currency';
         case '!': return 'Single';
         case '#': return 'Double';

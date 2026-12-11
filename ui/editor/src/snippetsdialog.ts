@@ -27,13 +27,13 @@ export function openSnippetsDialog(closed: () => void): void {
   });
 
   const head = document.createElement("div");
-  head.id = "settings-head";
+  head.id = "snippets-head";
   head.className = "modal-head";
   const title = document.createElement("span");
   title.textContent = "Code snippets";
   const close = document.createElement("button");
   close.type = "button";
-  close.id = "settings-close";
+  close.id = "snippets-close";
   close.title = "Close (Esc)";
   close.setAttribute("aria-label", "Close code snippets");
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';

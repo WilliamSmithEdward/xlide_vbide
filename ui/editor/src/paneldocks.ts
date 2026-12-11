@@ -755,12 +755,6 @@ export class PanelDocks {
           target = null;
           end(new PointerEvent("pointercancel", { pointerId }));
         });
-        try {
-          tab.setPointerCapture(during.pointerId);
-          tab.addEventListener("lostpointercapture", end);
-        } catch {
-          // A pointer already gone cannot be captured; the window listeners still finish.
-        }
       }
 
       target = null;
@@ -880,14 +874,6 @@ export class PanelDocks {
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       window.removeEventListener("blur", end);
-      tab.removeEventListener("lostpointercapture", end);
-      if (tab.hasPointerCapture(pointerId)) {
-        try {
-          tab.releasePointerCapture(pointerId);
-        } catch {
-          // Already released.
-        }
-      }
       tab.classList.remove("dragging");
       compass.end();
 
@@ -899,7 +885,7 @@ export class PanelDocks {
         this.dragArmed = false;
       }, 0);
 
-      if (finish.type === "pointercancel" || finish.type === "lostpointercapture" || finish.type === "blur" || !target) {
+      if (finish.type === "pointercancel" || finish.type === "blur" || !target) {
         // The drag moved the tab into each strip it crossed, to show where it would land. With
         // no landing the strips are drawn again from the layout, or the tab stays in a strip
         // whose group does not hold it and a click on it blanks that group.

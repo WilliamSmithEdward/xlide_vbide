@@ -45,7 +45,7 @@ export function openAnalysisRulesDialog(
   });
 
   const head = document.createElement("div");
-  head.id = "settings-head";
+  head.id = "analysis-rules-head";
   head.className = "modal-head";
 
   const title = document.createElement("span");
@@ -53,7 +53,7 @@ export function openAnalysisRulesDialog(
 
   const close = document.createElement("button");
   close.type = "button";
-  close.id = "settings-close";
+  close.id = "analysis-rules-close";
   close.title = "Close (Esc)";
   close.setAttribute("aria-label", "Close analyzer rules");
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';

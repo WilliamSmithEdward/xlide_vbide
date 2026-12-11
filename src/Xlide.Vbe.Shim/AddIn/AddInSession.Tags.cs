@@ -62,6 +62,7 @@ internal sealed partial class AddInSession
         }
 
         SurfaceCodeTag[]? toPublish = null;
+        string? publishedFingerprint = null;
         lock (_tagsSeen)
         {
             if (!_tagsSeen.TryGetValue(projectId, out var project))
@@ -85,6 +86,7 @@ internal sealed partial class AddInSession
             if (!string.Equals(fingerprint, _lastTagsFingerprint, StringComparison.Ordinal))
             {
                 _lastTagsFingerprint = fingerprint;
+                publishedFingerprint = fingerprint;
                 toPublish = composed;
             }
         }
@@ -92,8 +94,19 @@ internal sealed partial class AddInSession
         if (toPublish is not null)
         {
             var payload = toPublish;
+            var expectedFingerprint = publishedFingerprint;
             _editorSurface?.RunOnHostThread(() =>
-                _editorSurface?.ShowTags(new SetTagsMessage("setTags", payload)));
+            {
+                lock (_tagsSeen)
+                {
+                    if (!string.Equals(_lastTagsFingerprint, expectedFingerprint, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+                }
+
+                _editorSurface?.ShowTags(new SetTagsMessage("setTags", payload));
+            });
         }
     }
 

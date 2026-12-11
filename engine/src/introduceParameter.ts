@@ -296,7 +296,7 @@ function declarationOf(procedure: ProcedureNode, named: string, starts: readonly
         return {
             group: node,
             declared: found.name,
-            type: found.asType ?? 'Variant',
+            type: found.asType ?? typeOfSuffix(found.typeSuffix),
             isArray: found.isArray,
             isStatic: /^static$/i.test(node.modifier ?? ''),
             fixedLength: found.fixedLength,
@@ -308,6 +308,20 @@ function declarationOf(procedure: ProcedureNode, named: string, starts: readonly
     }
 
     return null;
+}
+
+/** `Long` from `&`, and so on; Variant when a declaration says nothing at all. */
+function typeOfSuffix(suffix: string | undefined): string {
+    switch (suffix) {
+        case '%': return 'Integer';
+        case '&': return 'Long';
+        case '^': return 'LongLong';
+        case '@': return 'Currency';
+        case '!': return 'Single';
+        case '#': return 'Double';
+        case '$': return 'String';
+        default: return 'Variant';
+    }
 }
 
 /** True when `offset` sits inside a conditional, loop, or With block (or a single-line If branch). */
