@@ -234,6 +234,17 @@ public static class AttributeDrift
                 continue;
             }
 
+            // Once past the declarations section, only procedure headers matter: pre-filter on
+            // the starting letter before allocating a Substring and running Regex.
+            if (!inDeclarations)
+            {
+                var first = char.ToUpperInvariant(trimmed[0]);
+                if (first is not ('P' or 'F' or 'S'))
+                {
+                    continue;
+                }
+            }
+
             var line = source.Substring(lineStart, lineLength);
             var header = ProcedureHeader.Match(line);
             if (header.Success)

@@ -1212,6 +1212,23 @@ public static class ModuleSync
     /// pipe further out. It stops drawing an unchanged row line by line and this writes the line
     /// that would have survived, so both planners' unchanged rows are the same object.
     /// </summary>
+    public static IReadOnlyList<SyncDiffLine> IdenticalCode(string source)
+    {
+        if (string.IsNullOrEmpty(source))
+        {
+            return [];
+        }
+
+        var kept = new KeptLines(source);
+        var lines = 0;
+        while (kept.Next(out _))
+        {
+            lines++;
+        }
+
+        return lines == 0 ? [] : [GapOf(lines)];
+    }
+
     public static IReadOnlyList<SyncDiffLine> Identical(string text)
     {
         if (text.Length == 0)
@@ -1334,7 +1351,7 @@ public static class ModuleSync
                 Diff = !includeDiffs || readError is not null
                     ? []
                     : unchanged
-                        ? Identical(CodeWithoutHeader(module.Source))
+                        ? IdenticalCode(module.Source)
                         : Diff(CodeWithoutHeader(module.Source), CodeWithoutHeader(onDisk)),
                 DiffWithHeaders = !includeDiffs || readError is not null
                     ? []
@@ -1744,7 +1761,7 @@ public static class ModuleSync
                 Diff = !includeDiffs || file.ReadError is not null
                     ? []
                     : status == SyncStatus.Unchanged
-                        ? Identical(CodeWithoutHeader(file.Source))
+                        ? IdenticalCode(file.Source)
                         : Diff(CodeWithoutHeader(file.Source), CodeWithoutHeader(projectSource)),
                 DiffWithHeaders = !includeDiffs || file.ReadError is not null
                     ? []

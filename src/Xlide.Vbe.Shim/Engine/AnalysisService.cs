@@ -300,8 +300,19 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         // A module no pass has seen, with nothing shown: a single open project is still a safe
-        // address for it.
-        return _openProjects.Count == 1 ? (_openProjects.Keys.First(), "standard") : null;
+        // address for it. Enumerate directly rather than Count + First() to avoid a TOCTOU race.
+        string? sole = null;
+        foreach (var entry in _openProjects)
+        {
+            if (sole is not null)
+            {
+                return null;
+            }
+
+            sole = entry.Key;
+        }
+
+        return sole is not null ? (sole, "standard") : null;
     }
 
     public AnalysisService(DispatchObject editor)

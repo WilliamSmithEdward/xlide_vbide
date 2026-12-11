@@ -622,19 +622,7 @@ public readonly record struct LineDiff(
     ///
     /// Public because it is also how a whole-module write knows what the editor added to it.
     /// </summary>
-    public static int CountLines(string text)
-    {
-        var lines = 1;
-        foreach (var one in text)
-        {
-            if (one == '\n')
-            {
-                lines++;
-            }
-        }
-
-        return lines;
-    }
+    public static int CountLines(string text) => text.AsSpan().Count('\n') + 1;
 
     /// <summary>
     /// A window as the host's editor takes it: CRLF between lines, and nothing after the last

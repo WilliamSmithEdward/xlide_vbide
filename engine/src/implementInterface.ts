@@ -217,7 +217,7 @@ function requiredOf(
         }
 
         for (const declared of member.declarations) {
-            const type = declared.asType ?? 'Variant';
+            const type = declared.asType ?? typeFromSuffix(declared.typeSuffix) ?? 'Variant';
             const array = declared.isArray ? '()' : '';
             const isVariant = !declared.isArray && type.toLowerCase() === 'variant';
             const isValue = isValueTypeName(type, parsed, projectClassMembers, hostModel, interfaceModuleName, projectName);
@@ -305,4 +305,17 @@ function keywordOf(kind: ProcKind): string {
 
 function closerOf(kind: ProcKind): string {
     return kind === 'Sub' ? 'Sub' : kind === 'Function' ? 'Function' : 'Property';
+}
+
+function typeFromSuffix(suffix: string | undefined): string | undefined {
+    switch (suffix) {
+        case '%': return 'Integer';
+        case '&': return 'Long';
+        case '@': return 'Currency';
+        case '!': return 'Single';
+        case '#': return 'Double';
+        case '$': return 'String';
+        case '^': return 'LongLong';
+        default: return undefined;
+    }
 }

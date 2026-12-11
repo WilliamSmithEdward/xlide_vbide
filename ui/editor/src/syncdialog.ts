@@ -487,16 +487,16 @@ export function openSyncDialog(
       return;
     }
 
-    const items = plan?.items ?? [];
+    const items = visibleItems();
     if (items.length === 0) {
       return;
     }
 
-    const at = Math.max(0, items.findIndex((item) => item.id === selectedId));
+    const found = items.findIndex((item) => item.id === selectedId);
 
     if (event.key === " ") {
       // Space ticks the current row, the way it ticks a focused checkbox.
-      const item = items[at];
+      const item = found >= 0 ? items[found] : undefined;
       if (item && actionable(item)) {
         event.preventDefault();
         if (ticked.has(item.id)) {
@@ -511,8 +511,8 @@ export function openSyncDialog(
       return;
     }
 
-    const next = event.key === "ArrowDown" ? Math.min(items.length - 1, at + 1)
-      : event.key === "ArrowUp" ? Math.max(0, at - 1)
+    const next = event.key === "ArrowDown" ? (found < 0 ? 0 : Math.min(items.length - 1, found + 1))
+      : event.key === "ArrowUp" ? (found < 0 ? items.length - 1 : Math.max(0, found - 1))
       : event.key === "Home" ? 0
       : event.key === "End" ? items.length - 1
       : -1;

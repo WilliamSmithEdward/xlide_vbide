@@ -275,7 +275,7 @@ internal sealed partial class AddInSession
         var stop = EditorStop.NotStopped;
         var stopSince = 0L;
 
-        while (Environment.TickCount64 < deadline && !evaluated.Task.IsCompleted && !nothingLeftToWaitFor)
+        while (!_stopped && Environment.TickCount64 < deadline && !evaluated.Task.IsCompleted && !nothingLeftToWaitFor)
         {
             evaluated.Task.Wait(120);
 
@@ -491,7 +491,7 @@ internal sealed partial class AddInSession
             surface.RunOnHostThread(() => ExecuteEditorCommand(VbeCommands.Command.Reset));
 
             var clearBy = Environment.TickCount64 + 5000;
-            while (Environment.TickCount64 < clearBy && stillStopped())
+            while (!_stopped && Environment.TickCount64 < clearBy && stillStopped())
             {
                 Thread.Sleep(100);
             }

@@ -9328,7 +9328,9 @@ body.objbrowser-page #objbrowser-card {
 
 /* Wave 4 QoL styles */
 #help-keys-filter {
-  margin: 4px 0 8px;
+  display: block;
+  width: calc(100% - 28px);
+  margin: 4px 14px 8px;
 }
 
 .help-keys-empty {
@@ -9337,12 +9339,16 @@ body.objbrowser-page #objbrowser-card {
   padding: 6px 0;
 }
 
-#snippets-filter,
-#sync-filter {
+#snippets-filter {
   margin-bottom: 6px;
 }
 
-.scm-diff-copy,
+#sync-filter {
+  width: calc(100% - 20px);
+  margin: 8px 10px 4px;
+}
+
+.scm-diff-head .scm-diff-copy,
 .sync-copy-diff {
   flex: 0 0 auto;
   display: inline-flex;
@@ -9359,7 +9365,7 @@ body.objbrowser-page #objbrowser-card {
   opacity: 0.75;
 }
 
-.scm-diff-copy:hover,
+.scm-diff-head .scm-diff-copy:hover,
 .sync-copy-diff:hover {
   opacity: 1;
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));

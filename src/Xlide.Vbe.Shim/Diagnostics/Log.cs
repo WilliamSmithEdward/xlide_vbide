@@ -91,7 +91,7 @@ internal static class Log
 
     /// <summary>
     /// A line for the development log: state transitions, event traffic, decisions taken.
-    /// Callers building an expensive message should check <see cref="VerboseEnabled"/> first.
+    /// Callers passing interpolated strings bind to the zero-allocation handler overload below.
     /// </summary>
     public static void Verbose(string message)
     {
@@ -99,6 +99,41 @@ internal static class Log
         {
             Write("verb", message);
         }
+    }
+
+    /// <summary>
+    /// Zero-allocation interpolated-string overload: when <see cref="VerboseEnabled"/> is false
+    /// (the Release default), the compiler skips evaluating all interpolated expressions.
+    /// </summary>
+    public static void Verbose(ref VerboseInterpolatedStringHandler message)
+    {
+        if (VerboseEnabled)
+        {
+            Write("verb", message.ToStringAndClear());
+        }
+    }
+
+    [System.Runtime.CompilerServices.InterpolatedStringHandler]
+    public ref struct VerboseInterpolatedStringHandler
+    {
+        private System.Runtime.CompilerServices.DefaultInterpolatedStringHandler _inner;
+
+        public VerboseInterpolatedStringHandler(int literalLength, int formattedCount, out bool shouldAppend)
+        {
+            shouldAppend = VerboseEnabled;
+            _inner = shouldAppend
+                ? new System.Runtime.CompilerServices.DefaultInterpolatedStringHandler(literalLength, formattedCount)
+                : default;
+        }
+
+        public void AppendLiteral(string value) => _inner.AppendLiteral(value);
+        public void AppendFormatted<T>(T value) => _inner.AppendFormatted(value);
+        public void AppendFormatted<T>(T value, string? format) => _inner.AppendFormatted(value, format);
+        public void AppendFormatted<T>(T value, int alignment) => _inner.AppendFormatted(value, alignment);
+        public void AppendFormatted<T>(T value, int alignment, string? format) => _inner.AppendFormatted(value, alignment, format);
+        public void AppendFormatted(ReadOnlySpan<char> value) => _inner.AppendFormatted(value);
+        public void AppendFormatted(string? value) => _inner.AppendFormatted(value);
+        public string ToStringAndClear() => _inner.ToStringAndClear();
     }
 
     /*

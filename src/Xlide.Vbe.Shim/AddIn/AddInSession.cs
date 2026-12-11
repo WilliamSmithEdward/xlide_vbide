@@ -1160,7 +1160,7 @@ internal sealed partial class AddInSession : IDisposable
         _browserPalette?.Browser?.SetZoomFactor(_settings.UiScale);
     }
 
-    private bool _stopped;
+    private volatile bool _stopped;
 
     public AddInSession(DispatchObject editor, DispatchObject? addIn)
     {
@@ -7335,7 +7335,7 @@ internal sealed partial class AddInSession : IDisposable
             || _returnAfterDeferredRestore is not null
             ? ClosingPollMilliseconds
             : _pollsRemaining > 0 ? DebugPollMilliseconds
-            : _watchingImmediate ? ImmediatePollMilliseconds
+            : _watchingImmediate && _frameVisible ? ImmediatePollMilliseconds
             : _watchingEmpty && _frameVisible ? EmptyWorkspacePollMilliseconds
             : _frameVisible ? WorkspaceWatchPollMilliseconds
             : 0;
@@ -7606,8 +7606,17 @@ internal sealed partial class AddInSession : IDisposable
          * So the idle tier asks its one question and leaves. The heartbeat is stamped first,
          * because the doctor reads it to mean "the host thread ran our periodic work".
          */
-        if (_resyncPanePolls == 0 && _pollsRemaining == 0 && !_watchingImmediate && !_watchingEmpty)
+        if (_resyncPanePolls == 0 && _pollsRemaining == 0 && !_watchingEmpty)
         {
+            if (_watchingImmediate)
+            {
+                if (_immediateReader is null)
+                {
+                    EnsureImmediateReaderAttached(resetBaseline: false, throttled: true);
+                }
+                _immediateReader?.Poll();
+            }
+
             WatchOpenProjects();
             return;
         }

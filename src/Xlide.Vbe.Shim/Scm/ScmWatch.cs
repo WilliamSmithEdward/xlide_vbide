@@ -19,7 +19,7 @@ internal sealed class ScmWatch : IDisposable
     private readonly FileSystemWatcher? _git;
     private readonly Timer _timer;
     private readonly Action _changed;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public ScmWatch(string root, string folder, Action changed)
     {

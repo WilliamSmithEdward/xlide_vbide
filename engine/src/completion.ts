@@ -93,6 +93,13 @@ export function completionsFor(
         return keywords.items.map(keywordItem);
     }
 
+    // Spacebar only opens a popup when the cursor sits in an enum/Boolean/color value slot
+    // (types, members, labels, and exclusive keywords already returned above). Short-circuit
+    // before running the value-completion resolvers on ordinary spaces.
+    if (trigger === ' ' && !spaceOpensValueSlot(cursor)) {
+        return [];
+    }
+
     // An assignment or call argument whose target declares an enum, Boolean, or color property
     // has a known set of legal values.
     const valueCompletion = resolveAssignmentValueCompletion(params.source, params.offset, {
