@@ -92,6 +92,20 @@ export class TagsPane {
       this.query = this.searchInput.value;
       this.render();
     });
+    this.searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && this.searchInput.value.length > 0) {
+        event.preventDefault();
+        this.searchInput.value = "";
+        this.query = "";
+        this.render();
+      } else if (event.key === "ArrowDown") {
+        const first = this.focusableRows()[0];
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
 
     this.refreshButton.addEventListener("click", () => {
       this.requested = true;
@@ -118,11 +132,15 @@ export class TagsPane {
         return;
       }
 
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
         const focusables = this.focusableRows();
         const at = focusables.indexOf(focused);
-        if (at >= 0) {
-          const next = focusables[at + (event.key === "ArrowDown" ? 1 : -1)];
+        if (at >= 0 && focusables.length > 0) {
+          const next = event.key === "Home"
+            ? focusables[0]
+            : event.key === "End"
+              ? focusables[focusables.length - 1]
+              : focusables[at + (event.key === "ArrowDown" ? 1 : -1)];
           next?.focus();
         }
         event.preventDefault();
@@ -195,6 +213,12 @@ export class TagsPane {
                 void navigator.clipboard?.writeText(full).catch(() => {});
               },
             },
+            {
+              label: "Copy Location",
+              run: () => {
+                void navigator.clipboard?.writeText(`${item.module}:${item.line}`).catch(() => {});
+              },
+            },
           );
         }
       }
@@ -243,7 +267,9 @@ export class TagsPane {
     } else {
       this.activeModule = null;
     }
-    this.render();
+    if (this.scope.scopeKind() === "current") {
+      this.render();
+    }
   }
 
   /** Re-syncs the file filter when open projects change. */
@@ -447,7 +473,7 @@ export class TagsPane {
     }
 
     const nameFiles = files.size > 1 && this.scope.scopeFile() === null;
-    this.list.replaceChildren();
+    const scrollTop = this.list.scrollTop;
     this.drawnRows = [];
     this.drawnGroups = [];
 
@@ -469,26 +495,36 @@ export class TagsPane {
         empty.appendChild(showAll);
       }
 
-      this.list.appendChild(empty);
+      this.list.replaceChildren(empty);
       return;
     }
 
+    const fragment = document.createDocumentFragment();
     if (this.groupMode === "flat") {
       this.list.setAttribute("role", "list");
       for (const item of filtered) {
-        this.appendItemRow(item, 0, null, nameFiles, true);
+        this.appendItemRow(fragment, item, 0, null, nameFiles, true);
       }
+      this.list.replaceChildren(fragment);
+      this.list.scrollTop = scrollTop;
       return;
     }
 
     this.list.setAttribute("role", "tree");
     const tree = groupCodeTags(filtered, this.groupMode, nameFiles);
     for (const node of tree) {
-      this.appendGroupNode(node, null, nameFiles);
+      this.appendGroupNode(fragment, node, null, nameFiles);
     }
+    this.list.replaceChildren(fragment);
+    this.list.scrollTop = scrollTop;
   }
 
-  private appendGroupNode(node: TagTreeNode, parentKey: string | null, nameFiles: boolean): void {
+  private appendGroupNode(
+    target: DocumentFragment,
+    node: TagTreeNode,
+    parentKey: string | null,
+    nameFiles: boolean,
+  ): void {
     this.drawnGroups.push(node.key);
     const isCollapsed = this.collapsed.has(node.key);
 
@@ -531,7 +567,7 @@ export class TagsPane {
     count.textContent = String(node.count);
     header.appendChild(count);
 
-    this.list.appendChild(header);
+    target.appendChild(header);
 
     if (isCollapsed) {
       return;
@@ -539,14 +575,15 @@ export class TagsPane {
 
     const showFullBadge = this.groupMode === "module";
     for (const item of node.items) {
-      this.appendItemRow(item, node.depth + 1, node.key, nameFiles, showFullBadge);
+      this.appendItemRow(target, item, node.depth + 1, node.key, nameFiles, showFullBadge);
     }
     for (const child of node.children) {
-      this.appendGroupNode(child, node.key, nameFiles);
+      this.appendGroupNode(target, child, node.key, nameFiles);
     }
   }
 
   private appendItemRow(
+    target: DocumentFragment,
     item: CodeTagItem,
     depth: number,
     parentKey: string | null,
@@ -602,7 +639,7 @@ export class TagsPane {
 
     body.append(message, where);
     row.appendChild(body);
-    this.list.appendChild(row);
+    target.appendChild(row);
   }
 }
 

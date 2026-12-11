@@ -1327,6 +1327,9 @@ export class ChangesPane {
     }
 
     const painted = await this.highlight(held.module, held.project, false);
+    if (this.highlighted !== held) {
+      return;
+    }
     this.highlighted = painted && painted.added + painted.removed > 0
       ? { module: held.module, project: held.project, ...painted }
       : null;

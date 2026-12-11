@@ -202,24 +202,22 @@ export function definitionsFor(
         .filter(isLocation);
 }
 
-/** The reference lookups asked most recently, all against one workbook's symbols: see referencesFor. */
-const referencesHeld: {
+type ReferenceCacheEntry = {
     moduleName: string;
     source: string;
     offset: number;
     includeDeclaration: boolean;
     found: LocationPayload[];
     ambiguous: LocationPayload[];
-}[] = [];
+};
 
-/** The symbols every held lookup was made against. */
-let referencesHeldFor: ProjectSymbols | null = null;
+/** The reference lookups asked most recently, keyed per workbook's symbols: see referencesFor. */
+const referencesHeldByProject = new WeakMap<ProjectSymbols, ReferenceCacheEntry[]>();
 
 /** Releases cached reference results for a closed project so its ProjectSymbols can be GC'd. */
 export function forgetReferencesFor(symbols: ProjectSymbols | undefined): void {
-    if (symbols === undefined || referencesHeldFor === symbols) {
-        referencesHeld.length = 0;
-        referencesHeldFor = null;
+    if (symbols !== undefined) {
+        referencesHeldByProject.delete(symbols);
     }
 }
 
@@ -232,9 +230,9 @@ const REFERENCES_HELD = 8;
  * REMEMBERED by exactly what was asked. The lightbulb asks the same question twice for one caret
  * - Inline and Make-a-parameter both count a local's uses - and again each time the caret settles
  * there, and on a 63,000-line module one asking cost 80ms (profiled 2026-09-10). The dispatcher
- * hands out the same symbols object until some module's text moves, so a new one clears
- * everything held: an answer about the old text is no answer at all, and holding it would keep
- * the old workbook alive. Each caller gets its own copy of the rows.
+ * hands out the same symbols object until some module's text moves, so keying a WeakMap by
+ * ProjectSymbols keeps multiple open workbooks warm in split view without holding old workbooks
+ * alive. Each caller gets its own copy of the rows.
  */
 export function referencesFor(
     symbols: ProjectSymbols,
@@ -253,9 +251,10 @@ function referencesWithAmbiguous(
     offset: number,
     includeDeclaration: boolean,
 ): { references: LocationPayload[]; ambiguous: LocationPayload[] } {
-    if (referencesHeldFor !== symbols) {
-        referencesHeld.length = 0;
-        referencesHeldFor = symbols;
+    let referencesHeld = referencesHeldByProject.get(symbols);
+    if (!referencesHeld) {
+        referencesHeld = [];
+        referencesHeldByProject.set(symbols, referencesHeld);
     }
 
     const held = referencesHeld.find((one) => one.offset === offset

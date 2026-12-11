@@ -137,6 +137,14 @@ internal sealed class AnalysisService : IAsyncDisposable
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Generation most recently accepted by the engine via <c>project/open</c>, updated as soon as
+    /// the open succeeds (before the pass finishes diagnosing every module). Live diagnostics and
+    /// semantic tokens read this so they never send a stale generation mid-pass.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _seededGenerations =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Which seeding each project's record came from, numbered across the session and never
     /// reused. A project that REFERENCES another one is judged against that one's number (#207):
     /// a Public function added to a library clears `Variable not defined` in the workbook that
@@ -566,6 +574,7 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         var dead = Interlocked.Exchange(ref _engine, null);
         _seeded.Clear();
+        _seededGenerations.Clear();
         _openProjects.Clear();
         _colouring.Clear();
         _liveVersions.Clear();
@@ -846,14 +855,18 @@ internal sealed class AnalysisService : IAsyncDisposable
         string moduleName,
         int start,
         int end,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        string? projectId = null)
     {
         if (_engine is not { IsRunning: true } engine)
         {
             return [];
         }
 
-        if (ResolveHome(moduleName) is not { } home)
+        var resolved = projectId is not null
+            ? ResolveNamedHome(moduleName, projectId)
+            : ResolveHome(moduleName);
+        if (resolved is not { } home)
         {
             return [];
         }
@@ -1461,7 +1474,9 @@ internal sealed class AnalysisService : IAsyncDisposable
          * reaches it. Nothing else can change what the colouring would be.
          */
         var key = TokenKey(resolved.ProjectId, moduleName);
-        var generation = _seeded.TryGetValue(resolved.ProjectId, out var seeded) ? seeded.Generation : 0;
+        var generation = _seededGenerations.TryGetValue(resolved.ProjectId, out var liveGen)
+            ? liveGen
+            : (_seeded.TryGetValue(resolved.ProjectId, out var seeded) ? seeded.Generation : 0);
         var liveVersion = _liveVersions.TryGetValue(key, out var version) ? version : 0;
 
         if (_colouring.TryGetValue(key, out var had)
@@ -1725,6 +1740,7 @@ internal sealed class AnalysisService : IAsyncDisposable
 
                 if (opened is not null)
                 {
+                    _seededGenerations[snapshot.ProjectId] = snapshot.Generation;
                     // An answer without its word lists is still an answer. They arrive as arrays and
                     // a missing one deserialises to null, which SortedSet.UnionWith throws on - and
                     // the throw took the whole pass with it, so the Problems pane kept the findings
@@ -1895,6 +1911,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // Forgotten here too, or a workbook closed and reopened would be judged unchanged
                 // against the sources of the session before it and never seeded again.
                 _seeded.TryRemove(known, out _);
+                _seededGenerations.TryRemove(known, out _);
                 _seedEditions.TryRemove(known, out _);
                 PruneModuleCaches(known);
 
@@ -2181,7 +2198,16 @@ internal sealed class AnalysisService : IAsyncDisposable
         // field this replaced was right only while every pass re-seeded everything, and it was
         // wrong the moment two passes overlapped: the engine answered "send project/open first"
         // and the module went unsquiggled until the next pause. Seen 20 times in one session.
-        if (!_seeded.TryGetValue(home.ProjectId, out var seeded))
+        int generation;
+        if (_seededGenerations.TryGetValue(home.ProjectId, out var liveGen))
+        {
+            generation = liveGen;
+        }
+        else if (_seeded.TryGetValue(home.ProjectId, out var seeded))
+        {
+            generation = seeded.Generation;
+        }
+        else
         {
             return null;
         }
@@ -2190,7 +2216,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         {
             var result = await engine.DiagnoseAsync(
                     home.ProjectId,
-                    seeded.Generation,
+                    generation,
                     moduleName,
                     home.ModuleType,
                     null,

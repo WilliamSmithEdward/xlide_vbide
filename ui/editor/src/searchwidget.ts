@@ -468,7 +468,7 @@ export class SearchWidget {
         }
       }
 
-      if (event.key === "Enter" && event.ctrlKey && event.altKey) {
+      if (event.key === "Enter" && event.ctrlKey && event.altKey && !this.replaceRow.hidden) {
         event.preventDefault();
         this.replaceAllButton.click();
         return;

@@ -89,6 +89,10 @@ export class BookmarksPane {
         this.removeAt(i);
       } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         this.focusRow(i + (event.key === "ArrowDown" ? 1 : -1));
+      } else if (event.key === "Home") {
+        this.focusRow(0);
+      } else if (event.key === "End") {
+        this.focusRow(this.entries.length - 1);
       } else {
         return;
       }
@@ -102,9 +106,29 @@ export class BookmarksPane {
       }
       event.preventDefault();
       const i = Number(row.dataset.i);
+      const entry = this.entries[i];
       showContextMenu(event.clientX, event.clientY, [
         { label: "Go To", run: () => this.goTo(i) },
         { label: "Remove Bookmark", run: () => this.removeAt(i) },
+        {},
+        {
+          label: "Copy Location",
+          enabled: entry !== undefined,
+          run: () => {
+            if (entry) {
+              void navigator.clipboard?.writeText(`${entry.module}:${entry.line}`).catch(() => {});
+            }
+          },
+        },
+        {
+          label: "Copy Line Text",
+          enabled: entry !== undefined && entry.text.trim().length > 0,
+          run: () => {
+            if (entry) {
+              void navigator.clipboard?.writeText(entry.text.trim()).catch(() => {});
+            }
+          },
+        },
         {},
         // The bar's button and this are one command: narrowed to a file, both clear that file.
         {
@@ -279,6 +303,12 @@ export class BookmarksPane {
       return;
     }
 
+    if (this.pending !== 0) {
+      cancelAnimationFrame(this.pending);
+      this.pending = 0;
+    }
+
+    const fragment = document.createDocumentFragment();
     this.entries.forEach((entry, i) => {
       const row = document.createElement("div");
       row.className = "row bookmark-row";
@@ -306,10 +336,21 @@ export class BookmarksPane {
       where.textContent = (nameFiles ? `${entry.project ?? entry.projectKey} - ` : "")
         + `${entry.module}, line ${entry.line}`;
 
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "bookmark-remove codicon codicon-close";
+      removeBtn.title = "Remove bookmark";
+      removeBtn.setAttribute("aria-label", `Remove bookmark at ${entry.module}, line ${entry.line}`);
+      removeBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        this.removeAt(i);
+      });
+
       body.append(text, where);
-      row.append(mark, body);
-      this.list.appendChild(row);
+      row.append(mark, body, removeBtn);
+      fragment.appendChild(row);
     });
+    this.list.replaceChildren(fragment);
 
     if (focusedAt >= 0) {
       this.focusRow(Math.min(focusedAt, this.entries.length - 1));

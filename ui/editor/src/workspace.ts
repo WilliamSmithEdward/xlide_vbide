@@ -643,6 +643,9 @@ export class Workspace {
   private lastAnnounced = "";
   private lastAnnouncedGroup: EditorGroup | null = null;
 
+  /** Recently closed tabs, most recent last, for Ctrl+Shift+T / Reopen Closed Tab. */
+  private readonly closedTabs: DocumentId[] = [];
+
   constructor(area: HTMLElement, emptyView: HTMLElement, documents: DocumentStore, handlers: WorkspaceHandlers) {
     this.area = area;
     this.emptyView = emptyView;
@@ -1089,6 +1092,41 @@ export class Workspace {
     return next.id.module;
   }
 
+  /** Records a closed tab so Ctrl+Shift+T / Reopen Closed Tab can restore it. */
+  private rememberClosed(id: DocumentId): void {
+    const key = docKeyOf(id.module, id.project, id.face);
+    const existing = this.closedTabs.findIndex((one) => docKeyOf(one.module, one.project, one.face) === key);
+    if (existing >= 0) {
+      this.closedTabs.splice(existing, 1);
+    }
+    this.closedTabs.push({ module: id.module, project: id.project, ...(id.face ? { face: id.face } : {}) });
+    if (this.closedTabs.length > 20) {
+      this.closedTabs.shift();
+    }
+  }
+
+  /** Closes a tab and records it in the recently-closed stack. */
+  private closeTab(id: DocumentId, action?: string): void {
+    this.rememberClosed(id);
+    this.handlers.close(id, action);
+  }
+
+  /** Pops the most recently closed tab that is not currently open, or null if none. */
+  popClosedTab(): DocumentId | null {
+    while (this.closedTabs.length > 0) {
+      const candidate = this.closedTabs.pop()!;
+      if (!this.groups.some((g) => g.holds(candidate))) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /** Whether there is at least one closed tab eligible to reopen. */
+  hasClosedTab(): boolean {
+    return this.closedTabs.some((candidate) => !this.groups.some((g) => g.holds(candidate)));
+  }
+
   /**
    * The active group's active tab is asked to close. `action` answers the unsaved-changes
    * question in advance, as the question's own buttons do: "save" or "discard".
@@ -1096,7 +1134,7 @@ export class Workspace {
   closeActive(action?: string): void {
     const active = this.activeGroup.active;
     if (active) {
-      this.handlers.close(active, action);
+      this.closeTab(active, action);
     }
   }
 
@@ -1692,7 +1730,7 @@ export class Workspace {
       if (target.closest(".tab-close")
         && under
         && docKeyOf(under.module, under.project, under.face) === docKeyOf(pressed.module, pressed.project, pressed.face)) {
-        this.handlers.close(pressed);
+        this.closeTab(pressed);
       }
     });
 
@@ -1717,7 +1755,7 @@ export class Workspace {
       const id = tabIdOf(event.target as HTMLElement);
       if (id) {
         event.preventDefault();
-        this.handlers.close(id);
+        this.closeTab(id);
       }
     });
 
@@ -1735,28 +1773,65 @@ export class Workspace {
       if (!id) {
         event.preventDefault();
         const every = this.groups.flatMap((g) => [...g.tabs]);
-        showContextMenu(event.clientX, event.clientY, [{
-          label: "Close All",
-          enabled: every.length > 0,
-          run: () => every.forEach((tab) => this.handlers.close(tab.id)),
-        }]);
+        showContextMenu(event.clientX, event.clientY, [
+          {
+            label: "Reopen Closed Tab",
+            enabled: this.hasClosedTab(),
+            run: () => {
+              const last = this.popClosedTab();
+              if (last) {
+                this.handlers.activate(last);
+              }
+            },
+          },
+          {},
+          {
+            label: "Close All",
+            enabled: every.length > 0,
+            run: () => every.forEach((tab) => this.closeTab(tab.id)),
+          },
+        ]);
         return;
       }
 
       event.preventDefault();
+      const targetKey = docKeyOf(id.module, id.project, id.face);
       const others = this.groups.flatMap((g) => g.tabs).filter((tab) =>
-        docKeyOf(tab.id.module, tab.id.project, tab.id.face) !== docKeyOf(id.module, id.project, id.face));
+        docKeyOf(tab.id.module, tab.id.project, tab.id.face) !== targetKey);
+      const tabIndex = group.tabs.findIndex((tab) =>
+        docKeyOf(tab.id.module, tab.id.project, tab.id.face) === targetKey);
+      const toTheRight = tabIndex >= 0 ? group.tabs.slice(tabIndex + 1) : [];
 
       showContextMenu(event.clientX, event.clientY, [
-        { label: "Close", run: () => this.handlers.close(id) },
+        { label: "Close", run: () => this.closeTab(id) },
         {
           label: "Close Others",
           enabled: others.length > 0,
-          run: () => others.forEach((tab) => this.handlers.close(tab.id)),
+          run: () => others.forEach((tab) => this.closeTab(tab.id)),
+        },
+        {
+          label: "Close to the Right",
+          enabled: toTheRight.length > 0,
+          run: () => toTheRight.forEach((tab) => this.closeTab(tab.id)),
         },
         {
           label: "Close All",
-          run: () => this.groups.flatMap((g) => [...g.tabs]).forEach((tab) => this.handlers.close(tab.id)),
+          run: () => this.groups.flatMap((g) => [...g.tabs]).forEach((tab) => this.closeTab(tab.id)),
+        },
+        {},
+        {
+          label: "Reopen Closed Tab",
+          enabled: this.hasClosedTab(),
+          run: () => {
+            const last = this.popClosedTab();
+            if (last) {
+              this.handlers.activate(last);
+            }
+          },
+        },
+        {
+          label: "Copy Module Name",
+          run: () => { void navigator.clipboard?.writeText(id.module).catch(() => {}); },
         },
         // Splitting is not offered here. It is a placement, and every other way of placing a tab
         // is direct: drag it where it should go, or press Ctrl+\. A menu entry that splits

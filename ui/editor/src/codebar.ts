@@ -66,6 +66,15 @@ export class CodeBar {
 
     this.objectSelect.addEventListener("change", () => this.objectPicked());
     this.procedureSelect.addEventListener("change", () => this.procedurePicked());
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.followCaret();
+        this.editor.focus();
+      }
+    };
+    this.objectSelect.addEventListener("keydown", onEscape);
+    this.procedureSelect.addEventListener("keydown", onEscape);
 
     this.disposables.push(
       editor.onDidChangeCursorPosition(() => this.followCaret()),

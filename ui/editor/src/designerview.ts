@@ -3163,12 +3163,66 @@ export class DesignerView {
    * flight, and undo/redo reach the document from this half too, because this half edits it. */
   private onCanvasKey(event: KeyboardEvent): void {
     if (event.key === "Escape") {
-      this.cancelDrag();
+      if (this.drag || this.band) {
+        this.cancelDrag();
+      } else if (this.selectedName !== null && this.selectedName !== "") {
+        const element = this.elementOf(this.selectedName);
+        const parent = element ? this.hostNameOf(element) : "";
+        this.select(parent);
+        event.preventDefault();
+      }
+      return;
+    }
+
+    if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const all = [...this.canvasScroll.querySelectorAll<HTMLElement>(".dc[data-control]")]
+        .filter((el) => el.dataset.kind !== "Page" && el.offsetParent !== null)
+        .map((el) => el.dataset.control ?? "")
+        .filter((name) => name.length > 0);
+      if (all.length > 0) {
+        event.preventDefault();
+        const currentIndex = this.selectedName
+          ? all.findIndex((name) => name.toLowerCase() === this.selectedName!.toLowerCase())
+          : -1;
+        const delta = event.shiftKey ? -1 : 1;
+        const nextIndex = currentIndex < 0
+          ? (event.shiftKey ? all.length - 1 : 0)
+          : (currentIndex + delta + all.length) % all.length;
+        const next = all[nextIndex];
+        if (next) {
+          this.select(next);
+        }
+      }
       return;
     }
 
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       const key = event.key.toLowerCase();
+      if (key === "a") {
+        // Select all controls inside the active container (or the form itself when the form is selected).
+        const selectedEl = this.selectedName ? this.elementOf(this.selectedName) : null;
+        const container = selectedEl?.parentElement
+          ?? this.canvasScroll.querySelector<HTMLElement>(".dc-form-client");
+        if (container) {
+          const siblings = [...container.children]
+            .filter((one): one is HTMLElement => one instanceof HTMLElement
+              && one.classList.contains("dc")
+              && one.dataset.control !== undefined
+              && one.dataset.kind !== "Page")
+            .map((one) => one.dataset.control ?? "")
+            .filter((name) => name.length > 0);
+          if (siblings.length > 0) {
+            event.preventDefault();
+            this.select(siblings[0] ?? "");
+            for (const also of siblings.slice(1)) {
+              this.extras.add(also);
+            }
+            this.dressSelection();
+          }
+        }
+        return;
+      }
+
       if (key === "z" || key === "y") {
         // The MODEL's own undo rather than `editor.trigger("undo")`. The undo stack belongs to
         // the document both halves share, and this half has no editor of its own to route

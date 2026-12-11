@@ -1337,7 +1337,11 @@ internal sealed class EngineClient : IAsyncDisposable
             return SendAsync(method, parameters, cancellation, kind);
         }
 
-        if (AnswersOnTheQuickLane(method))
+        // Background CodeLens reference counts stay on the main lane so they never head-of-line
+        // block interactive hovers or completions on the quick lane.
+        if (AnswersOnTheQuickLane(method)
+            && !(string.Equals(method, "textDocument/references", StringComparison.Ordinal)
+                && kind == CallKind.Background))
         {
             return quick.SendAsync(method, parameters, cancellation, kind);
         }
@@ -1348,14 +1352,16 @@ internal sealed class EngineClient : IAsyncDisposable
         }
 
         // Each takes its place in its own queue before it first waits, so under the lock the two
-        // places are taken together. Offload serialization/write off-caller so holding `_sameOrder`
-        // never blocks host-thread `NotifyDidChange` behind multi-megabyte `project/open` JSON.
+        // places are taken together. Serialize `parameters` once and share the JSON across both
+        // lanes so multi-megabyte `project/open` payloads are never serialized twice.
+        var sharedParams = new Lazy<Task<string>>(() =>
+            Task.Run(() => JsonSerializer.Serialize(parameters, EngineJsonContext.Default.DictionaryStringObject)));
         Task<JsonElement?> answer;
         Task<JsonElement?> mirrored;
         lock (_sameOrder)
         {
-            answer = SendAsync(method, parameters, cancellation, offloadWork: true);
-            mirrored = quick.SendAsync(method, parameters, cancellation, offloadWork: true);
+            answer = SendAsync(method, parameters, cancellation, offloadWork: true, sharedParams: sharedParams);
+            mirrored = quick.SendAsync(method, parameters, cancellation, offloadWork: true, sharedParams: sharedParams);
         }
 
         _ = RetireIfTheLanesPartAsync(quick, method, answer, mirrored);
@@ -1363,7 +1369,12 @@ internal sealed class EngineClient : IAsyncDisposable
     }
 
     private async Task<JsonElement?> SendAsync(
-        string method, Dictionary<string, object> parameters, CancellationToken cancellation, CallKind? kind = null, bool offloadWork = false)
+        string method,
+        Dictionary<string, object> parameters,
+        CancellationToken cancellation,
+        CallKind? kind = null,
+        bool offloadWork = false,
+        Lazy<Task<string>>? sharedParams = null)
     {
         var writer = _writer;
         var reader = _reader;
@@ -1412,11 +1423,22 @@ internal sealed class EngineClient : IAsyncDisposable
                 throw new IOException("The engine pipe was closed after a write failure.");
             }
 
-            var line = offloadWork
-                ? await Task.Run(
+            string line;
+            if (sharedParams is not null)
+            {
+                var paramsJson = await sharedParams.Value.WaitAsync(deadline.Token).ConfigureAwait(false);
+                line = $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{JsonEncodedText.Encode(method)}\",\"params\":{paramsJson}}}";
+            }
+            else if (offloadWork)
+            {
+                line = await Task.Run(
                     () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject),
-                    deadline.Token).ConfigureAwait(false)
-                : JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject);
+                    deadline.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                line = JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject);
+            }
 
             // Check the caller's deadline before touching the pipe. Once writing begins, finish
             // under an independent write deadline so cancelling a caller cannot leave a partial

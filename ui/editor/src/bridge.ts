@@ -825,6 +825,15 @@ class RequestTable<T> {
       waiter.resolve(value);
     }
   }
+
+  /** Settles every currently pending request with a fresh fallback (e.g. superseded hover). */
+  settleAll(fallback: () => T): void {
+    for (const [id, waiter] of this.waiting) {
+      this.waiting.delete(id);
+      clearTimeout(waiter.timer);
+      waiter.resolve(fallback());
+    }
+  }
 }
 
 export class EditorBridge {
@@ -1477,6 +1486,7 @@ export class EditorBridge {
    * the host is slow or gone: a hover that fails is a tooltip that does not appear, not an error.
    */
   requestHover(offset: number): Promise<HostHoverPayload | null> {
+    this.pendingHovers.settleAll(() => null);
     return this.pendingHovers.ask(() => null, 2000, (id) =>
       this.transport.post({ type: "hover", id, offset }));
   }

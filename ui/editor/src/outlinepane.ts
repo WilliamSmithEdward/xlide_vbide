@@ -536,7 +536,7 @@ export class OutlinePane {
 
       if (expanded) {
         const shownChildren = filtering
-          ? children.filter((child) => this.matchesFilter(child.sym, needle) || sym.name.toLowerCase().includes(needle))
+          ? children.filter((child) => this.matchesFilter(child.sym, needle) || this.matchesFilter(sym, needle))
           : children;
         for (const child of shownChildren) {
           frag.appendChild(this.makeRow(child.sym, child.key, 1, false, false, key));
@@ -598,15 +598,17 @@ export class OutlinePane {
   private toggleExpand(key: string): void {
     const filtering = this.filter.length > 0;
     if (filtering) {
-      if (this.filterCollapsed.has(key)) {
-        this.filterCollapsed.delete(key);
-        this.manualExpanded.add(key);
-      } else {
+      const visibleCount = this.list.querySelectorAll<HTMLElement>('.outline-row:not(.outline-child)').length;
+      const currentlyExpanded = this.isExpanded(key, true, visibleCount <= 200);
+      if (currentlyExpanded) {
         this.filterCollapsed.add(key);
         this.manualExpanded.delete(key);
         if (this.autoExpandedKey === key) {
           this.autoExpandedKey = null;
         }
+      } else {
+        this.filterCollapsed.delete(key);
+        this.manualExpanded.add(key);
       }
       this.render();
       return;

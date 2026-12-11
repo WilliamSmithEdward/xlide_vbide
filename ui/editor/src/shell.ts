@@ -316,6 +316,8 @@ export class Shell {
   private pendingRename: string | null = null;
 
   private readonly propertiesList: HTMLElement;
+  private readonly propertiesFilter: HTMLInputElement;
+  private propertiesFilterText = "";
   /** Closes each option list the pane is showing; emptied with the rows on every render. */
   private readonly optionListClosers: (() => void)[] = [];
   private readonly propertiesObject: HTMLElement;
@@ -420,6 +422,53 @@ export class Shell {
     // rows the host has since replaced.
     onColourPickerClosed(() => this.flushDeferredProperties());
     this.propertiesObject = root.querySelector("#properties-object") as HTMLElement;
+    this.propertiesFilter = root.querySelector("#properties-filter") as HTMLInputElement;
+
+    this.propertiesFilter.addEventListener("input", () => {
+      this.propertiesFilterText = this.propertiesFilter.value;
+      this.renderProperties();
+    });
+    this.propertiesFilter.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (this.propertiesFilter.value.length > 0) {
+          this.propertiesFilter.value = "";
+          this.propertiesFilterText = "";
+          this.renderProperties();
+        } else {
+          handlers.focusEditor?.();
+        }
+      } else if (event.key === "Enter" || event.key === "ArrowDown") {
+        const first = this.propertiesList.querySelector<HTMLElement>(".prop-value");
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    this.propertiesList.addEventListener("contextmenu", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>(".prop-row");
+      const propName = row?.dataset.property;
+      if (!row || !propName) {
+        return;
+      }
+      const prop = this.properties.find((one) => one.name === propName);
+      if (!prop) {
+        return;
+      }
+      event.preventDefault();
+      showContextMenu(event.clientX, event.clientY, [
+        {
+          label: "Copy Value",
+          run: () => { void navigator.clipboard?.writeText(prop.value).catch(() => {}); },
+        },
+        {
+          label: "Copy Name = Value",
+          run: () => { void navigator.clipboard?.writeText(`${prop.name} = ${prop.value}`).catch(() => {}); },
+        },
+      ]);
+    });
 
     this.toolbarRoot = root.querySelector("#toolbar") as HTMLElement;
     buildToolbar(
@@ -522,6 +571,7 @@ export class Shell {
       ]), permanent: true },
       seat("properties", "Properties", [
         root.querySelector("#properties-object") as HTMLElement,
+        this.propertiesFilter,
         this.propertiesList,
       ]),
       seat("outline", "Outline", [
@@ -705,11 +755,14 @@ export class Shell {
     const installDebugTableContextMenu = (table: HTMLElement): void => {
       table.addEventListener("contextmenu", (event) => {
         const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]');
-        if (!row || row.classList.contains("debug-head")) {
+        if (!row || row.classList.contains("debug-head") || row.classList.contains("locals-header")) {
           return;
         }
         const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
-        const expr = cells[0]?.textContent?.trim() ?? "";
+        const firstCell = cells[0];
+        const expr = (firstCell?.querySelector<HTMLElement>("span:last-child")?.textContent
+          ?? firstCell?.textContent
+          ?? "").trim();
         const val = cells[1]?.textContent?.trim() ?? "";
         if (!expr && !val) {
           return;
@@ -1089,18 +1142,26 @@ export class Shell {
     objectKind.textContent = this.propertiesKind;
     this.propertiesObject.append(objectName, objectKind);
 
-    if (this.properties.length === 0) {
+    const needle = this.propertiesFilterText.trim().toLowerCase();
+    const shownProperties = needle.length > 0
+      ? this.properties.filter((p) =>
+        p.name.toLowerCase().includes(needle) || p.value.toLowerCase().includes(needle))
+      : this.properties;
+
+    if (shownProperties.length === 0) {
       const empty = document.createElement("div");
       empty.className = "prop-empty";
-      empty.textContent = this.propertiesComponent
-        ? "No properties to show."
-        : "Select a component in the explorer, or a control on a form.";
+      empty.textContent = needle.length > 0
+        ? `No properties matching "${this.propertiesFilterText.trim()}".`
+        : this.propertiesComponent
+          ? "No properties to show."
+          : "Select a component in the explorer, or a control on a form.";
       this.propertiesList.replaceChildren(empty);
       return;
     }
 
     const fragment = document.createDocumentFragment();
-    for (const property of this.properties) {
+    for (const property of shownProperties) {
       const row = document.createElement("div");
       row.className = "prop-row";
       row.setAttribute("role", "listitem");
@@ -1140,6 +1201,17 @@ export class Shell {
         // same caret, same popup, same keys - and gain typing on the way, which a `<select>`
         // could never offer and which the enum rows already had.
         const options = property.options ?? (property.boolean ? ["True", "False"] : []);
+        if (options.length > 0) {
+          name.addEventListener("dblclick", () => {
+            const current = input.value.trim().toLowerCase();
+            const idx = options.findIndex((opt) => opt.toLowerCase() === current);
+            const next = options[(idx + 1) % options.length] ?? options[0];
+            if (next !== undefined) {
+              input.value = next;
+              this.commitProperty(property, input);
+            }
+          });
+        }
         if (options.length > 0 || property.swatch) {
           const cell = document.createElement("div");
           cell.className = "prop-cell";
@@ -2374,11 +2446,11 @@ export class Shell {
     });
 
     const title = document.createElement("h2");
-    title.className = "confirm-title";
+    title.className = "modal-title";
     title.textContent = `Rename ${name}`;
 
     const detail = document.createElement("p");
-    detail.className = "confirm-detail";
+    detail.className = "modal-detail";
     detail.textContent = "Enter a new VBA identifier for this module. References across the project will be updated.";
 
     const input = document.createElement("input");
@@ -2388,7 +2460,7 @@ export class Shell {
     input.setAttribute("aria-label", "New module name");
 
     const buttons = document.createElement("div");
-    buttons.className = "confirm-actions";
+    buttons.className = "modal-buttons";
 
     const commit = (): void => {
       const trimmed = input.value.trim();
@@ -2401,13 +2473,13 @@ export class Shell {
 
     const ok = document.createElement("button");
     ok.type = "button";
-    ok.className = "confirm-button primary";
+    ok.className = "modal-button primary";
     ok.textContent = "Rename";
     ok.addEventListener("click", commit);
 
     const cancel = document.createElement("button");
     cancel.type = "button";
-    cancel.className = "confirm-button";
+    cancel.className = "modal-button";
     cancel.textContent = "Cancel";
     cancel.addEventListener("click", () => dismiss());
 
@@ -2650,7 +2722,10 @@ export class Shell {
     empty.appendChild(said);
 
     if (inScope > 0) {
-      said.textContent = `${inScope} problem${inScope === 1 ? "" : "s"} hidden by the severity filters.`;
+      const byText = this.problemsFilterText.trim().length > 0;
+      said.textContent = byText
+        ? `${inScope} problem${inScope === 1 ? "" : "s"} hidden by the active filter.`
+        : `${inScope} problem${inScope === 1 ? "" : "s"} hidden by the severity filters.`;
       return empty;
     }
 

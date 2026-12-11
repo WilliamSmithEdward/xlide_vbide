@@ -394,6 +394,7 @@ export function openSettingsDialog(
   filterInput.type = "search";
   filterInput.className = "settings-filter-input";
   filterInput.placeholder = "Filter settings...";
+  filterInput.dataset.escapeClear = "true";
   filterInput.setAttribute("aria-label", "Filter settings");
   filterRow.appendChild(filterInput);
   card.appendChild(filterRow);
