@@ -96,6 +96,7 @@ export function openReferencesDialog(
         || (loc.preview ?? "").toLowerCase().includes(needle));
 
     if (visibleLocations.length === 0) {
+      copyAll.disabled = true;
       const empty = document.createElement("p");
       empty.className = "references-empty";
       empty.textContent = count === 0
@@ -104,6 +105,7 @@ export function openReferencesDialog(
       body.replaceChildren(empty);
       return;
     }
+    copyAll.disabled = false;
 
     // Grouped by module, in the order the modules first appear, so the module being worked in -
     // which is where the answer came from - is usually the group at the top.

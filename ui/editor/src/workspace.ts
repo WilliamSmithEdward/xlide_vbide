@@ -1292,6 +1292,22 @@ export class Workspace {
       persist: () => this.rememberGeometry(),
     });
 
+    splitter.addEventListener("dblclick", () => {
+      const a = node.sizes[index] ?? 0;
+      const b = node.sizes[index + 1] ?? 0;
+      const half = (a + b) / 2;
+      if (half > 0) {
+        node.sizes[index] = half;
+        node.sizes[index + 1] = half;
+        const cells = [...container.children].filter((child) => child.classList.contains("group-cell")) as HTMLElement[];
+        cells.forEach((cell, cellIndex) => {
+          cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;
+        });
+        this.handlers.layoutChanged();
+        this.rememberGeometry();
+      }
+    });
+
     splitter.addEventListener("keydown", (event) => {
       const step = node.direction === "row"
         ? event.key === "ArrowLeft" ? -KEYBOARD_STEP : event.key === "ArrowRight" ? KEYBOARD_STEP : 0

@@ -11392,7 +11392,7 @@ internal sealed partial class AddInSession : IDisposable
             analysis.Reanalyse();
         }
 
-        var caretOffset = TextPositions.ToOffset(source, surface.CaretLine, surface.CaretColumn);
+        var caretOffset = TextPositions.ToClampedOffset(source, surface.CaretLine, surface.CaretColumn);
 
         // Captured on the host thread now: the answer replaces this project's copy of the
         // module, never a same-named module in another workbook.

@@ -53,6 +53,13 @@ export function openSnippetsDialog(closed: () => void): void {
   // ---- the list ----
   const side = document.createElement("div");
   side.className = "snippets-side";
+  const filter = document.createElement("input");
+  filter.id = "snippets-filter";
+  filter.type = "search";
+  filter.className = "modal-text-input";
+  filter.placeholder = "Filter snippets...";
+  filter.setAttribute("aria-label", "Filter snippets");
+  filter.dataset.escapeClear = "true";
   const list = document.createElement("div");
   list.id = "snippets-list";
   list.setAttribute("role", "listbox");
@@ -62,7 +69,7 @@ export function openSnippetsDialog(closed: () => void): void {
   add.id = "snippet-new";
   add.className = "modal-button";
   add.textContent = "New snippet";
-  side.append(list, add);
+  side.append(filter, list, add);
 
   // ---- the one being edited ----
   const form = document.createElement("div");
@@ -98,6 +105,11 @@ export function openSnippetsDialog(closed: () => void): void {
 
   const buttons = document.createElement("div");
   buttons.className = "modal-buttons";
+  const duplicate = document.createElement("button");
+  duplicate.type = "button";
+  duplicate.id = "snippet-duplicate";
+  duplicate.className = "modal-button";
+  duplicate.textContent = "Duplicate";
   const remove = document.createElement("button");
   remove.type = "button";
   remove.id = "snippet-delete";
@@ -108,7 +120,7 @@ export function openSnippetsDialog(closed: () => void): void {
   done.className = "modal-button primary";
   done.textContent = "Done";
   done.addEventListener("click", dismiss);
-  buttons.append(remove, done);
+  buttons.append(duplicate, remove, done);
 
   form.append(problem, buttons);
   body.append(side, form);
@@ -127,6 +139,7 @@ export function openSnippetsDialog(closed: () => void): void {
 
   const renderList = (): void => {
     list.replaceChildren();
+    const needle = filter.value.trim().toLowerCase();
 
     if (items.length === 0) {
       const empty = document.createElement("div");
@@ -135,10 +148,18 @@ export function openSnippetsDialog(closed: () => void): void {
       list.appendChild(empty);
     }
 
+    let shownCount = 0;
     items.forEach((snippet, index) => {
+      if (needle.length > 0
+        && !snippet.keyword.toLowerCase().includes(needle)
+        && !snippet.description.toLowerCase().includes(needle)) {
+        return;
+      }
+      shownCount++;
       const row = document.createElement("button");
       row.type = "button";
       row.className = "snippets-row";
+      row.dataset.index = String(index);
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", String(index === editing));
       const name = document.createElement("span");
@@ -152,8 +173,78 @@ export function openSnippetsDialog(closed: () => void): void {
       list.appendChild(row);
     });
 
+    if (items.length > 0 && shownCount === 0) {
+      const empty = document.createElement("div");
+      empty.className = "snippets-empty";
+      empty.textContent = `No snippets matching "${filter.value.trim()}".`;
+      list.appendChild(empty);
+    }
+
+    duplicate.disabled = editing < 0;
     remove.disabled = editing < 0;
   };
+
+  filter.addEventListener("input", renderList);
+  filter.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && filter.value.length > 0) {
+      event.preventDefault();
+      filter.value = "";
+      renderList();
+    } else if (event.key === "ArrowDown") {
+      const first = list.querySelector<HTMLElement>(".snippets-row");
+      if (first) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  list.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+      return;
+    }
+    const rows = [...list.querySelectorAll<HTMLElement>(".snippets-row")];
+    const current = (event.target as HTMLElement).closest<HTMLElement>(".snippets-row");
+    const idx = current ? rows.indexOf(current) : -1;
+    if (idx < 0 || rows.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = event.key === "Home"
+      ? rows[0]
+      : event.key === "End"
+        ? rows[rows.length - 1]
+        : event.key === "ArrowDown"
+          ? rows[Math.min(rows.length - 1, idx + 1)]
+          : rows[Math.max(0, idx - 1)];
+    if (next) {
+      next.focus();
+      const targetIndex = Number(next.dataset.index);
+      if (!Number.isNaN(targetIndex)) {
+        show(targetIndex);
+        list.querySelector<HTMLElement>(`.snippets-row[data-index="${targetIndex}"]`)?.focus();
+      }
+    }
+  });
+
+  duplicate.addEventListener("click", () => {
+    const source = items[editing];
+    if (!source) {
+      return;
+    }
+    const taken = new Set(items.map((one) => one.keyword.toLowerCase()));
+    let copyKey = `${source.keyword}_copy`;
+    let n = 2;
+    while (taken.has(copyKey.toLowerCase())) {
+      copyKey = `${source.keyword}_copy${n++}`;
+    }
+    const next: Snippet = { ...source, keyword: copyKey };
+    items.push(next);
+    saveSnippets(items);
+    show(items.length - 1);
+    keyword.focus();
+    keyword.select();
+  });
 
   /** Puts a saved snippet, or an empty one, in the fields. */
   const show = (index: number): void => {

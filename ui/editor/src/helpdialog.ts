@@ -63,14 +63,24 @@ interface Shortcut {
 }
 
 const SHORTCUTS: Shortcut[] = [
+  { keys: "Ctrl+P", what: "Quick open module" },
+  { keys: "Ctrl+Shift+O", what: "Outline / Go to symbol in module" },
+  { keys: "Ctrl+Shift+G", what: "Go to line" },
+  { keys: "Ctrl+Shift+T", what: "Reopen closed tab" },
   { keys: "Ctrl+\\", what: "Split the editor" },
+  { keys: "Alt+Z", what: "Toggle word wrap" },
   { keys: "Ctrl+F", what: "Find in this module" },
   { keys: "Ctrl+Shift+F", what: "Find across the project" },
+  { keys: "Alt+F8 / Shift+Alt+F8", what: "Next / previous problem" },
+  { keys: "Ctrl+.", what: "Quick fix" },
   { keys: "F2", what: "Object browser" },
   { keys: "Shift+F2", what: "Go to definition" },
+  { keys: "Shift+F12", what: "Find all references" },
   { keys: "Ctrl+Shift+F2", what: "Last position" },
   { keys: "Ctrl+Shift+R", what: "Rename symbol" },
   { keys: "Ctrl+Y", what: "Cut the current line" },
+  { keys: "Ctrl+Shift+Z", what: "Redo" },
+  { keys: "Ctrl+= / Ctrl+- / Ctrl+0", what: "Editor zoom in / out / reset" },
   { keys: "Ctrl+I", what: "Quick info" },
   { keys: "Ctrl+J", what: "List members" },
   { keys: "Ctrl+Shift+J", what: "List constants" },
@@ -80,6 +90,7 @@ const SHORTCUTS: Shortcut[] = [
   { keys: "F4", what: "Properties pane" },
   { keys: "Ctrl+R", what: "Explorer pane" },
   { keys: "Ctrl+G", what: "Immediate pane" },
+  { keys: "Ctrl+K", what: "Clear Immediate output (in entry)" },
   { keys: "Ctrl+L", what: "Call stack" },
   { keys: "Ctrl+Shift+C", what: "Compile the project" },
   { keys: "F5", what: "Run" },
@@ -194,19 +205,52 @@ export function openHelpDialog(closed?: () => void): void {
   keysTitle.className = "help-section";
   keysTitle.textContent = "Keys worth knowing";
 
+  const keysFilter = document.createElement("input");
+  keysFilter.id = "help-keys-filter";
+  keysFilter.type = "search";
+  keysFilter.className = "modal-text-input";
+  keysFilter.placeholder = "Filter shortcuts...";
+  keysFilter.setAttribute("aria-label", "Filter keyboard shortcuts");
+  keysFilter.dataset.escapeClear = "true";
+
   const keys = document.createElement("dl");
   keys.className = "help-keys";
 
-  for (const shortcut of SHORTCUTS) {
-    const term = document.createElement("dt");
-    const kbd = document.createElement("kbd");
-    kbd.textContent = shortcut.keys;
-    term.appendChild(kbd);
+  const renderShortcuts = (): void => {
+    const needle = keysFilter.value.trim().toLowerCase();
+    const matched = needle.length === 0
+      ? SHORTCUTS
+      : SHORTCUTS.filter((s) =>
+        s.keys.toLowerCase().includes(needle) || s.what.toLowerCase().includes(needle));
+    const fragment = document.createDocumentFragment();
+    if (matched.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "help-keys-empty";
+      empty.textContent = `No shortcuts matching "${keysFilter.value.trim()}".`;
+      fragment.appendChild(empty);
+    } else {
+      for (const shortcut of matched) {
+        const term = document.createElement("dt");
+        const kbd = document.createElement("kbd");
+        kbd.textContent = shortcut.keys;
+        term.appendChild(kbd);
 
-    const detail = document.createElement("dd");
-    detail.textContent = shortcut.what;
-    keys.append(term, detail);
-  }
+        const detail = document.createElement("dd");
+        detail.textContent = shortcut.what;
+        fragment.append(term, detail);
+      }
+    }
+    keys.replaceChildren(fragment);
+  };
+  keysFilter.addEventListener("input", renderShortcuts);
+  keysFilter.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && keysFilter.value.length > 0) {
+      event.preventDefault();
+      keysFilter.value = "";
+      renderShortcuts();
+    }
+  });
+  renderShortcuts();
 
   const foot = document.createElement("div");
   foot.id = "help-foot";
@@ -216,6 +260,29 @@ export function openHelpDialog(closed?: () => void): void {
   const repo = document.createElement("span");
   repo.className = "help-repo";
   repo.textContent = REPOSITORY;
+
+  const copyDiag = document.createElement("button");
+  copyDiag.type = "button";
+  copyDiag.className = "help-copy";
+  copyDiag.textContent = "Copy diagnostics";
+  copyDiag.title = "Copy version, build, and install path for bug reports";
+  copyDiag.addEventListener("click", () => {
+    const lines = [
+      `xlide ${__XLIDE_VERSION__} (build ${__XLIDE_BUILD_NUMBER__})`,
+      `Built: ${__XLIDE_BUILD__}`,
+      ...(installPath ? [`Loaded from: ${installPath}`] : []),
+      `Updates: ${updateStatus.textContent ?? "unknown"}`,
+    ];
+    void navigator.clipboard?.writeText(lines.join("\n")).then(
+      () => {
+        copyDiag.textContent = "Copied";
+        window.setTimeout(() => (copyDiag.textContent = "Copy diagnostics"), 1200);
+      },
+      () => {
+        copyDiag.textContent = "Press Ctrl+C";
+      },
+    );
+  });
 
   const copy = document.createElement("button");
   copy.type = "button";
@@ -234,9 +301,9 @@ export function openHelpDialog(closed?: () => void): void {
     );
   });
 
-  foot.append(repo, copy);
+  foot.append(repo, copyDiag, copy);
 
-  card.append(head, blurb, facts, keysTitle, keys, foot);
+  card.append(head, blurb, facts, keysTitle, keysFilter, keys, foot);
   close.addEventListener("click", dismiss);
   close.focus();
 }

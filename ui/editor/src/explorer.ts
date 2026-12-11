@@ -1364,6 +1364,7 @@ export class Explorer {
     this.drawnView = view;
 
     const needle = this.filterText;
+    let matchedAny = false;
     for (const project of this.projects) {
       if (needle.length > 0) {
         if (project.locked) {
@@ -1376,6 +1377,7 @@ export class Explorer {
         if (matching.length === 0) {
           continue;
         }
+        matchedAny = true;
         this.rows.appendChild(this.projectRow(project, true));
         for (const component of matching.sort(moduleOrder(currentSettings().explorerSort))) {
           this.renderModule(component, project.name, 0);
@@ -1398,6 +1400,13 @@ export class Explorer {
       for (const component of [...project.components].sort(moduleOrder(currentSettings().explorerSort))) {
         this.renderModule(component, project.name, 0);
       }
+    }
+
+    if (needle.length > 0 && !matchedAny) {
+      const empty = document.createElement("div");
+      empty.className = "explorer-empty";
+      empty.textContent = `No modules matching "${needle}".`;
+      this.rows.appendChild(empty);
     }
 
     this.root.replaceChildren(this.rows);

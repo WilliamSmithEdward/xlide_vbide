@@ -8,6 +8,7 @@ import { openModal } from "./modal.js";
 
 export interface QuickOpenHandlers {
   projects(): ExplorerProject[];
+  recent?(): Array<{ module: string; project?: string | null; active?: boolean }>;
   open(module: string, project?: string): void;
   openDesigner(module: string, project?: string): void;
   closed?(): void;
@@ -19,10 +20,17 @@ interface QuickOpenEntry {
   kind: number;
   sheetName?: string;
   folder?: string;
+  openRank: number;
+  isOpen: boolean;
+  isActive: boolean;
   haystack: string;
 }
 
 let activeClose: (() => void) | null = null;
+
+export function isQuickOpenOpen(): boolean {
+  return activeClose !== null;
+}
 
 function iconForKind(kind: number): string {
   switch (kind) {
@@ -42,11 +50,26 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
 
   const projects = handlers.projects();
   const multiProject = projects.length > 1;
+  const recentList = handlers.recent?.() ?? [];
+  const openRankByKey = new Map<string, { rank: number; active: boolean }>();
+  recentList.forEach((item, idx) => {
+    const key = `${(item.project ?? "").toLowerCase()}\0${item.module.toLowerCase()}`;
+    if (!openRankByKey.has(key)) {
+      openRankByKey.set(key, { rank: idx, active: item.active === true });
+    }
+    const bare = `\0${item.module.toLowerCase()}`;
+    if (!openRankByKey.has(bare)) {
+      openRankByKey.set(bare, { rank: idx, active: item.active === true });
+    }
+  });
+
   const entries: QuickOpenEntry[] = [];
   for (const project of projects) {
     for (const comp of project.components) {
       const sheetName = comp.caption?.trim() || undefined;
       const folder = comp.folder?.trim() || undefined;
+      const scopedKey = `${project.name.toLowerCase()}\0${comp.name.toLowerCase()}`;
+      const match = openRankByKey.get(scopedKey) ?? (!multiProject ? openRankByKey.get(`\0${comp.name.toLowerCase()}`) : undefined);
       const haystack = [comp.name, sheetName ?? "", folder ?? "", project.name]
         .join(" ")
         .toLowerCase();
@@ -56,6 +79,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
         kind: comp.kind,
         ...(sheetName ? { sheetName } : {}),
         ...(folder ? { folder } : {}),
+        openRank: match ? match.rank : Number.MAX_SAFE_INTEGER,
+        isOpen: match !== undefined,
+        isActive: match?.active === true,
         haystack,
       });
     }
@@ -107,6 +133,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     const rows = [...list.querySelectorAll<HTMLElement>(".quickopen-row")];
     if (rows.length === 0) {
       selectedIndex = -1;
+      input.removeAttribute("aria-activedescendant");
       return;
     }
     selectedIndex = Math.max(0, Math.min(rows.length - 1, nextIndex));
@@ -115,6 +142,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       row.classList.toggle("selected", selected);
       row.setAttribute("aria-selected", String(selected));
       if (selected) {
+        input.setAttribute("aria-activedescendant", row.id);
         row.scrollIntoView({ block: "nearest" });
       }
     });
@@ -124,7 +152,12 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     const raw = input.value.trim().toLowerCase();
     const terms = raw.length > 0 ? raw.split(/\s+/).filter(Boolean) : [];
     shown = terms.length === 0
-      ? entries
+      ? [...entries].sort((a, b) => {
+        if (a.openRank !== b.openRank) {
+          return a.openRank - b.openRank;
+        }
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      })
       : entries
         .filter((entry) => terms.every((t) => entry.haystack.includes(t)))
         .sort((a, b) => {
@@ -132,6 +165,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
           const bStarts = b.name.toLowerCase().startsWith(raw) ? 0 : 1;
           if (aStarts !== bStarts) {
             return aStarts - bStarts;
+          }
+          if (a.openRank !== b.openRank) {
+            return a.openRank - b.openRank;
           }
           return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
         });
@@ -142,6 +178,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       empty.textContent = entries.length === 0 ? "No open modules." : `No modules matching "${input.value.trim()}".`;
       list.replaceChildren(empty);
       selectedIndex = -1;
+      input.removeAttribute("aria-activedescendant");
       return;
     }
 
@@ -149,6 +186,8 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     shown.forEach((entry, idx) => {
       const row = document.createElement("button");
       row.type = "button";
+      row.tabIndex = -1;
+      row.id = `quickopen-opt-${idx}`;
       row.className = "quickopen-row" + (idx === 0 ? " selected" : "");
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", String(idx === 0));
@@ -162,6 +201,11 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       name.textContent = entry.sheetName ? `${entry.name} (${entry.sheetName})` : entry.name;
 
       const metaParts: string[] = [];
+      if (entry.isActive) {
+        metaParts.push("Active");
+      } else if (entry.isOpen) {
+        metaParts.push("Open");
+      }
       if (entry.folder) {
         metaParts.push(entry.folder);
       }
@@ -180,6 +224,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
 
     list.replaceChildren(fragment);
     selectedIndex = 0;
+    input.setAttribute("aria-activedescendant", "quickopen-opt-0");
   };
 
   input.addEventListener("input", render);

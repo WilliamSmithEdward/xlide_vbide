@@ -71,3 +71,23 @@ export function drawDiffRows(into: HTMLElement, lines: readonly SyncDiffLine[], 
 
   into.replaceChildren(fragment);
 }
+
+/** Formats a side-by-side SyncDiffLine list into standard unified-diff text for clipboard export. */
+export function formatUnifiedDiff(title: string, rows: readonly SyncDiffLine[]): string {
+  const lines = [`--- ${title} (before)`, `+++ ${title} (after)`];
+  for (const row of rows) {
+    if (row.kind === "equal") {
+      lines.push(` ${row.right}`);
+    } else if (row.kind === "added") {
+      lines.push(`+${row.right}`);
+    } else if (row.kind === "removed") {
+      lines.push(`-${row.left}`);
+    } else if (row.kind === "changed") {
+      lines.push(`-${row.left}`);
+      lines.push(`+${row.right}`);
+    } else if (row.kind === "gap") {
+      lines.push("@@ ... @@");
+    }
+  }
+  return lines.join("\n");
+}

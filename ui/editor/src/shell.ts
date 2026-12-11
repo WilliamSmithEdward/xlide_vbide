@@ -1831,6 +1831,7 @@ export class Shell {
     const scrollTop = stopped ? this.localsTable.scrollTop : 0;
     const at = document.activeElement;
     const focused = at instanceof HTMLElement && this.localsTable.contains(at) ? at.dataset.local ?? null : null;
+    const focusedWasToggle = at instanceof HTMLElement && at.classList.contains("locals-toggle");
 
     if (rows.length === 0) {
       const empty = document.createElement("div");
@@ -1855,9 +1856,11 @@ export class Shell {
     fragment.appendChild(header);
 
     for (const [index, row] of rows.entries()) {
+      const localKey = `${row.depth ?? 0}|${index}|${row.expression}`;
       const line = document.createElement("div");
       line.className = "locals-row";
       line.tabIndex = 0;
+      line.dataset.local = localKey;
       line.setAttribute("role", "row");
 
       const nameCell = document.createElement("span");
@@ -1872,7 +1875,7 @@ export class Shell {
         toggle.setAttribute("aria-label", `${row.expanded ? "Collapse" : "Expand"} ${row.expression}`);
         toggle.setAttribute("aria-expanded", String(!!row.expanded));
         toggle.addEventListener("click", () => this.handlers.toggleLocal(row.nativeIndex ?? index, row.expression, row.depth ?? 0, context));
-        toggle.dataset.local = `${row.depth ?? 0}|${index}|${row.expression}`;
+        toggle.dataset.local = localKey;
         nameCell.appendChild(toggle);
       } else {
         const spacer = document.createElement("span");
@@ -1902,9 +1905,10 @@ export class Shell {
     }
 
     if (focused !== null) {
-      for (const toggle of this.localsTable.querySelectorAll<HTMLElement>(".locals-toggle")) {
-        if (toggle.dataset.local === focused) {
-          toggle.focus({ preventScroll: true });
+      const selector = focusedWasToggle ? ".locals-toggle" : ".locals-row";
+      for (const target of this.localsTable.querySelectorAll<HTMLElement>(selector)) {
+        if (target.dataset.local === focused) {
+          target.focus({ preventScroll: true });
           break;
         }
       }
@@ -2802,7 +2806,9 @@ export class Shell {
     this.statusProblems.hidden = allErrors === 0 && allWarnings === 0;
     this.statusProblems.innerHTML = `<span class="codicon codicon-error" aria-hidden="true"></span>${allErrors}`
       + ` <span class="codicon codicon-warning" aria-hidden="true"></span>${allWarnings}`;
-    this.statusProblems.title = `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"} (click to open Problems)`;
+    const summaryLabel = `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"}`;
+    this.statusProblems.setAttribute("aria-label", summaryLabel);
+    this.statusProblems.title = `${summaryLabel} (click to open Problems)`;
 
     if (hidden) {
       this.publishProblemCounts();

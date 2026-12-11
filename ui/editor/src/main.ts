@@ -76,7 +76,7 @@ import { showContextMenu } from "./contextmenu.js";
 import { installDevSurface, reportSemanticMisfits } from "./devsurface.js";
 import { tokensFitTheText } from "./semanticfit.js";
 import { openReferencesDialog } from "./referencesdialog.js";
-import { openQuickOpenDialog } from "./quickopen.js";
+import { isQuickOpenOpen, openQuickOpenDialog } from "./quickopen.js";
 import { openExtractDialog } from "./extractdialog.js";
 import { DocumentStore, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDesignFace, isHistoryFace, namesTheSameProject, type DocumentId } from "./documents.js";
 import { DesignerView } from "./designerview.js";
@@ -825,28 +825,66 @@ function boot(): void {
         workspace.forEachEditor((ed) => ed.updateOptions({ wordWrap: next }));
       },
     });
+    const quickOpenRecent = (): Array<{ module: string; project?: string | null; active?: boolean }> => {
+      const snap = workspace.snapshot();
+      const activeDoc = workspace.activeDocument();
+      const list: Array<{ module: string; project?: string | null; active?: boolean }> = [];
+      for (const group of snap.groups) {
+        for (const tab of group.tabs) {
+          if (tab.face) {
+            continue;
+          }
+          const isActive = activeDoc !== null
+            && activeDoc.module.toLowerCase() === tab.module.toLowerCase()
+            && (activeDoc.project ?? "").toLowerCase() === (tab.project ?? "").toLowerCase();
+          list.push({ module: tab.module, project: tab.project ?? null, active: isActive });
+        }
+      }
+      // Place non-active open tabs first so Ctrl+P + Enter acts as a quick switch, with active right after.
+      list.sort((a, b) => Number(a.active === true) - Number(b.active === true));
+      return list;
+    };
     const quickOpenAction = editor.addAction({
       id: "xlide.quickOpen",
       label: "Go to Module...",
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP],
       run: () => {
         if (!shell) {
           return;
         }
         openQuickOpenDialog({
           projects: () => shell?.currentProjects() ?? [],
+          recent: quickOpenRecent,
           open: (module, project) => bridge.activateModule(module, project),
           openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
           closed: () => workspace.activeEditor().focus(),
         });
       },
     });
+    const copyLineRefAction = editor.addAction({
+      id: "xlide.copyLineReference",
+      label: "Copy Line Reference",
+      run: (ed) => {
+        const model = ed.getModel();
+        const pos = ed.getPosition();
+        if (!model || !pos) {
+          return;
+        }
+        const id = documents.idOf(model);
+        if (!id) {
+          return;
+        }
+        const multi = (shell?.currentProjects().length ?? 0) > 1;
+        const ref = multi && id.project ? `${id.project}!${id.module}:${pos.lineNumber}` : `${id.module}:${pos.lineNumber}`;
+        void navigator.clipboard?.writeText(ref).catch(() => {});
+      },
+    });
     editor.onDidDispose(() => {
       minimapAction.dispose();
       wordWrapAction.dispose();
       quickOpenAction.dispose();
+      copyLineRefAction.dispose();
     });
-    installMarginMenu(editor, bridge);
+    installMarginMenu(editor, bridge, documents, () => (shell?.currentProjects().length ?? 0) > 1);
     vimMode.attach(editor);
   };
 
@@ -1913,6 +1951,38 @@ function boot(): void {
   // hook claims it first when it is listening; this is the page's own answer for every moment
   // it is not, so the shortcut never depends on which corner of the surface has focus.
   document.addEventListener("keydown", (event) => {
+    // Ctrl+P opens/toggles Quick Open and always blocks the browser's Print dialog, even when a
+    // modal is open. Stop propagation so Monaco's bubble-phase keybinding service never double-fires.
+    if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (shell && (!hasOpenModal() || isQuickOpenOpen())) {
+        const snap = workspace.snapshot();
+        const activeDoc = workspace.activeDocument();
+        const recent: Array<{ module: string; project?: string | null; active?: boolean }> = [];
+        for (const group of snap.groups) {
+          for (const tab of group.tabs) {
+            if (tab.face) {
+              continue;
+            }
+            const isActive = activeDoc !== null
+              && activeDoc.module.toLowerCase() === tab.module.toLowerCase()
+              && (activeDoc.project ?? "").toLowerCase() === (tab.project ?? "").toLowerCase();
+            recent.push({ module: tab.module, project: tab.project ?? null, active: isActive });
+          }
+        }
+        recent.sort((a, b) => Number(a.active === true) - Number(b.active === true));
+        openQuickOpenDialog({
+          projects: () => shell?.currentProjects() ?? [],
+          recent: () => recent,
+          open: (module, project) => bridge.activateModule(module, project),
+          openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
+          closed: () => workspace.activeEditor().focus(),
+        });
+      }
+      return;
+    }
+
     if (hasOpenModal() || !event.ctrlKey || event.altKey) {
       return;
     }
@@ -1923,20 +1993,6 @@ function boot(): void {
       if (last) {
         event.preventDefault();
         workspace.handlers.activate(last);
-      }
-      return;
-    }
-
-    // Ctrl+P opens Quick Open Module from anywhere in the surface (also blocks browser Print).
-    if (!event.shiftKey && event.code === "KeyP") {
-      event.preventDefault();
-      if (shell) {
-        openQuickOpenDialog({
-          projects: () => shell?.currentProjects() ?? [],
-          open: (module, project) => bridge.activateModule(module, project),
-          openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
-          closed: () => workspace.activeEditor().focus(),
-        });
       }
       return;
     }
@@ -3502,7 +3558,12 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
  * The margin's own menu, per editor. The editor would otherwise offer its text menu there,
  * which is a menu for a place the click was not.
  */
-function installMarginMenu(editor: monaco.editor.IStandaloneCodeEditor, bridge: EditorBridge): void {
+function installMarginMenu(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  bridge: EditorBridge,
+  documents: DocumentStore,
+  multiProject: () => boolean,
+): void {
   editor.onContextMenu((event) => {
     const kind = event.target.type;
     if (kind !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN
@@ -3514,6 +3575,8 @@ function installMarginMenu(editor: monaco.editor.IStandaloneCodeEditor, bridge: 
     event.event.stopPropagation();
 
     const line = event.target.position?.lineNumber;
+    const model = editor.getModel();
+    const id = model ? documents.idOf(model) : null;
     showContextMenu(event.event.posx, event.event.posy, [
       {
         label: "Toggle Breakpoint",
@@ -3529,6 +3592,28 @@ function installMarginMenu(editor: monaco.editor.IStandaloneCodeEditor, bridge: 
           label: "Clear All Breakpoints",
         }),
       },
+      {},
+      {
+        label: "Toggle Bookmark",
+        enabled: line !== undefined && editor.getAction("xlide.bookmark.toggle") !== null,
+        run: () => {
+          if (line !== undefined) {
+            editor.setPosition({ lineNumber: line, column: 1 });
+            void editor.getAction("xlide.bookmark.toggle")?.run();
+          }
+        },
+      },
+      {
+        label: "Copy Line Reference",
+        enabled: line !== undefined && id !== null,
+        run: () => {
+          if (line !== undefined && id !== null) {
+            const ref = multiProject() && id.project ? `${id.project}!${id.module}:${line}` : `${id.module}:${line}`;
+            void navigator.clipboard?.writeText(ref).catch(() => {});
+          }
+        },
+      },
+      {},
       // The blame layer's own action, so the gutter offers it where a line's author is asked
       // about: on the line's number.
       {
