@@ -3458,6 +3458,258 @@ body.live-resize .minimap {
   display: none;
 }
 
+/* The Tags pane: structured comment tags across open projects (#352). */
+#tags {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+}
+
+#tags[hidden] {
+  display: none;
+}
+
+#tags-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 16px 4px 10px;
+  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+}
+
+#tags-actions button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+#tags-actions button:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  opacity: 1;
+}
+
+#tags-search {
+  flex: 0 1 180px;
+  min-width: 90px;
+  max-width: 240px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.35));
+  border-radius: 3px;
+  background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
+  color: var(--vscode-input-foreground, inherit);
+  font: inherit;
+  font-size: 12px;
+}
+
+#tags-search:focus {
+  outline: 1px solid var(--vscode-focusBorder, #007acc);
+  outline-offset: -1px;
+}
+
+#tags-summary {
+  font-size: 12px;
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+#tags-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.tag-group-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px calc(10px + var(--tag-depth, 0) * 16px);
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.tag-group-row:hover {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+}
+
+.tag-group-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007acc);
+  outline-offset: -1px;
+}
+
+.tag-twisty {
+  font-size: 12px;
+  flex: 0 0 auto;
+  opacity: 0.7;
+}
+
+.tag-group-icon {
+  font-size: 13px;
+  flex: 0 0 auto;
+  opacity: 0.8;
+}
+
+.tag-group-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-group-count {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.65;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.tag-row {
+  padding-left: calc(12px + var(--tag-depth, 0) * 16px);
+  align-items: center;
+}
+
+.tag-row .body {
+  min-width: 0;
+}
+
+.tag-row .tag-blank {
+  font-style: italic;
+  opacity: 0.6;
+}
+
+.tag-mark {
+  flex: 0 0 auto;
+  font-size: 13px;
+  align-self: center;
+}
+
+.tag-pill {
+  flex: 0 1 auto;
+  max-width: 200px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag-pill.tag-tone-todo,
+.tag-pill.tag-tone-tag {
+  color: #f0a030;
+  background: rgba(240, 160, 48, 0.16);
+}
+
+.tag-pill.tag-tone-bug {
+  color: #f46b6b;
+  background: rgba(244, 107, 107, 0.16);
+}
+
+.tag-pill.tag-tone-fixme {
+  color: #e8834a;
+  background: rgba(232, 131, 74, 0.16);
+}
+
+.tag-pill.tag-tone-hack {
+  color: #c586c0;
+  background: rgba(197, 134, 192, 0.16);
+}
+
+.tag-pill.tag-tone-note {
+  color: #4fc1ff;
+  background: rgba(79, 193, 255, 0.16);
+}
+
+.tag-mark.tag-tone-todo,
+.tag-mark.tag-tone-tag { color: #f0a030; }
+.tag-mark.tag-tone-bug { color: #f46b6b; }
+.tag-mark.tag-tone-fixme { color: #e8834a; }
+.tag-mark.tag-tone-hack { color: #c586c0; }
+.tag-mark.tag-tone-note { color: #4fc1ff; }
+
+:root[data-theme="light"] .tag-pill.tag-tone-todo,
+:root[data-theme="light"] .tag-pill.tag-tone-tag {
+  color: #a14700;
+  background: rgba(161, 71, 0, 0.12);
+}
+
+:root[data-theme="light"] .tag-pill.tag-tone-bug {
+  color: #c62828;
+  background: rgba(198, 40, 40, 0.12);
+}
+
+:root[data-theme="light"] .tag-pill.tag-tone-fixme {
+  color: #b83b00;
+  background: rgba(184, 59, 0, 0.12);
+}
+
+:root[data-theme="light"] .tag-pill.tag-tone-hack {
+  color: #7e22ce;
+  background: rgba(126, 34, 206, 0.12);
+}
+
+:root[data-theme="light"] .tag-pill.tag-tone-note {
+  color: #005fb8;
+  background: rgba(0, 95, 184, 0.12);
+}
+
+:root[data-theme="light"] .tag-mark.tag-tone-todo,
+:root[data-theme="light"] .tag-mark.tag-tone-tag { color: #a14700; }
+:root[data-theme="light"] .tag-mark.tag-tone-bug { color: #c62828; }
+:root[data-theme="light"] .tag-mark.tag-tone-fixme { color: #b83b00; }
+:root[data-theme="light"] .tag-mark.tag-tone-hack { color: #7e22ce; }
+:root[data-theme="light"] .tag-mark.tag-tone-note { color: #005fb8; }
+
+:root[data-palette] .tag-pill.tag-tone-todo,
+:root[data-palette] .tag-pill.tag-tone-tag,
+:root[data-palette] .tag-pill.tag-tone-fixme {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, transparent);
+}
+
+:root[data-palette] .tag-pill.tag-tone-bug {
+  color: var(--vscode-editorError-foreground, #f14c4c);
+  background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 14%, transparent);
+}
+
+:root[data-palette] .tag-pill.tag-tone-hack {
+  color: var(--vscode-charts-purple, #b180d7);
+  background: color-mix(in srgb, var(--vscode-charts-purple, #b180d7) 14%, transparent);
+}
+
+:root[data-palette] .tag-pill.tag-tone-note {
+  color: var(--vscode-editorInfo-foreground, #3794ff);
+  background: color-mix(in srgb, var(--vscode-editorInfo-foreground, #3794ff) 14%, transparent);
+}
+
+:root[data-palette] .tag-mark.tag-tone-todo,
+:root[data-palette] .tag-mark.tag-tone-tag,
+:root[data-palette] .tag-mark.tag-tone-fixme { color: var(--vscode-editorWarning-foreground, #cca700); }
+:root[data-palette] .tag-mark.tag-tone-bug { color: var(--vscode-editorError-foreground, #f14c4c); }
+:root[data-palette] .tag-mark.tag-tone-hack { color: var(--vscode-charts-purple, #b180d7); }
+:root[data-palette] .tag-mark.tag-tone-note { color: var(--vscode-editorInfo-foreground, #3794ff); }
+
 /* The Bookmarks pane: a bar like the Tests pane's over a list like the Problems pane's. */
 #bookmarks {
   display: flex;
@@ -4564,6 +4816,7 @@ body.objbrowser-page #objbrowser-card {
 .panel-empty-act,
 .problems-filter,
 .modal-button,
+#tags-actions button,
 #bookmarks-actions button,
 #tests-actions button,
 #watch-actions button,
@@ -7763,6 +8016,12 @@ body.objbrowser-page #objbrowser-card {
   background: #9a0d14;
 }
 
+/* Tags is an informational catalog rather than an error count, so its badge uses the theme's accent. */
+.panel-tab[data-panel="tags"] .tab-badge,
+:root[data-theme="light"] .panel-tab[data-panel="tags"] .tab-badge {
+  background: var(--vscode-button-background, #005fb8);
+}
+
 /* ---- the Source Control pane ------------------------------------------------------------- */
 
 /* The Changes pane's shape, worn a third time: the rows on the left, what one of them means on
@@ -8400,6 +8659,10 @@ body.objbrowser-page #objbrowser-card {
 :where(:root[data-theme="light"], :root[data-palette]) .taborder-kind,
 :where(:root[data-theme="light"], :root[data-palette]) .taborder-row.passed-over .taborder-kind,
 :where(:root[data-theme="light"], :root[data-palette]) .taborder-row.passed-over .taborder-name,
+:where(:root[data-theme="light"], :root[data-palette]) #tags-summary,
+:where(:root[data-theme="light"], :root[data-palette]) .tag-group-count,
+:where(:root[data-theme="light"], :root[data-palette]) .tag-twisty,
+:where(:root[data-theme="light"], :root[data-palette]) .tag-row .tag-blank,
 :where(:root[data-theme="light"], :root[data-palette]) .tag-select-count,
 :where(:root[data-theme="light"], :root[data-palette]) .tests-file,
 :where(:root[data-theme="light"], :root[data-palette]) .tests-meta,

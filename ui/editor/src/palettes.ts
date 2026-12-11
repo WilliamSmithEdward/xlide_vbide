@@ -382,6 +382,11 @@ export function paletteEditorColours(palette: Palette): {
     rules: [
       { token: "comment", foreground: bare(role.comment), fontStyle: "italic" },
       { token: "comment.annotation", foreground: bare(role.type), fontStyle: "italic" },
+      { token: "comment.tag", foreground: bare(role.warning), fontStyle: "bold" },
+      { token: "comment.tag.bug", foreground: bare(role.error), fontStyle: "bold" },
+      { token: "comment.tag.fixme", foreground: bare(role.warning), fontStyle: "bold" },
+      { token: "comment.tag.hack", foreground: bare(role.purple), fontStyle: "bold" },
+      { token: "comment.tag.note", foreground: bare(role.info), fontStyle: "bold" },
       { token: "keyword", foreground: bare(role.keyword) },
       { token: "keyword.option", foreground: bare(role.string) },
       { token: "keyword.continuation", foreground: bare(role.quiet) },

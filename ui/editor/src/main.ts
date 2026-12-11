@@ -111,6 +111,7 @@ import { openSponsorDialog } from "./sponsordialog.js";
 import { installUpdateHandlers, openUpdateDialog, pressUpdateButton } from "./updatedialog.js";
 import { Bookmarks } from "./bookmarks.js";
 import { BookmarksPane } from "./bookmarkspane.js";
+import { TagsPane } from "./tagspane.js";
 import { bootObjectBrowserPage } from "./objectbrowser.js";
 import { Shell } from "./shell.js";
 import { registerTestDirectiveCompletion } from "./testdirectives.js";
@@ -767,6 +768,7 @@ function boot(): void {
   let testsPane: TestsPane | undefined;
   let changesPane: ChangesPane | undefined;
   let scmPane: ScmPane | undefined;
+  let tagsPane: TagsPane | undefined;
 
   // Vim mode (#173), on the group editors and only on them: the Immediate line, a designer's
   // markup and a past version's tab keep the plain keys. The developer's switch, read as the
@@ -1370,6 +1372,7 @@ function boot(): void {
     },
     changesShown: () => changesPane?.shown(),
     scmShown: () => scmPane?.shown(),
+    tagsShown: () => tagsPane?.shown(),
   });
   bridge.shell = shell;
 
@@ -1395,6 +1398,15 @@ function boot(): void {
     files: () => (shell?.currentProjects() ?? []).map((one) => one.name).filter((name) => name.length > 0),
     badge: (count) => shell?.setTabBadge("bookmarks", "Bookmarks", count),
   });
+
+  // The Tags pane: structured comment tags across open non-ignored projects (#352).
+  tagsPane = new TagsPane(document.querySelector("#tags") as HTMLElement, {
+    navigate: (module, line, column, project) => bridge.navigate(module, line, column, false, project ?? undefined),
+    request: (refresh) => bridge.requestTags(refresh),
+    files: () => (shell?.currentProjects() ?? []).filter((one) => !one.ignored).map((one) => one.name).filter((name) => name.length > 0),
+    badge: (count) => shell?.setTabBadge("tags", "Tags", count),
+  });
+  bridge.tagsChanged = (tags) => tagsPane?.update(tags);
 
   // The Changes pane: the change log, read when the pane is looked at and at no other time.
   // Its request goes through the same channel the xlide api's `changes` route answers, so the
@@ -1688,12 +1700,14 @@ function boot(): void {
   // blame is on for the module NOW on screen.
   shell.activeModuleChanged = (module, project) => {
     testsPane?.setActiveModule(module, project);
+    tagsPane?.setActiveModule(module, project);
     scmPane?.blameChanged();
   };
   // Single-assignment callbacks: a third subscriber chains rather than replaces.
   shell.projectsChanged = () => {
     changesPane?.filesChanged();
     scmPane?.filesChanged();
+    tagsPane?.filesChanged();
     // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
     const open = shell?.currentProjects() ?? [];
     bookmarks.prune((projectKey, module) => {
@@ -1710,6 +1724,7 @@ function boot(): void {
   // to land (the owner: "doesn't show until test is run"). A boot before any project is open
   // answers nothing, and auto-rediscovery corrects the picture at the first pass.
   bridge.testsAction("refresh");
+  bridge.requestTags(false);
 
   // Ctrl+W closes the active group's active tab from anywhere in the surface. The host's key
   /*
@@ -2626,6 +2641,7 @@ function boot(): void {
     search: searchWidget,
     bookmarks,
     bookmarksPane,
+    tagsPane,
     blame,
     lenses,
     vim: vimMode,

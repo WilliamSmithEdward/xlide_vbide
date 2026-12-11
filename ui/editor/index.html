@@ -143,6 +143,21 @@
         </div>
       </div>
     </div>
+    <div id="tags">
+      <div id="tags-actions" role="toolbar" aria-label="Code tags">
+        <select id="tags-group" class="scope-select" aria-label="Group tags">
+          <option value="tag">By Tag</option>
+          <option value="module">By Module</option>
+          <option value="flat">Flat List</option>
+        </select>
+        <select id="tags-kind" class="scope-select" aria-label="Filter by tag"></select>
+        <span id="tags-scope-seat"></span>
+        <input id="tags-search" type="search" aria-label="Filter tags" placeholder="Filter tags...">
+        <button id="tags-refresh" type="button" title="Rescan open projects for tags" aria-label="Rescan open projects for tags"><span class="codicon codicon-refresh" aria-hidden="true"></span></button>
+        <span id="tags-summary" aria-live="polite"></span>
+      </div>
+      <div id="tags-list" role="tree" aria-label="Code tags"></div>
+    </div>
     <div id="bookmarks">
       <div id="bookmarks-actions" role="toolbar" aria-label="Bookmarks">
         <button id="bookmarks-clear" type="button" title="Clear all bookmarks (Ctrl+Alt+Shift+K)"><span class="codicon codicon-clear-all" aria-hidden="true"></span><span>Clear All</span></button>

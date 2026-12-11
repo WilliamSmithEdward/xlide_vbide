@@ -44,8 +44,8 @@ const ONE_LINE = [...HELPER, "    Call Helper 1, 2", "End Sub"];
 const titles = (answer) => (answer.data ?? []).map((one) => one.title);
 
 // The name the page knows the project by: the file's, which is what a finding's row carries.
-// Read off the page's own name for the model on screen, `xlide:/<file>/<module>`.
-const bookOnScreen = async () => decodeURIComponent(((await api.ui()).focus.model ?? "").split("/")[1] ?? "");
+// Read off the page's own name for the model on screen, `xlide://doc/<file>/<module>`.
+const bookOnScreen = async () => decodeURIComponent(((await api.ui()).focus.model ?? "").split("/").slice(-2, -1)[0] ?? "");
 
 /**
  * Writes the module and answers the finding the fix belongs to, once it is reported: its line

@@ -21,6 +21,7 @@
  */
 
 import { open, waitFor, comparingReporter } from "./xlide-api.mjs";
+import { connectToEditorPage, devtoolsPort } from "./page-keys.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -114,12 +115,22 @@ check("and still carries an address to start at",
   /http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]+/.test(text), true);
 
 // ---- copying ---------------------------------------------------------------------------------
+// navigator.clipboard.writeText requires a focused document, which a human clicking Copy always
+// has, but an unattended gate session behind another desktop window does not. Emulate page focus
+// for the press via DevTools so the real clipboard write runs without stealing desktop focus.
 
-const copied = await api.act("agentCard", { press: "copy" });
-check("the copy button answers", copied.did, true);
-await waitFor("the copy to land", async () =>
-  (await api.ui()).agent?.copied === true, { budgetMs: 8000 });
-check("and reports that it reached the clipboard", (await api.ui()).agent.copied, true);
+const page = await connectToEditorPage(devtoolsPort(api));
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const copied = await api.act("agentCard", { press: "copy" });
+  check("the copy button answers", copied.did, true);
+  await waitFor("the copy to land", async () =>
+    (await api.ui()).agent?.copied === true, { budgetMs: 8000 });
+  check("and reports that it reached the clipboard", (await api.ui()).agent.copied, true);
+} finally {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: false }).catch(() => {});
+  page.socket.close();
+}
 
 // ---- and it closes ---------------------------------------------------------------------------
 

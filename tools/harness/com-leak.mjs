@@ -478,7 +478,13 @@ if (sheet) {
   await repeat("writing an event handler from the code bar and undoing it", 0, async () => {
     const before = (await api.readModule(sheet, project.projectId)).text ?? "";
     await onScreen(sheet);
-    await api.act("codeBar", { object: "Worksheet" });
+    await waitFor(`${sheet}'s code bar to list Worksheet`, async () =>
+      ((await api.act("codeBar")).data?.objects ?? []).includes("Worksheet"),
+      { budgetMs: 15000 });
+    const picked = await api.act("codeBar", { object: "Worksheet" });
+    if (!picked.did) {
+      throw new Error(`codeBar refused Worksheet on ${sheet}: ${picked.detail}`);
+    }
     await waitFor("the handler to be written", async () =>
       ((await api.readModule(sheet, project.projectId)).text ?? "").includes("Worksheet_SelectionChange("),
       { budgetMs: 15000 });
@@ -494,17 +500,41 @@ if (sheet) {
 await repeat("extracting a method and undoing it", 0, async () => {
   const held = (await api.readModule(sample, project.projectId)).text ?? "";
   const lines = held.split(/\r\n|\r|\n/);
-  // The first line inside a procedure, which is all the extraction needs: a statement to lift.
-  const opens = lines.findIndex((one) => /^\s*(Public|Private|Friend)?\s*(Sub|Function)\b/i.test(one));
-  const closes = lines.findIndex((one, at) => at > opens && /^\s*End\s+(Sub|Function)\b/i.test(one));
-  if (opens < 0 || closes <= opens + 1) {
-    throw new Error(`${sample} holds no procedure to extract from, so this row would measure nothing`);
+  // Pick a body statement that is safe to extract: prefer a Sub (no return value), or in a
+  // Function pick a statement line that does not assign the function's own return value.
+  let startLine = -1;
+  let endLine = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const head = /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function)\s+([A-Za-z_]\w*)\b/i.exec(lines[i]);
+    if (!head) { continue; }
+    const kind = head[1].toLowerCase();
+    const procName = head[2];
+    const closeAt = lines.findIndex((one, at) => at > i && /^\s*End\s+(?:Sub|Function)\b/i.test(one));
+    if (closeAt <= i + 1) { continue; }
+    if (kind === "sub") {
+      startLine = i + 2;
+      endLine = closeAt;
+      break;
+    }
+    if (startLine < 0) {
+      const returnAssign = new RegExp(`^\\s*(?:(?:Set|Let)\\s+)?${procName}\\s*=`, "i");
+      for (let body = i + 1; body < closeAt; body += 1) {
+        const trimmed = lines[body].trim();
+        if (trimmed.length === 0 || trimmed.startsWith("'") || returnAssign.test(lines[body])) { continue; }
+        startLine = body + 1;
+        endLine = body + 1;
+        break;
+      }
+    }
+  }
+  if (startLine < 0) {
+    throw new Error(`${sample} holds no extractable procedure statement, so this row would measure nothing`);
   }
 
   await onScreen(sample);
-  await api.caret(opens + 2, { module: sample, project: project.projectId });
+  await api.caret(startLine, { module: sample, project: project.projectId });
   const lifted = await api.act("extractMethod", {
-    startLine: opens + 2, endLine: closes, name: `LeakLift${Date.now() % 100000}`,
+    startLine, endLine, name: `LeakLift${Date.now() % 100000}`,
   });
 
   // A REFUSED round takes no wrappers, so a row that quietly stopped extracting would report a

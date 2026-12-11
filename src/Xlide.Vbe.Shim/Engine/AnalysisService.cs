@@ -147,6 +147,9 @@ internal sealed class AnalysisService : IAsyncDisposable
 
     private long _seedEdition;
 
+    /// <summary>Monotonically increases whenever any project is re-seeded after its text or references change.</summary>
+    public long SeedEdition => Volatile.Read(ref _seedEdition);
+
     /// <summary>
     /// Fired when a pass finds a project's text has MOVED, with the module snapshot it just
     /// read - the whole project's sources, already in hand for the engine. The test runner's

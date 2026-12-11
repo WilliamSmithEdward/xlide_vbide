@@ -1147,6 +1147,25 @@ public sealed record SetLanguageFactsMessage(
     [property: JsonPropertyName("procedures")] string[] Procedures);
 
 /// <summary>
+/// One structured comment tag (<c>'TODO</c>, <c>'BUG</c>, <c>'FIXME</c>, <c>'NOTE</c>,
+/// <c>'HACK</c>, <c>'TAG</c>, with optional <c>|Category|Subcategory</c>) for the Tags pane (#352).
+/// </summary>
+public sealed record SurfaceCodeTag(
+    [property: JsonPropertyName("project")] string Project,
+    [property: JsonPropertyName("module")] string Module,
+    [property: JsonPropertyName("line")] int Line,
+    [property: JsonPropertyName("column")] int Column,
+    [property: JsonPropertyName("tag")] string Tag,
+    [property: JsonPropertyName("category")] string? Category,
+    [property: JsonPropertyName("subcategory")] string? Subcategory,
+    [property: JsonPropertyName("text")] string Text);
+
+/// <summary>Replaces the Tags pane's full list across all open non-ignored projects.</summary>
+public sealed record SetTagsMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("tags")] SurfaceCodeTag[] Tags);
+
+/// <summary>
 /// Serialisation for surface messages. Source generated, because ahead-of-time compilation has no
 /// reflection to fall back on and a message type that is not registered here fails at run time
 /// rather than at build time.
@@ -1249,6 +1268,8 @@ public sealed record SetLanguageFactsMessage(
 [JsonSerializable(typeof(DesignerAutoSizeResultMessage))]
 [JsonSerializable(typeof(SyncResultMessage))]
 [JsonSerializable(typeof(SetLanguageFactsMessage))]
+[JsonSerializable(typeof(SurfaceCodeTag))]
+[JsonSerializable(typeof(SetTagsMessage))]
 [JsonSerializable(typeof(SurfaceProject))]
 [JsonSerializable(typeof(SurfaceComponent))]
 [JsonSerializable(typeof(SurfaceFinding))]

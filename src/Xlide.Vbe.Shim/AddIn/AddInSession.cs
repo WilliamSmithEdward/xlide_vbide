@@ -1107,6 +1107,7 @@ internal sealed partial class AddInSession : IDisposable
             ForgetIgnoredAttributeState();
             PublishProjects();
             PublishTests();
+            PublishTags(refresh: true);
             _analysis?.Reanalyse();
         }
     }
@@ -1600,6 +1601,8 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.DesignerZOrderRequested = OnDesignerZOrder;
         _editorSurface.TestsActionRequested = (action, target, file, tags, outcomes) =>
             _editorSurface?.RunOnHostThread(() => OnTestsAction(action, target, file, tags, outcomes));
+        _editorSurface.TagsRequested = refresh =>
+            _editorSurface?.RunOnHostThread(() => PublishTags(refresh));
 
         // "Size to Fit" on the canvas. The measurement is the host's because MSForms' AutoSize is
         // the only thing that knows what a control's natural size is - see MeasureAutoSize - and
@@ -1805,6 +1808,11 @@ internal sealed partial class AddInSession : IDisposable
             // setModules, 2026-08-06).
             _lastModulesKey = null;
             _lastLanguageFactsKey = null;
+            _lastPublishedSeedEdition = _analysis?.SeedEdition ?? 0;
+            lock (_tagsSeen)
+            {
+                _lastTagsFingerprint = null;
+            }
             _editorSurface?.ShowInstallPath(Interop.ShimModule.SharedDirectory);
             _editorSurface?.ShowSystemColours();
 
@@ -1819,6 +1827,7 @@ internal sealed partial class AddInSession : IDisposable
             PublishMarkersToSurface();
             PublishBreakpoints();
             PublishProperties();
+            PublishCachedTags();
             UpdateDebugState();
 
             // SAY THAT THE LANGUAGE IS STILL COMING. The surface is usable about 2.8 seconds
@@ -2202,6 +2211,7 @@ internal sealed partial class AddInSession : IDisposable
             _analysis.FindingsReady += findings =>
             {
                 _findings = findings;
+                var seedEdition = _analysis.SeedEdition;
                 Log.Info($"analysis: {findings.Count} finding(s)");
 
                 // The log keeps a bounded record for support. A project with thousands of findings
@@ -2222,8 +2232,14 @@ internal sealed partial class AddInSession : IDisposable
                 // with UI_E_WRONG_THREAD and the panel goes stale until a module switch.
                 _editorSurface?.RunOnHostThread(() =>
                 {
-                    PublishMarkersToSurface();
+                    var sentMarkers = PublishMarkersToSurface();
                     PublishFindingsToSurface();
+                    if (!sentMarkers && seedEdition != _lastPublishedSeedEdition)
+                    {
+                        _editorSurface?.NotifyAnalysisMoved();
+                    }
+
+                    _lastPublishedSeedEdition = seedEdition;
                 });
             };
 
@@ -3415,6 +3431,7 @@ internal sealed partial class AddInSession : IDisposable
                 // nothing else would read the annotation again - the tree kept the typed folder
                 // over a document that no longer carried it (2026-09-05).
                 NoteTypedFolder(foundOwner ?? owner, component, stored ?? text);
+                NoteTypedTags(foundOwner ?? owner, component, stored ?? text);
             }
 
             Log.Verbose($"write: {component} took {diffing.ElapsedMilliseconds}ms to compare"
@@ -11302,8 +11319,9 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        // The folder the typed text names, on this same cadence (#23).
+        // The folder and comment tags the typed text names, on this same cadence (#23, #352).
         NoteTypedFolder(_shownProject, module, source);
+        NoteTypedTags(_shownProject, module, source);
 
         // A full pass skipped during the typing runs once things go quiet.
         var now = Environment.TickCount64;
@@ -12629,6 +12647,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 PruneFolders(identity, members.Select(member => member.Name));
+                PruneTags(identity, members.Select(member => member.Name));
 
                 // The same spelling SheetCaptionSignature builds, so a return to the editor
                 // republishes only when a tab name has really changed.
@@ -14389,12 +14408,14 @@ internal sealed partial class AddInSession : IDisposable
     /// it already shows, and re-sending those sets on every line the caret enters while typing
     /// was the audit's C12. No names means what it always meant: publish to every document.
     /// </summary>
-    private void PublishMarkersToSurface(params string?[] touchedModules)
+    private long _lastPublishedSeedEdition;
+
+    private bool PublishMarkersToSurface(params string?[] touchedModules)
     {
         var surface = _editorSurface;
         if (surface is null)
         {
-            return;
+            return false;
         }
 
         var targets = new List<(string Module, string? Project)>();
@@ -14412,7 +14433,7 @@ internal sealed partial class AddInSession : IDisposable
 
         if (targets.Count == 0)
         {
-            return;
+            return false;
         }
 
         // Snapshot findings and attribute drift findings once per publish and index by module
@@ -14459,11 +14480,12 @@ internal sealed partial class AddInSession : IDisposable
             bucket.Add(finding);
         }
 
+        var anySent = false;
         foreach (var (module, project) in targets)
         {
             if (!byModule.TryGetValue(module, out var bucket))
             {
-                surface.ShowDiagnostics(module, project, []);
+                anySent |= surface.ShowDiagnostics(module, project, []);
                 continue;
             }
 
@@ -14493,8 +14515,10 @@ internal sealed partial class AddInSession : IDisposable
                     f.Tag));
             }
 
-            surface.ShowDiagnostics(module, project, [.. markers]);
+            anySent |= surface.ShowDiagnostics(module, project, [.. markers]);
         }
+
+        return anySent;
     }
 
     /// <summary>The editor's frame window, kept for placements recomputed outside window events.</summary>

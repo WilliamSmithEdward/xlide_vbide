@@ -161,6 +161,8 @@ const RUBBERDUCK_IGNORES: DirectiveTemplate[] = [
   { label: "ProcedureNotUsed", insert: "ProcedureNotUsed", detail: "unused-procedure: suppresses unused Private procedure warnings" },
   { label: "VariableNotUsed", insert: "VariableNotUsed", detail: "unused-variable: suppresses unused variable warnings" },
   { label: "ConstantNotUsed", insert: "ConstantNotUsed", detail: "unused-variable: suppresses unused constant warnings" },
+  { label: "LineLabelNotUsed", insert: "LineLabelNotUsed", detail: "unused-label: suppresses unused line label warnings" },
+  { label: "EmptyStringLiteral", insert: "EmptyStringLiteral", detail: "empty-string-literal: suppresses empty string literal warnings" },
   { label: "UnreachableCode", insert: "UnreachableCode", detail: "unreachable-code: suppresses unreachable code warnings" },
   { label: "OptionExplicit", insert: "OptionExplicit", detail: "option-explicit-missing: suppresses missing Option Explicit warnings" },
 ];

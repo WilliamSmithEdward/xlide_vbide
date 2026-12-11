@@ -104,7 +104,7 @@ async function showing(module) {
 /** Whether a model address names this workbook's module (documents.ts docUriOf writes them). */
 function isDocument(address, workbook, module) {
   return address != null
-    && decodeURIComponent(String(address)).toLowerCase() === `xlide:/${workbook}/${module}`.toLowerCase();
+    && decodeURIComponent(String(address)).toLowerCase() === `xlide://doc/${workbook}/${module}`.toLowerCase();
 }
 
 console.log("rename, against the fixture built for it\n");

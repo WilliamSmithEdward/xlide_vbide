@@ -145,6 +145,26 @@ check("updateVbaLanguageFacts registers Monarch synchronously and disposes prior
   assert.equal(__monarchRegistrations[1].disposed, false);
 });
 
+check("structured comment tags emit bold tag scopes and reject malformed forms (#352)", () => {
+  assert.deepEqual(tokenTypes("'TODO fix this")[0], ["comment.vba", "comment.tag.vba", "comment.vba"]);
+  assert.deepEqual(tokenTypes("'  tag|UI|Pane: check width")[0], ["comment.vba", "comment.tag.vba", "comment.vba"]);
+  assert.deepEqual(tokenTypes("'BUG|Important off by one")[0], ["comment.vba", "comment.tag.bug.vba", "comment.vba"]);
+  assert.deepEqual(tokenTypes("'FIXME: cleanup")[0], ["comment.vba", "comment.tag.fixme.vba", "comment.vba"]);
+  assert.deepEqual(tokenTypes("'HACK|Permanent host quirk")[0], ["comment.vba", "comment.tag.hack.vba", "comment.vba"]);
+  assert.deepEqual(tokenTypes("'NOTE|Blain keep sorted")[0], ["comment.vba", "comment.tag.note.vba", "comment.vba"]);
+
+  // Carried comment continuation on a tagged comment still carries comment state to next line.
+  const [taggedFirst, carriedNext] = tokenTypes("'TODO|Feature continued _", "End Sub");
+  assert.ok(taggedFirst.includes("comment.tag.vba"), JSON.stringify(taggedFirst));
+  assert.ok(allComment(carriedNext), JSON.stringify(carriedNext));
+
+  // Negative controls: XML doc comments, partial words, and invalid pipe forms stay plain comments.
+  for (const plain of ["'''TODO doc", "'TODOs list", "'Notes here", "'TODO| trailing", "'TODO|A|B|C too many"]) {
+    const [tokens] = tokenTypes(plain);
+    assert.deepEqual(tokens, ["comment.vba"], `${plain} -> ${JSON.stringify(tokens)}`);
+  }
+});
+
 let failures = 0;
 for (const { name, fn } of checks) {
   try {

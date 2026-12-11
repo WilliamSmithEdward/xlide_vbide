@@ -160,6 +160,8 @@ export interface ShellHandlers {
   changesShown(): void;
   /** The Source Control pane came forward; it re-reads the repository's status. */
   scmShown(): void;
+  /** The Tags pane came forward; it ensures project tags are loaded. */
+  tagsShown(): void;
 }
 
 const SEVERITY_MARK: Record<FindingSeverity, string> = {
@@ -486,6 +488,8 @@ export class Shell {
       // Source control runs git, which is seconds rather than milliseconds: read when the pane
       // is looked at and when the host taps it, never on the write path.
       seat("scm", "Source Control", [root.querySelector("#scm") as HTMLElement], () => handlers.scmShown()),
+      // Structured comment tags ('TODO, 'BUG, 'FIXME, 'NOTE, 'HACK, 'TAG) across open projects (#352).
+      seat("tags", "Tags", [root.querySelector("#tags") as HTMLElement], () => handlers.tagsShown()),
       // Every module's bookmarks at once (#111), drawn by bookmarkspane.ts from the store.
       seat("bookmarks", "Bookmarks", [root.querySelector("#bookmarks") as HTMLElement]),
     ];

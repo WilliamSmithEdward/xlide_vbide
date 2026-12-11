@@ -209,6 +209,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// and the tag and outcome facets narrowing a run (comma lists, null when off).</summary>
     public Action<string, string?, string?, string?, string?>? TestsActionRequested { get; set; }
 
+    /// <summary>Raised when the Tags pane asks for the latest project-wide tags (true to force a fresh scan).</summary>
+    public Action<bool>? TagsRequested { get; set; }
+
     /// <summary>Raised when the canvas selection changes: (module, workbook display or
     /// null, control name or null for the form itself). The Properties panel follows.</summary>
     public Action<string, string?, string?>? DesignerSelectionRequested { get; set; }
@@ -1888,8 +1891,8 @@ internal sealed partial class EditorSurface : IDisposable
     private static string DiagnosticsKind(string moduleName, string? project) =>
         $"setDiagnostics:{(project ?? string.Empty).ToLowerInvariant()}/{moduleName.ToLowerInvariant()}";
 
-    /// <summary>Replaces the squiggles shown on one open document's model.</summary>
-    public void ShowDiagnostics(string moduleName, string? project, EditorMarker[] markers)
+    /// <summary>Replaces the squiggles shown on one open document's model. Returns true when a message was sent.</summary>
+    public bool ShowDiagnostics(string moduleName, string? project, EditorMarker[] markers)
     {
         ArgumentNullException.ThrowIfNull(markers);
 
@@ -1898,13 +1901,28 @@ internal sealed partial class EditorSurface : IDisposable
         var docKind = DiagnosticsKind(moduleName, project);
         if (_lastMarkers.TryGetValue(docKind, out var had) && had.AsSpan().SequenceEqual(markers.AsSpan()))
         {
-            return;
+            return false;
         }
 
         _lastMarkers[docKind] = markers;
         SendIfChanged(docKind, JsonSerializer.Serialize(
             new SetDiagnosticsMessage("setDiagnostics", moduleName, project, markers),
             EditorMessageContext.Default.SetDiagnosticsMessage));
+        return true;
+    }
+
+    /// <summary>
+    /// Tells the page that an analysis pass re-seeded at least one project even though every open
+    /// document's markers were unchanged, so cross-module CodeLens counts and semantic caches refresh.
+    /// </summary>
+    public void NotifyAnalysisMoved()
+    {
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post("{\"type\":\"analysisMoved\"}");
     }
 
     /// <summary>
@@ -1988,6 +2006,14 @@ internal sealed partial class EditorSurface : IDisposable
         ArgumentNullException.ThrowIfNull(message);
 
         Send("setTests", JsonSerializer.Serialize(message, EditorMessageContext.Default.SetTestsMessage));
+    }
+
+    /// <summary>The Tags pane's whole picture, replacing whatever it held.</summary>
+    public void ShowTags(SetTagsMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        Send("setTags", JsonSerializer.Serialize(message, EditorMessageContext.Default.SetTagsMessage));
     }
 
     /// <summary>
@@ -2696,6 +2722,12 @@ internal sealed partial class EditorSurface : IDisposable
                                 : null);
                     }
 
+                    break;
+
+                case "requestTags":
+                    TagsRequested?.Invoke(
+                        document.RootElement.TryGetProperty("refresh", out var tagsRefresh)
+                        && tagsRefresh.ValueKind == JsonValueKind.True);
                     break;
 
                 case "designerEventStub":
