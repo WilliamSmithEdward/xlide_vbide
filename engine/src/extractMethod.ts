@@ -233,14 +233,10 @@ export function extractMethodFor(
             continue;
         }
 
-        // A local declared outside an enclosing loop persists across iterations. Promoting it to a
-        // Function result or moving its Dim into the extracted procedure would reset or clobber its
-        // loop-carried state on subsequent iterations, so pass it ByRef instead.
-        const declaredOutsideLoop = enclosingLoops.some((loop) =>
-            local.isParameter
-            || local.declaredAt === undefined
-            || local.declaredAt.line < lineOf(loop.span.start)
-            || local.declaredAt.line > lineOf(Math.max(loop.span.start, loop.span.end - 1)));
+        // In VBA (MS-VBAL 5.2.3.1.1), Dim is always procedure-scoped and never re-initializes on
+        // loop iterations, so every non-declaredInside local persists across iterations of any
+        // enclosing loop regardless of where its Dim sits.
+        const declaredOutsideLoop = enclosingLoops.length > 0;
 
         const needsIncomingValue = usage.readsBeforeWriting;
         const carriesValueBack = usage.writesInside && usage.readsAfter;

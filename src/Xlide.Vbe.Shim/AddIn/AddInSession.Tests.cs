@@ -161,8 +161,13 @@ internal sealed partial class AddInSession
                 // is one the developer cannot see anyway; the gate on it now lives in
                 // <see cref="Shown"/>, with the active-file rule it belongs to.
                 var display = DisplayFromProjectId(id) ?? own;
-                var tests = TestRunService.DiscoverFrom(TestRunService.ReadStandardModules(project));
-                var support = TestRunService.SupportState(project);
+                var modules = TestRunService.ReadStandardModules(project);
+                var tests = TestRunService.DiscoverFrom(modules);
+                var assertModule = modules.FirstOrDefault(m =>
+                    string.Equals(m.Name, TestRunService.AssertModuleName, StringComparison.OrdinalIgnoreCase));
+                var support = assertModule.Name is not null
+                    ? TestRunService.SupportStateOf(assertModule.Source)
+                    : TestRunService.SupportState(project);
                 files.Add(new TestFile(id, display, support, tests));
             }
             catch (Exception ex)
@@ -376,7 +381,7 @@ internal sealed partial class AddInSession
         // and falls back to the identity's own last segment (the file name) when the map has not
         // heard of it yet.
         var knownDisplay = DisplayFromProjectId(projectId);
-        List<TestFile> files;
+        var shouldPublish = false;
         lock (_testsSeen)
         {
             // Stored whatever it holds, and READ UNDER THE SAME LOCK. The copy used to be taken
@@ -388,35 +393,51 @@ internal sealed partial class AddInSession
                 ?? _testsSeen.GetValueOrDefault(projectId)?.Name
                 ?? System.IO.Path.GetFileName(projectId);
             _testsSeen[projectId] = new TestFile(projectId, display, support, discovered);
-            files = Shown([.. _testsSeen.Values]);
-        }
-        var fingerprint = new StringBuilder();
-        foreach (var file in files)
-        {
-            fingerprint.Append(file.Name).Append('/').Append(file.Support);
-            foreach (var test in file.Tests)
+            var files = Shown([.. _testsSeen.Values]);
+
+            var fingerprint = new StringBuilder();
+            foreach (var file in files)
             {
-                fingerprint.Append(';').Append(test.Id).Append('@').Append(test.Line)
-                    .Append('|').Append(test.SkipReason).Append('|').Append(test.XfailReason)
-                    .Append('|').Append(string.Join(',', test.Tags)).Append('|').Append(test.ExpectedError)
-                    .Append('|').Append(test.TimeoutMs).Append('|').Append(test.Owner).Append('|').Append(test.Requirement);
+                fingerprint.Append(file.Name).Append('/').Append(file.Support);
+                foreach (var test in file.Tests)
+                {
+                    fingerprint.Append(';').Append(test.Id).Append('@').Append(test.Line)
+                        .Append('|').Append(test.SkipReason).Append('|').Append(test.XfailReason)
+                        .Append('|').Append(string.Join(',', test.Tags)).Append('|').Append(test.ExpectedError)
+                        .Append('|').Append(test.TimeoutMs).Append('|').Append(test.Owner).Append('|').Append(test.Requirement);
+                }
+            }
+
+            var shape = fingerprint.ToString();
+            if (shape != _testsFingerprint)
+            {
+                _testsFingerprint = shape;
+                shouldPublish = true;
             }
         }
 
-        var shape = fingerprint.ToString();
-        if (shape == _testsFingerprint)
+        if (!shouldPublish)
         {
             return;
         }
 
-        _testsFingerprint = shape;
         _editorSurface?.RunOnHostThread(() =>
         {
             // A run in flight owns the pane; its final repaint walks fresh anyway.
-            if (!_testsRunning)
+            if (_testsRunning)
             {
-                _editorSurface?.ShowTests(ComposeTests(files));
+                return;
             }
+
+            // Re-read current state under lock so a closed workbook removed on the host thread
+            // before this callback drained is never resurrected.
+            List<TestFile> current;
+            lock (_testsSeen)
+            {
+                current = Shown([.. _testsSeen.Values]);
+            }
+
+            _editorSurface?.ShowTests(ComposeTests(current));
         });
     }
 
@@ -512,9 +533,9 @@ internal sealed partial class AddInSession
         lock (_testsSeen)
         {
             left = Shown([.. _testsSeen.Values]);
+            _testsFingerprint = string.Empty;
         }
 
-        _testsFingerprint = string.Empty;
         _editorSurface?.ShowTests(ComposeTests(left));
     }
 

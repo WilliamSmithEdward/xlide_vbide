@@ -31,6 +31,7 @@ import { buildVbaProjectIndex, setVbaProjectModule } from '../../../xlide_vscode
 import { analyzerInputFor } from './analyzerInput.js';
 import {
     blankStringsAndComments,
+    matchesProjectQualifier,
     precededByMemberOp,
     skipSpaceAndContinuationBackward,
 } from './refactorUtils';
@@ -181,8 +182,7 @@ export function definitionsFor(
     if (reference) {
         const found = project
             .resolveTypeDefinitions(moduleName, reference.name)
-            .filter((definition) => !reference.qualifier
-                || definition.moduleName.toLowerCase() === reference.qualifier.toLowerCase())
+            .filter((definition) => matchesProjectQualifier(reference.qualifier, definition.moduleName, symbols.projectName))
             .map((definition) => definition.nameSpan
                 ? locationOf(byModule, definition.moduleName, definition.nameSpan)
                 : null)
@@ -322,8 +322,7 @@ function referencesForUncached(
         if (reference) {
             const defs = project
                 .resolveTypeDefinitions(moduleName, reference.name)
-                .filter((definition) => !reference.qualifier
-                    || definition.moduleName.toLowerCase() === reference.qualifier.toLowerCase());
+                .filter((definition) => matchesProjectQualifier(reference.qualifier, definition.moduleName, symbols.projectName));
             if (defs.length > 0) {
                 return typeReferencesFor(symbols, reference.name, defs, includeDeclaration);
             }
@@ -1470,7 +1469,7 @@ function typeReferencesFor(
 
             const visible = project
                 .resolveTypeDefinitions(module.moduleName, ref.name)
-                .filter((def) => !ref.qualifier || def.moduleName.toLowerCase() === ref.qualifier.toLowerCase());
+                .filter((def) => matchesProjectQualifier(ref.qualifier, def.moduleName, symbols.projectName));
             if (!visible.some((def) => targetKeys.has(keyOfDef(def)))) {
                 continue;
             }

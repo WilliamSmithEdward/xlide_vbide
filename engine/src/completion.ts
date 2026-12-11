@@ -57,20 +57,23 @@ export function completionsFor(
         } : {}),
     };
 
-    // After a dot, only members of the receiver are valid; never fall through to global identifiers.
-    if (trigger === '.') {
-        const members = resolveMemberCompletions(params.source, params.offset, memberCtx);
-        return members.map(memberItem);
-    }
-
     // In a declaration's type position (after As / As New), type names are the whole answer:
-    // built-ins, the host model's objects, and the project's own classes and types.
+    // built-ins, the host model's objects, and the project's own classes and types. Run this
+    // before the dot-only member short-circuit so qualified type positions (`As Excel.`,
+    // `As ModTypes.`) return types instead of value members or empty lists.
     const types = resolveTypeCompletions(params.source, params.offset, {
         projectTypes: ctx.projectTypes,
         model: ctx.hostModel,
     });
     if (types.length > 0) {
         return types.map(typeItem);
+    }
+
+    // After a dot in a value position, only members of the receiver are valid; never fall through
+    // to global identifiers.
+    if (trigger === '.') {
+        const members = resolveMemberCompletions(params.source, params.offset, memberCtx);
+        return members.map(memberItem);
     }
 
     // After a dot (for manual Ctrl+Space or typing a member prefix), the receiver's members are

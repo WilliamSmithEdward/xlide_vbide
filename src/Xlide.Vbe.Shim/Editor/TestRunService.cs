@@ -441,15 +441,20 @@ internal static partial class TestRunService
         if (existing is not null)
         {
             using var code = existing.GetObject("CodeModule");
-            var lineCount = code?.GetInt32("CountOfLines") ?? 0;
-            var existingSource = lineCount > 0 ? code!.CallToString("Lines", 1, lineCount) : string.Empty;
+            if (code is null)
+            {
+                return "the support module has no code module";
+            }
+
+            var lineCount = code.GetInt32("CountOfLines");
+            var existingSource = lineCount > 0 ? code.CallToString("Lines", 1, lineCount) : string.Empty;
             var toWrite = AssertSupport.MergeFrontMatter(existingSource, AssertModuleSource);
             if (lineCount > 0)
             {
-                code!.Invoke("DeleteLines", 1, lineCount);
+                code.Invoke("DeleteLines", 1, lineCount);
             }
 
-            code!.Invoke("AddFromString", toWrite);
+            code.Invoke("AddFromString", toWrite);
             return "installed";
         }
 
@@ -754,8 +759,7 @@ internal static partial class TestRunService
             // or the project will not compile. Access said "cannot find the procedure
             // 'XlideRunTest'" for a module that was there, and the log could not tell which of
             // the three it was (2026-09-06).
-                Log.Verbose($"tests: staged {runnerName} ({StagedLineCount(staging, runnerName)} lines)"
-                    + $" and {DispatchModuleName} ({StagedLineCount(staging, DispatchModuleName)} lines)");
+                Log.Verbose($"tests: staged {runnerName} ({StagedLineCount(staging, runnerName)} lines) and {DispatchModuleName} ({StagedLineCount(staging, DispatchModuleName)} lines)");
             }
 
             using var application = HostApplication.Find()
@@ -1034,7 +1038,7 @@ internal static partial class TestRunService
     {
         try
         {
-            return project?.GetInt32("Mode") != DesignMode;
+            return project is not null && project.GetInt32("Mode") != DesignMode;
         }
         catch (Exception)
         {

@@ -153,17 +153,23 @@ export function dressWithPicture(box: HTMLElement, picture: FormMarkupPicture): 
    * picture that fits keeps its natural size, which is what PicturePosition is for.
    */
   const stretchIfOversized = (): void => {
-    const room = box.getBoundingClientRect();
-    if (room.width <= 0 || room.height <= 0 || image.naturalWidth === 0) {
+    // Use unscaled layout dimensions (clientWidth/clientHeight) rather than getBoundingClientRect()
+    // so canvas zoom transforms do not skew the comparison against naturalWidth/naturalHeight.
+    const roomWidth = box.clientWidth;
+    const roomHeight = box.clientHeight;
+    if (roomWidth <= 0 || roomHeight <= 0 || image.naturalWidth === 0) {
       return;
     }
 
-    if (image.naturalWidth > room.width || image.naturalHeight > room.height) {
+    if (image.naturalWidth > roomWidth || image.naturalHeight > roomHeight) {
       // It COVERS the control rather than sharing a flex line with the caption. Stretching it in
       // place pushed the caption out the side and clipped it, which was a third wrong answer
       // (the owner: "still a disparity in lower button"); the runtime paints the picture over the
       // whole face and the caption goes under it, so the canvas takes it out of the flow.
-      box.style.position = "relative";
+      // Only set position: relative if the box is static; .dc controls are already position: absolute.
+      if (getComputedStyle(box).position === "static") {
+        box.style.position = "relative";
+      }
       image.style.position = "absolute";
       image.style.inset = "0";
       image.style.width = "100%";

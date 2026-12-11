@@ -7429,11 +7429,11 @@ body.objbrowser-page #objbrowser-card {
   margin-top: 0;
 }
 
-#changes-full-restore {
-  /* One line, always - squeezed, this wrapped into a three-line tower - and when the head truly
-     runs out of room the LABEL gives with an ellipsis rather than the row overflowing into the
-     close button (the owner's second screenshot: "still broken", the text running under the X).
-     The icon and the close stay whole; words are what can shorten. */
+.changes-full-action {
+  /* One line, always - override .toolbar-button's fixed 26px width so labelled header buttons
+     ("Copy diff", "Restore this module") fit naturally and ellipsize when squeezed. */
+  width: auto;
+  padding: 0 8px;
   flex: 0 1 auto;
   min-width: 0;
   white-space: nowrap;
@@ -7444,7 +7444,7 @@ body.objbrowser-page #objbrowser-card {
   flex: 0 0 auto;
 }
 
-#changes-full-restore .changes-label-text {
+.changes-full-action .changes-label-text {
   margin-left: 4px;
   overflow: hidden;
   text-overflow: ellipsis;

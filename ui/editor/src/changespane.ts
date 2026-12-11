@@ -875,11 +875,14 @@ export class ChangesPane {
       return;
     }
 
+    let cancelDrag: (() => void) | null = null;
     const { card, dismiss } = openModal({
       backdropId: "changes-full-backdrop",
       cardId: "changes-full-card",
       label: `What changed in ${this.showingTitle}`,
       closed: () => {
+        cancelDrag?.();
+        cancelDrag = null;
         this.full = null;
       },
     });
@@ -906,7 +909,7 @@ export class ChangesPane {
     const restoreOne = document.createElement("button");
     restoreOne.type = "button";
     restoreOne.id = "changes-full-restore";
-    restoreOne.className = "toolbar-button";
+    restoreOne.className = "toolbar-button changes-full-action";
     restoreOne.innerHTML = '<span class="codicon codicon-history" aria-hidden="true"></span>'
       + '<span class="changes-label-text">Restore this module</span>';
     restoreOne.addEventListener("click", () => {
@@ -923,7 +926,7 @@ export class ChangesPane {
 
     const copyFull = document.createElement("button");
     copyFull.type = "button";
-    copyFull.className = "toolbar-button";
+    copyFull.className = "toolbar-button changes-full-action";
     copyFull.title = "Copy unified diff";
     copyFull.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>'
       + '<span class="changes-label-text">Copy diff</span>';
@@ -977,10 +980,11 @@ export class ChangesPane {
     card.append(head, split);
 
     this.full = { card, dismiss, title: named, split, rail, splitter, toggle, body };
-    this.dragRail(splitter);
+    cancelDrag = this.dragRail(splitter);
     this.showRail(!this.railHidden);
     this.drawFullList();
     this.drawFullDiff();
+    (rail.querySelector<HTMLElement>(".changes-full-showing") ?? toggle).focus();
   }
 
   /**
@@ -1008,7 +1012,8 @@ export class ChangesPane {
   }
 
   /** Drag, or the arrow keys, to say how much of the card the snapshots are worth. */
-  private dragRail(splitter: HTMLElement): void {
+  private dragRail(splitter: HTMLElement): () => void {
+    let activeDone: (() => void) | null = null;
     const widest = (): number => Math.max(240, (this.full?.card.clientWidth ?? 800) * 0.4);
     const settle = (width: number): void => {
       // Rounded AFTER the clamp, not before: the ceiling is a fraction of the card's width, so
@@ -1054,10 +1059,10 @@ export class ChangesPane {
           return;
         }
         finished = true;
-        splitter.removeEventListener("pointermove", onMove);
-        splitter.removeEventListener("pointerup", done);
-        splitter.removeEventListener("pointercancel", done);
-        splitter.removeEventListener("lostpointercapture", done);
+        activeDone = null;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", done);
+        window.removeEventListener("pointercancel", done);
         window.removeEventListener("blur", done);
         if (splitter.hasPointerCapture(pointerId)) {
           try {
@@ -1068,19 +1073,20 @@ export class ChangesPane {
         }
       };
 
+      activeDone = () => done();
+
       // Capture keeps the drag alive when the pointer outruns a 6px divider, but it is a nicety:
       // it throws for a pointer that is no longer down, and taking the listeners with it would
       // turn a lost capture into a dead splitter.
       try {
         splitter.setPointerCapture(pointerId);
       } catch {
-        /* the drag still tracks through the listeners below */
+        /* the drag still tracks through the window listeners below */
       }
 
-      splitter.addEventListener("pointermove", onMove);
-      splitter.addEventListener("pointerup", done);
-      splitter.addEventListener("pointercancel", done);
-      splitter.addEventListener("lostpointercapture", done);
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", done);
+      window.addEventListener("pointercancel", done);
       window.addEventListener("blur", done);
     });
 
@@ -1094,6 +1100,8 @@ export class ChangesPane {
       event.preventDefault();
       settle(this.railWidth + (event.key === "ArrowRight" ? 24 : -24));
     });
+
+    return () => { activeDone?.(); };
   }
 
   /**
