@@ -1094,9 +1094,12 @@ internal sealed class EngineClient : IAsyncDisposable
             ["params"] = payload,
         };
 
+        var serialized = new Lazy<Task<string>>(() => Task.Run(
+            () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject)));
+
         if (QuickLane() is not { } quick)
         {
-            _ = SendNotificationAsync(request);
+            _ = SendNotificationAsync(serialized);
             return;
         }
 
@@ -1106,14 +1109,14 @@ internal sealed class EngineClient : IAsyncDisposable
         Task<bool> mirrored;
         lock (_sameOrder)
         {
-            sent = SendNotificationAsync(request);
-            mirrored = quick.SendNotificationAsync(request);
+            sent = SendNotificationAsync(serialized);
+            mirrored = quick.SendNotificationAsync(serialized);
         }
 
         _ = RetireIfTheLanesPartAsync(quick, "textDocument/didChange", sent, mirrored);
     }
 
-    private async Task<bool> SendNotificationAsync(Dictionary<string, object> request)
+    private async Task<bool> SendNotificationAsync(Lazy<Task<string>> serializedLine)
     {
         var writer = _writer;
         if (_disposed || _broken || writer is null)
@@ -1138,15 +1141,11 @@ internal sealed class EngineClient : IAsyncDisposable
                     return false;
                 }
 
-                // SERIALISED ON THE TURN, NOT ON THE CALLER. The caller is the host thread, and a
-                // whole module's text - the first edit to a module sends it (#105) - is 1.5MB of
-                // JSON escaping at VBA's per-module ceiling: 57ms of the developer's keystroke
-                // where it ran before the queue (measured 2026-10-13). Everything it reads is
-                // immutable, so serialising later says the same thing. On the pool explicitly: a
-                // free gate completes at once, and the await would go on running right here.
-                var line = await Task.Run(
-                    () => JsonSerializer.Serialize(request, EngineJsonContext.Default.DictionaryStringObject))
-                    .ConfigureAwait(false);
+                // SERIALISED ON THE POOL ONCE FOR BOTH LANES, NOT ON THE CALLER. The caller is
+                // the host thread, and a whole module's text - the first edit to a module sends
+                // it (#105) - is 1.5MB of JSON escaping at VBA's per-module ceiling: 57ms of the
+                // developer's keystroke where it ran before the queue (measured 2026-10-13).
+                var line = await serializedLine.Value.ConfigureAwait(false);
 
                 var wrote = false;
                 try
@@ -1202,7 +1201,8 @@ internal sealed class EngineClient : IAsyncDisposable
         // diagnostics pass, which is fifteen seconds at VBA's ceiling, and the host gave up
         // after eight (2026-12-06).
         or "textDocument/definition"
-        or "textDocument/references";
+        or "textDocument/references"
+        or "textDocument/outline";
 
     /// <summary>
     /// What both lanes must be told, because it sets what the quick lane's answers are read

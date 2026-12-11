@@ -1294,7 +1294,21 @@ span.prop-value.readonly {
 }
 
 .member-vis-plate {
-  fill: var(--panel-bg, #252526);
+  fill: var(--vscode-sideBar-background, #252526);
+}
+
+.outline-row:hover .member-vis-plate,
+.tree-item.tree-proc:hover .member-vis-plate {
+  fill: var(--vscode-list-hoverBackground, #2a2d2e);
+}
+
+.outline-row.current .member-vis-plate,
+.tree-item.tree-proc.selected .member-vis-plate {
+  fill: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+
+.tree-item.tree-proc.active .member-vis-plate {
+  fill: var(--vscode-list-activeSelectionBackground, #094771);
 }
 
 .member-vis-public { color: #4ec968; }
@@ -1336,9 +1350,10 @@ span.prop-value.readonly {
   align-items: center;
   gap: 4px;
   padding: 4px 6px;
-  border-bottom: 1px solid var(--border, #3c3c3c);
+  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
   flex: 0 0 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 #outline-actions .outline-select {
@@ -1349,20 +1364,20 @@ span.prop-value.readonly {
   padding: 0 4px;
   font-size: var(--ui-font-size, 12px);
   color: inherit;
-  background: var(--vscode-dropdown-background, var(--input-bg, #3c3c3c));
-  border: 1px solid var(--vscode-dropdown-border, var(--border, #3c3c3c));
+  background: var(--vscode-dropdown-background, #3c3c3c);
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 2px;
 }
 
 #outline-actions .outline-filter {
-  flex: 1 1 60px;
-  min-width: 48px;
+  flex: 1 1 48px;
+  min-width: 0;
   height: 22px;
   padding: 0 6px;
   font-size: var(--ui-font-size, 12px);
   color: inherit;
-  background: var(--vscode-input-background, var(--input-bg, #3c3c3c));
-  border: 1px solid var(--vscode-input-border, var(--border, #3c3c3c));
+  background: var(--vscode-input-background, #3c3c3c);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 2px;
   box-sizing: border-box;
 }
@@ -1384,6 +1399,13 @@ span.prop-value.readonly {
 
 #outline-actions .outline-icon-btn:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+
+#outline-actions .outline-icon-btn:focus-visible,
+#outline-actions .outline-select:focus-visible,
+#outline-actions .outline-filter:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
 }
 
 #outline-actions .outline-module {
@@ -1412,6 +1434,8 @@ span.prop-value.readonly {
   user-select: none;
   min-width: 0;
   box-sizing: border-box;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1lh;
 }
 
 .outline-row:hover {
@@ -8903,4 +8927,62 @@ body.objbrowser-page #objbrowser-card {
 :where(:root[data-theme="light"], :root[data-palette]) span.prop-value.readonly
  {
   opacity: var(--xl-quiet-opacity, 0.7);
+}
+
+.status-clickable {
+  cursor: pointer;
+}
+
+.status-clickable:hover {
+  text-decoration: underline;
+}
+
+.problems-text-filter {
+  flex: 0 1 160px;
+  min-width: 72px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: var(--ui-font-size, 12px);
+  color: inherit;
+  background: var(--vscode-input-background, #3c3c3c);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.problems-text-filter:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
+.settings-filter-row {
+  padding: 0 0 8px 0;
+}
+
+.settings-filter-input,
+.modal-text-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--ui-font-size, 12px);
+  color: inherit;
+  background: var(--vscode-input-background, #3c3c3c);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+
+.settings-filter-input:focus-visible,
+.modal-text-input:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
+#rename-module-card {
+  padding: 16px;
+  width: min(400px, calc(100vw - 32px));
+}
+
+#rename-module-card .modal-text-input {
+  margin-bottom: 14px;
 }

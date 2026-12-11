@@ -1685,6 +1685,9 @@ export class EditorBridge {
     this.transport.post({ type: "eventHandler", module, ...(project ? { project } : {}), object, event });
   }
 
+  /** In-flight outline requests keyed by document+version+epoch so Explorer and Outline share one RPC. */
+  private readonly inFlightOutlines = new Map<string, Promise<HostOutlinePayload | null>>();
+
   requestOutlineFull(module: string, project?: string): Promise<HostOutlinePayload | null> {
     // Held the same way the colouring is, and for the same measurement: a 7,200-procedure module
     // answers 343,317 characters, and the tree asked for it again on every activation.
@@ -1696,9 +1699,13 @@ export class EditorBridge {
       if (held) {
         return Promise.resolve(held);
       }
+      const pending = this.inFlightOutlines.get(key);
+      if (pending) {
+        return pending;
+      }
     }
 
-    return this.pendingOutlines.ask(() => null, 8000, (id) =>
+    const request = this.pendingOutlines.ask(() => null, 8000, (id) =>
       this.transport.post({ type: "outline", id, module, ...(project ? { project } : {}) }))
       .then((payload) => {
         if (key && payload && this.analysisEpoch === epoch) {
@@ -1706,7 +1713,17 @@ export class EditorBridge {
         }
 
         return payload;
+      })
+      .finally(() => {
+        if (key && this.inFlightOutlines.get(key) === request) {
+          this.inFlightOutlines.delete(key);
+        }
       });
+
+    if (key) {
+      this.inFlightOutlines.set(key, request);
+    }
+    return request;
   }
 
   requestOutline(module: string, project?: string): Promise<HostProcedure[] | null> {

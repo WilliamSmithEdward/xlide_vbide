@@ -73,7 +73,7 @@ function effectiveVisibility(symbol: VbaSymbol): 'Public' | 'Private' | 'Friend'
 
 function formatTypeClause(asType: string | undefined, isArray: boolean | undefined): string | undefined {
     if (asType) {
-        return isArray ? `As ${asType}()` : `As ${asType}`;
+        return isArray && !/\(\s*\)\s*$/.test(asType) ? `As ${asType}()` : `As ${asType}`;
     }
     return isArray ? '()' : undefined;
 }
@@ -175,7 +175,15 @@ export function outlineResultFor(
             symbols.push(mapped);
         }
     }
-    const procedures = symbols.filter((entry) => EXPLORER_KINDS.has(entry.kind));
+    const procedures: OutlineProcedure[] = symbols
+        .filter((entry) => EXPLORER_KINDS.has(entry.kind))
+        .map(({ name, kind, line, visibility, detail }) => ({
+            name,
+            kind,
+            line,
+            ...(visibility ? { visibility } : {}),
+            ...(detail ? { detail } : {}),
+        }));
     return { procedures, symbols };
 }
 

@@ -186,6 +186,9 @@ export class PanelDocks {
     }
     this.render();
     watchUiPreference("paneLayout", raw => {
+      const previouslyVisible = new Set(
+        [...this.seats.keys()].filter((name) => this.isVisible(name)),
+      );
       this.closed = new Set();
       this.sizes = { ...DEFAULT_SIZES };
       this.layout = this.load(raw) ?? defaultLayout();
@@ -197,6 +200,11 @@ export class PanelDocks {
         this.pruneUnknown();
       }
       this.render();
+      for (const [name, seat] of this.seats) {
+        if (!previouslyVisible.has(name) && this.isVisible(name)) {
+          seat.onShown?.();
+        }
+      }
     });
   }
 

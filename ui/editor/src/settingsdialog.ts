@@ -387,11 +387,24 @@ export function openSettingsDialog(
   head.append(title, close);
   card.appendChild(head);
 
+  const filterRow = document.createElement("div");
+  filterRow.className = "settings-filter-row";
+  const filterInput = document.createElement("input");
+  filterInput.id = "settings-filter";
+  filterInput.type = "search";
+  filterInput.className = "settings-filter-input";
+  filterInput.placeholder = "Filter settings...";
+  filterInput.setAttribute("aria-label", "Filter settings");
+  filterRow.appendChild(filterInput);
+  card.appendChild(filterRow);
+
   const refreshers: (() => void)[] = [];
+  const optionRows: { row: HTMLElement; text: string }[] = [];
 
   for (const option of OPTIONS) {
     const row = document.createElement("div");
     row.className = "settings-row";
+    optionRows.push({ row, text: `${option.label} ${option.description}`.toLowerCase() });
 
     const text = document.createElement("div");
     text.className = "settings-text";
@@ -686,8 +699,26 @@ export function openSettingsDialog(
 
     refreshers.push(renderIgnored);
     row.append(text, addRow, list);
+    optionRows.push({ row, text: "ignored projects exclude linting problems tests" });
     card.appendChild(row);
   }
+
+  filterInput.addEventListener("input", () => {
+    const needle = filterInput.value.trim().toLowerCase();
+    for (const entry of optionRows) {
+      entry.row.hidden = needle.length > 0 && !entry.text.includes(needle);
+    }
+  });
+  filterInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && filterInput.value.length > 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      filterInput.value = "";
+      for (const entry of optionRows) {
+        entry.row.hidden = false;
+      }
+    }
+  });
 
   // NO FOOTER. "Changes are saved as you make them" was a line of chrome under every row saying
   // what the rows already do: a checkbox that takes effect as it is ticked has told the

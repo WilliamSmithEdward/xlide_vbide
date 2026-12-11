@@ -9216,7 +9216,7 @@ internal sealed partial class AddInSession : IDisposable
     /// the text with the line in it, where the line starts in that text, and how the line's
     /// leading `?` was spelled out, so offsets map both ways.
     /// </summary>
-    private sealed record ImmediateScope(string Module, string Source, int LineStart, int QuestionAt, int Shift);
+    private sealed record ImmediateScope(string Module, string? ProjectId, string Source, int LineStart, int QuestionAt, int Shift);
 
     /// <summary>The name of the procedure an Immediate line is set into outside break mode.</summary>
     private const string ImmediateProbeName = "XlideImmediateLine";
@@ -9254,7 +9254,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 if (at >= 0)
                 {
-                    return new ImmediateScope(module, stopped[..at] + statement + "\r\n" + stopped[at..], at, questionAt, shift);
+                    return new ImmediateScope(module, stop.ProjectId ?? _shownProject, stopped[..at] + statement + "\r\n" + stopped[at..], at, questionAt, shift);
                 }
             }
         }
@@ -9262,7 +9262,7 @@ internal sealed partial class AddInSession : IDisposable
         if (surface is { Module: { } shown, Text: { } text })
         {
             var head = text + "\r\n\r\nPublic Sub " + ImmediateProbeName + "()\r\n";
-            return new ImmediateScope(shown, head + statement + "\r\nEnd Sub\r\n", head.Length, questionAt, shift);
+            return new ImmediateScope(shown, _shownProject, head + statement + "\r\nEnd Sub\r\n", head.Length, questionAt, shift);
         }
 
         return null;
@@ -9314,7 +9314,7 @@ internal sealed partial class AddInSession : IDisposable
                     [],
                     async (analysis, module, source, token) =>
                     {
-                        var answered = await analysis.CompleteAsync(module, source, at, token, sendSource: true, triggerCharacter: triggerCharacter)
+                        var answered = await analysis.CompleteAsync(module, source, at, token, sendSource: true, triggerCharacter: triggerCharacter, projectId: scope.ProjectId)
                             .ConfigureAwait(false);
                         return answered is null ? [] : [.. answered
                             .Where(item => !string.Equals(item.Label, ImmediateProbeName, StringComparison.OrdinalIgnoreCase))
@@ -9334,7 +9334,7 @@ internal sealed partial class AddInSession : IDisposable
                     null,
                     async (analysis, module, source, token) =>
                     {
-                        var answered = await analysis.HoverAsync(module, source, at, token, sendSource: true)
+                        var answered = await analysis.HoverAsync(module, source, at, token, sendSource: true, projectId: scope.ProjectId)
                             .ConfigureAwait(false);
                         return answered is null ? null : new SurfaceHoverPayload(
                             answered.Signature,
@@ -9356,7 +9356,7 @@ internal sealed partial class AddInSession : IDisposable
                     null,
                     async (analysis, module, source, token) =>
                     {
-                        var answered = await analysis.SignatureHelpAsync(module, source, at, token, sendSource: true)
+                        var answered = await analysis.SignatureHelpAsync(module, source, at, token, sendSource: true, projectId: scope.ProjectId)
                             .ConfigureAwait(false);
                         return answered is null ? null : new SurfaceSignatureInfo(
                             answered.Label,
@@ -9923,10 +9923,15 @@ internal sealed partial class AddInSession : IDisposable
         // The tree names the workbook its row belongs to, which is what makes a shared module
         // name unfold the right workbook's procedures.
         var projectId = ProjectIdFromDisplay(projectDisplay);
+        // Only send source when the project is not seeded in the engine (e.g. an ignored project
+        // opened for browsing), keeping the common seeded path zero-copy over the pipe.
+        string? fallbackSource = null;
+        if (projectId is null || IsProjectIgnored(projectId, projectDisplay))
+        {
+            fallbackSource = surface.TextOf(moduleName, projectDisplay);
+        }
 
-        // No source travels with the request: the engine's live copy is exact - didChange rides
-        // the same FIFO pipe ahead of this - and serialising a 918KB module once a second to
-        // tell the engine what it already holds was most of this request's cost.
+        // No source travels with the request for seeded projects: the engine's live copy is exact.
         _ = Task.Run(async () =>
         {
             SurfaceOutlineProcedure[] procedures = [];
@@ -9936,7 +9941,7 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await analysis.OutlineFullAsync(moduleName, projectId, source: null, deadline.Token)
+                var answered = await analysis.OutlineFullAsync(moduleName, projectId, source: fallbackSource, deadline.Token)
                     .ConfigureAwait(false);
 
                 if (answered is not null)

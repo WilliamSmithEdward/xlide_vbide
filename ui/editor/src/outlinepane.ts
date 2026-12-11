@@ -5,15 +5,6 @@
  * UDTs + fields, events, declares, module constants, module variables, and procedure parameters
  * with ByVal/ByRef/Optional/ParamArray/defaults and locals) using matching Codicons and
  * color-coded visibility padlocks.
- *
- * Supports:
- *   - Sort: As in code, By name, By kind, By visibility
- *   - Live substring filter across names, kinds, and details
- *   - Cursor-follow highlighting + automatic expansion of the active member (governed by the
- *     `outlineAutoExpand` setting, collapsing only the previously auto-expanded sibling so
- *     manually expanded nodes stay open)
- *   - Lookahead auto-scroll keeping expanded children and upcoming siblings visible
- *   - Keyboard navigation (Up/Down/Left/Right/Enter) and context menu
  */
 
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
@@ -24,6 +15,7 @@ import { currentSettings, onSettingsApplied } from "./settings.js";
 
 export interface OutlinePaneHandlers {
   navigate(module: string, line: number, project?: string): void;
+  focusEditor?(): void;
 }
 
 export interface OutlinePaneSnapshot {
@@ -36,9 +28,60 @@ export interface OutlinePaneSnapshot {
   activeKey: string | null;
 }
 
-function symbolKeyOf(entry: ExplorerProcedure, parentKey?: string): string {
-  const self = `${entry.kind}:${entry.name.toLowerCase()}@${entry.line}`;
-  return parentKey ? `${parentKey}/${self}` : self;
+interface IndexedSymbol {
+  sym: ExplorerProcedure;
+  key: string;
+  children: { sym: ExplorerProcedure; key: string }[];
+}
+
+function buildIndexedSymbols(symbols: readonly ExplorerProcedure[]): IndexedSymbol[] {
+  const topCounts = new Map<string, number>();
+  return symbols.map((sym) => {
+    const base = `${sym.kind}:${sym.name.toLowerCase()}`;
+    const occ = topCounts.get(base) ?? 0;
+    topCounts.set(base, occ + 1);
+    const key = occ === 0 ? base : `${base}#${occ}`;
+
+    const childCounts = new Map<string, number>();
+    const children = (sym.children ?? []).map((child) => {
+      const cBase = `${child.kind}:${child.name.toLowerCase()}`;
+      const cOcc = childCounts.get(cBase) ?? 0;
+      childCounts.set(cBase, cOcc + 1);
+      const cKey = `${key}/${cOcc === 0 ? cBase : `${cBase}#${cOcc}`}`;
+      return { sym: child, key: cKey };
+    });
+
+    return { sym, key, children };
+  });
+}
+
+function formatFullSignature(sym: ExplorerProcedure): string {
+  const vis = sym.visibility ? `${sym.visibility} ` : "";
+  const isCallable = sym.kind === "Sub" || sym.kind === "Function" || sym.kind === "Event"
+    || sym.kind === "Declare" || sym.kind.startsWith("Property ");
+  if (!isCallable) {
+    return `${vis}${sym.kind} ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+  }
+  const params = (sym.children ?? [])
+    .filter((child) => child.kind === "Parameter")
+    .map((param) => formatParamSignature(param));
+  const ret = sym.detail ? ` ${sym.detail}` : "";
+  return `${vis}${sym.kind} ${sym.name}(${params.join(", ")})${ret}`;
+}
+
+function formatParamSignature(param: ExplorerProcedure): string {
+  const detail = param.detail ?? "";
+  // Detail from engine/src/outline.ts is e.g. "Optional ByVal As Double = 0.1" or "ByVal As Long".
+  const asMatch = /\bAs\b/i.exec(detail);
+  const eqMatch = /\s*=\s*/.exec(detail);
+  const splitAt = asMatch ? asMatch.index : eqMatch ? eqMatch.index : detail.length;
+  const modifiers = detail.slice(0, splitAt).trim();
+  const tail = detail.slice(splitAt).trim();
+  const parts: string[] = [];
+  if (modifiers) { parts.push(modifiers); }
+  parts.push(param.name);
+  if (tail) { parts.push(tail); }
+  return parts.join(" ");
 }
 
 export class OutlinePane {
@@ -53,12 +96,17 @@ export class OutlinePane {
   private moduleName: string | null = null;
   private projectName: string | null = null;
   private symbols: ExplorerProcedure[] = [];
+  private indexed: IndexedSymbol[] = [];
+  private readonly symbolByKey = new Map<string, ExplorerProcedure>();
   private sort: MemberSort = loadOutlineSort();
   private filter = "";
+  private filterTimer: ReturnType<typeof setTimeout> | undefined;
   private caretLine = 0;
 
-  /** Keys manually expanded by the developer (preserved across caret moves). */
+  /** Keys manually expanded by the developer (line-independent, preserved across edits). */
   private readonly manualExpanded = new Set<string>();
+  /** Keys explicitly collapsed while a filter is active. */
+  private readonly filterCollapsed = new Set<string>();
   /** The single top-level key currently auto-expanded by cursor-follow. */
   private autoExpandedKey: string | null = null;
   /** The active symbol key (top-level or child) matching `caretLine`. */
@@ -70,6 +118,7 @@ export class OutlinePane {
     this.handlers = handlers;
 
     this.buildToolbar();
+    this.wireListDelegation();
     this.list.addEventListener("keydown", (event) => this.onKeyDown(event));
     onSettingsApplied((settings) => {
       if (!settings.outlineAutoExpand && this.autoExpandedKey !== null) {
@@ -114,15 +163,24 @@ export class OutlinePane {
     filter.placeholder = "Filter...";
     filter.setAttribute("aria-label", "Filter outline symbols");
     filter.addEventListener("input", () => {
-      this.filter = filter.value.trim();
-      this.render();
+      const next = filter.value.trim();
+      clearTimeout(this.filterTimer);
+      if (this.symbols.length <= 200 || next.length === 0) {
+        this.applyFilter(next);
+      } else {
+        this.filterTimer = setTimeout(() => this.applyFilter(next), 90);
+      }
     });
     filter.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && filter.value.length > 0) {
+      if (event.key === "Escape") {
         event.preventDefault();
-        filter.value = "";
-        this.filter = "";
-        this.render();
+        if (filter.value.length > 0) {
+          clearTimeout(this.filterTimer);
+          filter.value = "";
+          this.applyFilter("");
+        } else {
+          this.handlers.focusEditor?.();
+        }
       } else if (event.key === "ArrowDown") {
         const first = this.list.querySelector<HTMLElement>(".outline-row");
         if (first) {
@@ -130,6 +188,10 @@ export class OutlinePane {
           first.focus();
         }
       } else if (event.key === "Enter") {
+        clearTimeout(this.filterTimer);
+        if (filter.value.trim() !== this.filter) {
+          this.applyFilter(filter.value.trim());
+        }
         const first = this.list.querySelector<HTMLElement>(".outline-row");
         if (first) {
           event.preventDefault();
@@ -165,20 +227,125 @@ export class OutlinePane {
     this.actions.append(sort, filter, expandAll, collapseAll, modLabel);
   }
 
-  /** Updates the displayed module and its symbol tree. */
-  setOutline(moduleName: string | null, projectName: string | null, symbols: ExplorerProcedure[]): void {
+  private applyFilter(next: string): void {
+    this.filter = next;
+    this.filterCollapsed.clear();
+    this.render();
+  }
+
+  private wireListDelegation(): void {
+    this.list.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement;
+      const row = target.closest<HTMLElement>(".outline-row");
+      if (!row || !this.list.contains(row)) {
+        return;
+      }
+      const key = row.dataset.outlineKey;
+      if (target.closest(".outline-twisty") && key && row.hasAttribute("aria-expanded")) {
+        event.stopPropagation();
+        this.toggleExpand(key);
+        return;
+      }
+      const line = Number(row.dataset.outlineLine);
+      if (this.moduleName && Number.isFinite(line) && line > 0) {
+        this.handlers.navigate(this.moduleName, line, this.projectName ?? undefined);
+      }
+    });
+
+    this.list.addEventListener("dblclick", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>(".outline-row");
+      const key = row?.dataset.outlineKey;
+      if (key && row?.hasAttribute("aria-expanded")) {
+        this.toggleExpand(key);
+      }
+    });
+
+    this.list.addEventListener("contextmenu", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>(".outline-row");
+      const key = row?.dataset.outlineKey;
+      const sym = key ? this.symbolByKey.get(key) : undefined;
+      if (!row || !sym) {
+        return;
+      }
+      event.preventDefault();
+      const fullSig = formatFullSignature(sym);
+      const items: ContextMenuItem[] = [
+        {
+          label: "Go To",
+          run: () => {
+            if (this.moduleName) {
+              this.handlers.navigate(this.moduleName, sym.line, this.projectName ?? undefined);
+            }
+          },
+        },
+        {
+          label: "Copy Name",
+          run: () => { void navigator.clipboard?.writeText(sym.name).catch(() => {}); },
+        },
+        {
+          label: "Copy Signature",
+          run: () => { void navigator.clipboard?.writeText(fullSig).catch(() => {}); },
+        },
+        {},
+        { label: "Expand All", run: () => this.expandAll() },
+        { label: "Collapse All", run: () => this.collapseAll() },
+      ];
+      showContextMenu(event.clientX, event.clientY, items);
+    });
+  }
+
+  /** Updates the displayed module and its symbol tree in a single render pass. */
+  setOutline(
+    moduleName: string | null,
+    projectName: string | null,
+    symbols: ExplorerProcedure[],
+    caretLine?: number,
+  ): void {
     const moduleChanged = moduleName !== this.moduleName || projectName !== this.projectName;
     this.moduleName = moduleName;
     this.projectName = projectName;
     this.symbols = symbols;
+    this.indexed = buildIndexedSymbols(symbols);
+
+    this.symbolByKey.clear();
+    const validTopKeys = new Set<string>();
+    for (const item of this.indexed) {
+      validTopKeys.add(item.key);
+      this.symbolByKey.set(item.key, item.sym);
+      for (const child of item.children) {
+        this.symbolByKey.set(child.key, child.sym);
+      }
+    }
+
     if (moduleChanged) {
       this.manualExpanded.clear();
+      this.filterCollapsed.clear();
       this.autoExpandedKey = null;
       this.activeKey = null;
-      this.caretLine = 0;
+      this.caretLine = caretLine ?? 0;
+    } else {
+      for (const key of this.manualExpanded) {
+        if (!validTopKeys.has(key)) {
+          this.manualExpanded.delete(key);
+        }
+      }
+      if (caretLine !== undefined) {
+        this.caretLine = caretLine;
+      }
     }
+
+    const match = this.caretLine > 0 ? this.findSymbolAtLine(this.caretLine) : null;
+    this.activeKey = match?.childKey ?? match?.topKey ?? null;
+    this.autoExpandedKey = currentSettings().outlineAutoExpand && match && match.hasChildren
+      ? match.topKey
+      : null;
+
     this.moduleLabel.textContent = moduleName ?? "";
     this.render();
+
+    if (this.activeKey && !this.list.matches(":hover")) {
+      this.scrollActiveIntoView(match?.topKey ?? this.activeKey, this.activeKey);
+    }
   }
 
   /** Updates cursor-follow highlight, auto-expansion, and lookahead scroll for the given 1-based line. */
@@ -222,9 +389,10 @@ export class OutlinePane {
   }
 
   expandAll(): void {
-    for (const sym of this.symbols) {
-      if (sym.children && sym.children.length > 0) {
-        this.manualExpanded.add(symbolKeyOf(sym));
+    this.filterCollapsed.clear();
+    for (const item of this.indexed) {
+      if (item.children.length > 0) {
+        this.manualExpanded.add(item.key);
       }
     }
     this.render();
@@ -233,6 +401,13 @@ export class OutlinePane {
   collapseAll(): void {
     this.manualExpanded.clear();
     this.autoExpandedKey = null;
+    if (this.filter.length > 0) {
+      for (const item of this.indexed) {
+        if (item.children.length > 0) {
+          this.filterCollapsed.add(item.key);
+        }
+      }
+    }
     this.render();
   }
 
@@ -257,7 +432,13 @@ export class OutlinePane {
     };
   }
 
-  private isExpanded(key: string): boolean {
+  private isExpanded(key: string, filtering: boolean, autoExpandFiltered: boolean): boolean {
+    if (filtering) {
+      if (this.filterCollapsed.has(key)) {
+        return false;
+      }
+      return autoExpandFiltered || this.manualExpanded.has(key) || this.autoExpandedKey === key;
+    }
     return this.manualExpanded.has(key) || this.autoExpandedKey === key;
   }
 
@@ -265,32 +446,34 @@ export class OutlinePane {
     if (line <= 0) {
       return null;
     }
-    let bestTop: ExplorerProcedure | null = null;
+    let bestTop: IndexedSymbol | null = null;
     let bestSpan = Number.POSITIVE_INFINITY;
-    for (const sym of this.symbols) {
-      const end = sym.endLine ?? sym.line;
-      if (line >= sym.line && line <= end) {
-        const span = end - sym.line;
+    for (const item of this.indexed) {
+      const end = item.sym.endLine ?? item.sym.line;
+      if (line >= item.sym.line && line <= end) {
+        const span = end - item.sym.line;
         if (span <= bestSpan) {
           bestSpan = span;
-          bestTop = sym;
+          bestTop = item;
         }
       }
     }
     if (!bestTop) {
       return null;
     }
-    const topKey = symbolKeyOf(bestTop);
-    const children = bestTop.children ?? [];
     let childKey: string | null = null;
-    for (const child of children) {
-      const childEnd = child.endLine ?? child.line;
-      if (line >= child.line && line <= childEnd) {
-        childKey = symbolKeyOf(child, topKey);
+    for (const child of bestTop.children) {
+      // Parameters share the procedure header line; keep the procedure itself highlighted there.
+      if (line === bestTop.sym.line && child.sym.kind === "Parameter") {
+        continue;
+      }
+      const childEnd = child.sym.endLine ?? child.sym.line;
+      if (line >= child.sym.line && line <= childEnd) {
+        childKey = child.key;
         break;
       }
     }
-    return { topKey, childKey, hasChildren: children.length > 0 };
+    return { topKey: bestTop.key, childKey, hasChildren: bestTop.children.length > 0 };
   }
 
   private matchesFilter(sym: ExplorerProcedure, needle: string): boolean {
@@ -318,8 +501,14 @@ export class OutlinePane {
     }
 
     const needle = this.filter.toLowerCase();
-    const ordered = orderMembers(this.symbols, this.sort);
-    const visible = needle ? ordered.filter((sym) => this.matchesFilter(sym, needle)) : ordered;
+    const indexBySym = new Map<ExplorerProcedure, IndexedSymbol>();
+    for (const item of this.indexed) {
+      indexBySym.set(item.sym, item);
+    }
+    const ordered = orderMembers(this.symbols, this.sort)
+      .map((sym) => indexBySym.get(sym)!)
+      .filter(Boolean);
+    const visible = needle ? ordered.filter((item) => this.matchesFilter(item.sym, needle)) : ordered;
 
     this.moduleLabel.textContent = needle
       ? `${visible.length}/${this.symbols.length}`
@@ -335,22 +524,22 @@ export class OutlinePane {
       return;
     }
 
+    const filtering = needle.length > 0;
+    const autoExpandFiltered = filtering && visible.length <= 200;
     const frag = document.createDocumentFragment();
-    for (const sym of visible) {
-      const key = symbolKeyOf(sym);
-      const children = sym.children ?? [];
+    for (const item of visible) {
+      const { sym, key, children } = item;
       const hasChildren = children.length > 0;
-      const expanded = hasChildren && (needle.length > 0 || this.isExpanded(key));
+      const expanded = hasChildren && this.isExpanded(key, filtering, autoExpandFiltered);
 
       frag.appendChild(this.makeRow(sym, key, 0, hasChildren, expanded));
 
       if (expanded) {
-        const shownChildren = needle
-          ? children.filter((child) => this.matchesFilter(child, needle) || sym.name.toLowerCase().includes(needle))
+        const shownChildren = filtering
+          ? children.filter((child) => this.matchesFilter(child.sym, needle) || sym.name.toLowerCase().includes(needle))
           : children;
         for (const child of shownChildren) {
-          const childKey = symbolKeyOf(child, key);
-          frag.appendChild(this.makeRow(child, childKey, 1, false, false, key));
+          frag.appendChild(this.makeRow(child.sym, child.key, 1, false, false, key));
         }
       }
     }
@@ -384,22 +573,13 @@ export class OutlinePane {
       row.setAttribute("aria-current", "location");
     }
     row.style.paddingLeft = `${6 + depth * 14}px`;
-
-    const visPrefix = sym.visibility ? `${sym.visibility} ` : "";
-    const detailText = sym.detail ? ` ${sym.detail}` : "";
-    row.title = `${visPrefix}${sym.kind} ${sym.name}${detailText} (Line ${sym.line})`;
+    row.title = `${formatFullSignature(sym)} (Line ${sym.line})`;
 
     const twisty = document.createElement("span");
     twisty.className = hasChildren
       ? `outline-twisty codicon codicon-chevron-${expanded ? "down" : "right"}`
       : "outline-twisty outline-twisty-empty";
     twisty.setAttribute("aria-hidden", "true");
-    if (hasChildren) {
-      twisty.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.toggleExpand(key);
-      });
-    }
 
     const glyph = memberGlyphElement(sym.kind, sym.visibility);
 
@@ -412,55 +592,27 @@ export class OutlinePane {
     detailEl.textContent = sym.detail ?? (depth === 0 ? shortKind(sym.kind) : sym.kind);
 
     row.append(twisty, glyph, nameEl, detailEl);
-
-    row.addEventListener("click", () => {
-      if (this.moduleName) {
-        this.handlers.navigate(this.moduleName, sym.line, this.projectName ?? undefined);
-      }
-    });
-
-    row.addEventListener("dblclick", () => {
-      if (hasChildren) {
-        this.toggleExpand(key);
-      }
-    });
-
-    row.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      const items: ContextMenuItem[] = [
-        {
-          label: "Go To",
-          run: () => {
-            if (this.moduleName) {
-              this.handlers.navigate(this.moduleName, sym.line, this.projectName ?? undefined);
-            }
-          },
-        },
-        {
-          label: "Copy Name",
-          run: () => { void navigator.clipboard?.writeText(sym.name).catch(() => {}); },
-        },
-        ...(sym.detail
-          ? [{
-            label: "Copy Signature",
-            run: () => {
-              const sig = `${sym.visibility ? `${sym.visibility} ` : ""}${sym.kind} ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
-              void navigator.clipboard?.writeText(sig).catch(() => {});
-            },
-          }]
-          : []),
-        {},
-        { label: "Expand All", run: () => this.expandAll() },
-        { label: "Collapse All", run: () => this.collapseAll() },
-      ];
-      showContextMenu(event.clientX, event.clientY, items);
-    });
-
     return row;
   }
 
   private toggleExpand(key: string): void {
-    if (this.isExpanded(key)) {
+    const filtering = this.filter.length > 0;
+    if (filtering) {
+      if (this.filterCollapsed.has(key)) {
+        this.filterCollapsed.delete(key);
+        this.manualExpanded.add(key);
+      } else {
+        this.filterCollapsed.add(key);
+        this.manualExpanded.delete(key);
+        if (this.autoExpandedKey === key) {
+          this.autoExpandedKey = null;
+        }
+      }
+      this.render();
+      return;
+    }
+
+    if (this.manualExpanded.has(key) || this.autoExpandedKey === key) {
       this.manualExpanded.delete(key);
       if (this.autoExpandedKey === key) {
         this.autoExpandedKey = null;
@@ -479,58 +631,93 @@ export class OutlinePane {
     if (!this.activeKey) {
       return;
     }
-    const target = this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(this.activeKey)}"]`);
-    if (target) {
-      target.classList.add("current");
-      target.setAttribute("aria-current", "location");
+    const row = this.list.querySelector<HTMLElement>(
+      `.outline-row[data-outline-key="${CSS.escape(this.activeKey)}"]`,
+    );
+    if (row) {
+      row.classList.add("current");
+      row.setAttribute("aria-current", "location");
     }
   }
 
   private scrollActiveIntoView(topKey: string, activeKey: string): void {
-    const topEl = this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(topKey)}"]`);
+    const topEl = this.list.querySelector<HTMLElement>(
+      `.outline-row[data-outline-key="${CSS.escape(topKey)}"]`,
+    );
     const activeEl = activeKey === topKey
       ? topEl
-      : this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(activeKey)}"]`);
+      : this.list.querySelector<HTMLElement>(
+        `.outline-row[data-outline-key="${CSS.escape(activeKey)}"]`,
+      );
     const target = activeEl ?? topEl;
     if (!target) {
       return;
     }
-    // Include the last expanded child of the active top-level symbol + 2 lookahead siblings.
-    const children = this.list.querySelectorAll<HTMLElement>(`.outline-row[data-outline-parent="${CSS.escape(topKey)}"]`);
-    const tailEl = children.length > 0 ? children[children.length - 1] : target;
+
+    // When a child row is active and far below its parent header (larger than the viewport),
+    // scroll the active child itself into view rather than snapping back to the parent header.
+    if (activeEl && topEl && activeEl !== topEl) {
+      const viewHeight = this.list.clientHeight;
+      const span = activeEl.getBoundingClientRect().bottom - topEl.getBoundingClientRect().top;
+      if (viewHeight > 0 && span > viewHeight - 36) {
+        scrollRowWithLookahead(this.list, activeEl, activeEl, 2);
+        return;
+      }
+    }
+
+    let tailEl: HTMLElement | null = target;
+    if (topEl) {
+      const children = this.list.querySelectorAll<HTMLElement>(
+        `.outline-row[data-outline-parent="${CSS.escape(topKey)}"]`,
+      );
+      if (children.length > 0) {
+        tailEl = children[children.length - 1]!;
+      }
+    }
     scrollRowWithLookahead(this.list, topEl ?? target, tailEl, 2);
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    const rows = [...this.list.querySelectorAll<HTMLElement>(".outline-row")];
-    if (rows.length === 0) {
+    const active = document.activeElement instanceof HTMLElement
+      && document.activeElement.classList.contains("outline-row")
+      && this.list.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      this.handlers.focusEditor?.();
       return;
     }
-    const focused = document.activeElement instanceof HTMLElement ? rows.indexOf(document.activeElement) : -1;
+
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      rows[Math.min(rows.length - 1, focused + 1)]?.focus();
+      const next = active ? active.nextElementSibling : this.list.firstElementChild;
+      if (next instanceof HTMLElement && next.classList.contains("outline-row")) {
+        next.focus();
+      }
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      rows[Math.max(0, focused - 1)]?.focus();
-    } else if (event.key === "ArrowRight" && focused >= 0) {
-      const row = rows[focused]!;
-      const key = row.dataset.outlineKey;
-      if (key && row.getAttribute("aria-expanded") === "false") {
+      const prev = active ? active.previousElementSibling : this.list.lastElementChild;
+      if (prev instanceof HTMLElement && prev.classList.contains("outline-row")) {
+        prev.focus();
+      }
+    } else if (event.key === "ArrowRight" && active) {
+      const key = active.dataset.outlineKey;
+      if (key && active.getAttribute("aria-expanded") === "false") {
         event.preventDefault();
         this.toggleExpand(key);
         this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(key)}"]`)?.focus();
       }
-    } else if (event.key === "ArrowLeft" && focused >= 0) {
-      const row = rows[focused]!;
-      const key = row.dataset.outlineKey;
-      if (key && row.getAttribute("aria-expanded") === "true") {
+    } else if (event.key === "ArrowLeft" && active) {
+      const key = active.dataset.outlineKey;
+      if (key && active.getAttribute("aria-expanded") === "true") {
         event.preventDefault();
         this.toggleExpand(key);
         this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(key)}"]`)?.focus();
-      } else if (row.dataset.outlineParent) {
+      } else if (active.dataset.outlineParent) {
         event.preventDefault();
-        this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(row.dataset.outlineParent)}"]`)?.focus();
+        this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(active.dataset.outlineParent)}"]`)?.focus();
       }
     }
   }

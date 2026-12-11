@@ -1374,6 +1374,12 @@ function boot(): void {
     scmShown: () => scmPane?.shown(),
     tagsShown: () => tagsPane?.shown(),
     outlineShown: () => refreshOutlineNow(true),
+    focusEditor: () => workspace.activeEditor().focus(),
+    goToLine: () => {
+      const ed = workspace.activeEditor();
+      ed.focus();
+      ed.trigger("statusBar", "editor.action.gotoLine", null);
+    },
   });
   bridge.shell = shell;
 
@@ -1716,11 +1722,8 @@ function boot(): void {
       if (seq !== outlineSeq || mod !== outlineModule || proj !== outlineProject || !symbols) {
         return;
       }
-      shell?.setOutline(mod, proj, symbols);
       const pos = workspace.activeEditor().getPosition();
-      if (pos) {
-        shell?.setOutlineCaret(mod, proj, pos.lineNumber);
-      }
+      shell?.setOutline(mod, proj, symbols, pos?.lineNumber);
     });
   }
 
@@ -2638,6 +2641,11 @@ function boot(): void {
         return null;
       }
 
+      const linePrefix = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+      if (linePrefix.trim().length === 0 || linePrefixIsInStringOrComment(linePrefix)) {
+        return null;
+      }
+
       const version = model.getVersionId();
       const info = immediate
         ? await bridge.requestImmediateSignatureHelp(model.getValue(), model.getOffsetAt(position))
@@ -2646,13 +2654,22 @@ function boot(): void {
         return null;
       }
 
+      const docParts: string[] = [];
+      if (info.details && info.details.length > 0) {
+        docParts.push(info.details.join("  \n"));
+      }
+      if (info.documentation) {
+        docParts.push(info.documentation);
+      }
+      const combinedDoc = docParts.join("\n\n");
+
       const signature: monaco.languages.SignatureInformation = {
         label: info.label,
         parameters: info.parameters.map((parameter) => ({
           label: parameter.label,
           ...(parameter.documentation ? { documentation: { value: parameter.documentation } } : {}),
         })),
-        ...(info.documentation ? { documentation: { value: info.documentation } } : {}),
+        ...(combinedDoc ? { documentation: { value: combinedDoc } } : {}),
       };
 
       return {
@@ -2774,6 +2791,8 @@ function boot(): void {
     { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.F2, command: "-editor.action.changeAll" },
     { keybinding: monaco.KeyCode.F8, command: "-editor.action.marker.nextInFiles" },
     { keybinding: monaco.KeyMod.Shift | monaco.KeyCode.F8, command: "-editor.action.marker.prevInFiles" },
+    { keybinding: monaco.KeyMod.Alt | monaco.KeyCode.F8, command: "editor.action.marker.next" },
+    { keybinding: monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.F8, command: "editor.action.marker.prev" },
 
     // THE NATIVE EDITOR'S OTHER KEYS, where the editor's own defaults did something else (the
     // owner, 2026-10-09: "change those to match native"). Ctrl+G, Ctrl+R, F4 and Ctrl+L are
@@ -2782,6 +2801,7 @@ function boot(): void {
     // own popups: Ctrl+I quick info, Ctrl+J and Ctrl+Shift+J the member and constant lists, which
     // are one completion list here, and Ctrl+Shift+I parameter info. Redo keeps Ctrl+Shift+Z.
     { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG, command: "-editor.action.gotoLine" },
+    { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyG, command: "editor.action.gotoLine" },
     { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY, command: "-redo" },
     { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL, command: "-expandLineSelection" },
     { keybinding: monaco.KeyCode.F7, command: "-editor.action.wordHighlight.next" },
@@ -2960,6 +2980,8 @@ function registerHostActions(editor: monaco.editor.IStandaloneCodeEditor, bridge
       () => bridge.shell?.showExplorer()],
     ["xlide.panel.properties", "Properties Window", monaco.KeyCode.F4,
       () => bridge.shell?.revealProperties()],
+    ["xlide.panel.outline", "Go to Symbol in Module (Outline)", monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyO,
+      () => bridge.shell?.showOutline(true)],
   ];
 
   for (const [id, label, key, run] of paneActions) {
@@ -3470,7 +3492,7 @@ function completionRangeAt(model: monaco.editor.ITextModel, position: monaco.Pos
   while (start > 0 && /[\p{L}\p{M}0-9_]/u.test(line[start - 1]!)) {
     start -= 1;
   }
-  if (start === col0 && start > 0 && line[start - 1] === "#") {
+  if (start > 0 && line[start - 1] === "#" && /^[ \t]*$/.test(line.slice(0, start - 1))) {
     start -= 1;
   }
 

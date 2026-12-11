@@ -791,14 +791,15 @@ internal sealed class AnalysisService : IAsyncDisposable
         int offset,
         CancellationToken cancellation,
         bool sendSource = false,
-        string? triggerCharacter = null)
+        string? triggerCharacter = null,
+        string? projectId = null)
     {
         if (_engine is not { IsRunning: true } engine)
         {
             return null;
         }
 
-        if (ResolveHome(moduleName) is not { } home)
+        if ((projectId is not null ? ResolveNamedHome(moduleName, projectId) : ResolveHome(moduleName)) is not { } home)
         {
             return null;
         }
@@ -818,14 +819,15 @@ internal sealed class AnalysisService : IAsyncDisposable
         string source,
         int offset,
         CancellationToken cancellation,
-        bool sendSource = false)
+        bool sendSource = false,
+        string? projectId = null)
     {
         if (_engine is not { IsRunning: true } engine)
         {
             return null;
         }
 
-        if (ResolveHome(moduleName) is not { } home)
+        if ((projectId is not null ? ResolveNamedHome(moduleName, projectId) : ResolveHome(moduleName)) is not { } home)
         {
             return null;
         }
@@ -1246,14 +1248,15 @@ internal sealed class AnalysisService : IAsyncDisposable
         string source,
         int offset,
         CancellationToken cancellation,
-        bool sendSource = false)
+        bool sendSource = false,
+        string? projectId = null)
     {
         if (_engine is not { IsRunning: true } engine)
         {
             return null;
         }
 
-        if (ResolveHome(moduleName) is not { } home)
+        if ((projectId is not null ? ResolveNamedHome(moduleName, projectId) : ResolveHome(moduleName)) is not { } home)
         {
             return null;
         }
@@ -1393,13 +1396,19 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        if (ResolveNamedHome(moduleName, projectId) is not { } resolved)
+        if (ResolveNamedHome(moduleName, projectId) is { } resolved)
         {
-            return null;
+            return await engine.OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
+                .ConfigureAwait(false);
         }
 
-        return await engine.OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, null, cancellation)
-            .ConfigureAwait(false);
+        if (source is not null)
+        {
+            return await engine.OutlineAsync(projectId ?? "__unseeded__", moduleName, "standard", source, cancellation)
+                .ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     public async Task<EngineOutlineProcedure[]?> OutlineAsync(
