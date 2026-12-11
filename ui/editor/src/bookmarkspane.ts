@@ -78,6 +78,9 @@ export class BookmarksPane {
     });
 
     this.list.addEventListener("keydown", (event) => {
+      if (event.target instanceof HTMLElement && event.target.closest("button")) {
+        return;
+      }
       const row = (event.target as HTMLElement).closest<HTMLElement>("[data-i]");
       if (!row) {
         return;

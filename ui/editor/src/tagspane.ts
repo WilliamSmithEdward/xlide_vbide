@@ -267,6 +267,7 @@ export class TagsPane {
     } else {
       this.activeModule = null;
     }
+    this.scope.setCurrent(this.activeModule);
     if (this.scope.scopeKind() === "current") {
       this.render();
     }

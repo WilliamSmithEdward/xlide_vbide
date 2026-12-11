@@ -406,6 +406,8 @@ function draw(
   }
 
   if (focusWasInButtons || state.phase === "ready" || state.phase === "available") {
-    (buttons.querySelector<HTMLElement>("button.primary, button") ?? close).focus();
+    (buttons.querySelector<HTMLElement>("button.primary")
+      ?? buttons.querySelector<HTMLElement>("button")
+      ?? close).focus();
   }
 }

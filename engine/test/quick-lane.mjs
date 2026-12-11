@@ -62,7 +62,11 @@ const seed = {
 };
 
 const [opened, openedQuick] = await both('project/open', seed);
-check('a seed answers the same project words on both lanes', () => assert.deepEqual(openedQuick, opened));
+check('the quick lane accepts the seed without recomputing discarded project words', () => {
+    assert.equal(openedQuick.modules, opened.modules);
+    assert.deepEqual(openedQuick.types, []);
+    assert.deepEqual(openedQuick.procedures, []);
+});
 check('and they are the project\'s own', () => {
     assert.ok(opened.types.includes('Reading'), JSON.stringify(opened));
     assert.ok(opened.procedures.includes('Twice'), JSON.stringify(opened));

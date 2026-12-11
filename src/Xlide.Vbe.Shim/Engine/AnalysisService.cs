@@ -1441,14 +1441,14 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// names, and which are host globals nothing has shadowed. Empty when there is no engine or
     /// no address for the module.
     /// </summary>
-    public async Task<EngineSemanticToken[]> SemanticTokensAsync(
+    public async Task<EngineSemanticToken[]?> SemanticTokensAsync(
         string moduleName,
         string? projectId,
         CancellationToken cancellation)
     {
         if (_engine is not { IsRunning: true } engine)
         {
-            return [];
+            return null;
         }
 
         // Addressed by name rather than taken from the shown module, the way the outline is: a
@@ -1456,7 +1456,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         // whichever is host-active would leave one half of the split plainly coloured.
         if (ResolveNamedHome(moduleName, projectId) is not { } resolved)
         {
-            return [];
+            return null;
         }
 
         /*
@@ -1488,11 +1488,11 @@ internal sealed class AnalysisService : IAsyncDisposable
         var result = await engine.SemanticTokensAsync(resolved.ProjectId, moduleName, resolved.ModuleType, null, cancellation)
             .ConfigureAwait(false);
 
-        // A refusal is not an answer: caching it would leave the module plainly coloured until
-        // something else moved, and the caller keeps what is painted when it gets nothing.
+        // A refusal is not an answer: returning null tells the caller to keep what is already
+        // painted rather than stripping colouring from a module whose request was refused.
         if (result is null)
         {
-            return [];
+            return null;
         }
 
         var tokens = result.Tokens ?? [];

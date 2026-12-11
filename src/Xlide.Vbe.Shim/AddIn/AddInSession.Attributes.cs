@@ -467,8 +467,9 @@ internal sealed partial class AddInSession
         }
 
         // Short-circuit before building a full LineStarts array (which can hit LOH on huge modules).
+        var findings = _findings;
         var hasCandidate = false;
-        foreach (var one in _findings)
+        foreach (var one in findings)
         {
             if (string.Equals(one.Code, "undeclared-variable", StringComparison.Ordinal)
                 && string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
@@ -486,7 +487,7 @@ internal sealed partial class AddInSession
         var lineStarts = TextPositions.LineStarts(source);
         var (fromLine, fromColumn) = TextPositions.ToLineColumn(lineStarts, start);
         var (toLine, toColumn) = TextPositions.ToLineColumn(lineStarts, end);
-        var finding = _findings.FirstOrDefault(one =>
+        var finding = findings.FirstOrDefault(one =>
             string.Equals(one.Code, "undeclared-variable", StringComparison.Ordinal)
             && string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase)
             && (one.Project is null || string.Equals(one.Project, projectId, StringComparison.OrdinalIgnoreCase))

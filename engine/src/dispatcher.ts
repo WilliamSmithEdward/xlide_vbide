@@ -841,6 +841,12 @@ export class Dispatcher {
             this.stableSources.delete(key);
         }
 
+        // The quick lane never returns project words to the host (EngineClient discards its reply
+        // after confirming both lanes stayed in sync), so skip parsing every module for words here.
+        if (this.quickLane) {
+            return { modules: modules.length, types: [], procedures: [] };
+        }
+
         // The project's own words, for the surface's tokenizer: names that are types and names
         // that are procedures. This is what lets `ROneCOne.Create(...)` read as a type and a
         // call while `values(index, 1)` stays a variable - the distinction the extension makes

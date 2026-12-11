@@ -1,0 +1,221 @@
+/*
+ * Quick Open Module (Ctrl+P): keyboard-first switcher across every open project's modules,
+ * classes, forms, and document modules.
+ */
+
+import { ComponentKind, type ExplorerProject } from "./explorer.js";
+import { openModal } from "./modal.js";
+
+export interface QuickOpenHandlers {
+  projects(): ExplorerProject[];
+  open(module: string, project?: string): void;
+  openDesigner(module: string, project?: string): void;
+  closed?(): void;
+}
+
+interface QuickOpenEntry {
+  project: string;
+  name: string;
+  kind: number;
+  sheetName?: string;
+  folder?: string;
+  haystack: string;
+}
+
+let activeClose: (() => void) | null = null;
+
+function iconForKind(kind: number): string {
+  switch (kind) {
+    case ComponentKind.ClassModule: return "symbol-class";
+    case ComponentKind.Form: return "browser";
+    case ComponentKind.Document: return "file";
+    case ComponentKind.ActiveXDesigner: return "extensions";
+    default: return "file-code";
+  }
+}
+
+export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
+  if (activeClose) {
+    activeClose();
+    return;
+  }
+
+  const projects = handlers.projects();
+  const multiProject = projects.length > 1;
+  const entries: QuickOpenEntry[] = [];
+  for (const project of projects) {
+    for (const comp of project.components) {
+      const sheetName = comp.caption?.trim() || undefined;
+      const folder = comp.folder?.trim() || undefined;
+      const haystack = [comp.name, sheetName ?? "", folder ?? "", project.name]
+        .join(" ")
+        .toLowerCase();
+      entries.push({
+        project: project.name,
+        name: comp.name,
+        kind: comp.kind,
+        ...(sheetName ? { sheetName } : {}),
+        ...(folder ? { folder } : {}),
+        haystack,
+      });
+    }
+  }
+
+  const { card, dismiss } = openModal({
+    backdropId: "quickopen-backdrop",
+    cardId: "quickopen-card",
+    label: "Quick Open Module",
+    closed: () => {
+      activeClose = null;
+      handlers.closed?.();
+    },
+  });
+  activeClose = dismiss;
+
+  const input = document.createElement("input");
+  input.id = "quickopen-input";
+  input.type = "search";
+  input.className = "modal-text-input";
+  input.placeholder = "Go to module by name, sheet caption, or folder...";
+  input.setAttribute("aria-label", "Go to module");
+  input.dataset.escapeClear = "true";
+
+  const list = document.createElement("div");
+  list.id = "quickopen-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Modules");
+
+  const hint = document.createElement("div");
+  hint.id = "quickopen-hint";
+  hint.textContent = "Enter to open code · Ctrl+Enter to open Form Designer · Esc to close";
+
+  card.append(input, list, hint);
+
+  let shown: QuickOpenEntry[] = [];
+  let selectedIndex = 0;
+
+  const activate = (entry: QuickOpenEntry, designer: boolean): void => {
+    dismiss();
+    if (designer && entry.kind === ComponentKind.Form) {
+      handlers.openDesigner(entry.name, entry.project);
+    } else {
+      handlers.open(entry.name, entry.project);
+    }
+  };
+
+  const updateSelection = (nextIndex: number): void => {
+    const rows = [...list.querySelectorAll<HTMLElement>(".quickopen-row")];
+    if (rows.length === 0) {
+      selectedIndex = -1;
+      return;
+    }
+    selectedIndex = Math.max(0, Math.min(rows.length - 1, nextIndex));
+    rows.forEach((row, idx) => {
+      const selected = idx === selectedIndex;
+      row.classList.toggle("selected", selected);
+      row.setAttribute("aria-selected", String(selected));
+      if (selected) {
+        row.scrollIntoView({ block: "nearest" });
+      }
+    });
+  };
+
+  const render = (): void => {
+    const raw = input.value.trim().toLowerCase();
+    const terms = raw.length > 0 ? raw.split(/\s+/).filter(Boolean) : [];
+    shown = terms.length === 0
+      ? entries
+      : entries
+        .filter((entry) => terms.every((t) => entry.haystack.includes(t)))
+        .sort((a, b) => {
+          const aStarts = a.name.toLowerCase().startsWith(raw) ? 0 : 1;
+          const bStarts = b.name.toLowerCase().startsWith(raw) ? 0 : 1;
+          if (aStarts !== bStarts) {
+            return aStarts - bStarts;
+          }
+          return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+        });
+
+    if (shown.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "quickopen-empty";
+      empty.textContent = entries.length === 0 ? "No open modules." : `No modules matching "${input.value.trim()}".`;
+      list.replaceChildren(empty);
+      selectedIndex = -1;
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    shown.forEach((entry, idx) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "quickopen-row" + (idx === 0 ? " selected" : "");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(idx === 0));
+
+      const icon = document.createElement("span");
+      icon.className = `quickopen-icon codicon codicon-${iconForKind(entry.kind)}`;
+      icon.setAttribute("aria-hidden", "true");
+
+      const name = document.createElement("span");
+      name.className = "quickopen-name";
+      name.textContent = entry.sheetName ? `${entry.name} (${entry.sheetName})` : entry.name;
+
+      const metaParts: string[] = [];
+      if (entry.folder) {
+        metaParts.push(entry.folder);
+      }
+      if (multiProject) {
+        metaParts.push(entry.project);
+      }
+      const meta = document.createElement("span");
+      meta.className = "quickopen-meta";
+      meta.textContent = metaParts.join(" · ");
+
+      row.append(icon, name, meta);
+      row.addEventListener("mouseenter", () => updateSelection(idx));
+      row.addEventListener("click", (event) => activate(entry, event.ctrlKey || event.metaKey));
+      fragment.appendChild(row);
+    });
+
+    list.replaceChildren(fragment);
+    selectedIndex = 0;
+  };
+
+  input.addEventListener("input", render);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && input.value.length > 0) {
+      event.preventDefault();
+      input.value = "";
+      render();
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      updateSelection(selectedIndex + 1);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      updateSelection(selectedIndex - 1);
+      return;
+    }
+    if (event.key === "Home" && event.ctrlKey) {
+      event.preventDefault();
+      updateSelection(0);
+      return;
+    }
+    if (event.key === "End" && event.ctrlKey) {
+      event.preventDefault();
+      updateSelection(shown.length - 1);
+      return;
+    }
+    if (event.key === "Enter" && selectedIndex >= 0 && shown[selectedIndex]) {
+      event.preventDefault();
+      activate(shown[selectedIndex]!, event.ctrlKey || event.metaKey);
+    }
+  });
+
+  render();
+  input.focus();
+}

@@ -476,13 +476,17 @@ export class OutlinePane {
     return { topKey: bestTop.key, childKey, hasChildren: bestTop.children.length > 0 };
   }
 
+  private matchesOwn(sym: ExplorerProcedure, needle: string): boolean {
+    return sym.name.toLowerCase().includes(needle)
+      || sym.kind.toLowerCase().includes(needle)
+      || (sym.detail ?? "").toLowerCase().includes(needle);
+  }
+
   private matchesFilter(sym: ExplorerProcedure, needle: string): boolean {
     if (!needle) {
       return true;
     }
-    if (sym.name.toLowerCase().includes(needle)
-      || sym.kind.toLowerCase().includes(needle)
-      || (sym.detail ?? "").toLowerCase().includes(needle)) {
+    if (this.matchesOwn(sym, needle)) {
       return true;
     }
     return (sym.children ?? []).some((child) => this.matchesFilter(child, needle));
@@ -535,8 +539,9 @@ export class OutlinePane {
       frag.appendChild(this.makeRow(sym, key, 0, hasChildren, expanded));
 
       if (expanded) {
-        const shownChildren = filtering
-          ? children.filter((child) => this.matchesFilter(child.sym, needle) || this.matchesFilter(sym, needle))
+        const parentMatched = filtering && this.matchesOwn(sym, needle);
+        const shownChildren = filtering && !parentMatched
+          ? children.filter((child) => this.matchesFilter(child.sym, needle))
           : children;
         for (const child of shownChildren) {
           frag.appendChild(this.makeRow(child.sym, child.key, 1, false, false, key));

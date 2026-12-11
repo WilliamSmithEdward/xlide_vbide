@@ -687,4 +687,74 @@ public static class TextPositions
         var index = Math.Clamp(line - 1, 0, lineStarts.Length - 1);
         return lineStarts[index] + Math.Max(0, column - 1);
     }
+
+    /// <summary>
+    /// Converts a one-based line and column to a character offset without allocating a full
+    /// <see cref="LineStarts"/> array. Ideal for single-position lookups and single-edit deltas.
+    /// </summary>
+    public static int ToOffset(string text, int line, int column)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var targetLine = Math.Max(1, line);
+        var lineStart = 0;
+        var currentLine = 1;
+        while (currentLine < targetLine && lineStart < text.Length)
+        {
+            var nl = text.IndexOf('\n', lineStart);
+            if (nl < 0)
+            {
+                break;
+            }
+            lineStart = nl + 1;
+            currentLine++;
+        }
+
+        return Math.Min(lineStart + Math.Max(0, column - 1), text.Length);
+    }
+
+    /// <summary>
+    /// Converts a start and end (line, column) pair to character offsets in a single forward scan,
+    /// avoiding a full <see cref="LineStarts"/> allocation for single-change edits.
+    /// </summary>
+    public static (int Start, int End) ToRangeOffsets(
+        string text, int startLine, int startColumn, int endLine, int endColumn)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var targetStart = Math.Max(1, startLine);
+        var targetEnd = Math.Max(1, endLine);
+        if (targetEnd < targetStart)
+        {
+            return (ToOffset(text, startLine, startColumn), ToOffset(text, endLine, endColumn));
+        }
+
+        var lineStart = 0;
+        var currentLine = 1;
+        while (currentLine < targetStart && lineStart < text.Length)
+        {
+            var nl = text.IndexOf('\n', lineStart);
+            if (nl < 0)
+            {
+                break;
+            }
+            lineStart = nl + 1;
+            currentLine++;
+        }
+        var startOffset = Math.Min(lineStart + Math.Max(0, startColumn - 1), text.Length);
+
+        while (currentLine < targetEnd && lineStart < text.Length)
+        {
+            var nl = text.IndexOf('\n', lineStart);
+            if (nl < 0)
+            {
+                break;
+            }
+            lineStart = nl + 1;
+            currentLine++;
+        }
+        var endOffset = Math.Min(lineStart + Math.Max(0, endColumn - 1), text.Length);
+
+        return (startOffset, endOffset);
+    }
 }

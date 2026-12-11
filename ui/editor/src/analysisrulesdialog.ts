@@ -70,12 +70,38 @@ export function openAnalysisRulesDialog(
     + "suppression comment - it travels with the code.";
   card.appendChild(scope);
 
+  const filterBar = document.createElement("div");
+  filterBar.className = "analysis-rules-toolbar";
+
   const search = document.createElement("input");
   search.type = "search";
   search.id = "analysis-rules-search";
   search.placeholder = "Filter rules by code, title, or category";
+  search.dataset.escapeClear = "true";
   search.setAttribute("aria-label", "Filter rules");
-  card.appendChild(search);
+
+  const modifiedBtn = document.createElement("button");
+  modifiedBtn.type = "button";
+  modifiedBtn.className = "analysis-rules-btn";
+  modifiedBtn.setAttribute("aria-pressed", "false");
+  modifiedBtn.textContent = "Modified only (0)";
+
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.className = "analysis-rules-btn";
+  resetBtn.textContent = "Reset overrides";
+  resetBtn.disabled = true;
+
+  filterBar.append(search, modifiedBtn, resetBtn);
+  card.appendChild(filterBar);
+
+  let modifiedOnly = false;
+  const syncOverrideButtons = (): void => {
+    const count = overrides.size;
+    modifiedBtn.textContent = `Modified only (${count})`;
+    modifiedBtn.setAttribute("aria-pressed", String(modifiedOnly));
+    resetBtn.disabled = count === 0;
+  };
 
   const body = document.createElement("div");
   body.id = "analysis-rules-body";
@@ -159,19 +185,27 @@ export function openAnalysisRulesDialog(
   let pendingFocus = focusCode;
 
   const draw = (): void => {
+    syncOverrideButtons();
     const wanted = search.value.trim().toLowerCase();
 
-    const shown = catalog.filter((rule) => wanted.length === 0
-      || rule.code.toLowerCase().includes(wanted)
-      || rule.title.toLowerCase().includes(wanted)
-      || rule.category.toLowerCase().includes(wanted));
+    const shown = catalog.filter((rule) => {
+      if (modifiedOnly && !overrides.has(rule.code)) {
+        return false;
+      }
+      return wanted.length === 0
+        || rule.code.toLowerCase().includes(wanted)
+        || rule.title.toLowerCase().includes(wanted)
+        || rule.category.toLowerCase().includes(wanted);
+    });
 
     if (shown.length === 0) {
       const empty = document.createElement("div");
       empty.className = "settings-description";
       empty.textContent = catalog.length === 0
         ? "The rules could not be loaded. The analysis engine is not running."
-        : `Nothing matches "${search.value.trim()}".`;
+        : modifiedOnly && overrides.size === 0
+          ? "No rules have machine overrides."
+          : `Nothing matches "${search.value.trim()}".`;
       body.replaceChildren(empty);
       return;
     }
@@ -231,6 +265,25 @@ export function openAnalysisRulesDialog(
   };
 
   search.addEventListener("input", draw);
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && search.value.length > 0) {
+      event.preventDefault();
+      search.value = "";
+      draw();
+    }
+  });
+  modifiedBtn.addEventListener("click", () => {
+    modifiedOnly = !modifiedOnly;
+    draw();
+  });
+  resetBtn.addEventListener("click", () => {
+    for (const code of [...overrides.keys()]) {
+      overrides.delete(code);
+      access.set(code, "default");
+    }
+    modifiedOnly = false;
+    draw();
+  });
 
   void access.fetch().then((answer) => {
     if (!body.isConnected) {

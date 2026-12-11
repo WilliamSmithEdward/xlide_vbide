@@ -375,7 +375,8 @@ export function bootObjectBrowserPage(): void {
         return;
       }
       if (event.key === "ArrowRight" && side === "types") {
-        const target = membersPane.querySelector<HTMLElement>(".objbrowser-row.selected, .objbrowser-row");
+        const target = membersPane.querySelector<HTMLElement>(".objbrowser-row.selected")
+          ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");
         if (target) {
           event.preventDefault();
           target.focus();
@@ -384,7 +385,8 @@ export function bootObjectBrowserPage(): void {
         return;
       }
       if (event.key === "ArrowLeft" && side === "members") {
-        const target = typesPane.querySelector<HTMLElement>(".objbrowser-row.selected, .objbrowser-row");
+        const target = typesPane.querySelector<HTMLElement>(".objbrowser-row.selected")
+          ?? typesPane.querySelector<HTMLElement>(".objbrowser-row");
         if (target) {
           event.preventDefault();
           target.focus();
@@ -409,6 +411,9 @@ export function bootObjectBrowserPage(): void {
       if (next && next !== current) {
         next.focus();
         next.click();
+        if (side === "types") {
+          typesPane.querySelector<HTMLElement>(".objbrowser-row.selected")?.focus();
+        }
       }
     });
   };
@@ -446,12 +451,15 @@ export function bootObjectBrowserPage(): void {
 
   search.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown") {
-      const first = typesPane.querySelector<HTMLElement>(".objbrowser-row")
-        ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");
+      const firstType = typesPane.querySelector<HTMLElement>(".objbrowser-row");
+      const first = firstType ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");
       if (first) {
         event.preventDefault();
         first.focus();
         first.click();
+        if (firstType) {
+          typesPane.querySelector<HTMLElement>(".objbrowser-row.selected")?.focus();
+        }
       }
     }
   });
@@ -761,9 +769,14 @@ export function bootObjectBrowserPage(): void {
       fragment.appendChild(item);
     }
 
+    const hadFocus = typesPane.contains(document.activeElement);
     typesPane.replaceChildren(fragment);
     if (scrollTop !== 0) {
       typesPane.scrollTop = scrollTop;
+    }
+    if (hadFocus) {
+      (typesPane.querySelector<HTMLElement>(".objbrowser-row.selected")
+        ?? typesPane.querySelector<HTMLElement>(".objbrowser-row"))?.focus({ preventScroll: true });
     }
   };
 

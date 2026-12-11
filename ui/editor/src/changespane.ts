@@ -15,8 +15,28 @@
  * asked when the pane is opened and when the developer asks again - never on the write path.
  */
 
+import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, type SyncDiffLine } from "./diffview.js";
 import { openModal } from "./modal.js";
+
+function formatUnifiedDiff(title: string, rows: SyncDiffLine[]): string {
+  const lines = [`--- ${title} (before)`, `+++ ${title} (after)`];
+  for (const row of rows) {
+    if (row.kind === "equal") {
+      lines.push(` ${row.right}`);
+    } else if (row.kind === "added") {
+      lines.push(`+${row.right}`);
+    } else if (row.kind === "removed") {
+      lines.push(`-${row.left}`);
+    } else if (row.kind === "changed") {
+      lines.push(`-${row.left}`);
+      lines.push(`+${row.right}`);
+    } else if (row.kind === "gap") {
+      lines.push(`@@ ... @@`);
+    }
+  }
+  return lines.join("\n");
+}
 
 /** One module's before and after within a round, as the host reports it. */
 export interface ChangeEntry {
@@ -276,6 +296,27 @@ export class ChangesPane {
       "Reject the changes since the accept mark?",
       "Every module goes back to how it was at the last Accept, or to the start of the log if "
         + "there was none. This is recorded as a round, so it can be undone."));
+
+    this.list.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+        return;
+      }
+      const entries = [...this.list.querySelectorAll<HTMLElement>(".changes-entry")];
+      const current = (event.target as HTMLElement).closest<HTMLElement>(".changes-entry");
+      const idx = current ? entries.indexOf(current) : -1;
+      if (entries.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const next = event.key === "Home"
+        ? entries[0]
+        : event.key === "End"
+          ? entries[entries.length - 1]
+          : idx < 0
+            ? entries[0]
+            : entries[Math.max(0, Math.min(entries.length - 1, idx + (event.key === "ArrowDown" ? 1 : -1)))];
+      next?.focus();
+    });
 
     this.draw();
   }
@@ -647,6 +688,25 @@ export class ChangesPane {
     row.title = `${entry.module}, round ${round.round}. Double-click to see it full size`;
     row.addEventListener("click", () => void this.open(round.round, entry.module));
     row.addEventListener("dblclick", () => this.openFull(round.round, entry.module));
+    row.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      showContextMenu(event.clientX, event.clientY, [
+        { label: "Open Full Size", run: () => this.openFull(round.round, entry.module) },
+        {
+          label: "Copy Module Name",
+          run: () => { void navigator.clipboard?.writeText(entry.module).catch(() => {}); },
+        },
+        {},
+        {
+          label: `Restore ${entry.module} to Round ${round.round}...`,
+          enabled: entry.held,
+          run: () => this.confirmRestore(
+            { action: "restore", round: String(round.round), module: entry.module },
+            `Restore ${entry.module} to after round ${round.round}?`,
+            "Only this module goes back; everything else stays as it is."),
+        },
+      ]);
+    });
     return row;
   }
 
@@ -760,6 +820,17 @@ export class ChangesPane {
     // FULL SIZE, because the pane is a strip along the bottom and a comparison is two columns of
     // code. Anything past a few lines is read three words at a time down there.
     if (rows.length > 0) {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "changes-grow";
+      copyBtn.title = "Copy unified diff";
+      copyBtn.setAttribute("aria-label", "Copy unified diff");
+      copyBtn.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
+      copyBtn.addEventListener("click", () => {
+        void navigator.clipboard?.writeText(formatUnifiedDiff(title ?? "diff", rows)).catch(() => {});
+      });
+      head.appendChild(copyBtn);
+
       const grow = document.createElement("button");
       grow.type = "button";
       grow.id = "changes-expand";
@@ -869,6 +940,20 @@ export class ChangesPane {
         "Only this module goes back; everything else stays as it is.");
     });
 
+    const copyFull = document.createElement("button");
+    copyFull.type = "button";
+    copyFull.className = "toolbar-button";
+    copyFull.title = "Copy unified diff";
+    copyFull.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>'
+      + '<span class="changes-label-text">Copy diff</span>';
+    copyFull.addEventListener("click", () => {
+      if (this.showingRows.length > 0) {
+        void navigator.clipboard?.writeText(
+          formatUnifiedDiff(this.showingTitle || "diff", this.showingRows),
+        ).catch(() => {});
+      }
+    });
+
     const close = document.createElement("button");
     close.type = "button";
     close.id = "changes-full-close";
@@ -877,7 +962,7 @@ export class ChangesPane {
     close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
     close.addEventListener("click", () => dismiss());
 
-    head.append(toggle, named, restoreOne, close);
+    head.append(toggle, named, copyFull, restoreOne, close);
 
     const split = document.createElement("div");
     split.id = "changes-full-split";

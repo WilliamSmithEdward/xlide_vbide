@@ -206,9 +206,13 @@ internal sealed partial class AddInSession
             {
                 failure = ex.Message.Trim();
             }
+            finally
+            {
+                work.Dispose();
+            }
 
             surface?.RunOnHostThread(() => CompleteUpdateCheck(round, manual, json, failure));
-        });
+        }, CancellationToken.None);
     }
 
     private void CompleteUpdateCheck(int round, bool manual, string? json, string? failure)
@@ -343,9 +347,13 @@ internal sealed partial class AddInSession
                 surface?.RunOnHostThread(() => FailUpdate(round, reason));
                 return;
             }
+            finally
+            {
+                work.Dispose();
+            }
 
             surface?.RunOnHostThread(() => OfferDownloadedInstaller(round, release, path));
-        });
+        }, CancellationToken.None);
 
         return null;
     }
@@ -562,7 +570,13 @@ internal sealed partial class AddInSession
     {
         if (_updateWork is { } work)
         {
-            work.Cancel();
+            try
+            {
+                work.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
     }
 
@@ -570,8 +584,16 @@ internal sealed partial class AddInSession
     {
         var previous = _updateWork;
         _updateWork = new CancellationTokenSource();
-        previous?.Cancel();
-        previous?.Dispose();
+        if (previous is not null)
+        {
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
         return _updateWork;
     }
 
@@ -579,9 +601,18 @@ internal sealed partial class AddInSession
     private void StopUpdates()
     {
         _updateRound++;
-        _updateWork?.Cancel();
-        _updateWork?.Dispose();
+        var previous = _updateWork;
         _updateWork = null;
+        if (previous is not null)
+        {
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
         _updateService?.Dispose();
         _updateService = null;
     }
