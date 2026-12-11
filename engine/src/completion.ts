@@ -106,20 +106,7 @@ export function completionsFor(
         projectProcedures: ctx.projectProcedures,
     });
 
-    // Auto-trigger characters (",", "(", "=", "+", " ") only open the popup when the slot
-    // actually expects an enum/Boolean/color value (types, members, labels, and exclusive
-    // keywords already returned above). Non-enum slots stay quiet.
-    if (trigger === ',' || trigger === '(' || trigger === '=' || trigger === '+') {
-        return valueCompletion ? valueCompletionItems(valueCompletion) : [];
-    }
-    if (trigger === ' ') {
-        if (!valueCompletion || !spaceOpensValueSlot(cursor)) {
-            return [];
-        }
-        return valueCompletionItems(valueCompletion);
-    }
-
-    const identifiers = resolveIdentifierCompletions(params.source, params.offset, {
+    const resolveIdentifiers = (): IdentifierCompletion[] => resolveIdentifierCompletions(params.source, params.offset, {
         codeNames: ctx.codeNameList,
         codeNameTypes: ctx.codeNames,
         moduleName: ctx.current.name,
@@ -130,6 +117,46 @@ export function completionsFor(
         model: ctx.hostModel,
     });
 
+    const buildValueItemsWithShadowing = (
+        accepted: ArgumentValueCompletion,
+        identifiers: readonly IdentifierCompletion[],
+    ): {
+        valueItems: CompletionItemPayload[];
+        isSameEnumBinding: (id: IdentifierCompletion) => boolean;
+    } => {
+        const identifiersByName = new Map(identifiers.map((id) => [id.name.toLowerCase(), id]));
+        const isSameEnumBinding = (id: IdentifierCompletion): boolean =>
+            (accepted.origin !== 'host' && accepted.origin !== 'runtime'
+                && id.detail === `${accepted.enumName} member`
+                && id.enumOwner?.toLowerCase() === accepted.qualifiedEnumName?.toLowerCase())
+            || (id.kind === 'constant'
+                && /^(VBA|.+\/Office) constant As /.test(id.detail)
+                && id.detail.endsWith(` As ${accepted.enumName}`))
+            || id.detail === 'Boolean literal';
+        return {
+            valueItems: valueCompletionItems(accepted, identifiersByName, isSameEnumBinding),
+            isSameEnumBinding,
+        };
+    };
+
+    // Auto-trigger characters (",", "(", "=", "+", " ") only open the popup when the slot
+    // actually expects an enum/Boolean/color value (types, members, labels, and exclusive
+    // keywords already returned above). Non-enum slots stay quiet.
+    if (trigger === ',' || trigger === '(' || trigger === '=' || trigger === '+') {
+        if (!valueCompletion) {
+            return [];
+        }
+        return buildValueItemsWithShadowing(valueCompletion, resolveIdentifiers()).valueItems;
+    }
+    if (trigger === ' ') {
+        if (!valueCompletion || !spaceOpensValueSlot(cursor)) {
+            return [];
+        }
+        return buildValueItemsWithShadowing(valueCompletion, resolveIdentifiers()).valueItems;
+    }
+
+    const identifiers = resolveIdentifiers();
+
     if (!valueCompletion) {
         return [...identifiers.map(identifierItem), ...keywords.items.map(keywordItem)];
     }
@@ -137,17 +164,7 @@ export function completionsFor(
     // Prioritize the expected enum/Boolean/color values at the top while keeping local variables
     // and expressions available below them (for example `MsgBox "hi", myButtonsVar`).
     const preferred = new Set(valueCompletion.constants.map((c) => c.name.toLowerCase()));
-    const identifiersByName = new Map(identifiers.map((id) => [id.name.toLowerCase(), id]));
-    const isSameEnumBinding = (id: IdentifierCompletion): boolean =>
-        (valueCompletion.origin !== 'host' && valueCompletion.origin !== 'runtime'
-            && id.detail === `${valueCompletion.enumName} member`
-            && id.enumOwner?.toLowerCase() === valueCompletion.qualifiedEnumName?.toLowerCase())
-        || (id.kind === 'constant'
-            && /^(VBA|.+\/Office) constant As /.test(id.detail)
-            && id.detail.endsWith(` As ${valueCompletion.enumName}`))
-        || id.detail === 'Boolean literal';
-
-    const valueItems = valueCompletionItems(valueCompletion, identifiersByName, isSameEnumBinding);
+    const { valueItems, isSameEnumBinding } = buildValueItemsWithShadowing(valueCompletion, identifiers);
     const remainingIdentifiers = identifiers
         .filter((id) => {
             const lower = id.name.toLowerCase();
@@ -176,7 +193,7 @@ function spaceOpensValueSlot(cursor: CompletionCursorContext): boolean {
     while (stmtStart > 0 && tokens[stmtStart - 1]!.start >= cursor.statementStart) {
         stmtStart -= 1;
     }
-    const stmt = tokens.slice(stmtStart);
+    let stmt = tokens.slice(stmtStart);
     const last = stmt.at(-1);
     if (!last) {
         return false;
@@ -186,15 +203,71 @@ function spaceOpensValueSlot(cursor: CompletionCursorContext): boolean {
         || raw === 'or' || raw === 'and' || raw === 'xor' || raw === 'not') {
         return true;
     }
-    const hasArgOrAssign = stmt.some((t) =>
-        t.rawText === ',' || t.rawText === '(' || t.rawText === '=' || t.rawText === ':=');
-    if (!hasArgOrAssign && (last.kind === 'identifier' || last.kind === 'keyword' || last.kind === 'bracketedIdentifier')) {
-        return stmt.every((t, idx) =>
-            idx % 2 === 0
-                ? (t.kind === 'identifier' || t.kind === 'keyword' || t.kind === 'bracketedIdentifier')
-                : t.rawText === '.');
+
+    // Strip optional leading line number (`10 SetStatus `) and single-line `If ... Then` / `Else` prefix.
+    if (/^\d+$/.test(stmt[0]!.rawText) && stmt.length > 1) {
+        stmt = stmt.slice(1);
     }
-    return false;
+    for (let i = stmt.length - 1; i >= 0; i -= 1) {
+        const kw = stmt[i]!.rawText.toLowerCase();
+        if (kw === 'then' || kw === 'else') {
+            stmt = stmt.slice(i + 1);
+            break;
+        }
+    }
+    if (stmt.length === 0) {
+        return false;
+    }
+
+    // Accept a bare Sub/method callee chain (including With-block leading `.` and indexed
+    // receivers like `Range("A1").PasteSpecial ` or `Worksheets(1).Protect `) with no
+    // top-level `,`, `=`, `:=`, or space-separated argument token yet.
+    const isNameToken = (tok: (typeof stmt)[number]): boolean =>
+        tok.kind === 'identifier' || tok.kind === 'keyword' || tok.kind === 'bracketedIdentifier';
+
+    if (!isNameToken(stmt[stmt.length - 1]!)) {
+        return false;
+    }
+
+    let i = 0;
+    if (stmt[0]!.rawText === '.') {
+        i = 1;
+    }
+    let expectName = true;
+    while (i < stmt.length) {
+        const tok = stmt[i]!;
+        if (expectName) {
+            if (!isNameToken(tok)) {
+                return false;
+            }
+            expectName = false;
+            i += 1;
+            continue;
+        }
+        if (tok.rawText === '.') {
+            expectName = true;
+            i += 1;
+            continue;
+        }
+        if (tok.rawText === '(') {
+            let depth = 1;
+            i += 1;
+            while (i < stmt.length && depth > 0) {
+                if (stmt[i]!.rawText === '(') {
+                    depth += 1;
+                } else if (stmt[i]!.rawText === ')') {
+                    depth -= 1;
+                }
+                i += 1;
+            }
+            if (depth !== 0) {
+                return false;
+            }
+            continue;
+        }
+        return false;
+    }
+    return !expectName;
 }
 
 function valueCompletionItems(

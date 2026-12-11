@@ -457,6 +457,113 @@ export class Explorer {
     });
 
     this.root.addEventListener("keydown", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]');
+      if (!row || !this.root.contains(row)) {
+        return;
+      }
+
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+        const idx = items.indexOf(row);
+        if (idx >= 0) {
+          event.preventDefault();
+          const next = event.key === "ArrowDown"
+            ? items[Math.min(items.length - 1, idx + 1)]
+            : items[Math.max(0, idx - 1)];
+          next?.focus();
+        }
+        return;
+      }
+
+      if (event.key === "ArrowRight") {
+        if (row.classList.contains("tree-project") && row.dataset.project) {
+          event.preventDefault();
+          const project = row.dataset.project;
+          if (this.isProjectLocked(project)) {
+            this.handlers.unlockProject(project);
+            return;
+          }
+          if (!(this.expandedProjects.get(project) ?? false)) {
+            this.expandedProjects.set(project, true);
+            this.render();
+            this.root.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const idx = items.indexOf(row);
+            items[idx + 1]?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
+          event.preventDefault();
+          const { folder, folderProject } = row.dataset;
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.toggleFolder(folderProject, folder);
+            this.root.querySelector<HTMLElement>(
+              `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`)?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const idx = items.indexOf(row);
+            items[idx + 1]?.focus();
+          }
+          return;
+        }
+        const compName = row.dataset.component;
+        if (compName && !row.classList.contains("tree-proc")) {
+          event.preventDefault();
+          const proj = row.dataset.inProject;
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.toggleModule(compName, proj);
+            this.root.querySelector<HTMLElement>(
+              `[data-component="${CSS.escape(compName)}"]`)?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const idx = items.indexOf(row);
+            items[idx + 1]?.focus();
+          }
+          return;
+        }
+        return;
+      }
+
+      if (event.key === "ArrowLeft") {
+        if (row.classList.contains("tree-project") && row.dataset.project) {
+          if (this.expandedProjects.get(row.dataset.project) ?? false) {
+            event.preventDefault();
+            const project = row.dataset.project;
+            this.expandedProjects.set(project, false);
+            this.render();
+            this.root.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
+          if (row.getAttribute("aria-expanded") === "true") {
+            event.preventDefault();
+            const { folder, folderProject } = row.dataset;
+            this.toggleFolder(folderProject, folder);
+            this.root.querySelector<HTMLElement>(
+              `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`)?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-proc") && row.dataset.procModule) {
+          event.preventDefault();
+          this.root.querySelector<HTMLElement>(
+            `[data-component="${CSS.escape(row.dataset.procModule)}"]`)?.focus();
+          return;
+        }
+        const compName = row.dataset.component;
+        if (compName && row.getAttribute("aria-expanded") === "true") {
+          event.preventDefault();
+          this.toggleModule(compName, row.dataset.inProject);
+          this.root.querySelector<HTMLElement>(
+            `[data-component="${CSS.escape(compName)}"]`)?.focus();
+          return;
+        }
+        return;
+      }
+
       // A button already turns Enter into a click; this turns it into an open instead, so the
       // keyboard can do everything the mouse can. Procedure rows keep the click.
       if (event.key === "Enter") {
@@ -474,8 +581,7 @@ export class Explorer {
         return;
       }
 
-      const row = event.target as HTMLElement;
-      if (row.classList?.contains("tree-project") && row.dataset.project) {
+      if (row.classList.contains("tree-project") && row.dataset.project) {
         event.preventDefault();
         const project = row.dataset.project;
         if (this.isProjectLocked(project)) {
@@ -492,7 +598,7 @@ export class Explorer {
       }
 
       // A folder row is a treeitem the same way, and keeps the keyboard the same way.
-      if (row.classList?.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
+      if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
         event.preventDefault();
         const { folder, folderProject } = row.dataset;
         this.toggleFolder(folderProject, folder);
@@ -1185,7 +1291,9 @@ export class Explorer {
     if (known && known.length === procedures.length
       && known.every((procedure, i) => procedure.name === procedures[i]?.name
         && procedure.kind === procedures[i]?.kind
-        && procedure.line === procedures[i]?.line)) {
+        && procedure.line === procedures[i]?.line
+        && procedure.visibility === procedures[i]?.visibility
+        && procedure.detail === procedures[i]?.detail)) {
       return;
     }
 

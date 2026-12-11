@@ -165,6 +165,10 @@ export interface ShellHandlers {
   tagsShown(): void;
   /** The Outline pane came forward; it refreshes symbols for the active module. */
   outlineShown(): void;
+  /** Return keyboard focus to the active code editor. */
+  focusEditor?(): void;
+  /** Open Monaco's Go to Line widget on the active code editor. */
+  goToLine?(): void;
 }
 
 const SEVERITY_MARK: Record<FindingSeverity, string> = {
@@ -248,6 +252,7 @@ export class Shell {
 
   /** Which module's problems the list shows: everything, the active tab's, or one named. */
   private readonly problemsScope: ScopeSelect;
+  private problemsFilterText = "";
 
   /** The active tab's module and project, for the Current Module scope. */
   private activeModuleName: string | null = null;
@@ -339,6 +344,14 @@ export class Shell {
     this.statusProcedure = root.querySelector("#status-procedure") as HTMLElement;
     this.statusNotice = root.querySelector("#status-notice") as HTMLElement;
 
+    this.statusPosition.title = "Go to Line (Ctrl+Shift+G)";
+    this.statusPosition.classList.add("status-clickable");
+    this.statusPosition.addEventListener("click", () => handlers.goToLine?.());
+
+    this.statusProcedure.title = "Go to Symbol in Module (Ctrl+Shift+O)";
+    this.statusProcedure.classList.add("status-clickable");
+    this.statusProcedure.addEventListener("click", () => this.showOutline(true));
+
     this.explorer = new Explorer(root.querySelector("#sidebar-tree") as HTMLElement, {
       select: (name, project) => handlers.selectComponent(name, project),
       changeView: (view) => handlers.changeView(view),
@@ -360,6 +373,7 @@ export class Shell {
       root.querySelector("#outline-list") as HTMLElement,
       {
         navigate: (module, line, project) => handlers.navigate(module, line, 1, true, project),
+        focusEditor: () => handlers.focusEditor?.(),
       },
     );
 
@@ -450,7 +464,31 @@ export class Shell {
     // worked on is a per-minute gesture, not a setting.
     this.problemsScope = new ScopeSelect(
       "problems-scope", "Show problems from", "problems", () => this.renderPanel());
-    this.problemsFilters.appendChild(this.problemsScope.element);
+    const problemsFilter = document.createElement("input");
+    problemsFilter.id = "problems-text-filter";
+    problemsFilter.type = "search";
+    problemsFilter.className = "problems-text-filter";
+    problemsFilter.placeholder = "Filter...";
+    problemsFilter.setAttribute("aria-label", "Filter problems by message, module, or rule code");
+    problemsFilter.addEventListener("input", () => {
+      this.problemsFilterText = problemsFilter.value.trim().toLowerCase();
+      this.renderPanel();
+    });
+    problemsFilter.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && problemsFilter.value.length > 0) {
+        event.preventDefault();
+        problemsFilter.value = "";
+        this.problemsFilterText = "";
+        this.renderPanel();
+      } else if (event.key === "ArrowDown") {
+        const first = this.panelList.querySelector<HTMLElement>(".row[data-line]");
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+    this.problemsFilters.append(problemsFilter, this.problemsScope.element);
 
     this.problemsBody = root.querySelector("#panel-list") as HTMLElement;
     this.immediateBody = root.querySelector("#immediate") as HTMLElement;
@@ -626,10 +664,85 @@ export class Shell {
 
     this.immediateLog.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      showContextMenu(event.clientX, event.clientY, [
-        { label: "Clear", run: () => this.immediateLog.replaceChildren() },
-      ]);
+      const lineEl = (event.target as HTMLElement).closest<HTMLElement>(".immediate-line");
+      const lineText = lineEl?.textContent?.trim() ?? "";
+      const allText = [...this.immediateLog.querySelectorAll<HTMLElement>(".immediate-line")]
+        .map((el) => el.textContent ?? "")
+        .join("\r\n");
+      const items: ContextMenuItem[] = [];
+      if (lineText) {
+        items.push({
+          label: "Copy Line",
+          run: () => { void navigator.clipboard?.writeText(lineText).catch(() => {}); },
+        });
+      }
+      if (allText) {
+        items.push({
+          label: "Copy All",
+          run: () => { void navigator.clipboard?.writeText(allText).catch(() => {}); },
+        });
+      }
+      if (items.length > 0) {
+        items.push({});
+      }
+      items.push({ label: "Clear", run: () => this.immediateLog.replaceChildren() });
+      showContextMenu(event.clientX, event.clientY, items);
     });
+
+    this.immediateLog.addEventListener("dblclick", (event) => {
+      const echo = (event.target as HTMLElement).closest<HTMLElement>(".immediate-line.echo");
+      if (!echo) {
+        return;
+      }
+      const raw = (echo.textContent ?? "").replace(/^>\s*/, "").trim();
+      if (raw) {
+        this.immediateInput.setValue(raw);
+        this.immediateInput.focus();
+      }
+    });
+
+    // Right-click menus on Locals and Watch tables for copying or evaluating in Immediate.
+    const installDebugTableContextMenu = (table: HTMLElement): void => {
+      table.addEventListener("contextmenu", (event) => {
+        const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]');
+        if (!row || row.classList.contains("debug-head")) {
+          return;
+        }
+        const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
+        const expr = cells[0]?.textContent?.trim() ?? "";
+        const val = cells[1]?.textContent?.trim() ?? "";
+        if (!expr && !val) {
+          return;
+        }
+        event.preventDefault();
+        const items: ContextMenuItem[] = [];
+        if (val) {
+          items.push({
+            label: "Copy Value",
+            run: () => { void navigator.clipboard?.writeText(val).catch(() => {}); },
+          });
+        }
+        if (expr) {
+          items.push({
+            label: "Copy Expression",
+            run: () => { void navigator.clipboard?.writeText(expr).catch(() => {}); },
+          });
+          items.push({});
+          items.push({
+            label: "Evaluate in Immediate",
+            run: () => {
+              this.immediateInput.setValue(`? ${expr}`);
+              this.showImmediate();
+            },
+          });
+        }
+        if (items.length > 0) {
+          showContextMenu(event.clientX, event.clientY, items);
+        }
+      });
+    };
+    installDebugTableContextMenu(this.localsTable);
+    installDebugTableContextMenu(this.watchTable);
 
     // The visible twin of the context menu's Clear, sitting in the entry row. It clears
     // this panel's history only; the hidden native window keeps its text, and the mirror
@@ -641,6 +754,25 @@ export class Shell {
 
     this.panelList.addEventListener("keydown", (event) => {
       if (event.target instanceof HTMLButtonElement) {
+        return;
+      }
+      const active = document.activeElement instanceof HTMLElement && this.panelList.contains(document.activeElement)
+        ? document.activeElement.closest<HTMLElement>(".row[data-line]")
+        : null;
+      if (event.key === "ArrowDown") {
+        const next = active ? active.nextElementSibling : this.panelList.firstElementChild;
+        if (next instanceof HTMLElement && next.dataset.line) {
+          event.preventDefault();
+          next.focus();
+        }
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        const prev = active ? active.previousElementSibling : this.panelList.lastElementChild;
+        if (prev instanceof HTMLElement && prev.dataset.line) {
+          event.preventDefault();
+          prev.focus();
+        }
         return;
       }
       if (event.key === "Enter" || event.key === " ") {
@@ -1449,6 +1581,17 @@ export class Shell {
   /** Brings the explorer forward wherever it is docked: the native editor's Ctrl+R. */
   showExplorer(): void {
     this.docks.reveal("explorer");
+    const tree = document.getElementById("sidebar-tree");
+    const target = tree?.querySelector<HTMLElement>('[role="treeitem"].active, [role="treeitem"].selected, [role="treeitem"]');
+    target?.focus();
+  }
+
+  /** Brings the Outline pane forward and optionally focuses its filter input (Ctrl+Shift+O). */
+  showOutline(focusFilter = false): void {
+    this.docks.reveal("outline");
+    if (focusFilter) {
+      this.outline.focusFilter();
+    }
   }
 
   /**
@@ -2010,8 +2153,8 @@ export class Shell {
   }
 
   /** Updates the Outline pane's module and symbol hierarchy. */
-  setOutline(moduleName: string | null, projectName: string | null, symbols: ExplorerProcedure[]): void {
-    this.outline.setOutline(moduleName, projectName, symbols);
+  setOutline(moduleName: string | null, projectName: string | null, symbols: ExplorerProcedure[], caretLine?: number): void {
+    this.outline.setOutline(moduleName, projectName, symbols, caretLine);
   }
 
   /** Updates the Outline pane's cursor-follow position. */
@@ -2223,17 +2366,62 @@ export class Shell {
    * where a name can be edited by hand for anyone who wants only that.
    */
   private beginRename(name: string, project: string | null): void {
-    const wanted = window.prompt(`Rename ${name} to:`, name);
-    if (wanted === null) {
-      return;
-    }
+    const { card, dismiss } = openModal({
+      backdropId: "rename-module-backdrop",
+      cardId: "rename-module-card",
+      label: `Rename ${name}`,
+      role: "dialog",
+    });
 
-    const trimmed = wanted.trim();
-    if (trimmed.length === 0 || trimmed === name) {
-      return;
-    }
+    const title = document.createElement("h2");
+    title.className = "confirm-title";
+    title.textContent = `Rename ${name}`;
 
-    this.handlers.renameModule(name, project, trimmed);
+    const detail = document.createElement("p");
+    detail.className = "confirm-detail";
+    detail.textContent = "Enter a new VBA identifier for this module. References across the project will be updated.";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "modal-text-input";
+    input.value = name;
+    input.setAttribute("aria-label", "New module name");
+
+    const buttons = document.createElement("div");
+    buttons.className = "confirm-actions";
+
+    const commit = (): void => {
+      const trimmed = input.value.trim();
+      dismiss();
+      if (trimmed.length === 0 || trimmed === name) {
+        return;
+      }
+      this.handlers.renameModule(name, project, trimmed);
+    };
+
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "confirm-button primary";
+    ok.textContent = "Rename";
+    ok.addEventListener("click", commit);
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "confirm-button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => dismiss());
+
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commit();
+      }
+    });
+
+    buttons.append(ok, cancel);
+    card.append(title, detail, input, buttons);
+    input.focus();
+    input.select();
   }
 
   /** What the panel was last built from, so an identical publish does not rebuild it. */
@@ -2316,6 +2504,7 @@ export class Shell {
     const key = JSON.stringify([
       this.findingsRevision,
       this.severityFilters,
+      this.problemsFilterText,
       this.problemsScope.stateKey(),
       this.problemsScope.scopeKind() === "current" ? (activeKey ?? "") : "",
       hidden,
@@ -2346,7 +2535,18 @@ export class Shell {
       }
     }
 
-    const visible = inScope.filter((finding) => this.severityFilters[severityGroup(finding.severity)]);
+    const needle = this.problemsFilterText;
+    const visible = inScope.filter((finding) => {
+      if (!this.severityFilters[severityGroup(finding.severity)]) {
+        return false;
+      }
+      if (!needle) {
+        return true;
+      }
+      return finding.message.toLowerCase().includes(needle)
+        || finding.module.toLowerCase().includes(needle)
+        || (finding.code ?? "").toLowerCase().includes(needle);
+    });
 
     // THE TAB WEARS THE NUMBER the list is showing: what the scope admits and the toggles let
     // through, summed - so a pane folded away still says how much is waiting in it, and the

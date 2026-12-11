@@ -161,6 +161,49 @@ try {
   check("comments and string literals return no completions",
     inComment.length === 0 && inString.length === 0,
     `comment=${inComment.length}, string=${inString.length}`);
+
+  // 14. Indexed receiver, With-block member, and line-numbered bare Sub calls on space
+  const indexedSpace = await complete('Range("A1").PasteSpecial ', " ");
+  check("indexed receiver space trigger offers XlPasteType members",
+    indexedSpace.some((i) => i.label === "xlPasteValues"),
+    `${indexedSpace.length} item(s)`);
+
+  const withSource = 'With Range("A1")\r\n        .PasteSpecial ';
+  const withSpace = await complete(withSource, " ");
+  check("With-block member space trigger offers XlPasteType members",
+    withSpace.some((i) => i.label === "xlPasteValues"),
+    `${withSpace.length} item(s)`);
+
+  const lineNumSpace = await complete("10 SetStatus ", " ");
+  check("line-numbered bare Sub call space trigger offers user Enum members",
+    lineNumSpace.some((i) => i.label === "StatusOpen"),
+    lineNumSpace.map((i) => i.label).join(", "));
+
+  // 15. Auto-triggered enum completion qualifies shadowed constants
+  const shadowed = await complete('Dim vbOKOnly As Long\r\n    MsgBox "hi",', ",");
+  const shadowedOk = shadowed.find((i) => i.label === "vbOKOnly");
+  check("auto-triggered enum completion qualifies shadowed constant",
+    Boolean(shadowedOk && shadowedOk.insertText === "VBA.VbMsgBoxStyle.vbOKOnly"),
+    JSON.stringify(shadowedOk));
+
+  // 16. Outline keeps procedures flat (no children) and avoids double ()() on array returns
+  const outlineSrc = [
+    "Option Explicit",
+    "Public Function GetItems(ByVal count As Long) As String()",
+    "    Dim localArr() As String",
+    "End Function",
+  ].join("\r\n");
+  const outlineRes = await call("textDocument/outline", {
+    projectId: "proj",
+    moduleName: "Module1",
+    moduleType: "standard",
+    source: outlineSrc,
+  });
+  const proc = outlineRes.procedures?.find((p) => p.name === "GetItems");
+  const sym = outlineRes.symbols?.find((s) => s.name === "GetItems");
+  check("outline keeps procedures flat and formats array return without double ()()",
+    Boolean(proc && !proc.children && proc.detail === "As String()" && sym && sym.children?.length === 2),
+    JSON.stringify({ proc, symChildren: sym?.children?.length }));
 } finally {
   await stop();
 }

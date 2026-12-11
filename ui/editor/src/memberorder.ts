@@ -43,6 +43,8 @@ const VISIBILITY_RANK: Record<string, number> = {
 /** A property's legs in the order they are read: Get, then Let, then Set. */
 const LEG_RANK: Record<string, number> = { "Property Get": 0, "Property Let": 1, "Property Set": 2 };
 
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+
 const isProperty = (member: Member): boolean => member.kind.startsWith("Property ");
 
 /** The members in the chosen order, a property's legs together. Never mutates its input. */
@@ -72,10 +74,21 @@ export function orderMembers<T extends Member>(members: readonly T[], sort: Memb
   }
 
   const byName = (a: T, b: T): number =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.line - b.line;
+    NAME_COLLATOR.compare(a.name, b.name) || a.line - b.line;
 
   const byKind = (a: T, b: T): number =>
     (KIND_RANK[a.kind] ?? 9) - (KIND_RANK[b.kind] ?? 9) || byName(a, b);
+
+  const groupVisibilityRank = (rows: readonly T[]): number => {
+    let best = 3;
+    for (const row of rows) {
+      const rank = VISIBILITY_RANK[row.visibility ?? ""] ?? 3;
+      if (rank < best) {
+        best = rank;
+      }
+    }
+    return best;
+  };
 
   if (sort === "name") {
     entries.sort((a, b) => byName(a.first, b.first));
@@ -83,7 +96,7 @@ export function orderMembers<T extends Member>(members: readonly T[], sort: Memb
     entries.sort((a, b) => byKind(a.first, b.first));
   } else if (sort === "visibility") {
     entries.sort((a, b) =>
-      (VISIBILITY_RANK[a.first.visibility ?? ""] ?? 3) - (VISIBILITY_RANK[b.first.visibility ?? ""] ?? 3)
+      groupVisibilityRank(a.rows) - groupVisibilityRank(b.rows)
       || byKind(a.first, b.first));
   }
 

@@ -48,22 +48,26 @@ export function codiconForMemberKind(kind: string): string {
 export function toneClassForMemberKind(kind: string): string {
   switch (kind) {
     case "Enum":
-    case "EnumMember":
       return "member-tone-enum";
+    case "EnumMember":
+      return "member-tone-enum-member";
     case "Type":
+      return "member-tone-struct";
     case "Field":
-      return "member-tone-type";
+      return "member-tone-field";
     case "Const":
-      return "member-tone-const";
+      return "member-tone-constant";
     case "Variable":
     case "Local":
+      return "member-tone-variable";
     case "Parameter":
-      return "member-tone-var";
+      return "member-tone-param";
     case "Event":
       return "member-tone-event";
+    case "Declare":
+      return "member-tone-declare";
     case "Sub":
     case "Function":
-    case "Declare":
       return "member-tone-method";
     default:
       if (kind.startsWith("Property ")) {
@@ -73,13 +77,20 @@ export function toneClassForMemberKind(kind: string): string {
   }
 }
 
+const PADLOCK_TEMPLATES = new Map<MemberVisibility, SVGSVGElement>();
+
 function buildPadlockSvg(visibility: MemberVisibility): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 10 10");
-  svg.setAttribute("width", "10");
-  svg.setAttribute("height", "10");
-  svg.setAttribute("aria-hidden", "true");
-  svg.classList.add("member-vis-lock", `member-vis-${visibility.toLowerCase()}`);
+  let template = PADLOCK_TEMPLATES.get(visibility);
+  if (template) {
+    return template.cloneNode(true) as SVGSVGElement;
+  }
+
+  template = document.createElementNS(SVG_NS, "svg");
+  template.setAttribute("viewBox", "0 0 10 10");
+  template.setAttribute("width", "10");
+  template.setAttribute("height", "10");
+  template.setAttribute("aria-hidden", "true");
+  template.classList.add("member-vis-lock", `member-vis-${visibility.toLowerCase()}`);
 
   // Subtle backdrop plate so the padlock reads cleanly over any Codicon stroke.
   const plate = document.createElementNS(SVG_NS, "rect");
@@ -89,7 +100,7 @@ function buildPadlockSvg(visibility: MemberVisibility): SVGSVGElement {
   plate.setAttribute("height", "9");
   plate.setAttribute("rx", "2");
   plate.classList.add("member-vis-plate");
-  svg.appendChild(plate);
+  template.appendChild(plate);
 
   const shackle = document.createElementNS(SVG_NS, "path");
   if (visibility === "Public") {
@@ -103,7 +114,7 @@ function buildPadlockSvg(visibility: MemberVisibility): SVGSVGElement {
   shackle.setAttribute("stroke", "currentColor");
   shackle.setAttribute("stroke-width", "1.25");
   shackle.setAttribute("stroke-linecap", "round");
-  svg.appendChild(shackle);
+  template.appendChild(shackle);
 
   const body = document.createElementNS(SVG_NS, "rect");
   body.setAttribute("x", visibility === "Public" ? "1.6" : "2.1");
@@ -114,16 +125,17 @@ function buildPadlockSvg(visibility: MemberVisibility): SVGSVGElement {
   body.setAttribute("fill", "none");
   body.setAttribute("stroke", "currentColor");
   body.setAttribute("stroke-width", "1.2");
-  svg.appendChild(body);
+  template.appendChild(body);
 
   const dot = document.createElementNS(SVG_NS, "circle");
   dot.setAttribute("cx", visibility === "Public" ? "4.5" : "5");
   dot.setAttribute("cy", "6.85");
   dot.setAttribute("r", "0.7");
   dot.setAttribute("fill", "currentColor");
-  svg.appendChild(dot);
+  template.appendChild(dot);
 
-  return svg;
+  PADLOCK_TEMPLATES.set(visibility, template);
+  return template.cloneNode(true) as SVGSVGElement;
 }
 
 /**

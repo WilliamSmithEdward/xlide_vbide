@@ -1035,10 +1035,10 @@ public sealed record SurfaceOutlineProcedure(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("line")] int Line,
-    [property: JsonPropertyName("endLine")] int? EndLine = null,
-    [property: JsonPropertyName("visibility")] string? Visibility = null,
-    [property: JsonPropertyName("detail")] string? Detail = null,
-    [property: JsonPropertyName("children")] SurfaceOutlineProcedure[]? Children = null);
+    [property: JsonPropertyName("endLine"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EndLine = null,
+    [property: JsonPropertyName("visibility"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Visibility = null,
+    [property: JsonPropertyName("detail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Detail = null,
+    [property: JsonPropertyName("children"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SurfaceOutlineProcedure[]? Children = null);
 
 /// <summary>
 /// The answer to one outline request: the module's procedures in declaration order, plus the
@@ -1050,7 +1050,7 @@ public sealed record OutlineResultMessage(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("procedures")] SurfaceOutlineProcedure[] Procedures,
     [property: JsonPropertyName("failed")] bool Failed = false,
-    [property: JsonPropertyName("symbols")] SurfaceOutlineProcedure[]? Symbols = null);
+    [property: JsonPropertyName("symbols"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SurfaceOutlineProcedure[]? Symbols = null);
 
 /// <summary>One event of a code-window object, with the parameters its handler declares (#101).</summary>
 public sealed record SurfaceCodeObjectEvent(

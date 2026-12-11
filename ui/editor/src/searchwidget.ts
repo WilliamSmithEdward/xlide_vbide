@@ -140,9 +140,9 @@ export class SearchWidget {
     const findRow = document.createElement("div");
     findRow.className = "search-widget-row";
     this.findInput = this.makeInput("Find", "Search text (Ctrl+Enter for a new line)");
-    this.caseButton = this.makeToggle("Aa", "Match case");
-    this.wordButton = this.makeToggle("ab", "Whole word");
-    this.regexButton = this.makeToggle(".*", "Use regular expression");
+    this.caseButton = this.makeToggle("Aa", "Match case (Alt+C)");
+    this.wordButton = this.makeToggle("ab", "Whole word (Alt+W)");
+    this.regexButton = this.makeToggle(".*", "Use regular expression (Alt+R)");
     this.scopeSelect = document.createElement("select");
     this.scopeSelect.setAttribute("aria-label", "Search scope");
     for (const [value, label] of [["module", "Module"], ["project", "Project"], ["all", "All projects"]] as const) {
@@ -447,6 +447,45 @@ export class SearchWidget {
         event.preventDefault();
         if (event.shiftKey) { this.previous(); } else { this.next(); }
         return;
+      }
+
+      if (event.altKey && !event.ctrlKey && !event.metaKey) {
+        const lower = event.key.toLowerCase();
+        if (lower === "c") {
+          event.preventDefault();
+          this.caseButton.click();
+          return;
+        }
+        if (lower === "w") {
+          event.preventDefault();
+          this.wordButton.click();
+          return;
+        }
+        if (lower === "r") {
+          event.preventDefault();
+          this.regexButton.click();
+          return;
+        }
+      }
+
+      if (event.key === "Enter" && event.ctrlKey && event.altKey) {
+        event.preventDefault();
+        this.replaceAllButton.click();
+        return;
+      }
+
+      if ((event.key === "ArrowDown" || event.key === "ArrowUp")
+        && event.target instanceof HTMLElement && this.results.contains(event.target)) {
+        const rows = [...this.results.querySelectorAll<HTMLElement>(".search-widget-hit")];
+        const idx = rows.indexOf(event.target.closest<HTMLElement>(".search-widget-hit")!);
+        if (idx >= 0) {
+          event.preventDefault();
+          const next = event.key === "ArrowDown"
+            ? rows[Math.min(rows.length - 1, idx + 1)]
+            : rows[Math.max(0, idx - 1)];
+          next?.focus();
+          return;
+        }
       }
 
       // Ctrl+Enter is a new line in either box, the way VS Code's find box takes one.

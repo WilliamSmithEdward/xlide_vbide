@@ -88,7 +88,14 @@ export class ImmediateEntry {
     this.editor.addCommand(monaco.KeyCode.Enter, () => this.submit(), `${here} && !suggestWidgetVisible`);
     this.editor.addCommand(monaco.KeyCode.UpArrow, () => this.walk(-1), listClosed);
     this.editor.addCommand(monaco.KeyCode.DownArrow, () => this.walk(1), listClosed);
+    this.editor.addCommand(monaco.KeyCode.Escape, () => {
+      this.draft = "";
+      this.historyIndex = this.history.length;
+      this.model.setValue("");
+    }, listClosed);
   }
+
+  private draft = "";
 
   /** The line as typed. */
   get value(): string {
@@ -121,8 +128,11 @@ export class ImmediateEntry {
       return;
     }
 
-    this.history.push(text);
+    if (this.history.at(-1) !== text) {
+      this.history.push(text);
+    }
     this.historyIndex = this.history.length;
+    this.draft = "";
     this.model.setValue("");
     this.onSubmit(text);
   }
@@ -133,7 +143,10 @@ export class ImmediateEntry {
       return;
     }
 
+    if (this.historyIndex === this.history.length && step < 0) {
+      this.draft = this.model.getValue();
+    }
     this.historyIndex = Math.min(this.history.length, Math.max(0, this.historyIndex + step));
-    this.setValue(this.history[this.historyIndex] ?? "");
+    this.setValue(this.historyIndex === this.history.length ? this.draft : (this.history[this.historyIndex] ?? ""));
   }
 }
