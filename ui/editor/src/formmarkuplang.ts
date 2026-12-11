@@ -189,10 +189,25 @@ function spotAt(model: monaco.editor.ITextModel, position: monaco.IPosition): Sp
   // sits inside, which is the top of the stack, and the Form when the stack is empty.
   const owner = inTag ?? stack[stack.length - 1] ?? "Form";
 
-  // The attribute being typed: the last `name=` in the tag so far. A value is still being typed
-  // while nothing follows the `=` or while its quote stands open; once the quote closes, the
-  // caret has moved on to where the next attribute goes.
-  const lastEquals = inTag === null ? -1 : tagText.lastIndexOf("=");
+  // The attribute being typed: the last unquoted `name=` in the tag so far. Scanning quotes
+  // prevents an `=` inside an earlier attribute value (e.g. Caption="a=b") from being mistaken
+  // for an open attribute value.
+  let lastEquals = -1;
+  if (inTag !== null) {
+    let inQuote = false;
+    for (let idx = 0; idx < tagText.length; idx++) {
+      const ch = tagText[idx];
+      if (ch === '"') {
+        if (inQuote && tagText[idx + 1] === '"') {
+          idx++;
+        } else {
+          inQuote = !inQuote;
+        }
+      } else if (!inQuote && ch === "=") {
+        lastEquals = idx;
+      }
+    }
+  }
   const path = lastEquals >= 0
     ? (tagText.slice(0, lastEquals).trim().split(/\s+/).pop() ?? null)
     : null;

@@ -257,6 +257,11 @@ internal sealed class CodePaneTracker : IDisposable
     /// the editor will not answer - the next asker resolves again.</summary>
     private nint ResolveToolboxWindow()
     {
+        if (_holds > 0)
+        {
+            return 0;
+        }
+
         try
         {
             using var windows = _editor.GetObject("Windows");
@@ -866,45 +871,37 @@ internal sealed class CodePaneTracker : IDisposable
     {
         var names = new List<OpenComponent>();
 
-        try
+        using var projects = _editor.GetObject("VBProjects");
+        var projectCount = projects?.GetInt32("Count") ?? 0;
+
+        for (var i = 1; i <= projectCount; i++)
         {
-            using var projects = _editor.GetObject("VBProjects");
-            var projectCount = projects?.GetInt32("Count") ?? 0;
-
-            for (var i = 1; i <= projectCount; i++)
+            try
             {
-                try
+                using var project = projects!.GetItem(i);
+                if (project is null)
                 {
-                    using var project = projects!.GetItem(i);
-                    if (project is null)
-                    {
-                        continue;
-                    }
-
-                    var identity = ProjectReader.Identity(project).Id;
-                    using var components = project.GetObject("VBComponents");
-                    var componentCount = components?.GetInt32("Count") ?? 0;
-
-                    for (var j = 1; j <= componentCount; j++)
-                    {
-                        using var component = components!.GetItem(j);
-                        var name = component?.GetString("Name");
-                        if (!string.IsNullOrEmpty(name))
-                        {
-                            names.Add(new OpenComponent(name, identity));
-                        }
-                    }
+                    continue;
                 }
-                catch (Exception)
+
+                var identity = ProjectReader.Identity(project).Id;
+                using var components = project.GetObject("VBComponents");
+                var componentCount = components?.GetInt32("Count") ?? 0;
+
+                for (var j = 1; j <= componentCount; j++)
                 {
-                    // A project that will not answer contributes nothing; the others still do.
+                    using var component = components!.GetItem(j);
+                    var name = component?.GetString("Name");
+                    if (!string.IsNullOrEmpty(name))
+                    {
+                        names.Add(new OpenComponent(name, identity));
+                    }
                 }
             }
-        }
-        catch (Exception)
-        {
-            // Both sources refusing at once is the abandoned-refresh case; the caller's catch
-            // owns reporting it.
+            catch (Exception)
+            {
+                // A project that will not answer contributes nothing; the others still do.
+            }
         }
 
         return names;

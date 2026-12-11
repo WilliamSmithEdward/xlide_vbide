@@ -212,7 +212,7 @@ export function precededByMemberOp(source: string, start: number): boolean {
     return ch === '.' || ch === '!';
 }
 
-function matchesProjectQualifier(
+export function matchesProjectQualifier(
     qualifier: string | undefined,
     declaringModuleName: string | undefined,
     projectName: string | undefined,
@@ -220,16 +220,17 @@ function matchesProjectQualifier(
     if (qualifier === undefined) {
         return true;
     }
+    const qualLower = qualifier.toLowerCase();
     const modLower = declaringModuleName?.toLowerCase();
-    if (modLower !== undefined && qualifier === modLower) {
+    if (modLower !== undefined && qualLower === modLower) {
         return true;
     }
     const projLower = projectName?.toLowerCase();
     if (projLower !== undefined) {
-        if (qualifier === projLower) {
+        if (qualLower === projLower) {
             return true;
         }
-        if (modLower !== undefined && qualifier === `${projLower}.${modLower}`) {
+        if (modLower !== undefined && qualLower === `${projLower}.${modLower}`) {
             return true;
         }
     }

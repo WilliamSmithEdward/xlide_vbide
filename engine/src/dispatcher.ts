@@ -1710,7 +1710,7 @@ export class Dispatcher {
             && memo.request.documentType === documentType
             && sameStringList(memo.request.referencedHosts, referencedHosts)
             && sameStringList(memo.request.referencedLibraries, refLibs?.names)
-            && memo.request.projectName === refLibs?.projectName
+            && memo.request.projectName === (this.projectNames.get(params.projectId) ?? refLibs?.projectName)
             && memo.refProjectsToken === refProjectsToken
             && memo.conditionalConstants === conditionalConstants
             && sameImplicitMembers(
@@ -1735,7 +1735,7 @@ export class Dispatcher {
             host: hostApp(),
             referencedHosts,
             referencedLibraries: refLibs?.names,
-            projectName: refLibs?.projectName,
+            projectName: this.projectNames.get(params.projectId) ?? refLibs?.projectName,
             referencedProjects: refProjects?.names,
             referencedProjectSurfaces: refProjects?.surfaces,
             implicitMembers,
@@ -2026,6 +2026,9 @@ export class Dispatcher {
             params.projectId === undefined
                 ? null
                 : this.referencedLibraries.get(params.projectId) ?? null,
+            params.projectId === undefined
+                ? null
+                : this.projectNames.get(params.projectId) ?? null,
             // And the projects it references, by each one's generation: a Public procedure added
             // to the library clears `Variable not defined` here without this module changing.
             refProjectsToken,
@@ -2122,7 +2125,7 @@ export class Dispatcher {
                 : this.referencedLibraries.get(params.projectId)?.names,
             projectName: params.projectId === undefined
                 ? undefined
-                : this.referencedLibraries.get(params.projectId)?.projectName,
+                : (this.projectNames.get(params.projectId) ?? this.referencedLibraries.get(params.projectId)?.projectName),
             // The other VBA projects it references, and what each offers (#207).
             referencedProjects: refProjects?.names,
             referencedProjectSurfaces: refProjects?.surfaces,

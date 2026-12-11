@@ -41,7 +41,9 @@ interface StatusShape {
 
 /** What a control in the list is, in words that outlive a repaint: its test, its kind, its text. */
 function focusKeyOf(element: HTMLElement): string {
-  const test = element.closest<HTMLElement>("[data-test]")?.dataset.test ?? "";
+  const test = element.closest<HTMLElement>("[data-test]")?.dataset.test
+    ?? element.closest<HTMLElement>("[data-module]")?.dataset.module
+    ?? "";
   const kind = element.classList.contains("tests-name") ? "name"
     : element.classList.contains("tests-tag") ? `tag:${element.textContent ?? ""}`
       : element.classList.contains("codicon-play") ? "run"
@@ -633,6 +635,7 @@ export class TestsPane {
       if (row.module !== lastModule || row.file !== lastFile) {
         const heading = document.createElement("div");
         heading.className = "tests-module";
+        heading.dataset.module = `${row.file}\0${row.module}`;
         const modName = document.createElement("span");
         modName.className = "tests-module-name";
         modName.textContent = row.module;
