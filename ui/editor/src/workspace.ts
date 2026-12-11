@@ -57,6 +57,8 @@ export interface WorkspaceHandlers {
    * alike. Views not named are dead - this is the ONE membership signal that cannot mistake a
    * between-groups move for a close, because moves never pass through the host's list. */
   designerRetain(openKeys: Set<string>): void;
+  /** Runs an editor command (undo/redo) on a mounted designer tab; returns true when handled. */
+  designerCommand?(id: DocumentId, command: "undo" | "redo"): boolean;
   /** The body a history-face tab shows: a module's text at a commit, read-only, built on
    * demand and reparented as the tab moves. Null refuses the show. */
   historyBody(id: DocumentId): HTMLElement | null;
@@ -737,6 +739,15 @@ export class Workspace {
   /** The active group's active document, or null when the workspace is empty. */
   activeDocument(): DocumentId | null {
     return this.activeGroup.active;
+  }
+
+  /** Routes undo/redo to the active Form Designer tab when one is showing. */
+  runActiveDesignerCommand(command: "undo" | "redo"): boolean {
+    const active = this.activeGroup.active;
+    if (!active || !isDesignFace(active)) {
+      return false;
+    }
+    return this.handlers.designerCommand?.(active, command) ?? false;
   }
 
   /** The editor currently showing a model, or null when no group has it up. */

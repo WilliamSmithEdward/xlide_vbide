@@ -6389,16 +6389,16 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
-            // A PICTURE is a file rather than a value, so it goes through the designer service -
-            // the one place that knows a path becomes an IPictureDisp, and the same call the
-            // control rows and the api route make.
-            if (FormDesignService.IsPictureSlot(name))
+            // A PICTURE or dotted form property (such as Font.Name, Font.Size, Font.Bold,
+            // Font.Italic) lives on the Designer rather than VBComponent.Properties, so it goes
+            // through FormDesignService.SetControlProperty.
+            if (FormDesignService.IsPictureSlot(name) || name.Contains('.'))
             {
                 using var designer = found.GetObject("Designer");
                 if (designer is null)
                 {
                     FormDesignService.KeepDesignerDown(found);
-                    _editorSurface?.Notify($"{component} has no designer, so the picture was not set.");
+                    _editorSurface?.Notify($"{component} has no designer, so {name} was not set.");
                     return;
                 }
 
@@ -14104,8 +14104,19 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             // The workbook the menu was opened on, when it was; the active project otherwise.
-            using var project = FindProjectByDisplayName(projectName) ?? _editor.GetObject("ActiveVBProject");
-            using var components = project?.GetObject("VBComponents");
+            using var project = !string.IsNullOrWhiteSpace(projectName)
+                ? FindProjectByDisplayName(projectName)
+                : _editor.GetObject("ActiveVBProject");
+            if (project is null)
+            {
+                _editorSurface?.Notify(!string.IsNullOrWhiteSpace(projectName)
+                    ? $"No open project named '{projectName}'."
+                    : "No active project is available.");
+                return;
+            }
+
+            var actualProjectId = ProjectReader.Identity(project).Id;
+            using var components = project.GetObject("VBComponents");
             using var added = components?.CallObject("Add", kind);
             var name = added?.GetString("Name");
             if (added is not null)
@@ -14122,16 +14133,14 @@ internal sealed partial class AddInSession : IDisposable
             if (name is not null && added is not null)
             {
                 RecordChange(
-                    name, ProjectIdFromDisplay(projectName) ?? _shownProject,
+                    name, actualProjectId,
                     Core.Changes.ChangeKind.Added, null, ProjectReader.ReadSource(added) ?? string.Empty,
                     componentKind: ComponentKind(kind));
             }
 
             if (name is not null)
             {
-                var createdDisplay = project is not null
-                    ? DisplayFromProjectId(ProjectReader.Identity(project).Id) ?? projectName
-                    : projectName;
+                var createdDisplay = DisplayFromProjectId(actualProjectId) ?? projectName;
                 ShowModule(name, createdDisplay);
             }
 

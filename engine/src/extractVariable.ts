@@ -202,12 +202,21 @@ export function extractVariableFor(
     // selection is the entire RHS of a `Set` assignment, VBA guarantees an object reference even
     // for a late-bound Variant expression.
     const isArray = /\(\)\s*$/.test(resolved.type);
-    const elementType = isArray ? resolved.type.replace(/\(\)\s*$/, '').trim() : resolved.type;
+    const rawElementType = isArray ? resolved.type.replace(/\(\)\s*$/, '').trim() : resolved.type;
     const isSetRhs = statement.kind === 'Assignment'
         && statement.isSet
         && statement.rhs.span.start === start
         && statement.rhs.span.end === end;
     const isObject = (resolved.isObject || isSetRhs) && !isArray;
+    const rawLower = rawElementType.toLowerCase();
+    const elementType = rawLower === 'nothing'
+        ? 'Object'
+        : rawLower === 'null'
+            ? 'Variant'
+            : RESERVED.has(rawLower)
+                ? (isObject ? 'Object' : 'Variant')
+                : rawElementType;
+    const normalizedType = isArray ? `${elementType}()` : elementType;
     const assigns = isObject ? 'Set ' : '';
     const declaration = `${indent}Dim ${newName}${isArray ? '()' : ''} As ${elementType}${eol}`
         + `${indent}${assigns}${newName} = ${expression}${eol}`;
@@ -220,7 +229,7 @@ export function extractVariableFor(
         module: params.moduleName,
         source: withDeclaration,
         variable: newName,
-        type: resolved.type,
+        type: normalizedType,
         isObject,
         expression,
     };

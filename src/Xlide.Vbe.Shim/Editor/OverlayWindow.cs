@@ -262,9 +262,10 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         // The guarantee: arm once per drain cycle so rapid background enqueues do not repeatedly
         // reset the Win32 timer and starve delivery under burst load.
-        if (System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0)
+        if (System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0
+            && Win32.SetTimer(handle, ActionTimerId, 0, 0) == 0)
         {
-            Win32.SetTimer(handle, ActionTimerId, 0, 0);
+            System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 0);
         }
 
         return true;
@@ -290,9 +291,10 @@ internal sealed unsafe class OverlayWindow : IDisposable
         // Re-arm if work arrived while draining and no timer is armed.
         if (!_actions.IsEmpty
             && System.Threading.Volatile.Read(ref _handle) is var handle and not 0
-            && System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0)
+            && System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 1) == 0
+            && Win32.SetTimer(handle, ActionTimerId, 0, 0) == 0)
         {
-            Win32.SetTimer(handle, ActionTimerId, 0, 0);
+            System.Threading.Interlocked.Exchange(ref _actionTimerArmed, 0);
         }
     }
 

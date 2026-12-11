@@ -606,9 +606,17 @@ internal sealed partial class AddInSession
             return $"{HostApp.Name} VBA has no UserForms, so kind=form cannot be added here";
         }
 
-        using var project = FindProjectByDisplayName(componentProject)
-            ?? _editor.GetObject("ActiveVBProject");
-        using var components = project?.GetObject("VBComponents");
+        using var project = !string.IsNullOrWhiteSpace(componentProject)
+            ? FindProjectByDisplayName(componentProject)
+            : _editor.GetObject("ActiveVBProject");
+        if (project is null)
+        {
+            return !string.IsNullOrWhiteSpace(componentProject)
+                ? $"no open project named '{componentProject}'"
+                : "no active project is available";
+        }
+
+        using var components = project.GetObject("VBComponents");
         using var added = components?.CallObject("Add", kind);
         if (added is null)
         {
@@ -630,7 +638,13 @@ internal sealed partial class AddInSession
                 // a project a fixture is about to make claims about - and the next run finds it
                 // and is confused by it. Add either produces the component that was asked for or
                 // produces nothing.
-                try { components?.InvokeWithObject("Remove", added); }
+                try
+                {
+                    using (HoldCodePanes())
+                    {
+                        components?.InvokeWithObject("Remove", added);
+                    }
+                }
                 catch (Exception undo) { Log.Warn($"component: could not undo the add ({undo.GetType().Name})"); }
 
                 return $"'{componentName}' was refused as a name, so nothing was added ({ex.Message.Trim()})";

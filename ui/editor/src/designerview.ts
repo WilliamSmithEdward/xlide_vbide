@@ -36,7 +36,7 @@ import {
   dressWithPicture, paintPictureSurface, pictureLayer,
   SURFACE_PICTURE_TYPES, type PictureLayer,
 } from "./formpicture.js";
-import { showTabOrder } from "./taborderdialog.js";
+import { showTabOrder, type OpenTabOrder } from "./taborderdialog.js";
 
 /** Points to CSS pixels at 96dpi: the designer's own unit, made visible at 100%. */
 /** Markup editors made so far, so each one's Ctrl+S context key has a name of its own. */
@@ -2082,13 +2082,29 @@ export class DesignerView {
    * have their own 0..n and the Tab key walks into the frame and out again. Showing a form's
    * whole tree in one list would be a list whose numbers repeat.
    */
+  private tabOrderDialog: OpenTabOrder | null = null;
+
+  undo(): void {
+    if (!this.model.isDisposed()) {
+      this.model.undo();
+    }
+  }
+
+  redo(): void {
+    if (!this.model.isDisposed()) {
+      this.model.redo();
+    }
+  }
+
   showTabOrder(): string {
     const anchor = this.selectedName;
     const container = anchor === null || anchor === ""
       ? ""
-      : this.kindOf(anchor) === "Page" || this.isContainer(anchor)
-        ? anchor
-        : this.parentOf(anchor);
+      : this.kindOf(anchor) === "MultiPage"
+        ? (this.openChildOf(anchor) || anchor)
+        : this.kindOf(anchor) === "Page" || this.isContainer(anchor)
+          ? anchor
+          : this.parentOf(anchor);
 
     // A control with NO TabIndex is not in the tab order at all - an Image cannot take focus, and
     // MSForms answers null rather than a number for one. Listing it would put a row in the
@@ -2118,10 +2134,11 @@ export class DesignerView {
       ? "the form is selected"
       : `${anchor} is a ${this.kindOf(anchor) || "control the canvas does not know"}`;
 
-    showTabOrder({
+    this.tabOrderDialog = showTabOrder({
       container,
       controls,
       setIndex: (control, index) => { this.deps.setProperty(control, "TabIndex", String(index)); },
+      closed: () => { this.tabOrderDialog = null; },
     });
     return `tab order for ${container === "" ? "the form" : container}: ${controls.length} control(s)`
       + ` (${from})`;
@@ -2229,6 +2246,9 @@ export class DesignerView {
          * nobody can predict.
          */
         const natural = await this.deps.autoSize(name);
+        if (this.model.isDisposed()) {
+          return "The designer tab closed.";
+        }
         if (!natural) {
           return `${name} has no contents to size to.`;
         }
@@ -2497,7 +2517,11 @@ export class DesignerView {
     }
 
     const control = target.closest<HTMLElement>(".dc");
-    if (!control?.dataset.control) {
+    const onPageGround = control?.dataset.kind === "Page" && target === control;
+    const onSelectedFrameGround = control?.dataset.kind === "Frame"
+      && target.classList.contains("dc-frame-client")
+      && this.selectedName?.toLowerCase() === (control.dataset.control ?? "").toLowerCase();
+    if (!control?.dataset.control || onPageGround || onSelectedFrameGround) {
       // ANYWHERE on the canvas selects the FORM, not just the form's own ground. A press on the
       // grey around it used to select nothing at all and leave the last control dressed, so the
       // panel and the handles went on describing something the developer had just clicked away
@@ -2507,7 +2531,7 @@ export class DesignerView {
       //
       // A press on a container's own ground also ARMS A RUBBER BAND: travel makes it a marquee
       // over that container's children, and a press that never travels is still the click that
-      // selects the form.
+      // selects that container (or the form).
       this.armBand(event);
       return;
     }
@@ -2634,7 +2658,7 @@ export class DesignerView {
         this.lastPress.clicked = true;
       }
 
-      this.select("");
+      this.select(band.parent);
       return;
     }
 
@@ -2656,7 +2680,7 @@ export class DesignerView {
       .map((one) => one.dataset.control ?? "");
 
     if (caught.length === 0) {
-      this.select("");
+      this.select(band.parent);
       return;
     }
 
@@ -3212,8 +3236,17 @@ export class DesignerView {
       if (key === "a") {
         // Select all controls inside the active container (or the form itself when the form is selected).
         const selectedEl = this.selectedName ? this.elementOf(this.selectedName) : null;
-        const container = selectedEl?.parentElement
-          ?? this.canvasScroll.querySelector<HTMLElement>(".dc-form-client");
+        let container: HTMLElement | null;
+        if (selectedEl?.classList.contains("dc-page-body")) {
+          container = selectedEl;
+        } else if (selectedEl?.dataset.kind === "Frame") {
+          container = selectedEl.querySelector<HTMLElement>(":scope > .dc-frame-client");
+        } else if (selectedEl?.dataset.kind === "MultiPage") {
+          container = selectedEl.querySelector<HTMLElement>(":scope > .dc-page-body:not([hidden])");
+        } else {
+          container = selectedEl?.parentElement
+            ?? this.canvasScroll.querySelector<HTMLElement>(".dc-form-client");
+        }
         if (container) {
           const siblings = [...container.children]
             .filter((one): one is HTMLElement => one instanceof HTMLElement
@@ -3354,6 +3387,10 @@ export class DesignerView {
    * refuses the whole gesture rather than moving the controls it happened to understand.
    */
   private writeBoxes(moves: { name: string; box: Box; sized: boolean }[]): boolean {
+    if (this.model.isDisposed()) {
+      return false;
+    }
+
     const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
     const painted: { name: string; element: HTMLElement; box: Box }[] = [];
 
@@ -5741,6 +5778,8 @@ export class DesignerView {
     });
     this.pendingActOutcome = null;
     this.pendingFinish = null;
+    this.tabOrderDialog?.dismiss();
+    this.tabOrderDialog = null;
     this.cancelToolboxDrag();
     this.cancelDrag();
     this.endSplitterDrag?.();

@@ -95,6 +95,112 @@ internal sealed unsafe class DispatchObject : IDisposable
         }
     }
 
+    /// <summary>Reads a property if the member exists, avoiding a second GetIDsOfNames roundtrip.</summary>
+    public bool TryGetProperty(string name, out ComVariant value)
+    {
+        var dispId = GetDispId(name);
+        if (dispId == DispId.Unknown)
+        {
+            value = default;
+            return false;
+        }
+
+        value = InvokeCore(dispId, InvokeKind.PropertyGet, []);
+        return true;
+    }
+
+    /// <summary>Reads a text property in one GetIDsOfNames lookup, returning false when absent.</summary>
+    public bool TryGetString(string name, out string? result)
+    {
+        if (!TryGetProperty(name, out var value))
+        {
+            result = null;
+            return false;
+        }
+
+        using (value)
+        {
+            result = VariantToString(value);
+            return true;
+        }
+    }
+
+    /// <summary>Reads an integer property in one GetIDsOfNames lookup, returning false when absent.</summary>
+    public bool TryGetInt32(string name, out int result)
+    {
+        if (!TryGetProperty(name, out var value))
+        {
+            result = 0;
+            return false;
+        }
+
+        using (value)
+        {
+            result = value.VarType switch
+            {
+                VarEnum.VT_I4 => value.As<int>(),
+                VarEnum.VT_I2 => value.As<short>(),
+                VarEnum.VT_INT => value.As<int>(),
+                VarEnum.VT_BOOL => value.As<bool>() ? 1 : 0,
+                VarEnum.VT_EMPTY or VarEnum.VT_NULL => 0,
+                _ => throw new InvalidOperationException(
+                    $"'{name}' is a {value.VarType} and cannot be read as a number."),
+            };
+            return true;
+        }
+    }
+
+    /// <summary>Reads a boolean property in one GetIDsOfNames lookup, returning false when absent.</summary>
+    public bool TryGetBool(string name, out bool result)
+    {
+        if (!TryGetProperty(name, out var value))
+        {
+            result = false;
+            return false;
+        }
+
+        using (value)
+        {
+            result = value.VarType switch
+            {
+                VarEnum.VT_BOOL => value.As<bool>(),
+                VarEnum.VT_I4 => value.As<int>() != 0,
+                VarEnum.VT_I2 => value.As<short>() != 0,
+                VarEnum.VT_EMPTY or VarEnum.VT_NULL => false,
+                _ => throw new InvalidOperationException(
+                    $"'{name}' is a {value.VarType} and cannot be read as a boolean."),
+            };
+            return true;
+        }
+    }
+
+    /// <summary>Reads a double property in one GetIDsOfNames lookup, returning false when absent.</summary>
+    public bool TryGetDouble(string name, out double result)
+    {
+        if (!TryGetProperty(name, out var value))
+        {
+            result = 0;
+            return false;
+        }
+
+        using (value)
+        {
+            result = value.VarType switch
+            {
+                VarEnum.VT_R4 => value.As<float>(),
+                VarEnum.VT_R8 => value.As<double>(),
+                VarEnum.VT_I4 or VarEnum.VT_INT => value.As<int>(),
+                VarEnum.VT_I2 => value.As<short>(),
+                VarEnum.VT_CY => value.GetRawDataRef<long>() / 10000d,
+                VarEnum.VT_DECIMAL => (double)value.As<decimal>(),
+                VarEnum.VT_EMPTY or VarEnum.VT_NULL => 0,
+                _ => throw new InvalidOperationException(
+                    $"'{name}' is a {value.VarType} and cannot be read as a double."),
+            };
+            return true;
+        }
+    }
+
     /// <summary>Reads a property and returns its raw variant. The caller disposes the result.</summary>
     public ComVariant GetProperty(string name)
     {
@@ -285,6 +391,22 @@ internal sealed unsafe class DispatchObject : IDisposable
     {
         using var value = GetProperty(name);
         return (value.VarType, Display(value));
+    }
+
+    /// <summary>Reads a property's variant type and display text in one GetIDsOfNames lookup.</summary>
+    public bool TryReadProperty(string name, out (VarEnum Kind, string Display) result)
+    {
+        if (!TryGetProperty(name, out var value))
+        {
+            result = default;
+            return false;
+        }
+
+        using (value)
+        {
+            result = (value.VarType, Display(value));
+            return true;
+        }
     }
 
     /// <summary>Writes a text property.</summary>
