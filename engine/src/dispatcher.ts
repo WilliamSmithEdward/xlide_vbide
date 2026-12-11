@@ -36,7 +36,7 @@ import { codeActionsFor } from './codeActions';
 import { applyFixEdits, errorCounts, isDryRunnable, refusalFor } from './fixDryRun';
 import { completionsFor } from './completion';
 import { codeObjectsFor } from './codeObjects';
-import { forgetProjectWords, outlineFor, projectWordsFor } from './outline';
+import { forgetProjectWords, outlineResultFor, projectWordsFor } from './outline';
 import { encapsulateFieldFor } from './encapsulateField';
 import { extractVariableFor } from './extractVariable';
 import { inlineVariableFor } from './inlineVariable';
@@ -1789,12 +1789,10 @@ export class Dispatcher {
             }
         }
 
-        const result: OutlineResult = {
-            procedures: outlineFor(this.seededModules.get(params.projectId) ?? [], {
-                ...params,
-                source,
-            }),
-        };
+        const result: OutlineResult = outlineResultFor(this.seededModules.get(params.projectId) ?? [], {
+            ...params,
+            source,
+        });
 
         if (source !== undefined) {
             this.outlineMemo.set(key, { source, result });

@@ -582,10 +582,15 @@ internal sealed class EngineClient : IAsyncDisposable
         string moduleType,
         string? source,
         int offset,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        string? triggerCharacter = null)
     {
         var payload = ModulePayload(projectId, moduleName, moduleType, source);
         payload["offset"] = offset;
+        if (!string.IsNullOrEmpty(triggerCharacter))
+        {
+            payload["triggerCharacter"] = triggerCharacter;
+        }
 
         var result = await CallAsync("textDocument/completion", payload, cancellation).ConfigureAwait(false);
         return result?.Deserialize(EngineJsonContext.Default.EngineCompletions);

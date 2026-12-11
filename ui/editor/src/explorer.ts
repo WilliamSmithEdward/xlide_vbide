@@ -36,6 +36,7 @@
 
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
+import { memberGlyphElement, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
 
 /** Component kinds, as the host numbers them. */
@@ -72,11 +73,15 @@ export interface ExplorerProject {
   ignored?: boolean;
 }
 
-/** One procedure of a module: the kind as the tree spells it, and its 1-based line. */
+/** One member of a module: kind, 1-based line, and optional endLine, visibility, detail, and children. */
 export interface ExplorerProcedure {
   name: string;
   kind: string;
   line: number;
+  endLine?: number;
+  visibility?: string;
+  detail?: string;
+  children?: ExplorerProcedure[];
 }
 
 /** The tree as the xlide api reports it. */
@@ -260,7 +265,12 @@ export class Explorer {
     const select = document.createElement("select");
     select.id = "explorer-sort";
     select.title = "Sort modules and members";
-    for (const [value, title] of [["code", "As in code"], ["name", "By name"], ["kind", "By kind"]] as const) {
+    for (const [value, title] of [
+      ["code", "As in code"],
+      ["name", "By name"],
+      ["kind", "By kind"],
+      ["visibility", "By visibility"],
+    ] as const) {
       const option = document.createElement("option");
       option.value = value;
       option.textContent = title;
@@ -969,6 +979,9 @@ export class Explorer {
       target.classList.add("current");
       // The mark is a colour, and a colour alone says nothing to a reader without one.
       target.setAttribute("aria-current", "location");
+      if (currentSettings().treeFollowsEditor && !this.root.matches(":hover")) {
+        scrollRowWithLookahead(this.root, target, null, 2);
+      }
     }
     return true;
   }
@@ -1474,6 +1487,11 @@ export class Explorer {
     button.dataset.procModule = module;
     button.dataset.procLine = String(procedure.line);
     button.dataset.procProject = project;
+    button.dataset.procName = procedure.name;
+    button.dataset.procKind = procedure.kind;
+    if (procedure.visibility) {
+      button.dataset.procVisibility = procedure.visibility;
+    }
     button.setAttribute("role", "treeitem");
     if (isCurrent) {
       // The mark is a colour, and a colour alone says nothing to a reader without one.
@@ -1481,15 +1499,24 @@ export class Explorer {
     }
     indent(button, depth);
 
-    // The glyph says the kind at a glance, the way the editor's own symbol lists do.
-    const glyph = document.createElement("span");
-    glyph.className = `codicon codicon-${procedure.kind === "Enum" ? "symbol-enum"
-      : procedure.kind === "Type" ? "symbol-structure"
-        : procedure.kind.startsWith("Property ") ? "symbol-property"
-          : "symbol-method"}`;
-    glyph.setAttribute("aria-hidden", "true");
+    const visPrefix = procedure.visibility ? `${procedure.visibility} ` : "";
+    const detailSuffix = procedure.detail ? ` ${procedure.detail}` : "";
+    button.title = `${visPrefix}${procedure.kind} ${procedure.name}${detailSuffix} (Line ${procedure.line})`;
 
-    button.append(glyph, document.createTextNode(`${procedure.kind} ${procedure.name}`));
+    const glyph = memberGlyphElement(procedure.kind, procedure.visibility);
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-proc-name";
+    nameEl.textContent = procedure.name;
+
+    const kindShort = procedure.kind === "Property Get" ? "Get"
+      : procedure.kind === "Property Let" ? "Let"
+        : procedure.kind === "Property Set" ? "Set"
+          : procedure.kind;
+    const metaEl = document.createElement("span");
+    metaEl.className = "tree-proc-kind";
+    metaEl.textContent = kindShort;
+
+    button.append(glyph, nameEl, metaEl);
     return button;
   }
 }

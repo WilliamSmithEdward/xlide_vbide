@@ -283,8 +283,8 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>A host-performed fix or menu action the page chose: the command and its string arguments.</summary>
     public Action<string, string?[]>? HostActionRequested { get; set; }
 
-    /// <summary>Raised when the editor wants completions: request identifier, caret offset.</summary>
-    public Action<int, int>? CompletionRequested { get; set; }
+    /// <summary>Raised when the editor wants completions: request identifier, caret offset, optional trigger character.</summary>
+    public Action<int, int, string?>? CompletionRequested { get; set; }
 
     /// <summary>Raised when the page asks what the identifier at an offset is: (requestId, offset).</summary>
     public Action<int, int>? HoverRequested { get; set; }
@@ -300,7 +300,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// the kind ("completion", "hover" or "signatureHelp"), request id, the line, and the offset
     /// into it. Answered through the same ShowCompletions, ShowHover and ShowSignatureHelp.
     /// </summary>
-    public Action<string, int, string, int>? ImmediateQuestionAsked { get; set; }
+    public Action<string, int, string, int, string?>? ImmediateQuestionAsked { get; set; }
 
     /// <summary>The page's window took the focus back: the developer returned to the editor.</summary>
     public Action? SurfaceFocused { get; set; }
@@ -815,7 +815,7 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>Answers one outline request. Never held. Failed means "no answer", not "empty".</summary>
-    public void ShowOutline(int requestId, SurfaceOutlineProcedure[] procedures, bool failed = false)
+    public void ShowOutline(int requestId, SurfaceOutlineProcedure[] procedures, bool failed = false, SurfaceOutlineProcedure[]? symbols = null)
     {
         ArgumentNullException.ThrowIfNull(procedures);
 
@@ -825,7 +825,7 @@ internal sealed partial class EditorSurface : IDisposable
         }
 
         Post(JsonSerializer.Serialize(
-            new OutlineResultMessage("outlineResult", requestId, procedures, failed),
+            new OutlineResultMessage("outlineResult", requestId, procedures, failed, symbols),
             EditorMessageContext.Default.OutlineResultMessage));
     }
 
@@ -1962,7 +1962,8 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.EditorZoom,
                 settings.UiFontSize,
                 settings.Minimap,
-                settings.IgnoredProjects?.ToArray() ?? []),
+                settings.IgnoredProjects?.ToArray() ?? [],
+                settings.OutlineAutoExpand),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -2940,6 +2941,9 @@ internal sealed partial class EditorSurface : IDisposable
                     var minimap = document.RootElement.TryGetProperty("minimap", out var minimapValue)
                         ? minimapValue.ValueKind is not JsonValueKind.False
                         : held.Minimap;
+                    var outlineAutoExpand = document.RootElement.TryGetProperty("outlineAutoExpand", out var outlineExpandValue)
+                        ? outlineExpandValue.ValueKind is not JsonValueKind.False
+                        : held.OutlineAutoExpand;
                     List<string>? ignoredProjects = held.IgnoredProjects;
                     if (document.RootElement.TryGetProperty("ignoredProjects", out var ignoredValue)
                         && ignoredValue.ValueKind == JsonValueKind.Array)
@@ -2983,6 +2987,7 @@ internal sealed partial class EditorSurface : IDisposable
                         UiFontSize = uiFontSize,
                         Minimap = minimap,
                         IgnoredProjects = ignoredProjects,
+                        OutlineAutoExpand = outlineAutoExpand,
                     }).Normalized());
                     break;
                 }
@@ -3056,7 +3061,11 @@ internal sealed partial class EditorSurface : IDisposable
                         && caretOffset.TryGetInt32(out var offset)
                         && offset >= 0)
                     {
-                        CompletionRequested?.Invoke(requestId, offset);
+                        var triggerCharacter = document.RootElement.TryGetProperty("triggerCharacter", out var triggerProp)
+                            && triggerProp.ValueKind == JsonValueKind.String
+                            ? triggerProp.GetString()
+                            : null;
+                        CompletionRequested?.Invoke(requestId, offset, triggerCharacter);
                     }
 
                     break;
@@ -3077,6 +3086,10 @@ internal sealed partial class EditorSurface : IDisposable
                         && immediateOffset >= 0
                         && immediateOffset <= immediateLine.Length)
                     {
+                        var immediateTrigger = document.RootElement.TryGetProperty("triggerCharacter", out var immediateTriggerProp)
+                            && immediateTriggerProp.ValueKind == JsonValueKind.String
+                            ? immediateTriggerProp.GetString()
+                            : null;
                         ImmediateQuestionAsked?.Invoke(
                             type.GetString() switch
                             {
@@ -3086,7 +3099,8 @@ internal sealed partial class EditorSurface : IDisposable
                             },
                             immediateRequestId,
                             immediateLine,
-                            immediateOffset);
+                            immediateOffset,
+                            immediateTrigger);
                     }
 
                     break;

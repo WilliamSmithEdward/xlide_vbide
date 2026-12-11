@@ -1,67 +1,189 @@
-// Serves a module's outline: its procedures, in declaration order, the way the extension's
-// tree lists them under a module node. The parser the analyzer already runs is the source of
-// truth, so the tree and the diagnostics describe the same procedures.
+// Serves a module's outline: its procedures, declarations, visibility, and child symbols,
+// in declaration order. The analyzer's symbol builder is the source of truth so Explorer,
+// the Outline pane, and diagnostics all describe the same declarations.
 
-import { parseModule } from '../../../xlide_vscode/src/analyzer';
+import {
+    buildModuleSymbols,
+    parseModule,
+    type ModuleSymbolKind,
+    type SymbolVisibility,
+    type VbaSymbol,
+} from '../../../xlide_vscode/src/analyzer';
 import { isAccessDesignType } from './accessDesigns';
 import { lineStarts, toLineColumn } from './navigation';
-import type { ModulePayload, OutlineParams, OutlineProcedure } from './protocol';
+import type { ModulePayload, OutlineParams, OutlineProcedure, OutlineResult } from './protocol';
 
-// The extension's tree spells the kind before the name: "Sub Main", "Property Get Name".
-const PROC_KIND_LABELS: Record<string, string> = {
-    Sub: 'Sub',
-    Function: 'Function',
-    PropertyGet: 'Property Get',
-    PropertyLet: 'Property Let',
-    PropertySet: 'Property Set',
+const SYMBOL_KIND_LABELS: Record<string, string> = {
+    sub: 'Sub',
+    function: 'Function',
+    propertyGet: 'Property Get',
+    propertyLet: 'Property Let',
+    propertySet: 'Property Set',
+    enum: 'Enum',
+    type: 'Type',
+    constant: 'Const',
+    moduleVariable: 'Variable',
+    event: 'Event',
+    declare: 'Declare',
+    parameter: 'Parameter',
+    localVariable: 'Local',
+    enumMember: 'EnumMember',
+    typeField: 'Field',
 };
+
+const EXPLORER_KINDS = new Set([
+    'Sub',
+    'Function',
+    'Property Get',
+    'Property Let',
+    'Property Set',
+    'Enum',
+    'Type',
+    'Const',
+]);
+
+function effectiveVisibility(symbol: VbaSymbol): 'Public' | 'Private' | 'Friend' | undefined {
+    if (symbol.containerName) {
+        return undefined;
+    }
+    const norm = (vis: SymbolVisibility | undefined, fallback: 'Public' | 'Private'): 'Public' | 'Private' | 'Friend' => {
+        if (vis === 'Private' || vis === 'Dim') { return 'Private'; }
+        if (vis === 'Friend') { return 'Friend'; }
+        if (vis === 'Public' || vis === 'Global') { return 'Public'; }
+        return fallback;
+    };
+    switch (symbol.kind) {
+        case 'sub':
+        case 'function':
+        case 'propertyGet':
+        case 'propertyLet':
+        case 'propertySet':
+        case 'enum':
+        case 'type':
+        case 'event':
+        case 'declare':
+            return norm(symbol.visibility, 'Public');
+        case 'constant':
+        case 'moduleVariable':
+            return norm(symbol.visibility, 'Private');
+        default:
+            return undefined;
+    }
+}
+
+function formatTypeClause(asType: string | undefined, isArray: boolean | undefined): string | undefined {
+    if (asType) {
+        return isArray ? `As ${asType}()` : `As ${asType}`;
+    }
+    return isArray ? '()' : undefined;
+}
+
+function formatDetail(symbol: VbaSymbol): string | undefined {
+    if (symbol.kind === 'parameter') {
+        const parts: string[] = [];
+        if (symbol.optional) { parts.push('Optional'); }
+        if (symbol.paramArray) {
+            parts.push('ParamArray');
+        } else if (symbol.byVal) {
+            parts.push('ByVal');
+        } else {
+            parts.push('ByRef');
+        }
+        const typeClause = formatTypeClause(symbol.asType, symbol.isArray);
+        if (typeClause) { parts.push(typeClause); }
+        const def = symbol.defaultRaw?.trim();
+        if (def) { parts.push(`= ${def}`); }
+        return parts.join(' ');
+    }
+    if (symbol.kind === 'enumMember') {
+        const def = symbol.defaultRaw?.trim();
+        return def ? `= ${def}` : undefined;
+    }
+    if (symbol.kind === 'constant') {
+        const parts: string[] = [];
+        const typeClause = formatTypeClause(symbol.asType, symbol.isArray);
+        if (typeClause) { parts.push(typeClause); }
+        const def = symbol.defaultRaw?.trim();
+        if (def) { parts.push(`= ${def}`); }
+        return parts.length > 0 ? parts.join(' ') : undefined;
+    }
+    if (symbol.kind === 'function' || symbol.kind === 'propertyGet' || symbol.kind === 'declare') {
+        return formatTypeClause(symbol.asType, symbol.isArray);
+    }
+    if (symbol.kind === 'moduleVariable' || symbol.kind === 'localVariable' || symbol.kind === 'typeField') {
+        return formatTypeClause(symbol.asType, symbol.isArray);
+    }
+    return undefined;
+}
+
+function toOutlineEntry(symbol: VbaSymbol, starts: number[]): OutlineProcedure | null {
+    if (!symbol.name) {
+        return null;
+    }
+    const kind = SYMBOL_KIND_LABELS[symbol.kind];
+    if (!kind) {
+        return null;
+    }
+    const line = toLineColumn(starts, symbol.nameSpan.start).line;
+    const endLine = toLineColumn(starts, Math.max(symbol.nameSpan.start, symbol.fullSpan.end - 1)).line;
+    const visibility = effectiveVisibility(symbol);
+    const detail = formatDetail(symbol);
+    const children: OutlineProcedure[] = [];
+    for (const child of symbol.children ?? []) {
+        const mapped = toOutlineEntry(child, starts);
+        if (mapped) {
+            children.push(mapped);
+        }
+    }
+    return {
+        name: symbol.name,
+        kind,
+        line,
+        ...(endLine >= line ? { endLine } : {}),
+        ...(visibility ? { visibility } : {}),
+        ...(detail ? { detail } : {}),
+        ...(children.length > 0 ? { children } : {}),
+    };
+}
+
+function moduleSymbolKindOf(moduleType?: string): ModuleSymbolKind {
+    switch ((moduleType ?? '').toLowerCase()) {
+        case 'class': return 'class';
+        case 'userform': return 'userform';
+        case 'document': return 'document';
+        default: return 'standard';
+    }
+}
+
+export function outlineResultFor(
+    seeded: readonly ModulePayload[],
+    params: OutlineParams,
+): OutlineResult {
+    const matched = seeded.find((module) => module.moduleName.toLowerCase() === params.moduleName.toLowerCase());
+    const source = params.source ?? matched?.source;
+    if (source === undefined) {
+        return { procedures: [], symbols: [] };
+    }
+
+    const starts = lineStarts(source);
+    const moduleKind = moduleSymbolKindOf(params.moduleType ?? matched?.type);
+    const built = buildModuleSymbols(params.moduleName, moduleKind, source);
+    const symbols: OutlineProcedure[] = [];
+    for (const child of built.root.children ?? []) {
+        const mapped = toOutlineEntry(child, starts);
+        if (mapped) {
+            symbols.push(mapped);
+        }
+    }
+    const procedures = symbols.filter((entry) => EXPLORER_KINDS.has(entry.kind));
+    return { procedures, symbols };
+}
 
 export function outlineFor(
     seeded: readonly ModulePayload[],
     params: OutlineParams,
 ): OutlineProcedure[] {
-    // The live source when the request is about the module being edited; the seeded copy -
-    // current as of the last write-back - for every other module.
-    const source = params.source
-        ?? seeded.find((module) => module.moduleName.toLowerCase() === params.moduleName.toLowerCase())?.source;
-    if (source === undefined) {
-        return [];
-    }
-
-    // ONE table for the module, then a binary search per procedure.
-    //
-    // This counted newlines from the start of the file for EVERY procedure, which is a scan whose
-    // length is that procedure's offset. Summed over a module it is quadratic in the source, and
-    // the module where it hurts is exactly the module a tree is worth having in: the 11,000-line
-    // fixture has some 1,600 procedures with the last near offset 256,000, so the tree cost about
-    // 200 million character reads and 238ms, per outline, and the surface asks for one after
-    // every push it notices (2026-08-08).
-    //
-    // The diagnostics path had already learned this and says so in its own comment. This is the
-    // same table and the same search.
-    const starts = lineStarts(source);
-
-    // Enums and Types ride along under their own kinds (xlide_vbide#92): the tree lists what a
-    // module declares that a developer goes looking for, and a caller that wants procedures
-    // only filters on the kind.
-    const procedures: OutlineProcedure[] = [];
-    for (const member of parseModule(source).members) {
-        if (member.kind === 'Procedure' && member.name) {
-            procedures.push({
-                name: member.name,
-                kind: PROC_KIND_LABELS[member.procKind] ?? member.procKind,
-                line: toLineColumn(starts, member.span.start).line,
-            });
-        } else if ((member.kind === 'Enum' || member.kind === 'Type') && member.name) {
-            procedures.push({
-                name: member.name,
-                kind: member.kind,
-                line: toLineColumn(starts, member.span.start).line,
-            });
-        }
-    }
-
-    return procedures;
+    return outlineResultFor(seeded, params).procedures;
 }
 
 /**
@@ -76,14 +198,10 @@ export function projectWordsFor(
     const types = new Set<string>();
     const procedures = new Set<string>();
 
-    // This project's entries, rebuilt: a module that is gone leaves with them, and the map holds
-    // one entry per open module rather than one per version of one.
     const held = wordsByModule.get(projectId) ?? new Map();
     const fresh = new Map<string, WordsEntry>();
 
     for (const module of modules) {
-        // Name-derived, so it cannot be read from a cache of the TEXT: two empty document
-        // modules have the same source and different names.
         if (module.type === 'class'
             || module.type === 'document'
             || module.type === 'userform'
@@ -114,14 +232,6 @@ interface WordsEntry {
     words: { types: string[]; procedures: string[] };
 }
 
-/**
- * What each module's text contributes, kept against the exact text it came from.
- *
- * Every seed asks this of every module, and a seed happens on every pass that found anything
- * changed - so a one-line edit re-parsed the WHOLE project to rediscover words that only one
- * module's had moved. Per project and per module, so two open workbooks do not evict each other
- * and a module that is deleted does not linger.
- */
 const wordsByModule = new Map<string, Map<string, WordsEntry>>();
 
 function wordsOf(source: string): { types: string[]; procedures: string[] } {
@@ -140,8 +250,7 @@ function wordsOf(source: string): { types: string[]; procedures: string[] } {
             }
         }
     } catch {
-        // A module that will not parse lends no words; the rest still do. Held as none, so one
-        // that cannot parse is not re-parsed on every seed to fail the same way each time.
+        // A module that will not parse lends no words; the rest still do.
     }
 
     return { types, procedures };

@@ -79,7 +79,7 @@ function defaultLayout(): Record<DockSide, Node | null> {
       direction: "column",
       children: [
         { kind: "group", tabs: ["explorer"], active: "explorer" },
-        { kind: "group", tabs: ["properties"], active: "properties" },
+        { kind: "group", tabs: ["properties", "outline"], active: "properties" },
       ],
       sizes: [0.62, 0.38],
     },
@@ -360,9 +360,40 @@ export class PanelDocks {
       this.layout[side] = prune(filterTabs(this.layout[side]));
     }
 
-    // A pane the stored layout forgot still exists somewhere: the bottom, joining its kin.
+    // A pane the stored layout forgot still exists somewhere: "outline" joins the Properties
+    // group in the 2nd tab position when Properties is open; other panes join the bottom.
+    const findGroupWith = (node: Node | null, targetTab: string): Group | null => {
+      if (!node) {
+        return null;
+      }
+      if (node.kind === "group") {
+        return node.tabs.includes(targetTab) ? node : null;
+      }
+      for (const child of node.children) {
+        const hit = findGroupWith(child, targetTab);
+        if (hit) {
+          return hit;
+        }
+      }
+      return null;
+    };
+
     for (const name of known) {
       if (!placed.has(name)) {
+        if (name === "outline") {
+          let propsGroup: Group | null = null;
+          for (const side of ["left", "right", "top", "bottom"] as DockSide[]) {
+            propsGroup = findGroupWith(this.layout[side], "properties");
+            if (propsGroup) {
+              break;
+            }
+          }
+          if (propsGroup) {
+            const idx = propsGroup.tabs.indexOf("properties");
+            propsGroup.tabs.splice(idx + 1, 0, name);
+            continue;
+          }
+        }
         const bottom = this.layout.bottom;
         if (bottom && bottom.kind === "group") {
           bottom.tabs.push(name);

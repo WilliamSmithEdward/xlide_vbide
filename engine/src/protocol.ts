@@ -276,6 +276,8 @@ export interface CompletionParams {
     source?: string;
     /** UTF-16 offset of the caret into that source. */
     offset: number;
+    /** Character that auto-triggered completion (for example ".", ",", "(", "=", " ", "+"). */
+    triggerCharacter?: string;
     moduleType?: string;
     documentType?: string;
 }
@@ -1006,15 +1008,21 @@ export interface OutlineParams {
     documentType?: string;
 }
 
-/** One procedure: the kind as the tree spells it ("Sub", "Property Get"), and its 1-based line. */
+/** One symbol in a module's outline, with optional visibility, detail, endLine, and child symbols. */
 export interface OutlineProcedure {
     name: string;
     kind: string;
     line: number;
+    endLine?: number;
+    visibility?: string;
+    detail?: string;
+    children?: OutlineProcedure[];
 }
 
 export interface OutlineResult {
     procedures: OutlineProcedure[];
+    /** Full hierarchical module outline (procedures, enums, types, constants, variables, events, declares). */
+    symbols?: OutlineProcedure[];
 }
 
 /** textDocument/codeObjects: the objects a module can handle events of, for the code window's lists (#101). */

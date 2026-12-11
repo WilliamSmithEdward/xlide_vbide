@@ -16,7 +16,7 @@ const CRLF = "\r\n";
 
 const rows = async () => await api.ask(`[...document.querySelectorAll('.tree-proc')]
   .filter((row) => row.dataset.procModule === ${JSON.stringify(NAME)})
-  .map((row) => row.textContent.trim())`) ?? [];
+  .map((row) => \`\${row.querySelector('.tree-proc-kind')?.textContent?.trim() ?? ''} \${row.querySelector('.tree-proc-name')?.textContent?.trim() ?? ''}\`.trim())`) ?? [];
 
 async function sortBy(sort) {
   const asked = await api.act("explorerSort", { sort });
@@ -57,34 +57,51 @@ try {
   for (let tries = 0; drawn.length < 7 && tries < 20; tries += 1) { await wait(250); drawn = await rows(); }
   check("as in code: Enums and Types are listed, a property's legs together where the first stood",
     JSON.stringify(drawn) === JSON.stringify([
-      "Property Get Total", "Property Let Total", "Enum Colour", "Sub run", "Type Point", "Function Area", "Sub Apply"]),
+      "Get Total", "Let Total", "Enum Colour", "Sub run", "Type Point", "Function Area", "Sub Apply"]),
     JSON.stringify(drawn));
 
   await sortBy("name");
   drawn = await rows();
   check("by name is alphabetical",
     JSON.stringify(drawn) === JSON.stringify([
-      "Sub Apply", "Function Area", "Enum Colour", "Type Point", "Sub run", "Property Get Total", "Property Let Total"]),
+      "Sub Apply", "Function Area", "Enum Colour", "Type Point", "Sub run", "Get Total", "Let Total"]),
     JSON.stringify(drawn));
 
   await sortBy("kind");
   drawn = await rows();
   check("by kind: Enums, Types, Subs, Functions, Properties",
     JSON.stringify(drawn) === JSON.stringify([
-      "Enum Colour", "Type Point", "Sub Apply", "Sub run", "Function Area", "Property Get Total", "Property Let Total"]),
+      "Enum Colour", "Type Point", "Sub Apply", "Sub run", "Function Area", "Get Total", "Let Total"]),
     JSON.stringify(drawn));
 
+  await sortBy("visibility");
+  drawn = await rows();
+  check("by visibility: Public members before Private members",
+    JSON.stringify(drawn) === JSON.stringify([
+      "Enum Colour", "Sub Apply", "Sub run", "Function Area", "Get Total", "Let Total", "Type Point"]),
+    JSON.stringify(drawn));
+
+  await sortBy("kind");
   const settings = await api.settings();
   check("the order is a setting the host holds", settings.explorerSort === "kind", JSON.stringify(settings.explorerSort));
 
   const glyphs = await api.ask(`[...document.querySelectorAll('.tree-proc')]
     .filter((row) => row.dataset.procModule === ${JSON.stringify(NAME)})
-    .map((row) => row.querySelector('.codicon')?.className.replace('codicon ', ''))`);
+    .map((row) => [...(row.querySelector('.codicon')?.classList ?? [])].find((c) => c.startsWith('codicon-')))`);
   check("each kind wears its own glyph",
     JSON.stringify(glyphs) === JSON.stringify([
       "codicon-symbol-enum", "codicon-symbol-structure", "codicon-symbol-method", "codicon-symbol-method",
       "codicon-symbol-method", "codicon-symbol-property", "codicon-symbol-property"]),
     JSON.stringify(glyphs));
+
+  const locks = await api.ask(`[...document.querySelectorAll('.tree-proc')]
+    .filter((row) => row.dataset.procModule === ${JSON.stringify(NAME)})
+    .map((row) => [...(row.querySelector('.member-vis-lock')?.classList ?? [])].find((c) => c.startsWith('member-vis-') && c !== 'member-vis-lock'))`);
+  check("each member wears its color-coded visibility padlock",
+    JSON.stringify(locks) === JSON.stringify([
+      "member-vis-public", "member-vis-private", "member-vis-public", "member-vis-public",
+      "member-vis-public", "member-vis-public", "member-vis-public"]),
+    JSON.stringify(locks));
 
   // ---- the caret's mark moves; the rows stay -----------------------------------------------
   // A caret that crosses into another procedure moves one mark. It used to redraw every row of
@@ -94,16 +111,17 @@ try {
     const editor = window.xlideBridge.workspace.activeEditor();
     const mine = () => [...document.querySelectorAll('.tree-proc')]
       .filter((row) => row.dataset.procModule === ${JSON.stringify(NAME)});
+    const labelOf = (one) => \`\${one.querySelector('.tree-proc-kind')?.textContent?.trim() ?? ''} \${one.querySelector('.tree-proc-name')?.textContent?.trim() ?? ''}\`.trim();
     for (const row of mine()) { row.dataset.witness = "kept"; }
     const seen = [];
     for (const name of ["Sub Apply", "Function Area", "Sub run"]) {
-      const row = mine().find((one) => one.textContent.trim() === name);
+      const row = mine().find((one) => labelOf(one) === name);
       editor.setPosition({ lineNumber: Number(row.dataset.procLine) + 1, column: 1 });
       await new Promise((resolve) => setTimeout(resolve, 300));
       const marked = [...document.querySelectorAll('.tree-proc.current')];
       seen.push({
-        name, marked: marked.map((one) => one.textContent.trim()),
-        current: [...document.querySelectorAll('.tree-proc[aria-current]')].map((one) => one.textContent.trim()),
+        name, marked: marked.map(labelOf),
+        current: [...document.querySelectorAll('.tree-proc[aria-current]')].map(labelOf),
         kept: mine().filter((one) => one.dataset.witness === "kept").length, rows: mine().length,
       });
     }

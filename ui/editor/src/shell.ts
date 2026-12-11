@@ -15,6 +15,7 @@ import { ComponentKind, Explorer, problemCountKey, type ExplorerProcedure, type 
 import { ImmediateEntry } from "./immediateentry.js";
 import { Menubar, type MenuItem } from "./menubar.js";
 import { openModal } from "./modal.js";
+import { OutlinePane } from "./outlinepane.js";
 import { PanelDocks, type PanelSeat } from "./paneldocks.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
@@ -162,6 +163,8 @@ export interface ShellHandlers {
   scmShown(): void;
   /** The Tags pane came forward; it ensures project tags are loaded. */
   tagsShown(): void;
+  /** The Outline pane came forward; it refreshes symbols for the active module. */
+  outlineShown(): void;
 }
 
 const SEVERITY_MARK: Record<FindingSeverity, string> = {
@@ -275,6 +278,7 @@ export class Shell {
   private readonly statusNotice: HTMLElement;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly explorer: Explorer;
+  private readonly outline: OutlinePane;
   private readonly menubar: Menubar;
   /** Which application the session is hosted in ("excel", "word", "access"...), from setProjects. */
   private hostApp = "excel";
@@ -350,6 +354,14 @@ export class Shell {
       dragRow: (payload, start, became) => handlers.dragFromTree(payload, start, became),
       trace: (text) => handlers.trace(text),
     }, root.querySelector("#explorer-views") as HTMLElement | null);
+
+    this.outline = new OutlinePane(
+      root.querySelector("#outline-actions") as HTMLElement,
+      root.querySelector("#outline-list") as HTMLElement,
+      {
+        navigate: (module, line, project) => handlers.navigate(module, line, 1, true, project),
+      },
+    );
 
     this.menubar = new Menubar(root.querySelector("#menubar") as HTMLElement, {
       request: (path) => handlers.menuRequest(path),
@@ -474,6 +486,10 @@ export class Shell {
         root.querySelector("#properties-object") as HTMLElement,
         this.propertiesList,
       ]),
+      seat("outline", "Outline", [
+        root.querySelector("#outline-actions") as HTMLElement,
+        root.querySelector("#outline-list") as HTMLElement,
+      ], () => handlers.outlineShown()),
       seat("problems", "Problems", [this.problemsFilters, this.problemsBody], () => this.renderPanel()),
       seat("immediate", "Immediate", [this.immediateBody], () => {
         this.immediateInput.focus();
@@ -1980,6 +1996,27 @@ export class Shell {
   setCaret(module: string | null, project: string | null, line: number, procedure: ProcedureRange | null): void {
     this.statusProcedure.textContent = module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
     this.explorer.setCaret(module, project, line, procedure?.name ?? null);
+    this.outline.setCaretLine(module, project, line);
+  }
+
+  /** Exposes the Outline pane for refresh and inspection. */
+  outlinePane(): OutlinePane {
+    return this.outline;
+  }
+
+  /** True when the Outline pane is currently docked and the active tab of its group. */
+  isOutlineVisible(): boolean {
+    return this.docks.isVisible("outline");
+  }
+
+  /** Updates the Outline pane's module and symbol hierarchy. */
+  setOutline(moduleName: string | null, projectName: string | null, symbols: ExplorerProcedure[]): void {
+    this.outline.setOutline(moduleName, projectName, symbols);
+  }
+
+  /** Updates the Outline pane's cursor-follow position. */
+  setOutlineCaret(moduleName: string | null, projectName: string | null, line: number): void {
+    this.outline.setCaretLine(moduleName, projectName, line);
   }
 
   /** The procedure readout as it stands, for the xlide api's `ui` route. */

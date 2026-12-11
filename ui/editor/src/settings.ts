@@ -40,9 +40,12 @@ export interface EditorSettings {
   explorerView: "tree" | "folders";
   /**
    * How an unfolded module lists its members: "code" as written, "name" alphabetically, "kind"
-   * by kind then name. A property's Get, Let and Set sit together under every order (#92).
+   * by kind then name, or "visibility" (Public, Friend, Private). A property's Get, Let and Set
+   * sit together under every order (#92).
    */
-  explorerSort: "code" | "name" | "kind";
+  explorerSort: "code" | "name" | "kind" | "visibility";
+  /** Whether the Outline pane auto-expands the active member as the caret moves through code. */
+  outlineAutoExpand: boolean;
   /** A save first writes every module's attribute annotations into its attributes. */
   applyAttributesOnSave: boolean;
   /** One indent level, in spaces. Governs typing, smart Enter, and Format Module alike. */
@@ -157,6 +160,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   updateCheckOnStart: true,
   minimap: true,
   ignoredProjects: [],
+  outlineAutoExpand: true,
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -184,7 +188,11 @@ export function applySettings(next: IncomingSettings): void {
     insertOptionExplicit: next.insertOptionExplicit !== false,
     treeFollowsEditor: next.treeFollowsEditor !== false,
     explorerView: next.explorerView === "folders" ? "folders" : "tree",
-    explorerSort: next.explorerSort === "name" ? "name" : next.explorerSort === "kind" ? "kind" : "code",
+    explorerSort: next.explorerSort === "name" ? "name"
+      : next.explorerSort === "kind" ? "kind"
+        : next.explorerSort === "visibility" ? "visibility"
+          : "code",
+    outlineAutoExpand: next.outlineAutoExpand !== false,
     applyAttributesOnSave: next.applyAttributesOnSave !== false,
     formatIndentSize: Math.min(8, Math.max(1, Math.round(next.formatIndentSize ?? 4) || 4)),
     syncEngine: next.syncEngine === "builtIn" ? "builtIn" : "xlide",

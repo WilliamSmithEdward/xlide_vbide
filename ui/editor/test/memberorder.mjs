@@ -62,6 +62,17 @@ check("by kind puts Enums, Types, Subs, Functions, then Properties, each by name
   ["Enum Colour", "Type Point", "Sub Apply", "Sub run", "Function Area",
     "Property Get Total", "Property Let Total", "Property Set Total"]);
 
+const withVis = [
+  { name: "Helper", kind: "Sub", line: 2, visibility: "Private" },
+  { name: "SharedOp", kind: "Sub", line: 5, visibility: "Friend" },
+  { name: "PublicOp", kind: "Sub", line: 8, visibility: "Public" },
+  { name: "InternalType", kind: "Type", line: 12, visibility: "Private" },
+  { name: "PublicEnum", kind: "Enum", line: 16, visibility: "Public" },
+];
+check("by visibility puts Public, Friend, then Private, ordered by kind and name within each group",
+  names(orderMembers(withVis, "visibility")),
+  ["Enum PublicEnum", "Sub PublicOp", "Sub SharedOp", "Type InternalType", "Sub Helper"]);
+
 const before = JSON.stringify(module);
 orderMembers(module, "name");
 check("the input is not reordered", JSON.stringify(module), before);

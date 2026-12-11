@@ -1246,6 +1246,229 @@ span.prop-value.readonly {
 /* A procedure under its unfolded module, one level deeper. */
 .tree-item.tree-proc {
   padding-left: calc(44px + var(--tree-depth, 0) * 16px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tree-proc-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-proc-kind {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  font-size: 11px;
+  opacity: 0.58;
+  white-space: nowrap;
+}
+
+/* Shared Codicon + color-coded visibility padlock glyph used in Explorer and Outline. */
+.member-glyph {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.member-glyph .codicon {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 1;
+}
+
+.member-vis-lock {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+
+.member-vis-plate {
+  fill: var(--panel-bg, #252526);
+}
+
+.member-vis-public { color: #4ec968; }
+.member-vis-private { color: #f14c4c; }
+.member-vis-friend { color: #cca700; }
+
+:root[data-theme="light"] .member-vis-public { color: #1f883d; }
+:root[data-theme="light"] .member-vis-private { color: #cf222e; }
+:root[data-theme="light"] .member-vis-friend { color: #9a6700; }
+
+/* Symbol kind tones matching VS Code / xlide_vscode Codicon palette. */
+.member-tone-method { color: #b180d7; }
+.member-tone-property { color: #75beff; }
+.member-tone-enum { color: #ee9d28; }
+.member-tone-enum-member { color: #75beff; }
+.member-tone-struct { color: #ee9d28; }
+.member-tone-field { color: #75beff; }
+.member-tone-constant { color: #4fc1ff; }
+.member-tone-variable { color: #75beff; }
+.member-tone-event { color: #ee9d28; }
+.member-tone-declare { color: #b180d7; }
+.member-tone-param { color: #9cdcfe; }
+
+:root[data-theme="light"] .member-tone-method { color: #652d90; }
+:root[data-theme="light"] .member-tone-property { color: #007acc; }
+:root[data-theme="light"] .member-tone-enum { color: #d67e00; }
+:root[data-theme="light"] .member-tone-enum-member { color: #007acc; }
+:root[data-theme="light"] .member-tone-struct { color: #d67e00; }
+:root[data-theme="light"] .member-tone-field { color: #007acc; }
+:root[data-theme="light"] .member-tone-constant { color: #0070c1; }
+:root[data-theme="light"] .member-tone-variable { color: #007acc; }
+:root[data-theme="light"] .member-tone-event { color: #d67e00; }
+:root[data-theme="light"] .member-tone-declare { color: #652d90; }
+:root[data-theme="light"] .member-tone-param { color: #005a9e; }
+
+/* Outline pane toolbar and tree rows. */
+#outline-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border, #3c3c3c);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+#outline-actions .outline-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 112px;
+  height: 22px;
+  padding: 0 4px;
+  font-size: var(--ui-font-size, 12px);
+  color: inherit;
+  background: var(--vscode-dropdown-background, var(--input-bg, #3c3c3c));
+  border: 1px solid var(--vscode-dropdown-border, var(--border, #3c3c3c));
+  border-radius: 2px;
+}
+
+#outline-actions .outline-filter {
+  flex: 1 1 60px;
+  min-width: 48px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: var(--ui-font-size, 12px);
+  color: inherit;
+  background: var(--vscode-input-background, var(--input-bg, #3c3c3c));
+  border: 1px solid var(--vscode-input-border, var(--border, #3c3c3c));
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+#outline-actions .outline-icon-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+#outline-actions .outline-icon-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+
+#outline-actions .outline-module {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  opacity: 0.65;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 2px 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ui-font-size, 12px);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.outline-row:hover {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
+}
+
+.outline-row.current {
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.2));
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
+}
+
+.outline-row:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
+}
+
+.outline-twisty {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.outline-twisty-empty {
+  visibility: hidden;
+}
+
+.outline-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outline-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 4px;
+  font-size: 11px;
+  opacity: 0.62;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Explanation text wraps when narrow so the message stays readable. */
+.outline-empty {
+  padding: 12px 10px;
+  font-size: var(--ui-font-size, 12px);
+  opacity: 0.68;
+  white-space: normal;
 }
 
 /* The procedure the caret is in: weight and a bar at its edge, so the mark survives without
@@ -4729,7 +4952,8 @@ body.objbrowser-page #objbrowser-card {
 
 #panel-list,
 #sidebar-tree,
-#properties-list {
+#properties-list,
+#outline-list {
   flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
@@ -4749,6 +4973,8 @@ body.objbrowser-page #objbrowser-card {
 #sidebar-tree[hidden],
 #properties-list[hidden],
 #properties-object[hidden],
+#outline-actions[hidden],
+#outline-list[hidden],
 #problems-filters[hidden] {
   display: none;
 }

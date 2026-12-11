@@ -1,29 +1,43 @@
 /**
- * The order an unfolded module lists its members in the explorer (#92).
+ * The order an unfolded module or Outline pane lists its members (#92).
  *
- * Three orders: "code" as written, "name" alphabetically, "kind" by kind and then by name. Under
- * every one, a property's Get, Let and Set sit together, in that order, where the first of them
- * would have sat: they are one property to the developer looking for it, and VBA lets the legs
- * stand anywhere in the module.
+ * Four orders: "code" as written, "name" alphabetically, "kind" by kind and then by name, and
+ * "visibility" (Public, Friend, Private, then kind and name). Under every order, a property's
+ * Get, Let and Set sit together, in that order, where the first of them would have sat.
  */
 
-export type MemberSort = "code" | "name" | "kind";
+export type MemberSort = "code" | "name" | "kind" | "visibility";
 
 export interface Member {
   name: string;
   kind: string;
   line: number;
+  endLine?: number;
+  visibility?: string;
+  detail?: string;
+  children?: Member[];
 }
 
-/** Where each kind falls under "kind": declarations first, then the procedures. */
+/** Where each kind falls under "kind": declarations first, then procedures and properties. */
 const KIND_RANK: Record<string, number> = {
   Enum: 0,
   Type: 1,
-  Sub: 2,
-  Function: 3,
-  "Property Get": 4,
-  "Property Let": 4,
-  "Property Set": 4,
+  Const: 2,
+  Variable: 3,
+  Event: 4,
+  Declare: 5,
+  Sub: 6,
+  Function: 7,
+  "Property Get": 8,
+  "Property Let": 8,
+  "Property Set": 8,
+};
+
+/** Visibility order under "visibility": Public -> Friend -> Private -> other. */
+const VISIBILITY_RANK: Record<string, number> = {
+  Public: 0,
+  Friend: 1,
+  Private: 2,
 };
 
 /** A property's legs in the order they are read: Get, then Let, then Set. */
@@ -33,7 +47,6 @@ const isProperty = (member: Member): boolean => member.kind.startsWith("Property
 
 /** The members in the chosen order, a property's legs together. Never mutates its input. */
 export function orderMembers<T extends Member>(members: readonly T[], sort: MemberSort): T[] {
-  // One entry per property name, holding its legs; everything else is an entry of its own.
   const entries: { first: T; rows: T[] }[] = [];
   const properties = new Map<string, { first: T; rows: T[] }>();
   for (const member of members) {
@@ -61,11 +74,17 @@ export function orderMembers<T extends Member>(members: readonly T[], sort: Memb
   const byName = (a: T, b: T): number =>
     a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.line - b.line;
 
+  const byKind = (a: T, b: T): number =>
+    (KIND_RANK[a.kind] ?? 9) - (KIND_RANK[b.kind] ?? 9) || byName(a, b);
+
   if (sort === "name") {
     entries.sort((a, b) => byName(a.first, b.first));
   } else if (sort === "kind") {
+    entries.sort((a, b) => byKind(a.first, b.first));
+  } else if (sort === "visibility") {
     entries.sort((a, b) =>
-      (KIND_RANK[a.first.kind] ?? 9) - (KIND_RANK[b.first.kind] ?? 9) || byName(a.first, b.first));
+      (VISIBILITY_RANK[a.first.visibility ?? ""] ?? 3) - (VISIBILITY_RANK[b.first.visibility ?? ""] ?? 3)
+      || byKind(a.first, b.first));
   }
 
   return entries.flatMap((entry) => entry.rows);

@@ -115,7 +115,7 @@ export type HostMessage =
   | { type: "inlineVariableResult"; id: number; variable?: string | null; value?: string | null; replaced: number; module?: string | null; refused?: string | null }
   | { type: "moveToModuleResult"; id: number; moved?: string | null; from?: string | null; to?: string | null; modules: string[]; requalified: number; refused?: string | null }
   | { type: "introduceParameterResult"; id: number; parameter?: string | null; declaredType?: string | null; value?: string | null; procedure?: string | null; modules: string[]; callSites: number; refused?: string | null }
-  | { type: "outlineResult"; id: number; procedures: HostProcedure[]; failed?: boolean }
+  | { type: "outlineResult"; id: number; procedures: HostProcedure[]; symbols?: HostProcedure[]; failed?: boolean }
   | { type: "codeObjectsResult"; id: number; objects: HostCodeObject[]; failed?: boolean }
   | { type: "designerAutoSizeResult"; id: number; width: number | null; height: number | null }
   | { type: "syncResult"; id: number; json: string }
@@ -330,11 +330,20 @@ export interface FormMarkupApplied {
   refused?: string | null;
 }
 
-/** One procedure in a module's outline: the kind as the tree spells it, and its 1-based line. */
+/** One procedure or symbol in a module's outline: the kind as the tree spells it, and its 1-based line. */
 export interface HostProcedure {
   name: string;
   kind: string;
   line: number;
+  endLine?: number;
+  visibility?: "Public" | "Private" | "Friend";
+  detail?: string;
+  children?: HostProcedure[];
+}
+
+export interface HostOutlinePayload {
+  procedures: HostProcedure[];
+  symbols: HostProcedure[];
 }
 
 /** One entry of the code window's Object list: the name its handlers take, and its events (#101). */
@@ -628,12 +637,12 @@ export type ClientMessage =
   | { type: "insertComponent"; kind: number; project?: string }
   | { type: "removeComponent"; name: string; project?: string }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
-  | { type: "completion"; id: number; offset: number }
+  | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
   | { type: "surfaceFocused" }
   | { type: "codeObjects"; id: number; module: string; project?: string; text: string }
   | { type: "eventHandler"; module: string; project?: string; object: string; event: string }
-  | { type: "immediateCompletion" | "immediateHover" | "immediateSignatureHelp"; id: number; text: string; offset: number }
+  | { type: "immediateCompletion" | "immediateHover" | "immediateSignatureHelp"; id: number; text: string; offset: number; triggerCharacter?: string }
   | { type: "hover"; id: number; offset: number }
   | { type: "signatureHelp"; id: number; offset: number }
   | { type: "canonicalCase"; id: number; start: number; end: number; fullLength: number; single?: boolean; completeHeader?: boolean }
@@ -909,7 +918,7 @@ export class EditorBridge {
   private readonly pendingInlines = new RequestTable<HostInlineVariableAnswer>();
   private readonly pendingMoves = new RequestTable<HostMoveToModuleAnswer>();
   private readonly pendingParameters = new RequestTable<HostIntroduceParameterAnswer>();
-  private readonly pendingOutlines = new RequestTable<HostProcedure[] | null>();
+  private readonly pendingOutlines = new RequestTable<HostOutlinePayload | null>();
   private readonly pendingCodeObjects = new RequestTable<HostCodeObject[] | null>();
   private readonly pendingAutoSize = new RequestTable<{ width: number; height: number } | null>();
   private readonly pendingSyncs = new RequestTable<Record<string, unknown>>();
@@ -1428,9 +1437,11 @@ export class EditorBridge {
    * host is slow or gone, because a completion that fails is a list that does not open, not an
    * error anybody should see.
    */
-  requestCompletions(offset: number): Promise<HostCompletionItem[]> {
+  requestCompletions(offset: number, triggerCharacter?: string): Promise<HostCompletionItem[]> {
     return this.pendingCompletions.ask(() => [], 2000, (id) =>
-      this.transport.post({ type: "completion", id, offset }));
+      this.transport.post(triggerCharacter
+        ? { type: "completion", id, offset, triggerCharacter }
+        : { type: "completion", id, offset }));
   }
 
   /**
@@ -1444,9 +1455,11 @@ export class EditorBridge {
     this.transport.post({ type: "surfaceFocused" });
   }
 
-  requestImmediateCompletions(text: string, offset: number): Promise<HostCompletionItem[]> {
+  requestImmediateCompletions(text: string, offset: number, triggerCharacter?: string): Promise<HostCompletionItem[]> {
     return this.pendingCompletions.ask(() => [], 2000, (id) =>
-      this.transport.post({ type: "immediateCompletion", id, text, offset }));
+      this.transport.post(triggerCharacter
+        ? { type: "immediateCompletion", id, text, offset, triggerCharacter }
+        : { type: "immediateCompletion", id, text, offset }));
   }
 
   requestImmediateHover(text: string, offset: number): Promise<HostHoverPayload | null> {
@@ -1672,7 +1685,7 @@ export class EditorBridge {
     this.transport.post({ type: "eventHandler", module, ...(project ? { project } : {}), object, event });
   }
 
-  requestOutline(module: string, project?: string): Promise<HostProcedure[] | null> {
+  requestOutlineFull(module: string, project?: string): Promise<HostOutlinePayload | null> {
     // Held the same way the colouring is, and for the same measurement: a 7,200-procedure module
     // answers 343,317 characters, and the tree asked for it again on every activation.
     const model = this.documents.get(module, project ?? null);
@@ -1687,13 +1700,21 @@ export class EditorBridge {
 
     return this.pendingOutlines.ask(() => null, 8000, (id) =>
       this.transport.post({ type: "outline", id, module, ...(project ? { project } : {}) }))
-      .then((procedures) => {
-        if (key && procedures && this.analysisEpoch === epoch) {
-          remember(this.outlineByDoc, key, procedures);
+      .then((payload) => {
+        if (key && payload && this.analysisEpoch === epoch) {
+          remember(this.outlineByDoc, key, payload);
         }
 
-        return procedures;
+        return payload;
       });
+  }
+
+  requestOutline(module: string, project?: string): Promise<HostProcedure[] | null> {
+    return this.requestOutlineFull(module, project).then((payload) => payload ? payload.procedures : null);
+  }
+
+  requestOutlineSymbols(module: string, project?: string): Promise<HostProcedure[] | null> {
+    return this.requestOutlineFull(module, project).then((payload) => payload ? payload.symbols : null);
   }
 
   /**
@@ -2249,7 +2270,7 @@ export class EditorBridge {
   private readonly colouringByDoc = new Map<string, HostSemanticToken[]>();
 
   /** The last outline answered for one module at one version, for the same reason. */
-  private readonly outlineByDoc = new Map<string, HostProcedure[]>();
+  private readonly outlineByDoc = new Map<string, HostOutlinePayload>();
 
   /** True while a host edit is being written into the model, so listeners can tell it from typing. */
   get isApplyingHostEdit(): boolean {
@@ -2669,7 +2690,14 @@ export class EditorBridge {
       }
       case "outlineResult":
         // A failed answer is a shrug, not a statement of emptiness.
-        this.pendingOutlines.settle(message.id, message.failed ? null : message.procedures);
+        this.pendingOutlines.settle(
+          message.id,
+          message.failed
+            ? null
+            : {
+              procedures: message.procedures,
+              symbols: message.symbols ?? message.procedures,
+            });
         return;
       case "codeObjectsResult":
         this.pendingCodeObjects.settle(message.id, message.failed ? null : message.objects);
