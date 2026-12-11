@@ -5063,12 +5063,36 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var wanted = Core.Editor.Breakpoints.AfterWrite(record.Lines, windows, lines);
-        var held = Core.Editor.Breakpoints.LeftByEditor(record.Lines, windows);
         var ownerProject = projectId ?? ProjectIdFromDisplay(projectDisplay) ?? _shownProject;
         var shown = !_deferBreakpointRestoresDuringFlush
             && string.Equals(component, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
             && string.Equals(projectDisplay, DisplayFromProjectId(_shownProject), StringComparison.OrdinalIgnoreCase);
+
+        // Lines still waiting in the pending or deferred restore queues have NOT been armed in the
+        // VBE yet, so LeftByEditor must not treat them as held by the editor.
+        var unarmed = new HashSet<int>();
+        foreach (var entry in _pendingBreakpointRestores)
+        {
+            if (string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase))
+            {
+                unarmed.Add(entry.Line);
+            }
+        }
+        foreach (var entry in _deferredBreakpointRestores)
+        {
+            if (string.Equals(entry.Component, component, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(entry.ProjectId, ownerProject, StringComparison.OrdinalIgnoreCase))
+            {
+                unarmed.Add(entry.Line);
+            }
+        }
+
+        var wanted = Core.Editor.Breakpoints.AfterWrite(record.Lines, windows, lines);
+        var armedBefore = unarmed.Count == 0
+            ? (IEnumerable<int>)record.Lines
+            : record.Lines.Where(line => !unarmed.Contains(line));
+        var held = Core.Editor.Breakpoints.LeftByEditor(armedBefore, windows);
 
         // THE EDITOR FORGOT EVERY BREAKPOINT ON A LINE THE WRITE TOUCHED, replaced in place or
         // not: measured through ReplaceLine from the Immediate window on 2026-10-08, and the run
@@ -5089,8 +5113,8 @@ internal sealed partial class AddInSession : IDisposable
 
         // ToggleBreakpoint is posted asynchronously by the VBE, so restoring multiple breakpoints
         // synchronously in one loop overwrites the pane selection before the first toggle lands.
-        // Restore the first immediately and queue any remaining lines one per poll tick, restoring
-        // the saved selection only once the queue drains.
+        // Restore the first immediately when no toggle is already in flight on this tick, and queue
+        // any remaining lines one per poll tick, restoring the saved selection only once the queue drains.
         var missing = wanted.Where(line => !held.Contains(line)).OrderBy(line => line).ToList();
         if (!shown)
         {
@@ -5104,12 +5128,18 @@ internal sealed partial class AddInSession : IDisposable
         }
         else if (missing.Count > 0)
         {
-            if (!RestoreBreakpoint(component, missing[0]))
+            var startIndex = 0;
+            if (!_breakpointTogglePostedThisTick && _pendingBreakpointRestores.Count == 0)
             {
-                wanted.Remove(missing[0]);
+                if (!RestoreBreakpoint(component, missing[0]))
+                {
+                    wanted.Remove(missing[0]);
+                }
+
+                startIndex = 1;
             }
 
-            for (var index = 1; index < missing.Count; index++)
+            for (var index = startIndex; index < missing.Count; index++)
             {
                 _pendingBreakpointRestores.Enqueue((component, _shownProject, missing[index]));
             }
@@ -5325,13 +5355,22 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
+    private enum BreakpointToggleOutcome
+    {
+        Applied,
+        Queued,
+        Rejected,
+    }
+
     /// <summary>Toggles a breakpoint on a line of the module currently shown.</summary>
-    private void ToggleBreakpoint(int line)
+    private void ToggleBreakpoint(int line) => _ = ToggleBreakpointOutcome(line);
+
+    private BreakpointToggleOutcome ToggleBreakpointOutcome(int line)
     {
         var module = _editorSurface?.Module;
         if (module is null || line < 1)
         {
-            return;
+            return BreakpointToggleOutcome.Rejected;
         }
 
         // THE EDITS FIRST, so the record below is reconciled with what the editor holds: a line
@@ -5360,7 +5399,7 @@ internal sealed partial class AddInSession : IDisposable
             recorded!.Lines.Remove(line);
             _editorSurface?.ShowBreakpoints([.. recorded.Lines]);
             Log.Info($"breakpoint: {module}({line}) is no longer a statement; the stale record was dropped");
-            return;
+            return BreakpointToggleOutcome.Applied;
         }
 
         if (!clearing && !carries)
@@ -5370,7 +5409,7 @@ internal sealed partial class AddInSession : IDisposable
             // there draws nothing - nothing may ever appear that looks like a breakpoint the
             // developer did not get. The page mirrors Core.Editor.Breakpoints for that preview.
             Log.Info($"breakpoint: {module}({line}) is not an executable statement");
-            return;
+            return BreakpointToggleOutcome.Rejected;
         }
 
         if (clearing && _pendingBreakpointRestores.Any(entry =>
@@ -5392,7 +5431,7 @@ internal sealed partial class AddInSession : IDisposable
             recorded!.Lines.Remove(line);
             _editorSurface?.ShowBreakpoints([.. recorded.Lines]);
             Log.Info($"breakpoint: {module}({line}) cleared from pending restore queue");
-            return;
+            return BreakpointToggleOutcome.Applied;
         }
 
         if (_breakpointTogglePostedThisTick
@@ -5403,10 +5442,12 @@ internal sealed partial class AddInSession : IDisposable
             // for the next tick so SetSelection does not redirect the earlier posted toggle.
             _pendingUserBreakpointToggles.Enqueue((module, _shownProject, line));
             UpdatePolling();
-            return;
+            return BreakpointToggleOutcome.Queued;
         }
 
-        _ = ApplyUserToggleBreakpointNow(module, line);
+        return ApplyUserToggleBreakpointNow(module, line)
+            ? BreakpointToggleOutcome.Applied
+            : BreakpointToggleOutcome.Rejected;
     }
 
     private bool ApplyUserToggleBreakpointNow(string module, int line)
@@ -5425,6 +5466,19 @@ internal sealed partial class AddInSession : IDisposable
             if (pane is null)
             {
                 return false;
+            }
+
+            // While stopped in break mode, ActiveCodePane.GetSelection is how UpdateDebugState
+            // tracks the current statement line. Save the prior selection so PutBackMovedSelection
+            // restores it after the async toggle lands rather than shifting the yellow marker.
+            if (_inBreak && _selectionToPutBack is null)
+            {
+                Span<int> was = stackalloc int[4];
+                pane.InvokeInt32s("GetSelection", was);
+                if (was[0] >= 1)
+                {
+                    _selectionToPutBack = (module, was[0], was[1], was[2], was[3]);
+                }
             }
 
             pane.Invoke("SetSelection", line, 1, line, 1);
@@ -14244,6 +14298,43 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _writtenModules.Remove(key);
                 _breakpoints.Remove(key);
+            }
+
+            // Purge any queued/deferred breakpoint restores or toggles for the removed module so
+            // a later module added with the same name never inherits stale restores.
+            var removedProject = foundIn ?? projectId;
+            if (_pendingBreakpointRestores.Count > 0)
+            {
+                var keepPending = _pendingBreakpointRestores.Where(entry =>
+                    !(string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
+                        && (removedProject is null || string.Equals(entry.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)))).ToList();
+                _pendingBreakpointRestores.Clear();
+                foreach (var entry in keepPending)
+                {
+                    _pendingBreakpointRestores.Enqueue(entry);
+                }
+            }
+
+            _deferredBreakpointRestores.RemoveAll(entry =>
+                string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
+                && (removedProject is null || string.Equals(entry.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)));
+
+            if (_pendingUserBreakpointToggles.Count > 0)
+            {
+                var keepToggles = _pendingUserBreakpointToggles.Where(entry =>
+                    !(string.Equals(entry.Component, removed, StringComparison.OrdinalIgnoreCase)
+                        && (removedProject is null || string.Equals(entry.ProjectId, removedProject, StringComparison.OrdinalIgnoreCase)))).ToList();
+                _pendingUserBreakpointToggles.Clear();
+                foreach (var entry in keepToggles)
+                {
+                    _pendingUserBreakpointToggles.Enqueue(entry);
+                }
+            }
+
+            if (_selectionToPutBack is { } savedSel
+                && string.Equals(savedSel.Component, removed, StringComparison.OrdinalIgnoreCase))
+            {
+                _selectionToPutBack = null;
             }
 
             Sync.ModuleSyncService.InvalidateExportedHeaders(foundIn ?? projectId, removed);

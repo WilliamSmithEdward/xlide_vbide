@@ -256,7 +256,7 @@ function implementsOn(model: monaco.editor.ITextModel | null, line: number): str
 
   // The qualified `Project.IStore` form is legal and the engine takes either, so both are matched
   // and the bare name is what the menu says.
-  const named = /^\s*Implements\s+([\p{L}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{M}\p{N}_]*)?)/u
+  const named = /^\s*Implements\s+([\p{L}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{M}\p{N}_]*)?)/iu
     .exec(model.getLineContent(line));
   if (!named) {
     return null;
@@ -283,7 +283,7 @@ function fieldOn(model: monaco.editor.ITextModel | null, line: number): string |
   // NOT `Dim`, which at module level means Private - a thing Encapsulate Field refuses anyway -
   // and inside a procedure means a LOCAL, where the entry was appearing on every `Dim` a
   // developer had their caret in, and taking the place of the Inline entry that belongs there.
-  const declared = /^\s*(?:Public|Friend|Global)\s+(?:WithEvents\s+)?([\p{L}_][\p{L}\p{M}\p{N}_]*)/u
+  const declared = /^\s*(?:Public|Friend|Global)\s+(?:WithEvents\s+)?([\p{L}_][\p{L}\p{M}\p{N}_]*)/iu
     .exec(model.getLineContent(line));
   if (!declared) {
     return null;

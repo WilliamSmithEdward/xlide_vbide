@@ -5633,17 +5633,22 @@ internal sealed partial class AddInSession
                     _ => !alreadySet,
                 };
 
+                var toggleOutcome = BreakpointToggleOutcome.Applied;
                 if (shouldSet != alreadySet)
                 {
-                    ToggleBreakpoint(breakLine);
+                    toggleOutcome = ToggleBreakpointOutcome(breakLine);
                 }
 
                 // The record as it stands NOW, not the state that was asked for. ToggleBreakpoint
                 // declines a line the editor will not carry one on - a blank line, a declaration -
                 // and the decline reaches the surface as a notice, so answering `wanted` here
-                // reported a breakpoint on lines that have never held one.
-                var nowSet = _editorSurface?.Module is { } afterModule
-                    && BreakpointsFor(afterModule).Contains(breakLine);
+                // reported a breakpoint on lines that have never held one. When queued for the
+                // next poll tick (because another toggle was already posted on this tick), the
+                // toggle was accepted and will apply on the next tick.
+                var nowSet = toggleOutcome == BreakpointToggleOutcome.Queued
+                    ? shouldSet
+                    : (_editorSurface?.Module is { } afterModule
+                        && BreakpointsFor(afterModule).Contains(breakLine));
 
                 return System.Text.Json.JsonSerializer.Serialize(
                     new DebugCommandReply(

@@ -1232,9 +1232,12 @@ export class Shell {
             && latest.value !== input.value
           ) {
             input.value = latest.value;
+            input.dataset.committedValue = latest.value;
+            this.lastCommittedProperty = null;
           }
           continue;
         }
+        input.dataset.committedValue = latest.value;
         if (input.value !== latest.value) {
           input.value = latest.value;
         }
@@ -1389,7 +1392,7 @@ export class Shell {
               this.commitProperty(property, input);
             } else if (event.key === "Escape") {
               event.preventDefault();
-              input.value = property.value;
+              input.value = input.dataset.committedValue ?? property.value;
               input.blur();
             }
           });
@@ -1413,7 +1416,7 @@ export class Shell {
             this.commitProperty(property, input);
           } else if (event.key === "Escape") {
             event.preventDefault();
-            input.value = property.value;
+            input.value = input.dataset.committedValue ?? property.value;
             input.blur();
           }
         });
@@ -1741,7 +1744,8 @@ export class Shell {
   }
 
   private commitProperty(property: ShellProperty, input: HTMLInputElement): void {
-    if (input.value === property.value) {
+    const committed = input.dataset.committedValue ?? property.value;
+    if (input.value === committed) {
       return;
     }
 
@@ -1749,6 +1753,7 @@ export class Shell {
     // propertiesKey so when the host refuses or normalizes the edit back to its previous value,
     // the next setProperties echo still repaints the real value instead of skipping DOM updates.
     property.value = input.value;
+    input.dataset.committedValue = input.value;
     this.lastCommittedProperty = {
       component: this.propertiesComponent,
       name: property.name,
