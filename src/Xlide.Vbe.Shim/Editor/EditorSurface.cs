@@ -278,7 +278,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// Raised when the developer has confirmed removing a component: (name, workbook). The page
     /// asks the question; by the time this is raised the answer was Remove.
     /// </summary>
-    public Action<string, string?>? ComponentRemoveRequested { get; set; }
+    public Action<string, string?, bool>? ComponentRemoveRequested { get; set; }
 
     /// <summary>A host-performed fix or menu action the page chose: the command and its string arguments.</summary>
     public Action<string, string?[]>? HostActionRequested { get; set; }
@@ -3048,8 +3048,10 @@ internal sealed partial class EditorSurface : IDisposable
                         var owningProject = document.RootElement.TryGetProperty("project", out var removeFrom)
                             ? removeFrom.GetString()
                             : null;
+                        var exportFirst = document.RootElement.TryGetProperty("exportFirst", out var exportFlag)
+                            && exportFlag.ValueKind == JsonValueKind.True;
 
-                        ComponentRemoveRequested?.Invoke(removing, owningProject);
+                        ComponentRemoveRequested?.Invoke(removing, owningProject, exportFirst);
                     }
 
                     break;

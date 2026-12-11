@@ -2073,9 +2073,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
      */
     answerRemoveConfirm: (args) => {
       const answer = String(args.answer ?? "cancel").toLowerCase();
-      const wanted = { remove: "Remove", cancel: "Cancel" }[answer];
+      const wanted = {
+        remove: "Remove",
+        export: "Export and Remove",
+        exportandremove: "Export and Remove",
+        cancel: "Cancel",
+      }[answer];
       if (!wanted) {
-        return { did: false, detail: `answer must be remove or cancel; got ${answer}` };
+        return { did: false, detail: `answer must be remove, export, or cancel; got ${answer}` };
       }
 
       const button = [...document.querySelectorAll("#remove-confirm-buttons button")]

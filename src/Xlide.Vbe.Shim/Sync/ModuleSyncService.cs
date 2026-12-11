@@ -631,6 +631,55 @@ internal static class ModuleSyncService
     /// Exports a component to a temporary file in the system ANSI code page and merges its
     /// module-level and member-level Attribute lines with the UTF-16 <paramref name="body"/>.
     /// </summary>
+    /// <summary>
+    /// Exports a single component directly to a user-chosen file path. UserForms use the VBE's
+    /// native Export so the binary .frx designer sidecar is written beside the .frm; standard and
+    /// class modules merge all module/member attributes with the lossless UTF-16 code body.
+    /// </summary>
+    internal static void ExportComponentToFile(DispatchObject component, string name, int componentType, string destinationPath)
+    {
+        var dir = Path.GetDirectoryName(destinationPath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        if (componentType == 3)
+        {
+            component.Invoke("Export", destinationPath);
+            return;
+        }
+
+        var body = string.Empty;
+        using (var codeModule = component.GetObject("CodeModule"))
+        {
+            if (codeModule is not null)
+            {
+                var count = codeModule.GetInt32("CountOfLines");
+                if (count > 0)
+                {
+                    body = codeModule.GetStringIndexed("Lines", 1, count) ?? string.Empty;
+                }
+            }
+        }
+
+        var kind = componentType == 2 ? "class" : "standard";
+        var source = ExportedFullSource(component, name, kind, body, out _);
+        var partial = Path.Combine(
+            string.IsNullOrEmpty(dir) ? "." : dir,
+            $".{Path.GetFileName(destinationPath)}.xlide-partial");
+        try
+        {
+            File.WriteAllText(partial, source, FileEncoding);
+            File.Move(partial, destinationPath, overwrite: true);
+        }
+        catch
+        {
+            TryDelete(partial);
+            throw;
+        }
+    }
+
     private static string ExportedFullSource(
         DispatchObject component,
         string name,

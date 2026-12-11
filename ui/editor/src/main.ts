@@ -1456,7 +1456,7 @@ function boot(): void {
     },
     closeModule: (name, project, action) => bridge.closeModule(name, project, action),
     insertComponent: (kind, project) => bridge.insertComponent(kind, project),
-    removeComponent: (name, project) => bridge.removeComponent(name, project),
+    removeComponent: (name, project, exportFirst) => bridge.removeComponent(name, project, exportFirst),
     requestOutline: (module, project) => bridge.requestOutline(module, project),
     trace: (text) => bridge.trace(text),
     testsShown: () => {

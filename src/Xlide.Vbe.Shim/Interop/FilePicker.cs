@@ -16,7 +16,9 @@ namespace Xlide.Vbe.Shim.Interop;
 /// </summary>
 internal static unsafe partial class FilePicker
 {
+    private const uint OverwritePrompt = 0x00000002; // OFN_OVERWRITEPROMPT
     private const uint MustExist = 0x00001000 | 0x00000800; // FILEMUSTEXIST | PATHMUSTEXIST
+    private const uint PathMustExist = 0x00000800; // OFN_PATHMUSTEXIST
     private const uint HideReadOnly = 0x00000004;
     private const uint NoChangeDir = 0x00000008; // OFN_NOCHANGEDIR: never mutate host CurDir
     private const uint ExplorerStyle = 0x00080000;
@@ -81,6 +83,67 @@ internal static unsafe partial class FilePicker
         }
     }
 
+    /// <summary>
+    /// Asks the developer where to save a file. Answers null when they cancel the dialog.
+    /// </summary>
+    public static string? Save(
+        nint owner,
+        string title,
+        IReadOnlyList<(string What, string Pattern)> filter,
+        string defaultFileName,
+        string defaultExtension,
+        string? startAt)
+    {
+        var patterns = string.Concat(filter.Select(one => $"{one.What} ({one.Pattern})\0{one.Pattern}\0")) + "\0";
+        var chosen = new char[1024];
+        if (defaultFileName.Length > 0)
+        {
+            var copyLen = Math.Min(defaultFileName.Length, chosen.Length - 1);
+            defaultFileName.AsSpan(0, copyLen).CopyTo(chosen);
+        }
+
+        var directory = startAt is { Length: > 0 }
+            ? (Directory.Exists(startAt) ? startAt : Path.GetDirectoryName(startAt))
+            : null;
+
+        try
+        {
+            fixed (char* patternsAt = patterns)
+            fixed (char* chosenAt = chosen)
+            fixed (char* titleAt = title)
+            fixed (char* directoryAt = directory)
+            fixed (char* extAt = defaultExtension)
+            {
+                var request = new OpenFileName
+                {
+                    Size = sizeof(OpenFileName),
+                    Owner = owner,
+                    Filter = (nint)patternsAt,
+                    FilterIndex = 1,
+                    File = (nint)chosenAt,
+                    MaxFile = (uint)chosen.Length,
+                    InitialDirectory = directory is null ? 0 : (nint)directoryAt,
+                    Title = (nint)titleAt,
+                    DefaultExtension = defaultExtension.Length == 0 ? 0 : (nint)extAt,
+                    Flags = OverwritePrompt | PathMustExist | HideReadOnly | NoChangeDir | ExplorerStyle,
+                };
+
+                if (!GetSaveFileNameW(ref request))
+                {
+                    return null;
+                }
+            }
+
+            var path = new string(chosen).TrimEnd('\0');
+            return path.Length == 0 ? null : path;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("file: the save dialog could not be shown", ex);
+            return null;
+        }
+    }
+
     /// <summary>OPENFILENAMEW. Every pointer is passed as one and pinned by the caller, which is
     /// what keeps this a blittable structure the source generator will marshal.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -114,4 +177,8 @@ internal static unsafe partial class FilePicker
     [LibraryImport("comdlg32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetOpenFileNameW(ref OpenFileName request);
+
+    [LibraryImport("comdlg32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetSaveFileNameW(ref OpenFileName request);
 }
