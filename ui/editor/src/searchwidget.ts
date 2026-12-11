@@ -734,11 +734,15 @@ export class SearchWidget {
 
   /** F3 with the widget closed reopens the last search rather than doing nothing. */
   private ensureOpenForCycle(): boolean {
+    if (this.covered) {
+      return false;
+    }
+
     if (this.root.hidden) {
       this.open({ scope: "module" });
     }
 
-    return this.findInput.value.length > 0;
+    return !this.root.hidden && this.findInput.value.length > 0;
   }
 
   /**
@@ -793,6 +797,10 @@ export class SearchWidget {
 
   /** Types a query and runs the search, the way the find box does when a developer types in it. */
   find(query: string, options?: { scope?: string; matchCase?: boolean; wholeWord?: boolean; regex?: boolean }): void {
+    if (this.covered) {
+      return;
+    }
+
     if (!this.isOpen) {
       this.open(options?.scope ? { scope: options.scope } : undefined);
     }
@@ -1157,6 +1165,16 @@ export class SearchWidget {
     const scrollTop = this.results.scrollTop;
     this.results.hidden = false;
 
+    if (this.invalidPattern) {
+      this.results.replaceChildren(this.note(SearchWidget.INVALID_PATTERN));
+      return;
+    }
+
+    if (this.runawayPattern) {
+      this.results.replaceChildren(this.note(SearchWidget.RUNAWAY_PATTERN));
+      return;
+    }
+
     if (this.matches.length === 0) {
       this.results.replaceChildren(this.note("No matches."));
       return;
@@ -1283,6 +1301,11 @@ export class SearchWidget {
     }
 
     this.flushPendingRefind();
+    if (this.verdictPending) {
+      this.afterVerdict = () => this.step(direction);
+      return;
+    }
+
     if (this.matches.length === 0) {
       return;
     }
@@ -1322,7 +1345,9 @@ export class SearchWidget {
     const replacement = this.replacementFor(this.matches[this.current]);
     const end = positionAfterReplacement(start.lineNumber, start.column, replacement);
     const afterEnd = new monaco.Position(end.lineNumber, end.column);
+    this.editor.pushUndoStop();
     this.editor.executeEdits("xlide-search", [{ range, text: replacement }]);
+    this.editor.pushUndoStop();
     window.clearTimeout(this.refindTimer);
     this.refindTimer = undefined;
     this.vouchForPattern();
@@ -1353,8 +1378,10 @@ export class SearchWidget {
     // One executeEdits, so the whole replace is one undo step and flows the same
     // didChange path as typing; the host and engine learn of it the ordinary way.
     const count = this.matches.length;
+    this.editor.pushUndoStop();
     this.editor.executeEdits("xlide-search",
       this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })));
+    this.editor.pushUndoStop();
     window.clearTimeout(this.refindTimer);
     this.refindTimer = undefined;
     this.vouchForPattern();

@@ -3811,8 +3811,8 @@ internal sealed partial class AddInSession
 
             case "problemFree":
             {
-                var held = _findings;
-                return (held.Count == 0, held.Count == 0 ? "none" : $"{held.Count} finding(s)");
+                var total = _findings.Count + AttributeFindings().Count();
+                return (total == 0, total == 0 ? "none" : $"{total} finding(s)");
             }
 
             case "responsive":
@@ -4695,6 +4695,7 @@ internal sealed partial class AddInSession
 
                     case "snapshot":
                         CloseChangeRounds(changesLabel);
+                        _editorSurface?.ShowChangesStamp(++_changeStamp);
                         return ChangesReply(
                             changesLabel is { Length: > 0 } named
                                 ? $"the round is closed: {named}"
@@ -4705,6 +4706,7 @@ internal sealed partial class AddInSession
                     {
                         var accepting = ChangeLogFor(ChangeLogProject(changesProject));
                         accepting?.Accept(DateTimeOffset.UtcNow);
+                        _editorSurface?.ShowChangesStamp(++_changeStamp);
                         return ChangesReply("accepted", changesProject, changesMost);
                     }
 
@@ -4996,7 +4998,8 @@ internal sealed partial class AddInSession
                         {
                             OpenDesignerTab(paneModule, DisplayFromProjectId(paneOwner));
                             var openedTab = _designerTabs.Any(tab =>
-                                string.Equals(tab.Module, paneModule, StringComparison.OrdinalIgnoreCase));
+                                string.Equals(tab.Module, paneModule, StringComparison.OrdinalIgnoreCase)
+                                && (paneOwner is null || string.Equals(tab.ProjectId, paneOwner, StringComparison.OrdinalIgnoreCase)));
                             return openedTab ? HostOk() : HostError($"{paneModule} has no designer tab to open");
                         }
 
@@ -5611,6 +5614,17 @@ internal sealed partial class AddInSession
                 // not there and did nothing.
                 var alreadySet = _editorSurface?.Module is { } shownModule
                     && BreakpointsFor(shownModule).Contains(breakLine);
+                if (_editorSurface?.Module is { } queuedModule && _pendingUserBreakpointToggles.Count > 0)
+                {
+                    var queuedCount = _pendingUserBreakpointToggles.Count(entry =>
+                        string.Equals(entry.Component, queuedModule, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(entry.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase)
+                        && entry.Line == breakLine);
+                    if ((queuedCount & 1) == 1)
+                    {
+                        alreadySet = !alreadySet;
+                    }
+                }
                 // A STATE THIS DOES NOT KNOW IS REFUSED, not quietly taken as a toggle.
                 //
                 // Absent means toggle, which is the documented default and what the glyph margin

@@ -641,6 +641,50 @@ internal sealed partial class AddInSession
         PruneByDisplayPrefix(_savedBaselines, liveDisplays);
         PruneByDisplayPrefix(_writtenModules, liveDisplays);
         PruneByDisplayPrefix(_breakpoints, liveDisplays);
+        PruneByDisplayPrefix(_saidAboutWrite, liveDisplays);
+        PruneByDisplayPrefix(_saidAboutConversion, liveDisplays);
+
+        foreach (var name in _autoSaveRead.Keys.Where(name => !liveDisplays.Contains(name)).ToList())
+        {
+            _autoSaveRead.Remove(name);
+        }
+
+        if (_pendingBreakpointRestores.Count > 0)
+        {
+            var keepPending = _pendingBreakpointRestores.Where(entry =>
+                entry.ProjectId is null || liveProjectIds.Contains(entry.ProjectId)).ToList();
+            if (keepPending.Count != _pendingBreakpointRestores.Count)
+            {
+                _pendingBreakpointRestores.Clear();
+                foreach (var entry in keepPending)
+                {
+                    _pendingBreakpointRestores.Enqueue(entry);
+                }
+            }
+        }
+
+        _deferredBreakpointRestores.RemoveAll(entry =>
+            entry.ProjectId is not null && !liveProjectIds.Contains(entry.ProjectId));
+
+        if (_pendingUserBreakpointToggles.Count > 0)
+        {
+            var keepToggles = _pendingUserBreakpointToggles.Where(entry =>
+                entry.ProjectId is null || liveProjectIds.Contains(entry.ProjectId)).ToList();
+            if (keepToggles.Count != _pendingUserBreakpointToggles.Count)
+            {
+                _pendingUserBreakpointToggles.Clear();
+                foreach (var entry in keepToggles)
+                {
+                    _pendingUserBreakpointToggles.Enqueue(entry);
+                }
+            }
+        }
+
+        if (_returnAfterDeferredRestore is { ProjectId: { } returnProject }
+            && !liveProjectIds.Contains(returnProject))
+        {
+            _returnAfterDeferredRestore = null;
+        }
 
         return dropped;
     }
