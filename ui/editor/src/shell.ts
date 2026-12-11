@@ -150,7 +150,7 @@ export interface ShellHandlers {
   /** The developer asked for a new component: 1 module, 2 class module, 3 form. */
   insertComponent(kind: number, project?: string): void;
   /** The developer confirmed removing a component; the project when the tree could say which. */
-  removeComponent(name: string, project?: string): void;
+  removeComponent(name: string, project?: string, exportFirst?: boolean): void;
   /** A module's procedures, for its unfolded node in the tree; null when no answer came. */
   requestOutline(module: string, project?: string): Promise<ExplorerProcedure[] | null>;
   /** A line for the host's log, from the corners only the log's data cadence explains. */
@@ -2535,7 +2535,7 @@ export class Shell {
       return;
     }
 
-    let removing = false;
+    let action: "cancel" | "remove" | "exportAndRemove" = "cancel";
 
     const { card, dismiss } = openModal({
       backdropId: "remove-confirm-backdrop",
@@ -2543,8 +2543,10 @@ export class Shell {
       label: "Remove component",
       role: "alertdialog",
       closed: () => {
-        if (removing) {
-          this.handlers.removeComponent(name, project);
+        if (action === "remove") {
+          this.handlers.removeComponent(name, project, false);
+        } else if (action === "exportAndRemove") {
+          this.handlers.removeComponent(name, project, true);
         }
 
         // The question took focus; the editor is where it belongs afterwards.
@@ -2568,23 +2570,24 @@ export class Shell {
     buttons.id = "remove-confirm-buttons";
     buttons.className = "modal-buttons";
 
-    const resolve = (remove: boolean): void => {
-      removing = remove;
+    const resolve = (choice: "cancel" | "remove" | "exportAndRemove"): void => {
+      action = choice;
       dismiss();
     };
 
-    const button = (label: string, remove: boolean, danger = false): HTMLButtonElement => {
+    const button = (label: string, choice: "cancel" | "remove" | "exportAndRemove", danger = false): HTMLButtonElement => {
       const control = document.createElement("button");
       control.type = "button";
       control.className = danger ? "modal-button danger" : "modal-button";
       control.textContent = label;
-      control.addEventListener("click", () => resolve(remove));
+      control.addEventListener("click", () => resolve(choice));
       buttons.appendChild(control);
       return control;
     };
 
-    button("Remove", true, true);
-    const cancel = button("Cancel", false);
+    button("Remove", "remove", true);
+    button("Export and Remove", "exportAndRemove", false);
+    const cancel = button("Cancel", "cancel", false);
 
     card.append(title, detail, buttons);
     cancel.focus();

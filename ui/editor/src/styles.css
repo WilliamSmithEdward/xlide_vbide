@@ -3190,7 +3190,7 @@ body.live-resize .minimap {
    without: `#close-confirm-card` had no rule at all, and its buttons sat in the corner (the
    owner, 2026-08-16, "padding for this modal is not right"). */
 #remove-confirm-card {
-  width: 420px;
+  width: 460px;
   padding: 16px;
 }
 

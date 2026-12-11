@@ -143,7 +143,7 @@ const DRIVE = `(async () => {
   // AND OFFERS ONLY WHAT A CLICK CANNOT DO. Open and Close were both on here and both had a
   // shorter gesture: the row opens on a single click, the tab closes on its own box or Ctrl+W.
   check('it offers nothing a click already does',
-    moduleMenu.detail === 'Rename... | Remove...', moduleMenu.detail);
+    moduleMenu.detail === 'Rename... | Copy Module Name | Remove...', moduleMenu.detail);
   act('closeDialogs');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 
@@ -167,6 +167,11 @@ const DRIVE = `(async () => {
   check('the question names the module', boxText().includes('Module1'), boxText());
   check('Cancel is what has focus', document.activeElement?.textContent === 'Cancel',
     document.activeElement?.textContent ?? 'nothing');
+  const removeButtons = [...document.querySelectorAll('#remove-confirm-buttons button')]
+    .map((one) => (one.textContent ?? '').trim());
+  check('the remove modal offers Export and Remove alongside Remove and Cancel',
+    removeButtons.join(' | ') === 'Remove | Export and Remove | Cancel',
+    removeButtons.join(' | '));
   check('the module is still there while the question is up', rows().includes('Module1'));
 
   const cancelled = act('answerRemoveConfirm', { answer: 'cancel' });

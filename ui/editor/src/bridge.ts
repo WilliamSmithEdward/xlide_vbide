@@ -635,7 +635,7 @@ export type ClientMessage =
   | { type: "designerSetProperty"; module: string; project?: string; control: string; property: string; value: string }
   | { type: "designerSelection"; module: string; project?: string; control?: string }
   | { type: "insertComponent"; kind: number; project?: string }
-  | { type: "removeComponent"; name: string; project?: string }
+  | { type: "removeComponent"; name: string; project?: string; exportFirst?: boolean }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
@@ -1423,8 +1423,13 @@ export class EditorBridge {
    * mean it. The page does not close the tab first: the host prunes it from the pane list it
    * republishes, so the tab goes because the component went, in that order and once.
    */
-  removeComponent(name: string, project?: string): void {
-    this.transport.post({ type: "removeComponent", name, ...(project ? { project } : {}) });
+  removeComponent(name: string, project?: string, exportFirst = false): void {
+    this.transport.post({
+      type: "removeComponent",
+      name,
+      ...(project ? { project } : {}),
+      ...(exportFirst ? { exportFirst: true } : {}),
+    });
   }
 
   /**

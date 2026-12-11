@@ -1737,8 +1737,16 @@ internal sealed partial class AddInSession : IDisposable
         };
         _editorSurface.ComponentInsertRequested = InsertComponent;
         _editorSurface.HostActionRequested = OnHostActionRequested;
-        _editorSurface.ComponentRemoveRequested = (component, project) =>
+        _editorSurface.ComponentRemoveRequested = (component, project, exportFirst) =>
         {
+            if (exportFirst)
+            {
+                // Defer modal FilePicker.Save off WebView2's WebMessageReceived callback to avoid
+                // nested modal message-loop re-entrancy.
+                _editorSurface?.RunOnHostThread(() => ExportAndRemoveComponent(component, project));
+                return;
+            }
+
             if (RemoveComponent(component, project) is { } refused)
             {
                 _editorSurface?.Notify(refused);
@@ -14275,6 +14283,100 @@ internal sealed partial class AddInSession : IDisposable
     /// write and show routes were given this release, and for the same reason: a refusal that only
     /// reaches the log is a refusal the caller reports as success.
     /// </summary>
+    /// <summary>
+    /// Exports a component to a user-chosen file and removes it only if the export succeeds.
+    /// Cancelling the Save dialog or hitting an export error leaves the component untouched.
+    /// </summary>
+    private void ExportAndRemoveComponent(string component, string? projectName)
+    {
+        if (string.IsNullOrWhiteSpace(component))
+        {
+            return;
+        }
+
+        // Flush any pending editor edits so the exported file contains the latest code.
+        _editorSurface?.FlushEdits();
+
+        string actualName;
+        int kind;
+        string? startAt = null;
+        string? chosen;
+
+        try
+        {
+            var projectId = ProjectIdFromDisplay(projectName);
+            using var doomed = FindComponent(component, projectId, out var foundIn);
+            if (doomed is null)
+            {
+                _editorSurface?.Notify($"There is no module named {component}"
+                    + (projectName is null ? "." : $" in {projectName}."));
+                return;
+            }
+
+            actualName = doomed.GetString("Name") ?? component;
+            kind = doomed.GetInt32("Type");
+            if (kind == DocumentComponent)
+            {
+                _editorSurface?.Notify($"{actualName} belongs to the workbook and cannot be removed.");
+                return;
+            }
+
+            var ownerProjectId = foundIn ?? projectId ?? _shownProject ?? string.Empty;
+            var remembered = LoadSyncSettings().For(ownerProjectId).Folder;
+            if (remembered is { Length: > 0 } && Directory.Exists(remembered))
+            {
+                startAt = remembered;
+            }
+            else if (foundIn is { Length: > 0 } && Path.IsPathRooted(foundIn))
+            {
+                var bookDir = Path.GetDirectoryName(foundIn);
+                if (!string.IsNullOrEmpty(bookDir) && Directory.Exists(bookDir))
+                {
+                    startAt = bookDir;
+                }
+            }
+
+            var (ext, label) = kind switch
+            {
+                2 => ("cls", "VBA Class Module"),
+                3 => ("frm", "VBA UserForm"),
+                _ => ("bas", "VBA Standard Module"),
+            };
+
+            chosen = FilePicker.Save(
+                CodePaneTracker.MainWindow(),
+                $"Export {actualName} before removing",
+                [(label, $"*.{ext}"), ("All Files", "*.*")],
+                $"{actualName}.{ext}",
+                ext,
+                startAt);
+
+            if (chosen is null)
+            {
+                Log.Info($"project: export-before-remove cancelled for {actualName}");
+                _editorSurface?.Notify($"Export cancelled; {actualName} was not removed.");
+                return;
+            }
+
+            Sync.ModuleSyncService.ExportComponentToFile(doomed, actualName, kind, chosen);
+            Log.Info($"project: exported {actualName} to {chosen} before removing");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"project: could not export {component} before removing", ex);
+            _editorSurface?.Notify($"Could not export {component} ({ex.Message.Trim()}); it was not removed.");
+            return;
+        }
+
+        if (RemoveComponent(actualName, projectName) is { } refused)
+        {
+            _editorSurface?.Notify($"Exported {actualName} to {Path.GetFileName(chosen)}, but could not remove it: {refused}");
+            return;
+        }
+
+        _editorSurface?.Notify($"Exported {actualName} to {Path.GetFileName(chosen)} and removed it.");
+    }
+
     private string? RemoveComponent(string component, string? projectName)
     {
         if (string.IsNullOrWhiteSpace(component))
