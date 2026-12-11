@@ -75,7 +75,24 @@ public static class ScmRows
             }
         }
 
+        var originByCurrent = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (from, to) in renames)
+        {
+            if (Same(from, to))
+            {
+                continue;
+            }
+
+            var origin = originByCurrent.Remove(from, out var earlier) ? earlier : from;
+            if (Same(origin, to))
+            {
+                continue;
+            }
+
+            originByCurrent[to] = origin;
+        }
+
+        foreach (var (to, from) in originByCurrent)
         {
             var gone = rows.FindIndex(row => row.Status == "deleted" && Same(row.Module, from));
             var came = rows.FindIndex(row => row.Status == "added" && Same(row.Module, to));

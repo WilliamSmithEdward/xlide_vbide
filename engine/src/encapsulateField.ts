@@ -143,13 +143,14 @@ export function encapsulateFieldFor(
         ? (group.modifier as string).replace(/^./, (one) => one.toUpperCase())
         : 'Public';
 
+    const setterParam = field.name.toLowerCase() === 'rhs' ? 'Value' : 'RHS';
     const property = [
         `${visibility} Property Get ${field.name}() As ${type}`,
         `${indent}    ${assigns}${field.name} = ${backing}`,
         'End Property',
         '',
-        `${visibility} Property ${writes} ${field.name}(${passing} RHS As ${type})`,
-        `${indent}    ${assigns}${backing} = RHS`,
+        `${visibility} Property ${writes} ${field.name}(${passing} ${setterParam} As ${type})`,
+        `${indent}    ${assigns}${backing} = ${setterParam}`,
         'End Property',
     ].join(eol);
 
@@ -177,6 +178,7 @@ function typeOfSuffix(suffix: string | undefined): string {
     switch (suffix) {
         case '%': return 'Integer';
         case '&': return 'Long';
+        case '^': return 'LongLong';
         case '@': return 'Currency';
         case '!': return 'Single';
         case '#': return 'Double';

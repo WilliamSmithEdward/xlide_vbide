@@ -194,6 +194,27 @@ internal sealed partial class AddInSession
     /// </summary>
     private void OnScmRequested(int requestId, IReadOnlyDictionary<string, string> arguments, string body)
     {
+        if (arguments.TryGetValue("action", out var requestedAction)
+            && string.Equals(requestedAction, "browse", StringComparison.OrdinalIgnoreCase))
+        {
+            var surface = _editorSurface;
+            if (surface is null)
+            {
+                return;
+            }
+
+            // Defer modal FolderPicker.Choose off WebView2's WebMessageReceived callback to avoid
+            // nested modal message-loop re-entrancy.
+            var capturedArgs = new Dictionary<string, string>(arguments, StringComparer.OrdinalIgnoreCase);
+            surface.RunOnHostThread(() => DispatchScmRequest(requestId, capturedArgs, body));
+            return;
+        }
+
+        DispatchScmRequest(requestId, arguments, body);
+    }
+
+    private void DispatchScmRequest(int requestId, IReadOnlyDictionary<string, string> arguments, string body)
+    {
         ScmGather? gathered = null;
         string? refusal;
         try

@@ -222,11 +222,19 @@ internal sealed class WebView2Surface : IDisposable
     {
         public sealed record Entry(long Seq, string At, string Surface, string Direction, string Text);
 
+#if DEBUG
         private const int Keep = 200;
         private const int LongestText = 2048;
-        private static readonly object TapGate = new();
-        private static readonly Queue<Entry> Entries = new(Keep + 1);
         private static long _nextSeq;
+#endif
+        private static readonly object TapGate = new();
+        private static readonly Queue<Entry> Entries = new(
+#if DEBUG
+            Keep + 1
+#else
+            0
+#endif
+        );
         private static long _toPage;
         private static long _toHost;
 
@@ -245,6 +253,7 @@ internal sealed class WebView2Surface : IDisposable
                 System.Threading.Interlocked.Increment(ref _toHost);
             }
 
+#if DEBUG
             var entry = new Entry(
                 System.Threading.Interlocked.Increment(ref _nextSeq),
                 DateTime.Now.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
@@ -260,6 +269,7 @@ internal sealed class WebView2Surface : IDisposable
                     Entries.Dequeue();
                 }
             }
+#endif
         }
 
         public static Entry[] Snapshot(int last)

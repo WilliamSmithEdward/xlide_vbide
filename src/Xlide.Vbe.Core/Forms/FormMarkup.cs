@@ -438,12 +438,18 @@ public static class FormMarkup
         }
 
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { spec.Name };
+        var takenScoped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var index = 0; index < spec.Controls.Count; index++)
         {
             var control = spec.Controls[index];
             var controlLine = controlLines is not null && index < controlLines.Count ? controlLines[index] : 1;
 
-            if (!taken.Add(control.Name))
+            var isScopedChild = string.Equals(control.Type, "Page", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(control.Type, "Tab", StringComparison.OrdinalIgnoreCase);
+            var added = isScopedChild
+                ? takenScoped.Add($"{control.Parent ?? string.Empty}\0{control.Name}")
+                : taken.Add(control.Name);
+            if (!added)
             {
                 findings.Add(new FormMarkupFinding(controlLine,
                     $"the name '{control.Name}' is already taken on this form", FormMarkupSeverity.Error));

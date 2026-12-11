@@ -304,6 +304,7 @@ export class Shell {
 
   /** True between submitting a line and its first answer, when focus belongs back at the prompt. */
   private immediateAwaitingResult = false;
+  private immediateScrollQueued = false;
 
   private findings: ShellFinding[] = [];
 
@@ -1769,8 +1770,15 @@ export class Shell {
       this.immediateLog.firstElementChild?.remove();
     }
 
-    // Kept at the bottom, because the newest line is the answer to what was just asked.
-    this.immediateLog.scrollTop = this.immediateLog.scrollHeight;
+    // Kept at the bottom, coalesced to one layout per frame so Debug.Print bursts do not force
+    // a synchronous reflow on every line.
+    if (!this.immediateScrollQueued) {
+      this.immediateScrollQueued = true;
+      requestAnimationFrame(() => {
+        this.immediateScrollQueued = false;
+        this.immediateLog.scrollTop = this.immediateLog.scrollHeight;
+      });
+    }
 
     // The answer to a submitted line puts focus back at the prompt, and only that: output that
     // arrives on its own must not yank focus away from wherever the developer is typing.

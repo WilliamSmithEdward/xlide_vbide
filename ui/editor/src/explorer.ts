@@ -1620,17 +1620,19 @@ export class Explorer {
     kind.className = "tree-kind";
     kind.textContent = meta.type;
 
-    button.append(chevron, glyph, document.createTextNode(component.name));
+    const label = document.createElement("span");
+    label.className = "tree-item-label";
+    label.append(document.createTextNode(component.name));
 
     // The tab name beside the code name, as the native Project Explorer draws it (#98).
     if (component.caption) {
       const caption = document.createElement("span");
       caption.className = "tree-caption";
       caption.textContent = ` (${component.caption})`;
-      button.appendChild(caption);
+      label.appendChild(caption);
     }
 
-    button.appendChild(kind);
+    button.append(chevron, glyph, label, kind);
 
     const problems = this.problemCounts.get(problemCountKey(project, component.name)) ?? 0;
     if (problems > 0) {

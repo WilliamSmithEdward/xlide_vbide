@@ -258,11 +258,12 @@ export class TagsPane {
 
   /** Follows the active editor tab for the `Current Module` scope option. */
   setActiveModule(module: string | null, project: string | null): void {
-    if (module && project) {
+    if (module) {
+      const file = project ?? "";
       this.activeModule = {
-        key: moduleScopeKey(project, module),
+        key: moduleScopeKey(file, module),
         name: module,
-        file: project,
+        file,
       };
     } else {
       this.activeModule = null;

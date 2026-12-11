@@ -692,11 +692,41 @@ internal sealed partial class AddInSession : IDisposable
             Volatile.Write(ref _syncApplyInFlight, 0);
         }
 
+        if (refusal is null && action == "browse")
+        {
+            var surface = _editorSurface;
+            if (surface is null)
+            {
+                return;
+            }
+
+            // Defer modal FolderPicker.Choose off WebView2's WebMessageReceived callback to avoid
+            // nested modal message-loop re-entrancy.
+            var capturedArgs = new Dictionary<string, string>(arguments, StringComparer.OrdinalIgnoreCase);
+            surface.RunOnHostThread(() =>
+            {
+                string browseJson;
+                try
+                {
+                    browseJson = ChooseSyncFolder(capturedArgs);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("sync: the dialog's request failed", ex);
+                    browseJson = System.Text.Json.JsonSerializer.Serialize(
+                        new SyncErrorReply(ex.Message.Trim()),
+                        SyncJsonContext.Default.SyncErrorReply);
+                }
+
+                _editorSurface?.ShowSyncResult(requestId, browseJson);
+            });
+            return;
+        }
+
         string json;
         try
         {
-            json = refusal
-                ?? (action == "browse" ? ChooseSyncFolder(arguments) : HandleSync(arguments, body));
+            json = refusal ?? HandleSync(arguments, body);
         }
         catch (Exception ex)
         {
@@ -716,7 +746,7 @@ internal sealed partial class AddInSession : IDisposable
     /// straight into what the project remembers, which is the same state the api's settings route
     /// writes, so choosing a folder either way leaves the product in one place.
     /// </summary>
-    private string ChooseSyncFolder(IReadOnlyDictionary<string, string> arguments)
+    private string ChooseSyncFolder(Dictionary<string, string> arguments)
     {
         arguments.TryGetValue("project", out var display);
         arguments.TryGetValue("direction", out var direction);
@@ -2387,6 +2417,13 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private bool OnSurfaceKey(uint virtualKey)
     {
+        // AltGr arrives as Ctrl+Alt with KeyDown; never hijack AltGr or Ctrl+Alt chords as Ctrl-only commands.
+        var alt = (Win32.GetKeyState(0x12 /* VK_MENU */) & Win32.KeyDownMask) != 0;
+        if (alt)
+        {
+            return false;
+        }
+
         var shift = (Win32.GetKeyState(Win32.VkShift) & Win32.KeyDownMask) != 0;
         var control = (Win32.GetKeyState(Win32.VkControl) & Win32.KeyDownMask) != 0;
 
@@ -2412,13 +2449,14 @@ internal sealed partial class AddInSession : IDisposable
         // was claimed and nothing closed at all (the developer, 2026-08-07).
 
         var command = VbeCommands.ForKey(virtualKey, shift, control);
-        Log.Info($"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)}"
-                 + $" -> {(command == 0 ? "not ours" : command.ToString(System.Globalization.CultureInfo.InvariantCulture))}");
-
         if (command == 0)
         {
+            Log.Verbose($"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)} -> not ours");
             return false;
         }
+
+        Log.Info($"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)}"
+                 + $" -> {command.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
         var outcome = ExecuteEditorCommand(command);
 
@@ -6736,7 +6774,7 @@ internal sealed partial class AddInSession : IDisposable
     /// commands start the watch), and the polls in between. The reading is diffed as a whole,
     /// so sitting in a break costs a read and no message.
     /// </summary>
-    private void PublishLocals(bool stopped)
+    private void PublishLocals(bool stopped, bool requestRead = true)
     {
         if (_editorSurface is null)
         {
@@ -6758,7 +6796,10 @@ internal sealed partial class AddInSession : IDisposable
         // answers within a tick or two. Until it does - or while reads are failing - an empty
         // snapshot stands in, so the panel honestly shows a stopped emptiness rather than
         // whatever it said before the break.
-        _ghostReaders?.RequestRead();
+        if (requestRead)
+        {
+            _ghostReaders?.RequestRead();
+        }
         var snapshot = _ghostReaders?.Locals ?? new LocalsReader.LocalsSnapshot(null, []);
 
         var rows = SurfaceLocals(snapshot);
@@ -6800,7 +6841,7 @@ internal sealed partial class AddInSession : IDisposable
     /// Reads the mirrored Watches window and forwards what changed to the Watch panel, on the
     /// same cadence as the Locals mirror above.
     /// </summary>
-    private void PublishWatches(bool stopped)
+    private void PublishWatches(bool stopped, bool requestRead = true)
     {
         if (_editorSurface is null)
         {
@@ -6820,7 +6861,10 @@ internal sealed partial class AddInSession : IDisposable
 
         // The same stand-in discipline as the Locals mirror above: an empty reading until the
         // reading thread's first answer lands.
-        _ghostReaders?.RequestRead();
+        if (requestRead)
+        {
+            _ghostReaders?.RequestRead();
+        }
         var reading = _ghostReaders?.Watches ?? [];
 
         var rows = new SurfaceWatchRow[reading.Count];
@@ -6980,8 +7024,9 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
-            PublishLocals(stopped: true);
-            PublishWatches(stopped: true);
+            _ghostReaders?.RequestRead();
+            PublishLocals(stopped: true, requestRead: false);
+            PublishWatches(stopped: true, requestRead: false);
 
             using var pane = _editor.GetObject("ActiveCodePane");
             if (pane is null)
@@ -9131,7 +9176,12 @@ internal sealed partial class AddInSession : IDisposable
     private void ForgetBreakpoints()
     {
         _breakpoints.Clear();
+        _pendingBreakpointRestores.Clear();
+        _deferredBreakpointRestores.Clear();
+        _pendingUserBreakpointToggles.Clear();
+        _returnAfterDeferredRestore = null;
         _editorSurface?.ShowBreakpoints([]);
+        UpdatePolling();
     }
 
     /// <summary>

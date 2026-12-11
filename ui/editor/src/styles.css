@@ -1216,11 +1216,21 @@ span.prop-value.readonly {
 }
 
 .tree-item .codicon {
+  flex: 0 0 auto;
   font-size: 14px;
   opacity: 0.8;
 }
 
+.tree-item-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .tree-item .tree-badge {
+  flex: 0 0 auto;
   margin-left: auto;
   padding: 0 5px;
   border-radius: 8px;
@@ -1233,6 +1243,7 @@ span.prop-value.readonly {
 
 /* The kind beside a module's name, the way the companion editor's tree spells it. */
 .tree-item .tree-kind {
+  flex: 0 0 auto;
   margin-left: 6px;
   font-size: 11px;
   opacity: 0.55;
@@ -2797,7 +2808,9 @@ body.live-resize .minimap {
   width: 460px;
 }
 
-#settings-head {
+#settings-head,
+#analysis-rules-head,
+#snippets-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2806,7 +2819,9 @@ body.live-resize .minimap {
   border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
 }
 
-#settings-close {
+#settings-close,
+#analysis-rules-close,
+#snippets-close {
   border: 0;
   background: transparent;
   color: inherit;
@@ -2815,7 +2830,9 @@ body.live-resize .minimap {
   border-radius: 3px;
 }
 
-#settings-close:hover {
+#settings-close:hover,
+#analysis-rules-close:hover,
+#snippets-close:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
@@ -5451,9 +5468,14 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #references-title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #references-close {
@@ -5486,6 +5508,9 @@ body.objbrowser-page #objbrowser-card {
   font-size: 11px;
   font-weight: 600;
   opacity: 0.75;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .references-row {
@@ -7953,6 +7978,8 @@ body.objbrowser-page #objbrowser-card {
    two of the eight. They follow the dialogs' own rules so that these win at the same
    specificity; a new dialog adds its id to the lists and nothing else. */
 #settings-close,
+#analysis-rules-close,
+#snippets-close,
 #sync-close,
 #help-close,
 #sponsor-close,
@@ -7976,6 +8003,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #settings-close:hover,
+#analysis-rules-close:hover,
+#snippets-close:hover,
 #sync-close:hover,
 #help-close:hover,
 #sponsor-close:hover,
@@ -7988,6 +8017,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #settings-close:focus-visible,
+#analysis-rules-close:focus-visible,
+#snippets-close:focus-visible,
 #sync-close:focus-visible,
 #help-close:focus-visible,
 #sponsor-close:focus-visible,
@@ -8003,12 +8034,16 @@ body.objbrowser-page #objbrowser-card {
 /* And every dialog's title at one size. Settings, Analysis Rules and Import and export read
    theirs off the head at the body's 13px, beside 15px in the rest. */
 #settings-head,
+#analysis-rules-head,
+#snippets-head,
 #sync-head {
   font-size: 15px;
 }
 
 /* The buttons and fields inside a dialog keep the body's size under a larger head. */
 #settings-head button,
+#analysis-rules-head button,
+#snippets-head button,
 #sync-head button {
   font-size: 13px;
 }

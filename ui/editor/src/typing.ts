@@ -467,13 +467,20 @@ class TypingAutomation {
     const opener = detectSmartBlockOpener(lexerStrippedLine(normalized));
     if (!opener) {
       // Not a block: a whole-line comment continues, then a With-member line, in the
-      // extension's order. The helpers index lines from zero.
+      // extension's order. Avoid allocating the full document string on ordinary code lines.
       const settings = currentSettings();
+      const trimmed = openerLine.trimStart();
+      const maybeComment = settings.continueCommentOnNewline && trimmed.startsWith("'");
+      const maybeWith = trimmed.startsWith(".");
+      if (!maybeComment && !maybeWith) {
+        return;
+      }
+
       const source = model.getValue();
-      const continuation = settings.continueCommentOnNewline
+      const continuation = maybeComment
         ? commentContinuationText(source, openerLineNumber - 1, settings.mirrorCommentSpacing)
         : undefined;
-      const lineText = continuation ?? withMemberContinuationText(source, openerLineNumber - 1);
+      const lineText = continuation ?? (maybeWith ? withMemberContinuationText(source, openerLineNumber - 1) : undefined);
       if (!lineText) {
         return;
       }

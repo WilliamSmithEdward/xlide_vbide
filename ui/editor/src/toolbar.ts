@@ -74,7 +74,7 @@ export const GROUPS: Record<string, { icon: string; label: string }> = {
 export const COMMANDS: ToolbarCommand[] = [
   { id: "save", target: "host", icon: "save", label: "Save (Ctrl+S)" },
   { id: "undo", target: "editor", icon: "discard", label: "Undo (Ctrl+Z)" },
-  { id: "redo", target: "editor", icon: "redo", label: "Redo (Ctrl+Y)" },
+  { id: "redo", target: "editor", icon: "redo", label: "Redo (Ctrl+Shift+Z)" },
 
   // Compile leads the run cluster the way it leads the editor's own Debug menu - the menu
   // that is gone as of 2026-08-05, its commands rehomed here.
@@ -108,7 +108,7 @@ export const COMMANDS: ToolbarCommand[] = [
   // button, or is pressed several at a time.
   { id: "xlide.search.open", target: "editor", icon: "search", label: "Find (Ctrl+F)", group: "find", separatorBefore: true },
   { id: "xlide.search.replace", target: "editor", icon: "replace", label: "Replace (Ctrl+H)", group: "find" },
-  { id: "editor.action.gotoLine", target: "editor", icon: "go-to-file", label: "Go to line (Ctrl+G)", group: "find" },
+  { id: "editor.action.gotoLine", target: "editor", icon: "go-to-file", label: "Go to line (Ctrl+Shift+G)", group: "find" },
   { id: "editor.action.quickCommand", target: "editor", icon: "list-flat", label: "Command palette (F1)", group: "find" },
 
   // The comment suite, the way the native editor's Edit toolbar offered it: comment and
