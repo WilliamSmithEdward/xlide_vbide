@@ -136,6 +136,15 @@ export class ScopeSelect {
     this.mark();
   }
 
+  /** Updates only the active tab's module metadata without rebuilding the file list. */
+  setCurrent(current: { key: string; name: string; file: string } | null): void {
+    this.currentKey = current?.key ?? null;
+    this.currentName = current?.name ?? null;
+    this.currentFile = current?.file ?? null;
+    this.buildModules(false);
+    this.mark();
+  }
+
   /**
    * The module list for the file now chosen. `reset` is true when the FILE just changed, where
    * a module from the file being left has to go rather than silently filtering everything away.

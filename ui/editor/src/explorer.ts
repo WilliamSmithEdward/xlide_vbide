@@ -251,6 +251,7 @@ export class Explorer {
 
   /** The member-order picker in the header, kept to follow the setting's echo. */
   private sortSelect: HTMLSelectElement | null = null;
+  private filterText = "";
 
   /**
    * The member-order picker: a labelled select, because three choices with words are clearer
@@ -296,12 +297,53 @@ export class Explorer {
     // The two layout tabs. They ASK for the layout rather than switching to it: the layout is a
     // setting the host owns, and the tree redraws on the echo, the same road the dialog takes.
     if (views) {
-      // The header row: the layout tabs, then how an unfolded module lists its members (#92).
+      // The header row: the layout tabs, sort control, manual Collapse All, and compact filter input.
+      const topRow = document.createElement("div");
+      topRow.className = "explorer-views-top";
       const tabs = document.createElement("div");
       tabs.className = "explorer-view-tabs";
       tabs.setAttribute("role", "tablist");
       tabs.setAttribute("aria-label", "Explorer layout");
-      views.replaceChildren(tabs, this.sortControl());
+
+      const collapseBtn = document.createElement("button");
+      collapseBtn.type = "button";
+      collapseBtn.className = "explorer-collapse-btn";
+      collapseBtn.title = "Collapse All";
+      collapseBtn.setAttribute("aria-label", "Collapse all folders and modules");
+      collapseBtn.innerHTML = '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
+      collapseBtn.addEventListener("click", () => this.collapseAll(true));
+
+      topRow.append(tabs, this.sortControl(), collapseBtn);
+
+      const filterInput = document.createElement("input");
+      filterInput.id = "explorer-filter";
+      filterInput.type = "search";
+      filterInput.placeholder = "Filter modules...";
+      filterInput.setAttribute("aria-label", "Filter modules in explorer");
+      filterInput.addEventListener("input", () => {
+        this.filterText = filterInput.value.trim().toLowerCase();
+        this.render();
+      });
+      filterInput.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          if (filterInput.value.length > 0) {
+            filterInput.value = "";
+            this.filterText = "";
+            this.render();
+          } else {
+            this.root.querySelector<HTMLElement>('[role="treeitem"]')?.focus();
+          }
+        } else if (event.key === "ArrowDown") {
+          const first = this.root.querySelector<HTMLElement>('[role="treeitem"]');
+          if (first) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      });
+
+      views.replaceChildren(topRow, filterInput);
       for (const [view, title] of [["tree", "Tree"], ["folders", "Folders"]] as const) {
         const tab = document.createElement("button");
         tab.type = "button";
@@ -462,14 +504,18 @@ export class Explorer {
         return;
       }
 
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
         const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
         const idx = items.indexOf(row);
-        if (idx >= 0) {
+        if (idx >= 0 && items.length > 0) {
           event.preventDefault();
-          const next = event.key === "ArrowDown"
-            ? items[Math.min(items.length - 1, idx + 1)]
-            : items[Math.max(0, idx - 1)];
+          const next = event.key === "Home"
+            ? items[0]
+            : event.key === "End"
+              ? items[items.length - 1]
+              : event.key === "ArrowDown"
+                ? items[Math.min(items.length - 1, idx + 1)]
+                : items[Math.max(0, idx - 1)];
           next?.focus();
         }
         return;
@@ -919,8 +965,8 @@ export class Explorer {
    *
    * Nothing here happens when the tree has been told not to follow the editor.
    */
-  collapseAll(): void {
-    if (!currentSettings().treeFollowsEditor) {
+  collapseAll(force = false): void {
+    if (!force && !currentSettings().treeFollowsEditor) {
       return;
     }
 
@@ -1317,7 +1363,26 @@ export class Explorer {
     const view = currentSettings().explorerView;
     this.drawnView = view;
 
+    const needle = this.filterText;
     for (const project of this.projects) {
+      if (needle.length > 0) {
+        if (project.locked) {
+          continue;
+        }
+        const matching = project.components.filter((c) =>
+          c.name.toLowerCase().includes(needle)
+          || (c.caption ?? "").toLowerCase().includes(needle)
+          || (c.folder ?? "").toLowerCase().includes(needle));
+        if (matching.length === 0) {
+          continue;
+        }
+        this.rows.appendChild(this.projectRow(project, true));
+        for (const component of matching.sort(moduleOrder(currentSettings().explorerSort))) {
+          this.renderModule(component, project.name, 0);
+        }
+        continue;
+      }
+
       const isOpen = !project.locked && (this.expandedProjects.get(project.name) ?? false);
       this.rows.appendChild(this.projectRow(project, isOpen));
 

@@ -277,6 +277,7 @@ export class Shell {
     warnings: true,
     messages: true,
   };
+  private readonly statusProblems: HTMLElement;
   private readonly statusPosition: HTMLElement;
   private readonly statusModule: HTMLElement;
   private readonly statusProcedure: HTMLElement;
@@ -341,14 +342,51 @@ export class Shell {
     this.handlers = handlers;
 
     this.shell = root.querySelector("#shell") as HTMLElement;
+    this.statusProblems = root.querySelector("#status-problems") as HTMLElement;
     this.statusPosition = root.querySelector("#status-position") as HTMLElement;
     this.statusModule = root.querySelector("#status-module") as HTMLElement;
     this.statusProcedure = root.querySelector("#status-procedure") as HTMLElement;
     this.statusNotice = root.querySelector("#status-notice") as HTMLElement;
 
+    this.statusProblems.title = "Show Problems";
+    this.statusProblems.classList.add("status-clickable");
+    this.statusProblems.addEventListener("click", () => this.docks.reveal("problems"));
+    this.statusProblems.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        this.docks.reveal("problems");
+      }
+    });
+
     this.statusPosition.title = "Go to Line (Ctrl+Shift+G)";
     this.statusPosition.classList.add("status-clickable");
     this.statusPosition.addEventListener("click", () => handlers.goToLine?.());
+
+    this.statusModule.title = "Reveal active module in Explorer (right-click for actions)";
+    this.statusModule.classList.add("status-clickable");
+    this.statusModule.addEventListener("click", () => {
+      if (this.activeModuleName) {
+        this.showExplorer();
+      }
+    });
+    this.statusModule.addEventListener("contextmenu", (event) => {
+      const mod = this.activeModuleName;
+      if (!mod) {
+        return;
+      }
+      event.preventDefault();
+      const proj = this.activeModuleProject;
+      showContextMenu(event.clientX, event.clientY, [
+        {
+          label: "Copy Module Name",
+          run: () => { void navigator.clipboard?.writeText(mod).catch(() => {}); },
+        },
+        {
+          label: "Rename...",
+          run: () => this.beginRename(mod, proj),
+        },
+      ]);
+    });
 
     this.statusProcedure.title = "Go to Symbol in Module (Ctrl+Shift+O)";
     this.statusProcedure.classList.add("status-clickable");
@@ -544,7 +582,9 @@ export class Shell {
     this.immediateLog = root.querySelector("#immediate-log") as HTMLElement;
     this.immediateInput = new ImmediateEntry(
       root.querySelector("#immediate-input") as HTMLElement,
-      (text) => this.submitImmediate(text));
+      (text) => this.submitImmediate(text),
+      () => this.immediateLog.replaceChildren(),
+      () => handlers.focusEditor?.());
     this.localsBody = root.querySelector("#locals") as HTMLElement;
     this.watchBody = root.querySelector("#watch") as HTMLElement;
     this.watchTable = root.querySelector("#watch-table") as HTMLElement;
@@ -657,9 +697,27 @@ export class Shell {
       document.addEventListener("keydown", movedOn, { capture: true, once: true });
 
       void (async () => {
+        const formattedFinding = `${module} (${line}, ${column})${code ? ` [${code}]` : ""}: ${message}`;
         const items: ContextMenuItem[] = [
           { label: "Go To", run: () => this.goTo(row) },
-          { label: "Copy Message", run: () => void navigator.clipboard.writeText(message) },
+          { label: "Copy Message", run: () => { void navigator.clipboard?.writeText(message).catch(() => {}); } },
+          { label: "Copy Finding", run: () => { void navigator.clipboard?.writeText(formattedFinding).catch(() => {}); } },
+          {
+            label: "Copy All Visible",
+            run: () => {
+              const all = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")].map((r) => {
+                const m = r.dataset.moduleName ?? "";
+                const l = r.dataset.line ?? "1";
+                const c = r.dataset.column ?? "1";
+                const rc = r.dataset.code ?? "";
+                const msg = r.querySelector(".message")?.textContent ?? "";
+                return `${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`;
+              }).join("\n");
+              if (all) {
+                void navigator.clipboard?.writeText(all).catch(() => {});
+              }
+            },
+          },
         ];
 
         if (code.length > 0 && module.length > 0 && line >= 1) {
@@ -719,7 +777,14 @@ export class Shell {
       const allText = [...this.immediateLog.querySelectorAll<HTMLElement>(".immediate-line")]
         .map((el) => el.textContent ?? "")
         .join("\r\n");
+      const selected = window.getSelection()?.toString() ?? "";
       const items: ContextMenuItem[] = [];
+      if (selected.length > 0 && this.immediateLog.contains(window.getSelection()?.anchorNode ?? null)) {
+        items.push({
+          label: "Copy Selection",
+          run: () => { void navigator.clipboard?.writeText(selected).catch(() => {}); },
+        });
+      }
       if (lineText) {
         items.push({
           label: "Copy Line",
@@ -797,6 +862,67 @@ export class Shell {
     installDebugTableContextMenu(this.localsTable);
     installDebugTableContextMenu(this.watchTable);
 
+    // Full keyboard navigation for Locals and Watch tables.
+    const installDebugTableNav = (table: HTMLElement, isWatch: boolean): void => {
+      table.addEventListener("keydown", (event) => {
+        const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]:not(.locals-header)');
+        if (!row) {
+          return;
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+          const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
+          const val = cells[1]?.textContent?.trim() ?? "";
+          if (val) {
+            event.preventDefault();
+            void navigator.clipboard?.writeText(val).catch(() => {});
+          }
+          return;
+        }
+        if (!isWatch) {
+          const toggle = row.querySelector<HTMLButtonElement>(".locals-toggle");
+          if (toggle) {
+            const expanded = toggle.getAttribute("aria-expanded") === "true";
+            if ((event.key === "ArrowRight" && !expanded)
+              || (event.key === "ArrowLeft" && expanded)
+              || ((event.key === "Enter" || event.key === " ") && event.target === row)) {
+              event.preventDefault();
+              toggle.click();
+              return;
+            }
+          }
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          this.handlers.command({ id: "editWatch", target: "host", icon: "", label: "" });
+          return;
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") {
+          return;
+        }
+        const rows = [...table.querySelectorAll<HTMLElement>('[role="row"]:not(.locals-header)')];
+        const idx = rows.indexOf(row);
+        if (idx < 0 || rows.length === 0) {
+          return;
+        }
+        event.preventDefault();
+        const next = event.key === "Home"
+          ? rows[0]
+          : event.key === "End"
+            ? rows[rows.length - 1]
+            : event.key === "ArrowDown"
+              ? rows[Math.min(rows.length - 1, idx + 1)]
+              : rows[Math.max(0, idx - 1)];
+        next?.focus();
+      });
+    };
+    installDebugTableNav(this.localsTable, false);
+    installDebugTableNav(this.watchTable, true);
+    this.watchTable.addEventListener("dblclick", (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>('[role="row"]:not(.locals-header)');
+      if (row) {
+        this.handlers.command({ id: "editWatch", target: "host", icon: "", label: "" });
+      }
+    });
+
     // The visible twin of the context menu's Clear, sitting in the entry row. It clears
     // this panel's history only; the hidden native window keeps its text, and the mirror
     // appends only what is new, so nothing cleared ever comes back on its own.
@@ -812,6 +938,29 @@ export class Shell {
       const active = document.activeElement instanceof HTMLElement && this.panelList.contains(document.activeElement)
         ? document.activeElement.closest<HTMLElement>(".row[data-line]")
         : null;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        handlers.focusEditor?.();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && active) {
+        const m = active.dataset.moduleName ?? "";
+        const l = active.dataset.line ?? "1";
+        const c = active.dataset.column ?? "1";
+        const rc = active.dataset.code ?? "";
+        const msg = active.querySelector(".message")?.textContent ?? "";
+        event.preventDefault();
+        void navigator.clipboard?.writeText(`${m} (${l}, ${c})${rc ? ` [${rc}]` : ""}: ${msg}`).catch(() => {});
+        return;
+      }
+      if (event.key === "Home" || event.key === "End") {
+        const rows = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")];
+        if (rows.length > 0) {
+          event.preventDefault();
+          (event.key === "Home" ? rows[0] : rows[rows.length - 1])?.focus();
+        }
+        return;
+      }
       if (event.key === "ArrowDown") {
         const next = active ? active.nextElementSibling : this.panelList.firstElementChild;
         if (next instanceof HTMLElement && next.dataset.line) {
@@ -1654,7 +1803,9 @@ export class Shell {
   showExplorer(): void {
     this.docks.reveal("explorer");
     const tree = document.getElementById("sidebar-tree");
-    const target = tree?.querySelector<HTMLElement>('[role="treeitem"].active, [role="treeitem"].selected, [role="treeitem"]');
+    const target = tree?.querySelector<HTMLElement>('[role="treeitem"].active')
+      ?? tree?.querySelector<HTMLElement>('[role="treeitem"].selected')
+      ?? tree?.querySelector<HTMLElement>('[role="treeitem"]');
     target?.focus();
   }
 
@@ -1706,6 +1857,7 @@ export class Shell {
     for (const [index, row] of rows.entries()) {
       const line = document.createElement("div");
       line.className = "locals-row";
+      line.tabIndex = 0;
       line.setAttribute("role", "row");
 
       const nameCell = document.createElement("span");
@@ -1785,7 +1937,7 @@ export class Shell {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
       empty.textContent = stopped
-        ? "No watches. Add one from the Debug menu."
+        ? "No watches. Click Add above to watch an expression."
         : "Not stopped. Watches report here in break mode.";
       this.watchTable.replaceChildren(empty);
       return;
@@ -1806,6 +1958,7 @@ export class Shell {
     for (const row of rows) {
       const line = document.createElement("div");
       line.className = "locals-row watch-row";
+      line.tabIndex = 0;
       line.setAttribute("role", "row");
 
       for (const text of [row.expression, row.value, row.kind, row.context]) {
@@ -2198,9 +2351,14 @@ export class Shell {
     save.focus();
   }
 
-  /** Shows where the caret is. */
-  setPosition(line: number, column: number): void {
-    this.statusPosition.textContent = `Ln ${line}, Col ${column}`;
+  /** Shows where the caret is, plus selection size when text is selected. */
+  setPosition(line: number, column: number, selectedChars = 0, selectedLines = 0): void {
+    const sel = selectedChars > 0
+      ? selectedLines > 1
+        ? ` (${selectedLines} lines, ${selectedChars} selected)`
+        : ` (${selectedChars} selected)`
+      : "";
+    this.statusPosition.textContent = `Ln ${line}, Col ${column}${sel}`;
   }
 
   /**
@@ -2283,6 +2441,10 @@ export class Shell {
       // WITH THE PROJECT. Every call site outside this menu passed one and this one did not, so
       // a module named the same in two projects was renamed in whichever answered first.
       { label: "Rename...", run: () => this.beginRename(name, project ?? null) },
+      {
+        label: "Copy Module Name",
+        run: () => { void navigator.clipboard?.writeText(name).catch(() => {}); },
+      },
     ];
 
     // A form's designer HAS no shorter gesture - the click opens the code-behind - so the
@@ -2625,6 +2787,23 @@ export class Shell {
     // number agrees with the rows a click would reveal (the owner, 2026-09-05).
     this.setProblemsTabBadge(visible.length);
 
+    // Ambient status-bar error/warning summary across all findings so issues stay visible even
+    // when the bottom dock is collapsed.
+    let allErrors = 0;
+    let allWarnings = 0;
+    for (const f of this.findings) {
+      const grp = severityGroup(f.severity);
+      if (grp === "errors") {
+        allErrors++;
+      } else if (grp === "warnings") {
+        allWarnings++;
+      }
+    }
+    this.statusProblems.hidden = allErrors === 0 && allWarnings === 0;
+    this.statusProblems.innerHTML = `<span class="codicon codicon-error" aria-hidden="true"></span>${allErrors}`
+      + ` <span class="codicon codicon-warning" aria-hidden="true"></span>${allWarnings}`;
+    this.statusProblems.title = `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"} (click to open Problems)`;
+
     if (hidden) {
       this.publishProblemCounts();
       return;
@@ -2726,6 +2905,24 @@ export class Shell {
       said.textContent = byText
         ? `${inScope} problem${inScope === 1 ? "" : "s"} hidden by the active filter.`
         : `${inScope} problem${inScope === 1 ? "" : "s"} hidden by the severity filters.`;
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "panel-empty-act";
+      clearBtn.textContent = "Clear Filters";
+      clearBtn.addEventListener("click", () => {
+        this.problemsFilterText = "";
+        const input = this.problemsFilters.querySelector<HTMLInputElement>("#problems-text-filter");
+        if (input) {
+          input.value = "";
+        }
+        for (const group of Object.keys(this.severityFilters) as SeverityGroup[]) {
+          this.severityFilters[group] = true;
+          this.problemsFilters.querySelector(`[data-severity-filter="${group}"]`)
+            ?.setAttribute("aria-pressed", "true");
+        }
+        this.renderPanel();
+      });
+      empty.appendChild(clearBtn);
       return empty;
     }
 

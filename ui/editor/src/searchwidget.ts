@@ -18,6 +18,7 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { showContextMenu } from "./contextmenu.js";
 import { expandReplacement, isValidPattern, positionAfterReplacement } from "./searchreplace.js";
 import { PatternGuard } from "./patternguard.js";
 
@@ -284,43 +285,129 @@ export class SearchWidget {
       return;
     }
 
-    fragment.appendChild(this.note(
-      `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}`
-      + (truncated ? " (narrow the query for the rest)" : "")));
-
-    let groupKey = "";
+    // Group matches by (project, module) so headers show match counts and collapse/expand cleanly.
+    const grouped: { key: string; label: string; items: SearchMatch[] }[] = [];
+    const byKey = new Map<string, { key: string; label: string; items: SearchMatch[] }>();
     for (const match of matches) {
       const key = `${(match.project ?? "").toLowerCase()}|${match.module.toLowerCase()}`;
-      if (key !== groupKey) {
-        groupKey = key;
-        const header = document.createElement("div");
-        header.className = "search-group";
-        header.textContent = match.project ? `${match.module} - ${match.project}` : match.module;
-        fragment.appendChild(header);
+      let bucket = byKey.get(key);
+      if (!bucket) {
+        bucket = {
+          key,
+          label: match.project ? `${match.module} - ${match.project}` : match.module,
+          items: [],
+        };
+        byKey.set(key, bucket);
+        grouped.push(bucket);
       }
+      bucket.items.push(match);
+    }
 
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "search-row";
-      row.setAttribute("role", "listitem");
-
-      const where = document.createElement("span");
-      where.className = "search-line";
-      where.textContent = String(match.line);
-      row.appendChild(where);
-
-      const preview = document.createElement("span");
-      preview.className = "search-preview";
-      preview.textContent = match.preview.trim();
-      preview.title = match.preview;
-      row.appendChild(preview);
-
-      const target = match;
-      row.addEventListener("click", () => {
-        this.handlers.navigate(target.module, target.line, target.column, true, target.project ?? undefined);
+    const summaryBar = this.note(
+      `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}`
+      + (truncated ? " (narrow the query for the rest)" : ""));
+    if (grouped.length > 1) {
+      const toggleAll = document.createElement("button");
+      toggleAll.type = "button";
+      toggleAll.className = "search-collapse-all";
+      toggleAll.textContent = "Collapse All";
+      toggleAll.addEventListener("click", () => {
+        const headers = [...this.results.querySelectorAll<HTMLButtonElement>(".search-group")];
+        const anyOpen = headers.some((h) => h.getAttribute("aria-expanded") !== "false");
+        for (const h of headers) {
+          h.setAttribute("aria-expanded", anyOpen ? "false" : "true");
+          const chev = h.querySelector(".search-group-chevron");
+          if (chev) {
+            chev.className = `search-group-chevron codicon codicon-chevron-${anyOpen ? "right" : "down"}`;
+          }
+          const groupRows = this.results.querySelectorAll<HTMLElement>(`.search-row[data-group="${CSS.escape(h.dataset.group ?? "")}"]`);
+          for (const r of groupRows) {
+            r.hidden = anyOpen;
+          }
+        }
+        toggleAll.textContent = anyOpen ? "Expand All" : "Collapse All";
       });
+      summaryBar.appendChild(toggleAll);
+    }
+    fragment.appendChild(summaryBar);
 
-      fragment.appendChild(row);
+    for (const bucket of grouped) {
+      const header = document.createElement("button");
+      header.type = "button";
+      header.className = "search-group";
+      header.dataset.group = bucket.key;
+      header.setAttribute("aria-expanded", "true");
+
+      const chevron = document.createElement("span");
+      chevron.className = "search-group-chevron codicon codicon-chevron-down";
+      chevron.setAttribute("aria-hidden", "true");
+      const title = document.createElement("span");
+      title.className = "search-group-name";
+      title.textContent = bucket.label;
+      const badge = document.createElement("span");
+      badge.className = "search-group-count";
+      badge.textContent = String(bucket.items.length);
+      header.append(chevron, title, badge);
+
+      const groupKey = bucket.key;
+      header.addEventListener("click", () => {
+        const expanded = header.getAttribute("aria-expanded") !== "false";
+        header.setAttribute("aria-expanded", expanded ? "false" : "true");
+        chevron.className = `search-group-chevron codicon codicon-chevron-${expanded ? "right" : "down"}`;
+        for (const r of this.results.querySelectorAll<HTMLElement>(`.search-row[data-group="${CSS.escape(groupKey)}"]`)) {
+          r.hidden = expanded;
+        }
+      });
+      fragment.appendChild(header);
+
+      for (const match of bucket.items) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "search-row";
+        row.dataset.group = groupKey;
+        row.dataset.copyLine = match.preview.trim();
+        row.dataset.copyLocation = `${match.module}:${match.line}`;
+        row.setAttribute("role", "listitem");
+
+        const where = document.createElement("span");
+        where.className = "search-line";
+        where.textContent = String(match.line);
+        row.appendChild(where);
+
+        const preview = document.createElement("span");
+        preview.className = "search-preview";
+        preview.textContent = match.preview.trim();
+        preview.title = match.preview;
+        row.appendChild(preview);
+
+        const target = match;
+        row.addEventListener("click", () => {
+          this.handlers.navigate(target.module, target.line, target.column, true, target.project ?? undefined);
+        });
+        row.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          showContextMenu(event.clientX, event.clientY, [
+            {
+              label: "Copy Line",
+              run: () => { void navigator.clipboard?.writeText(target.preview.trim()).catch(() => {}); },
+            },
+            {
+              label: "Copy Module:Line",
+              run: () => { void navigator.clipboard?.writeText(`${target.module}:${target.line}`).catch(() => {}); },
+            },
+            {},
+            {
+              label: "Copy All Matches",
+              run: () => {
+                const all = matches.map((m) => `${m.module} (${m.line}): ${m.preview.trim()}`).join("\n");
+                void navigator.clipboard?.writeText(all).catch(() => {});
+              },
+            },
+          ]);
+        });
+
+        fragment.appendChild(row);
+      }
     }
 
     this.results.replaceChildren(fragment);
@@ -474,16 +561,40 @@ export class SearchWidget {
         return;
       }
 
-      if ((event.key === "ArrowDown" || event.key === "ArrowUp")
+      if ((event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End")
         && event.target instanceof HTMLElement && this.results.contains(event.target)) {
-        const rows = [...this.results.querySelectorAll<HTMLElement>(".search-widget-hit")];
-        const idx = rows.indexOf(event.target.closest<HTMLElement>(".search-widget-hit")!);
-        if (idx >= 0) {
+        const rows = [...this.results.querySelectorAll<HTMLElement>(".search-row:not([hidden])")];
+        const hit = event.target.closest<HTMLElement>(".search-row");
+        const idx = hit ? rows.indexOf(hit) : -1;
+        if (idx >= 0 && rows.length > 0) {
           event.preventDefault();
-          const next = event.key === "ArrowDown"
-            ? rows[Math.min(rows.length - 1, idx + 1)]
-            : rows[Math.max(0, idx - 1)];
+          const next = event.key === "Home"
+            ? rows[0]
+            : event.key === "End"
+              ? rows[rows.length - 1]
+              : event.key === "ArrowDown"
+                ? rows[Math.min(rows.length - 1, idx + 1)]
+                : rows[Math.max(0, idx - 1)];
           next?.focus();
+          return;
+        }
+      }
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c"
+        && event.target instanceof HTMLElement && this.results.contains(event.target)) {
+        const hit = event.target.closest<HTMLElement>(".search-row");
+        if (hit?.dataset.copyLine) {
+          event.preventDefault();
+          void navigator.clipboard?.writeText(hit.dataset.copyLine).catch(() => {});
+          return;
+        }
+      }
+
+      if (event.key === "ArrowDown" && event.target === this.findInput && !this.findInput.value.includes("\n")) {
+        const first = this.results.querySelector<HTMLElement>(".search-row:not([hidden])");
+        if (first) {
+          event.preventDefault();
+          first.focus();
           return;
         }
       }

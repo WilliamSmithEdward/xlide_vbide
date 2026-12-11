@@ -3889,8 +3889,17 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     private static EngineTextEdit[]? ParseChanges(string text, JsonElement changes)
     {
-        var lineStarts = TextPositions.LineStarts(text);
-        var edits = new List<EngineTextEdit>(changes.GetArrayLength());
+        var count = changes.GetArrayLength();
+        if (count == 0)
+        {
+            return [];
+        }
+
+        // Almost every keystroke delivers a single change; compute its offsets in one forward scan
+        // without allocating a full LineStarts int[] (which hits LOH on huge modules).
+        int[]? lineStarts = count > 1 ? TextPositions.LineStarts(text) : null;
+        var edits = new EngineTextEdit[count];
+        var index = 0;
 
         foreach (var change in changes.EnumerateArray())
         {
@@ -3908,13 +3917,22 @@ internal sealed partial class EditorSurface : IDisposable
                 return null;
             }
 
-            edits.Add(new EngineTextEdit(
-                TextPositions.ToOffset(lineStarts, startLine, startColumn),
-                TextPositions.ToOffset(lineStarts, endLine, endColumn),
-                inserted));
+            if (lineStarts is not null)
+            {
+                edits[index++] = new EngineTextEdit(
+                    TextPositions.ToOffset(lineStarts, startLine, startColumn),
+                    TextPositions.ToOffset(lineStarts, endLine, endColumn),
+                    inserted);
+            }
+            else
+            {
+                var (startOffset, endOffset) = TextPositions.ToRangeOffsets(
+                    text, startLine, startColumn, endLine, endColumn);
+                edits[index++] = new EngineTextEdit(startOffset, endOffset, inserted);
+            }
         }
 
-        return [.. edits];
+        return edits;
     }
 
     /// <summary>

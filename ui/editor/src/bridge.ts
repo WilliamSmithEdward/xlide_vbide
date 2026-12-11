@@ -3299,7 +3299,13 @@ export class EditorBridge {
     // as whenever it moves.
     if (tellHost) {
       const selection = editor.getSelection() ?? monaco.Selection.fromPositions(position, position);
-      this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn);
+      let selectedChars = 0;
+      let selectedLines = 0;
+      if (!selection.isEmpty()) {
+        selectedChars = model.getValueLengthInRange(selection);
+        selectedLines = selection.endLineNumber - selection.startLineNumber + 1;
+      }
+      this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, selectedChars, selectedLines);
       this.transport.post({
         type: "selectionChanged",
         startLine: selection.startLineNumber,

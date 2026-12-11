@@ -76,6 +76,7 @@ import { showContextMenu } from "./contextmenu.js";
 import { installDevSurface, reportSemanticMisfits } from "./devsurface.js";
 import { tokensFitTheText } from "./semanticfit.js";
 import { openReferencesDialog } from "./referencesdialog.js";
+import { openQuickOpenDialog } from "./quickopen.js";
 import { openExtractDialog } from "./extractdialog.js";
 import { DocumentStore, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDesignFace, isHistoryFace, namesTheSameProject, type DocumentId } from "./documents.js";
 import { DesignerView } from "./designerview.js";
@@ -689,7 +690,13 @@ function boot(): void {
     // does the module it writes, so trimming it was this editor disagreeing with the thing it
     // covers.
     trimAutoWhitespace: false,
-    wordWrap: "off",
+    wordWrap: (() => {
+      try {
+        return localStorage.getItem("xlide.wordWrap") === "on" ? "on" : "off";
+      } catch {
+        return "off";
+      }
+    })(),
     smoothScrolling: false,
     fixedOverflowWidgets: true,
     // Snappier hover popup (Monaco defaults to 300ms).
@@ -803,7 +810,42 @@ function boot(): void {
       label: "Toggle Minimap",
       run: () => bridge.changeSetting("minimap", !currentSettings().minimap),
     });
-    editor.onDidDispose(() => minimapAction.dispose());
+    const wordWrapAction = editor.addAction({
+      id: "xlide.toggleWordWrap",
+      label: "Toggle Word Wrap",
+      keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
+      run: () => {
+        const next = editorOptions.wordWrap === "on" ? "off" : "on";
+        editorOptions.wordWrap = next;
+        try {
+          localStorage.setItem("xlide.wordWrap", next);
+        } catch {
+          // Storage disabled; session-only toggle still applies.
+        }
+        workspace.forEachEditor((ed) => ed.updateOptions({ wordWrap: next }));
+      },
+    });
+    const quickOpenAction = editor.addAction({
+      id: "xlide.quickOpen",
+      label: "Go to Module...",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP],
+      run: () => {
+        if (!shell) {
+          return;
+        }
+        openQuickOpenDialog({
+          projects: () => shell?.currentProjects() ?? [],
+          open: (module, project) => bridge.activateModule(module, project),
+          openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
+          closed: () => workspace.activeEditor().focus(),
+        });
+      },
+    });
+    editor.onDidDispose(() => {
+      minimapAction.dispose();
+      wordWrapAction.dispose();
+      quickOpenAction.dispose();
+    });
     installMarginMenu(editor, bridge);
     vimMode.attach(editor);
   };
@@ -1885,6 +1927,20 @@ function boot(): void {
       return;
     }
 
+    // Ctrl+P opens Quick Open Module from anywhere in the surface (also blocks browser Print).
+    if (!event.shiftKey && event.code === "KeyP") {
+      event.preventDefault();
+      if (shell) {
+        openQuickOpenDialog({
+          projects: () => shell?.currentProjects() ?? [],
+          open: (module, project) => bridge.activateModule(module, project),
+          openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
+          closed: () => workspace.activeEditor().focus(),
+        });
+      }
+      return;
+    }
+
     if (event.shiftKey) {
       return;
     }
@@ -1979,26 +2035,29 @@ function boot(): void {
     key: string;
     start: number;
     end: number;
-    hover: HostHoverPayload | null;
+    hover: HostHoverPayload;
   }
   const hoverCache: HoverCacheEntry[] = [];
-  const lookupHoverCache = (key: string, offset: number): { hit: true; hover: HostHoverPayload | null } | { hit: false } => {
+  const lookupHoverCache = (key: string, offset: number): HostHoverPayload | undefined => {
     for (let i = 0; i < hoverCache.length; i++) {
       const entry = hoverCache[i]!;
-      if (entry.key === key && offset >= entry.start && offset <= entry.end) {
+      // Half-open [start, end) matching Monaco's exclusive end offset so adjacent operators/dots
+      // at offset === entry.end never inherit the preceding token's hover.
+      if (entry.key === key && offset >= entry.start && offset < entry.end) {
         if (i > 0) {
           hoverCache.splice(i, 1);
           hoverCache.unshift(entry);
         }
-        return { hit: true, hover: entry.hover };
+        return entry.hover;
       }
     }
-    return { hit: false };
+    return undefined;
   };
-  const storeHoverCache = (key: string, offset: number, hover: HostHoverPayload | null): void => {
-    const start = hover ? hover.start : offset;
-    const end = hover ? hover.end : offset;
-    hoverCache.unshift({ key, start, end, hover });
+  const storeHoverCache = (key: string, hover: HostHoverPayload): void => {
+    if (hover.end <= hover.start) {
+      return;
+    }
+    hoverCache.unshift({ key, start: hover.start, end: hover.end, hover });
     if (hoverCache.length > HOVER_CACHE_MAX) {
       hoverCache.length = HOVER_CACHE_MAX;
     }
@@ -2059,14 +2118,19 @@ function boot(): void {
       const cacheKey = `${model.uri.toString()}@${model.getVersionId()}#${hoverAnalysisEpoch}`;
       const cached = lookupHoverCache(cacheKey, offset);
       let hover: HostHoverPayload | null;
-      if (cached.hit) {
-        hover = cached.hover;
+      if (cached !== undefined) {
+        hover = cached;
       } else {
         hover = await bridge.requestHover(offset);
         if (model.isDisposed() || token.isCancellationRequested) {
           return null;
         }
-        storeHoverCache(cacheKey, offset, hover);
+        // Only cache non-null answers that match the current model version and analysis epoch
+        // (never poison the cache with null from a timeout or superseded hover).
+        const nowKey = `${model.uri.toString()}@${model.getVersionId()}#${hoverAnalysisEpoch}`;
+        if (hover && nowKey === cacheKey) {
+          storeHoverCache(cacheKey, hover);
+        }
       }
 
       if (!hover) {

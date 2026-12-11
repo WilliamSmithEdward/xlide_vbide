@@ -1074,6 +1074,13 @@ export class Workspace {
     this.handlers.activeChanged(id, this.activeGroup.editor);
   }
 
+  /** Runs a callback on every open group's Monaco editor (e.g. toggling word wrap). */
+  forEachEditor(fn: (editor: monaco.editor.IStandaloneCodeEditor) => void): void {
+    for (const group of this.groups) {
+      fn(group.editor);
+    }
+  }
+
   /** Activates the next or previous tab of the active group, wrapping, and names the choice. */
   cycleTab(delta: number): string | null {
     const group = this.activeGroup;
@@ -1094,6 +1101,9 @@ export class Workspace {
 
   /** Records a closed tab so Ctrl+Shift+T / Reopen Closed Tab can restore it. */
   private rememberClosed(id: DocumentId): void {
+    if (isHistoryFace(id)) {
+      return;
+    }
     const key = docKeyOf(id.module, id.project, id.face);
     const existing = this.closedTabs.findIndex((one) => docKeyOf(one.module, one.project, one.face) === key);
     if (existing >= 0) {

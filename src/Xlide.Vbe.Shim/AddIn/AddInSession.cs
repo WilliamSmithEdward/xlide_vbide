@@ -9155,7 +9155,7 @@ internal sealed partial class AddInSession : IDisposable
         Func<T, string> describe,
         string? forModule = null,
         string? forSource = null,
-        CancellationToken outer = default)
+        CancellationTokenSource? ownedOuter = null)
     {
         // The shown module unless a caller names another, with that module's text in hand.
         var surface = _editorSurface;
@@ -9164,6 +9164,7 @@ internal sealed partial class AddInSession : IDisposable
 
         if (surface is null || module is null || source is null || _analysis is not { } analysis)
         {
+            ownedOuter?.Dispose();
             if (_editorSurface is { } idle)
             {
                 reply(idle, empty);
@@ -9178,20 +9179,27 @@ internal sealed partial class AddInSession : IDisposable
 
             try
             {
-                using var deadline = outer.CanBeCanceled
-                    ? CancellationTokenSource.CreateLinkedTokenSource(outer)
-                    : new CancellationTokenSource();
-                deadline.CancelAfter(TimeSpan.FromSeconds(3));
-                value = await ask(analysis, module, source, deadline.Token).ConfigureAwait(false);
-                Log.Info($"{verb}: {module}{locus} -> {describe(value)}");
+                if (ownedOuter is not { IsCancellationRequested: true })
+                {
+                    using var deadline = ownedOuter is not null
+                        ? CancellationTokenSource.CreateLinkedTokenSource(ownedOuter.Token)
+                        : new CancellationTokenSource();
+                    deadline.CancelAfter(TimeSpan.FromSeconds(3));
+                    value = await ask(analysis, module, source, deadline.Token).ConfigureAwait(false);
+                    Log.Info($"{verb}: {module}{locus} -> {describe(value)}");
+                }
             }
-            catch (OperationCanceledException) when (outer.IsCancellationRequested)
+            catch (OperationCanceledException) when (ownedOuter is { IsCancellationRequested: true })
             {
                 // Superseded by a newer request; settle quietly with empty.
             }
             catch (Exception ex)
             {
                 Log.Info($"{verb}: {module}{locus} failed ({ex.GetType().Name})");
+            }
+            finally
+            {
+                ownedOuter?.Dispose();
             }
 
             surface.RunOnHostThread(() => reply(surface, value));
@@ -9386,17 +9394,19 @@ internal sealed partial class AddInSession : IDisposable
     /// <summary>Answers a hover request from the surface, the same way a completion is.</summary>
     private void OnHoverRequested(int requestId, int offset)
     {
-        // Supersede any in-flight hover so rapid mouse movement never queues behind stale waits.
-        try
+        // Supersede any in-flight hover without disposing it here; the worker owns disposal so
+        // CreateLinkedTokenSource never races with Dispose().
+        var previous = Interlocked.Exchange(ref _hoverCts, null);
+        if (previous is not null)
         {
-            _hoverCts?.Cancel();
-            _hoverCts?.Dispose();
+            try
+            {
+                previous.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
-        catch (ObjectDisposedException)
-        {
-        }
-        var hoverCts = new CancellationTokenSource();
-        _hoverCts = hoverCts;
 
         // An attribute annotation under the caret is this session's to explain, not the engine's:
         // what it writes, and what the module has now.
@@ -9406,6 +9416,9 @@ internal sealed partial class AddInSession : IDisposable
             surface.ShowHover(requestId, ours);
             return;
         }
+
+        var hoverCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _hoverCts, hoverCts);
 
         AnswerFromEngine<SurfaceHoverPayload?>(
             "hover",
@@ -9424,7 +9437,7 @@ internal sealed partial class AddInSession : IDisposable
             },
             (surface, payload) => surface.ShowHover(requestId, payload),
             payload => payload is null ? "nothing" : payload.Signature,
-            outer: hoverCts.Token);
+            ownedOuter: hoverCts);
     }
 
     /// <summary>Answers a call-tip request from the surface, the same way a hover is answered.</summary>
@@ -11327,8 +11340,15 @@ internal sealed partial class AddInSession : IDisposable
                 var answered = await analysis.SemanticTokensAsync(moduleName, projectId, deadline.Token)
                     .ConfigureAwait(false);
 
-                tokens = [.. answered.Select(token =>
-                    new SurfaceSemanticToken(token.Start, token.End, token.Type, token.Modifiers))];
+                if (answered is null)
+                {
+                    failed = true;
+                }
+                else
+                {
+                    tokens = [.. answered.Select(token =>
+                        new SurfaceSemanticToken(token.Start, token.End, token.Type, token.Modifiers))];
+                }
             }
             catch (Exception ex)
             {
@@ -11372,34 +11392,7 @@ internal sealed partial class AddInSession : IDisposable
             analysis.Reanalyse();
         }
 
-        var caretOffset = OffsetOfLineColumn(source, surface.CaretLine, surface.CaretColumn);
-
-        static int OffsetOfLineColumn(string text, int line, int column)
-        {
-            var targetLine = Math.Max(1, line);
-            var offset = 0;
-            var currentLine = 1;
-            while (currentLine < targetLine && offset < text.Length)
-            {
-                var nl = text.IndexOf('\n', offset);
-                if (nl < 0)
-                {
-                    return text.Length;
-                }
-                offset = nl + 1;
-                currentLine++;
-            }
-            var lineEnd = text.IndexOf('\n', offset);
-            if (lineEnd < 0)
-            {
-                lineEnd = text.Length;
-            }
-            if (lineEnd > offset && text[lineEnd - 1] == '\r')
-            {
-                lineEnd--;
-            }
-            return Math.Min(offset + Math.Max(0, column - 1), lineEnd);
-        }
+        var caretOffset = TextPositions.ToOffset(source, surface.CaretLine, surface.CaretColumn);
 
         // Captured on the host thread now: the answer replaces this project's copy of the
         // module, never a same-named module in another workbook.
@@ -15193,6 +15186,19 @@ internal sealed partial class AddInSession : IDisposable
 
         _codePanes?.Dispose();
         _codePanes = null;
+
+        // Cancel any in-flight hover; its worker owns disposal.
+        var pendingHover = Interlocked.Exchange(ref _hoverCts, null);
+        if (pendingHover is not null)
+        {
+            try
+            {
+                pendingHover.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
 
         // The repository watchers tap the surface, so they go before it does.
         DisposeScmWatches();
