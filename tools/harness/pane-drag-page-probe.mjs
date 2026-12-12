@@ -26,7 +26,7 @@ const DRIVE = `(async () => {
   const groups = [...document.querySelectorAll("#dock-left .dock-group")]
     .map((group) => [...group.querySelectorAll(".dock-tabs .panel-tab")].map((tab) => tab.dataset.panel));
   check("the left side starts as Explorer over Properties",
-    JSON.stringify(groups) === JSON.stringify([["explorer"], ["properties"]]), JSON.stringify(groups));
+    JSON.stringify(groups) === JSON.stringify([["explorer"], ["properties", "outline"]]), JSON.stringify(groups));
   return { pass: checks.every((one) => one.ok), checks };
 })()`;
 
@@ -76,7 +76,7 @@ await runPageProbe({
     const under = await inPage(LAYOUT);
     verdict.checks.push({
       name: "Explorer dropped on Properties' bottom edge is a group under it",
-      ok: JSON.stringify(under.left) === JSON.stringify([["properties"], ["explorer"]]),
+      ok: JSON.stringify(under.left) === JSON.stringify([["properties", "outline"], ["explorer"]]),
       detail: JSON.stringify(under.left),
     });
 

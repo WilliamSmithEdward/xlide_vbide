@@ -96,7 +96,8 @@ try {
   // ---- not offered where a keyword is only a word ----
 
   await api.writeModule(name, ["Option Explicit", "", "Public Sub Uses()", "    ' note", "End Sub", ""].join("\r\n"), project.projectId);
-  await waitFor("the comment line to be on screen", async () => (await moduleText()).includes("    ' note\nEnd Sub"));
+  await waitFor("the comment line to be on screen", async () =>
+    (((await api.readModule(name, project.projectId, { live: true })).text ?? "").replace(/\r\n/g, "\n")).includes("    ' note\nEnd Sub"));
   await api.caret(4, { module: name, column: 11, project: project.projectId });
   const inComment = await api.act("snippets", { accept: KEY });
   check("a keyword typed in a comment is not offered", !inComment.did, inComment.detail);

@@ -204,7 +204,7 @@ check("and act toolbar says why it pressed nothing", refused.did === false && /b
 // A row carries its key in the shortcut column, and a press through a row does what the button did.
 await api.ask(`document.querySelector('#toolbar [data-group="find"]').click()`);
 const rows = await api.ask(`[...document.querySelectorAll('.toolbar-flyout[data-group="find"] .menu-item')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')`);
-check("the find face's rows name their keys", /Find\s*Ctrl\+F/.test(rows) && /Go to line\s*Ctrl\+G/.test(rows), rows);
+check("the find face's rows name their keys", /Find\s*Ctrl\+F/.test(rows) && /Go to line\s*Ctrl\+Shift\+G/.test(rows), rows);
 
 // The row under the pointer is painted as the chosen one, and so is the row the arrow keys move
 // to. By class rather than :focus: with the keyboard in the host the document has no focus, a

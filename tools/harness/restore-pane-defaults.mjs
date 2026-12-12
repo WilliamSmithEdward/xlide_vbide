@@ -12,7 +12,7 @@ const checkDefaults = async () => {
   assert.deepEqual(layout.sizes, {left:260,right:340,top:200,bottom:200});
   assert.equal(layout.sides.top, null);
   assert.equal(layout.sides.right, null);
-  assert.deepEqual(layout.sides.left.children.map(g=>g.tabs), [['explorer'],['properties']]);
+  assert.deepEqual(layout.sides.left.children.map(g=>g.tabs), [['explorer'],['properties','outline']]);
   assert.deepEqual(layout.sides.left.sizes, [0.62,0.38]);
   assert.equal(layout.sides.bottom.active, 'problems');
   assert.ok(layout.sides.bottom.tabs.includes('watch'));
