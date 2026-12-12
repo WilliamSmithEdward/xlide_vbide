@@ -1879,15 +1879,23 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>A document's text as the surface holds it, or null when it is not open.</summary>
     public string? TextOf(string moduleName, string? project) =>
-        TextOf(moduleName, project, out _);
+        TextOf(moduleName, project, out _, out _);
 
     /// <summary>
     /// A document's text as the surface holds it, plus its owning project display name. When
     /// <paramref name="project"/> is null, prefers the active document if it matches
     /// <paramref name="moduleName"/>, otherwise returns the unique open document with that name.
     /// </summary>
-    public string? TextOf(string moduleName, string? project, out string? resolvedProject)
+    public string? TextOf(string moduleName, string? project, out string? resolvedProject) =>
+        TextOf(moduleName, project, out resolvedProject, out _);
+
+    /// <summary>
+    /// Overload that also reports <paramref name="ambiguous"/> when <paramref name="project"/>
+    /// is null and multiple non-active open documents share <paramref name="moduleName"/>.
+    /// </summary>
+    public string? TextOf(string moduleName, string? project, out string? resolvedProject, out bool ambiguous)
     {
+        ambiguous = false;
         if (project is not null)
         {
             if (_docs.TryGetValue(DocKey(moduleName, project), out var exact))
@@ -1918,6 +1926,7 @@ internal sealed partial class EditorSurface : IDisposable
             if (match is not null)
             {
                 resolvedProject = null;
+                ambiguous = true;
                 return null;
             }
 

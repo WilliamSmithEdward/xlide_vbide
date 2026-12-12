@@ -238,6 +238,8 @@ export class ChangesPane {
   private dockedDiffRatio = 0.5;
   private fullDiffRatio = 0.5;
   private cancelDockedDiffDrag: (() => void) | null = null;
+  private renderedDockedDiff: { rows: SyncDiffLine[]; title: string; detail: string } | null = null;
+  private renderedFullDiff: { rows: SyncDiffLine[]; title: string; detail: string } | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -786,13 +788,26 @@ export class ChangesPane {
   }
 
   private drawDiff(rows?: SyncDiffLine[], title?: string, detail?: string): void {
-    this.cancelDockedDiffDrag?.();
-    this.cancelDockedDiffDrag = null;
-
     if (this.summaryShowing) {
+      this.cancelDockedDiffDrag?.();
+      this.cancelDockedDiffDrag = null;
+      this.renderedDockedDiff = null;
       this.drawSummaryList();
       return;
     }
+
+    if (rows !== undefined
+      && this.renderedDockedDiff
+      && this.renderedDockedDiff.rows === rows
+      && this.renderedDockedDiff.title === (title ?? "")
+      && this.renderedDockedDiff.detail === (detail ?? "")) {
+      this.drawFullDiff();
+      return;
+    }
+
+    this.cancelDockedDiffDrag?.();
+    this.cancelDockedDiffDrag = null;
+    this.renderedDockedDiff = null;
 
     this.diff.replaceChildren();
 
@@ -875,6 +890,7 @@ export class ChangesPane {
     }
 
     this.diff.appendChild(wrap);
+    this.renderedDockedDiff = { rows, title: title ?? "", detail: detail ?? "" };
 
     // And the card, when one is up, from the rows the strip was just given.
     this.drawFullDiff();
@@ -921,6 +937,7 @@ export class ChangesPane {
         cancelDrag = null;
         cancelDiffDrag?.();
         cancelDiffDrag = null;
+        this.renderedFullDiff = null;
         this.full = null;
       },
     });
@@ -1501,18 +1518,26 @@ export class ChangesPane {
       return;
     }
 
+    const detail = this.drawn?.detail ?? "";
+    if (this.renderedFullDiff
+      && this.renderedFullDiff.rows === this.showingRows
+      && this.renderedFullDiff.title === this.showingTitle
+      && this.renderedFullDiff.detail === detail) {
+      return;
+    }
+
     this.full.title.textContent = this.showingTitle;
     this.full.card.setAttribute("aria-label", `What changed in ${this.showingTitle}`);
     this.full.body.replaceChildren();
     if (this.showingRows.length === 0) {
       const empty = document.createElement("div");
       empty.className = "changes-empty";
-      const detail = this.drawn?.detail;
       empty.textContent = detail && detail !== "held" ? detail : "Nothing on either side.";
       this.full.body.appendChild(empty);
     } else {
       drawDiffRows(this.full.body, this.showingRows, "sync");
     }
+    this.renderedFullDiff = { rows: this.showingRows, title: this.showingTitle, detail };
     this.full.diffDivider.hidden = this.showingRows.length === 0;
     this.full.body.scrollTop = 0;
     this.full.syncDiffDivider();

@@ -2680,7 +2680,6 @@ internal sealed partial class AddInSession
                 var standing = DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal);
                 var command = VbeCommands.ForName("compile");
                 request.Query.TryGetValue("project", out var compileProjectAsked);
-                string? compiledProjectName = null;
 
                 // Whether the command STARTED is a separate question from what it said, and the
                 // two used to collapse into one another: a greyed Compile item ran nothing, no
@@ -2693,11 +2692,13 @@ internal sealed partial class AddInSession
                 // compile error is a modal raised inside the command itself, so the host thread
                 // stays in there until the loop below answers it, and waiting first would be
                 // waiting for the thing the waiting prevents.
-                var ran = new TaskCompletionSource<VbeCommands.CommandRun>(
+                var ran = new TaskCompletionSource<(VbeCommands.CommandRun Outcome, string? ProjectName)>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
                 var queued = compileSurface.RunOnHostThread(() =>
                 {
                     var outcome = VbeCommands.CommandRun.No("the command threw before answering");
+                    string? compiledProjectName = null;
+                    DispatchObject? previousActive = null;
                     try
                     {
                         if (!string.IsNullOrEmpty(compileProjectAsked))
@@ -2716,6 +2717,7 @@ internal sealed partial class AddInSession
                                 return;
                             }
 
+                            previousActive = _editor.GetObject("ActiveVBProject");
                             _editor.SetObject("ActiveVBProject", targetProject);
                             compiledProjectName = DisplayFromProjectId(ProjectReader.Identity(targetProject).Id);
                         }
@@ -2729,9 +2731,30 @@ internal sealed partial class AddInSession
 
                         outcome = ExecuteEditorCommand(command);
                     }
+                    catch (Exception ex)
+                    {
+                        Log.Warn($"compile: failed ({ex.GetType().Name}: {ex.Message})");
+                        outcome = VbeCommands.CommandRun.No(ex.Message);
+                    }
                     finally
                     {
-                        ran.TrySetResult(outcome);
+                        if (previousActive is not null)
+                        {
+                            try
+                            {
+                                _editor.SetObject("ActiveVBProject", previousActive);
+                            }
+                            catch (Exception)
+                            {
+                                // Best-effort restoration; ignore if the host rejected switching back.
+                            }
+                            finally
+                            {
+                                previousActive.Dispose();
+                            }
+                        }
+
+                        ran.TrySetResult((outcome, compiledProjectName));
                     }
                 });
 
@@ -2752,6 +2775,13 @@ internal sealed partial class AddInSession
 
                 while (Environment.TickCount64 < settle)
                 {
+                    // If the host thread already refused or failed to start Compile, no modal can
+                    // arrive; exit early instead of sleeping out the full 6-second dialog budget.
+                    if (ran.Task.IsCompleted && !ran.Task.Result.Outcome.Ran)
+                    {
+                        break;
+                    }
+
                     Thread.Sleep(150);
 
                     foreach (var raised in DialogWatch.Dialogs())
@@ -2777,8 +2807,9 @@ internal sealed partial class AddInSession
                 // answered any modal the command raised, so this is short or already past.
                 var reachedTheHost = ran.Task.Wait(TimeSpan.FromSeconds(2));
                 var started = reachedTheHost
-                    ? ran.Task.Result
+                    ? ran.Task.Result.Outcome
                     : VbeCommands.CommandRun.No("the host thread did not answer");
+                var compiledProject = reachedTheHost ? ran.Task.Result.ProjectName : null;
                 var startedOk = reachedTheHost && started.Ran;
 
                 // WHAT COMPILED MEANS. No dialog appeared within waitMs, and the command that
@@ -2791,7 +2822,7 @@ internal sealed partial class AddInSession
                     new DebugCompileReply(
                         startedOk && said.Count == 0,
                         [.. said],
-                        compiledProjectName ?? DisplayFromProjectId(_shownProject) ?? string.Empty,
+                        compiledProject ?? DisplayFromProjectId(_shownProject) ?? string.Empty,
                         startedOk,
                         reachedTheHost ? started.Detail : "the command never reached the host thread"),
                     DebugJsonContext.Default.DebugCompileReply));
@@ -5506,13 +5537,16 @@ internal sealed partial class AddInSession
                     return HostError(projectUnknown);
                 }
 
-                using var project = FindProjectByDisplayName(wantedProject)
-                    ?? FindProjectByDisplayName(_shownProject)
-                    ?? _editor.GetObject("ActiveVBProject");
+                using var project = !string.IsNullOrEmpty(wantedProject)
+                    ? FindProjectByDisplayName(wantedProject)
+                    : FindProjectByDisplayName(_shownProject)
+                        ?? _editor.GetObject("ActiveVBProject");
 
                 if (project is null)
                 {
-                    return HostError("no VBA project is active");
+                    return !string.IsNullOrEmpty(wantedProject)
+                        ? HostError($"no open workbook answers to '{wantedProject}'")
+                        : HostError("no VBA project is active");
                 }
 
                 var rows = new List<DebugComponentRow>();
@@ -5777,6 +5811,7 @@ internal sealed partial class AddInSession
                 {
                     string? live;
                     string? liveProject = null;
+                    var liveAmbiguous = false;
                     if (projectId is not null)
                     {
                         liveProject = DisplayFromProjectId(projectId);
@@ -5792,10 +5827,15 @@ internal sealed partial class AddInSession
                         {
                             liveProject = shownDisplay;
                         }
-                        else
+                        else if (_editorSurface is not null)
                         {
-                            live = _editorSurface?.TextOf(moduleName, null, out liveProject);
+                            live = _editorSurface.TextOf(moduleName, null, out liveProject, out liveAmbiguous);
                         }
+                    }
+
+                    if (liveAmbiguous)
+                    {
+                        return HostError($"'{moduleName}' is open in multiple projects; pass project= to choose one.");
                     }
 
                     var liveProjectId = projectId ?? ProjectIdFromDisplay(liveProject);

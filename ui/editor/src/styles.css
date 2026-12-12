@@ -3936,6 +3936,22 @@ body.live-resize .minimap {
   white-space: normal;
 }
 
+@media (max-width: 520px) {
+  .tags-help-examples {
+    grid-template-columns: 1fr;
+    gap: 2px 0;
+  }
+
+  .tags-help-examples dd {
+    margin-bottom: 6px;
+  }
+
+  .tags-help-examples code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Bullet explanations wrap naturally. */
 .tags-help-notes {
   margin: 0;
@@ -7125,6 +7141,7 @@ body.objbrowser-page #objbrowser-card {
 
 .designer-collapse {
   position: absolute;
+  z-index: 5;
   width: 15px;
   height: 15px;
   padding: 0;
@@ -8017,6 +8034,10 @@ body.objbrowser-page #objbrowser-card {
   display: grid;
   grid-template-columns: 44px minmax(0, var(--diff-left, 50fr)) 44px minmax(0, var(--diff-right, 50fr));
   align-content: start;
+}
+
+#changes-full-diff .changes-empty {
+  grid-column: 1 / -1;
 }
 
 #changes-full-diff .sync-diff-row {

@@ -259,6 +259,9 @@ export class TagsPane {
   /** Replaces the pane's full tag set from the host's `setTags` message. */
   update(tags: CodeTagItem[]): void {
     this.requested = true;
+    if (sameTagList(this.allItems, tags)) {
+      return;
+    }
     this.allItems = tags;
     this.render();
   }
@@ -582,6 +585,11 @@ export class TagsPane {
 
     const nameFiles = files.size > 1 && this.scope.scopeFile() === null;
     const scrollTop = this.list.scrollTop;
+    const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
+      ? document.activeElement.closest<HTMLElement>("[data-group-key], [data-i]")
+      : null;
+    const focusedGroupKey = active?.dataset.groupKey ?? null;
+    const focusedItem = active?.dataset.i !== undefined ? this.drawnRows[Number(active.dataset.i)] ?? null : null;
     this.drawnRows = [];
     this.drawnGroups = [];
 
@@ -615,6 +623,7 @@ export class TagsPane {
       }
       this.list.replaceChildren(fragment);
       this.list.scrollTop = scrollTop;
+      this.restoreListFocus(focusedGroupKey, focusedItem);
       return;
     }
 
@@ -625,6 +634,27 @@ export class TagsPane {
     }
     this.list.replaceChildren(fragment);
     this.list.scrollTop = scrollTop;
+    this.restoreListFocus(focusedGroupKey, focusedItem);
+  }
+
+  private restoreListFocus(groupKey: string | null, item: CodeTagItem | null): void {
+    if (groupKey !== null) {
+      this.focusGroup(groupKey);
+      return;
+    }
+    if (!item) {
+      return;
+    }
+    const idx = this.drawnRows.findIndex(
+      (one) => one.project === item.project
+        && one.module === item.module
+        && one.line === item.line
+        && one.column === item.column
+        && one.tag === item.tag,
+    );
+    if (idx >= 0) {
+      this.list.querySelector<HTMLElement>(`[data-i="${idx}"]`)?.focus();
+    }
   }
 
   private appendGroupNode(
@@ -760,4 +790,27 @@ function makeOption(value: string, label: string): HTMLOptionElement {
   opt.value = value;
   opt.textContent = label;
   return opt;
+}
+
+function sameTagList(a: readonly CodeTagItem[], b: readonly CodeTagItem[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (
+      left.project !== right.project
+      || left.module !== right.module
+      || left.line !== right.line
+      || left.column !== right.column
+      || left.tag !== right.tag
+      || left.category !== right.category
+      || left.subcategory !== right.subcategory
+      || left.text !== right.text
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
