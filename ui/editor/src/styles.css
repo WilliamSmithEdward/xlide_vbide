@@ -7766,12 +7766,13 @@ body.objbrowser-page #objbrowser-card {
 }
 
 /* Draggable vertical resize handle between the before and after diff columns in both the docked
-   Changes panel and the expanded diff modal. */
+   Changes panel and the expanded diff modal. Wide hit zone makes the divider easy to grab while
+   keeping the visible rule hairline-thin at rest. */
 .changes-diff-divider {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 7px;
+  width: 14px;
   transform: translateX(-50%);
   cursor: col-resize;
   z-index: 3;
@@ -7790,7 +7791,7 @@ body.objbrowser-page #objbrowser-card {
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.32));
+  background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.35));
 }
 
 .changes-diff-divider:hover::before,
@@ -7809,11 +7810,11 @@ body.objbrowser-page #objbrowser-card {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 3px;
-  height: 28px;
+  width: 4px;
+  height: 34px;
   border-radius: 2px;
   background: currentColor;
-  opacity: 0;
+  opacity: 0.45;
   pointer-events: none;
   transition: opacity 100ms ease;
 }
@@ -7821,7 +7822,7 @@ body.objbrowser-page #objbrowser-card {
 .changes-diff-divider:hover .changes-diff-divider-grip,
 .changes-diff-divider:focus-visible .changes-diff-divider-grip,
 .changes-diff-divider.dragging .changes-diff-divider-grip {
-  opacity: 0.65;
+  opacity: 0.85;
 }
 
 /* The first and last lines get room to breathe rather than sitting against the head's rule and the
