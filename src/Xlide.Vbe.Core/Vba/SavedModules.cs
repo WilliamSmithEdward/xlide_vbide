@@ -136,6 +136,12 @@ public sealed class SavedModules
         {
             if (!Doubted.TryGetValue(documentPath, out var names))
             {
+                if (Doubted.Count >= MaxCachedFiles * 4)
+                {
+                    var oldest = Doubted.OrderBy(p => p.Value.Values.DefaultIfEmpty(DateTime.MinValue).Max()).First().Key;
+                    Doubted.Remove(oldest);
+                }
+
                 names = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
                 Doubted[documentPath] = names;
             }
@@ -281,6 +287,12 @@ public sealed class SavedModules
         {
             if (!Asserted.TryGetValue(documentPath, out var byModule))
             {
+                if (Asserted.Count >= MaxCachedFiles * 4)
+                {
+                    var oldest = Asserted.OrderBy(p => p.Value.Values.Select(v => v.Stamp).DefaultIfEmpty(DateTime.MinValue).Max()).First().Key;
+                    Asserted.Remove(oldest);
+                }
+
                 byModule = new Dictionary<string, (DateTime Stamp, AttributeSet Attributes)>(StringComparer.OrdinalIgnoreCase);
                 Asserted[documentPath] = byModule;
             }

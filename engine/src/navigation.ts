@@ -1457,8 +1457,9 @@ function typeReferencesFor(
         }
     }
 
+    const nameFilter = new RegExp(lower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     for (const module of modules) {
-        if (!module.source.toLowerCase().includes(lower)) {
+        if (!nameFilter.test(module.source)) {
             continue;
         }
 

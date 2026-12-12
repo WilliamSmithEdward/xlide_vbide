@@ -988,9 +988,24 @@ internal static partial class TestRunService
     {
         using var component = components.CallObject("Add", StandardModule)
             ?? throw new InvalidOperationException($"The project would not accept the {name} module.");
-        component.SetString("Name", name);
-        using var code = component.GetObject("CodeModule");
-        code?.Invoke("AddFromString", body);
+        try
+        {
+            component.SetString("Name", name);
+            using var code = component.GetObject("CodeModule");
+            code?.Invoke("AddFromString", body);
+        }
+        catch
+        {
+            try
+            {
+                components.InvokeWithObject("Remove", component);
+            }
+            catch (Exception)
+            {
+                // Best-effort cleanup so a failed rename does not orphan ModuleN.
+            }
+            throw;
+        }
     }
 
     /// <summary>A staged module's line count as the project holds it now, or -1 when it is not there.</summary>

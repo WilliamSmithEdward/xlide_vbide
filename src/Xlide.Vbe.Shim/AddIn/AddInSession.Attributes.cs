@@ -967,6 +967,27 @@ internal sealed partial class AddInSession
                     File.WriteAllText(temporary, exported, ansi);
                     components.Invoke("Import", temporary);
                     removed = false;
+                    if (breakpoints.Length > 0)
+                    {
+                        var key = WrittenKey(module, display);
+                        _breakpoints[key] = new BreakpointRecord(module, display, new SortedSet<int>(breakpoints));
+                    }
+
+                    if (wasShown)
+                    {
+                        GoTo(module, caretLine, caretColumn, display);
+                        if (breakpoints.Length > 0)
+                        {
+                            foreach (var line in breakpoints.OrderBy(line => line))
+                            {
+                                _pendingBreakpointRestores.Enqueue((module, owner, line));
+                            }
+
+                            PublishBreakpoints();
+                            UpdatePolling();
+                        }
+                    }
+
                     ComponentsChanged();
                     return $"{module} could not take its attributes ({ex.Message}). Its code was put back as it was.";
                 }

@@ -20,7 +20,6 @@ import { lexerStrippedLine } from '../../../xlide_vscode/src/analyzer/lexer/stri
 import {
     commentContinuationForLine,
     detectSmartBlockOpener,
-    isSmartBlockClosedAhead,
     procedureHeaderParensEdit,
     resolveLoopIteratorSyncEdit,
     smartBlockInsertion,
@@ -283,17 +282,25 @@ function lineIndexBefore(source: string, offset: number): number {
     return line;
 }
 
+function smartCloserRegex(endKeyword: string): RegExp {
+    const escaped = endKeyword.replace(/\s+/g, '\\s+');
+    return new RegExp(`^${escaped}(?:\\b|$)`, 'i');
+}
+
 /**
- * Strips physical lines lazily forward from `startOffset` until a compatible closer, the next
- * procedure header, or EOF is reached, avoiding a full-module lex on every Enter keystroke.
+ * Strips physical lines lazily forward from `startOffset` until a compatible closer at nesting
+ * depth 0, the next procedure header, or EOF is reached, avoiding a full-module lex on every
+ * Enter keystroke while staying accurate when an outer block wraps an already-closed inner block.
  */
 function isSmartBlockClosedAheadFrom(
     source: string,
     startOffset: number,
     blockOpener: VbaSmartBlockOpener,
 ): boolean {
+    const endRe = smartCloserRegex(blockOpener.endKeyword);
     let pos = startOffset;
     let inContinuedComment = false;
+    let depth = 0;
 
     while (pos < source.length) {
         const nextNl = source.indexOf('\n', pos);
@@ -324,11 +331,21 @@ function isSmartBlockClosedAheadFrom(
             continue;
         }
 
-        if (isSmartBlockClosedAhead([trimmed], -1, blockOpener)) {
-            return true;
+        if (endRe.test(trimmed)) {
+            if (depth === 0) {
+                return true;
+            }
+            depth -= 1;
+            continue;
         }
+
         if (PROCEDURE_OPENER_RE.test(trimmed)) {
             return false;
+        }
+
+        const nested = detectSmartBlockOpener(trimmed);
+        if (nested && nested.endKeyword.toLowerCase() === blockOpener.endKeyword.toLowerCase()) {
+            depth += 1;
         }
     }
 

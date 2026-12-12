@@ -524,7 +524,7 @@ export function openSyncDialog(
     event.preventDefault();
     if (items[next] && items[next].id !== selectedId) {
       selectedId = items[next].id;
-      drawList();
+      updateSelection(items);
       drawDiff();
     }
   });
@@ -750,8 +750,11 @@ export function openSyncDialog(
       }
 
       row.addEventListener("click", () => {
+        if (selectedId === item.id) {
+          return;
+        }
         selectedId = item.id;
-        drawList();
+        updateSelection(items);
         drawDiff();
       });
 
@@ -763,16 +766,28 @@ export function openSyncDialog(
       list.scrollTop = scrollTop;
     }
 
-    // The row the keyboard is on, named for anything reading the list aloud, and kept in view.
-    const current = items.findIndex((item) => item.id === selectedId);
-    if (current >= 0) {
-      list.setAttribute("aria-activedescendant", `sync-row-${current}`);
-      list.children[current]?.scrollIntoView({ block: "nearest" });
+    updateSelection(items);
+    drawCounts();
+  }
+
+  function updateSelection(items: SyncItem[]): void {
+    let activeIndex = -1;
+    const rows = list.children;
+    for (let i = 0; i < items.length && i < rows.length; i++) {
+      const row = rows[i] as HTMLElement;
+      const isSelected = items[i]!.id === selectedId;
+      row.classList.toggle("selected", isSelected);
+      row.setAttribute("aria-selected", isSelected ? "true" : "false");
+      if (isSelected) {
+        activeIndex = i;
+      }
+    }
+    if (activeIndex >= 0) {
+      list.setAttribute("aria-activedescendant", `sync-row-${activeIndex}`);
+      rows[activeIndex]?.scrollIntoView({ block: "nearest" });
     } else {
       list.removeAttribute("aria-activedescendant");
     }
-
-    drawCounts();
   }
 
   function drawCounts(): void {
@@ -976,7 +991,10 @@ export function openSyncDialog(
       return;
     }
 
-    if (typeof answer.folder === "string" && answer.folder.length > 0) {
+    if (typeof answer.error === "string") {
+      say(answer.error, "error");
+      apply.disabled = !plan || ticked.size === 0;
+    } else if (typeof answer.folder === "string" && answer.folder.length > 0) {
       folder = answer.folder;
       folderInput.value = folder;
       await refresh();
@@ -1148,7 +1166,15 @@ export function openSyncDialog(
     wanted = false;
     await refresh();
     if (!disposed) {
-      say(failed.length > 0 ? `${summary}: ${failed.join("; ")}` : summary, failed.length > 0 ? "error" : "good");
+      if (status.dataset.tone === "error") {
+        // Keep the post-apply refresh error visible rather than overwriting it with "good".
+      } else if (failed.length > 0) {
+        say(`${summary}: ${failed.join("; ")}`, "error");
+      } else if (plan && plan.warnings.length > 0) {
+        say(`${summary} (${plan.warnings.join("; ")})`, "good");
+      } else {
+        say(summary, "good");
+      }
     }
   }
 

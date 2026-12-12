@@ -268,8 +268,8 @@ export class BookmarksPane {
     // With several files open and all of them showing, every row says which file it is in; a
     // module name alone is only enough inside one file.
     const nameFiles = files.size > 1 && this.scope.showsEverything();
+    const scrollTop = this.list.scrollTop;
 
-    this.list.replaceChildren();
     this.host.badge(everywhere.length);
     const narrowed = !this.scope.showsEverything();
     if (this.pending !== 0) {
@@ -307,7 +307,7 @@ export class BookmarksPane {
         });
         empty.appendChild(showAll);
       }
-      this.list.appendChild(empty);
+      this.list.replaceChildren(empty);
       return;
     }
 
@@ -354,6 +354,7 @@ export class BookmarksPane {
       fragment.appendChild(row);
     });
     this.list.replaceChildren(fragment);
+    this.list.scrollTop = scrollTop;
 
     if (focusedAt >= 0) {
       this.focusRow(Math.min(focusedAt, this.entries.length - 1));

@@ -17,7 +17,7 @@
  * else about their planner changes, and nothing here touches the workbook file.
  */
 
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
     buildExportModuleSyncPlan,
@@ -172,23 +172,34 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
     const promotedWarnings = new Set<string>();
     const promotedModules = new Set<string>();
     const items = rows.items.map((item) => {
-        const file = item.relativeName ?? '';
+        const file = (item.relativeName ?? '').replace(/\\/g, '/');
         if (item.status !== 'skipping-import' || !/\.frm$/i.test(file)) {
             return item;
         }
+
+        const isExistingFile = (path: string): boolean => {
+            try {
+                return statSync(path).isFile();
+            } catch {
+                return false;
+            }
+        };
 
         const raw = item.leftRawCode ?? '';
         const blobMatch = /OleObjectBlob\s*=\s*"([^"]+)"/i.exec(raw);
         if (blobMatch) {
             const named = blobMatch[1]!.replace(/\\/g, '/').split('/').pop() ?? '';
+            if (!named || named === '.' || named === '..') {
+                return item;
+            }
             const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
             const sidecarPath = dir ? join(folder, dir, named) : join(folder, named);
-            if (!existsSync(sidecarPath)) {
+            if (!isExistingFile(sidecarPath)) {
                 return item;
             }
         } else if (!raw) {
             const sidecar = `${file.slice(0, -'.frm'.length)}.frx`;
-            if (!existsSync(join(folder, sidecar))) {
+            if (!isExistingFile(join(folder, sidecar))) {
                 return item;
             }
         }
