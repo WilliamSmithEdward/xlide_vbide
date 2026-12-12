@@ -128,7 +128,7 @@ jobs:
           $officeScript = Join-Path $vbide 'tools/harness/Install-OfficeOnRunner.ps1'
 
           Write-Host "==> Starting Excel $($env:WIDTH)-bit install in background"
-          $officeProc = Start-Process -FilePath 'powershell.exe' `
+          $officeProc = Start-Process -FilePath 'pwsh' `
             -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $officeScript, '-Width', $env:WIDTH) `
             -RedirectStandardOutput $officeLog `
             -RedirectStandardError "$officeLog.err" `
