@@ -299,21 +299,14 @@ jobs:
       - name: Test
         run: dotnet test --no-build -c Release --logger "trx;LogFileName=results.trx"
 
-  # Build each Release Native AOT width on its own runner so ilc + link.exe get all 4 vCPUs
-  # without contending with the other width.
-  shim-build:
-    name: Native shim (${{ matrix.rid }})
+  # Build both Release Native AOT widths in parallel and pack the installer on one runner so we
+  # only pay Windows runner startup, checkout, and NuGet restore once (faster than splitting the
+  # installer AOT publish onto a second serial runner).
+  shim:
+    name: Native shim
     needs: [changes, page]
     if: needs.changes.outputs.shim == 'true'
     runs-on: windows-2025
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: win-x64
-            arch: x64
-          - rid: win-x86
-            arch: x86
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -337,30 +330,25 @@ jobs:
           name: editor-page
           path: ui/editor/dist
 
-      - name: Publish Release shim
+      - name: Build an installer with both shims
         shell: pwsh
-        env:
-          RID: ${{ matrix.rid }}
-        run: |
-          dotnet publish src/Xlide.Vbe.Shim/Xlide.Vbe.Shim.csproj -c Release -r $env:RID
-          if ($LASTEXITCODE -ne 0) { throw "Publishing the Release shim for $env:RID failed." }
+        run: ./installer/build.ps1 -WithoutEngine
 
-      - name: Check that the shim is a native server
+      - name: Check that each shim is a native server
         shell: pwsh
-        env:
-          RID: ${{ matrix.rid }}
         run: |
-          $shim = "artifacts/publish/Xlide.Vbe.Shim/release_$($env:RID)/Xlide.Vbe.Shim.dll"
-          if (-not (Test-Path $shim)) { throw "No shim was published at $shim." }
+          foreach ($runtime in 'win-x64', 'win-x86') {
+            $shim = "artifacts/publish/Xlide.Vbe.Shim/release_$runtime/Xlide.Vbe.Shim.dll"
+            if (-not (Test-Path $shim)) { throw "No shim was published at $shim." }
 
-          $size = (Get-Item $shim).Length / 1MB
-          Write-Host ('The {0} shim is {1:N2} MB.' -f $env:RID, $size)
+            $size = (Get-Item $shim).Length / 1MB
+            Write-Host ('The {0} shim is {1:N2} MB.' -f $runtime, $size)
 
-          $hosted = Get-ChildItem (Split-Path $shim) -Filter 'hostfxr.dll' -ErrorAction SilentlyContinue
-          if ($hosted) { throw "A runtime was published next to the $($env:RID) shim. The build is no longer ahead-of-time." }
+            $hosted = Get-ChildItem (Split-Path $shim) -Filter 'hostfxr.dll' -ErrorAction SilentlyContinue
+            if ($hosted) { throw "A runtime was published next to the $runtime shim. The build is no longer ahead-of-time." }
+          }
 
       - name: Check that the shim carries the editor page
-        if: matrix.rid == 'win-x64'
         shell: pwsh
         run: |
           $root = 'artifacts/publish/Xlide.Vbe.Shim/release_win-x64/ui/editor/dist'
@@ -375,100 +363,43 @@ jobs:
 
       - name: Check that Release ships the api shut
         shell: pwsh
-        env:
-          RID: ${{ matrix.rid }}
         run: |
-          $shim = "artifacts/bin/Xlide.Vbe.Shim/release_$($env:RID)/Xlide.Vbe.Shim.dll"
-          if (-not (Test-Path $shim)) { throw "No managed Release assembly at $shim to check." }
+          foreach ($runtime in 'win-x64', 'win-x86') {
+            $shim = "artifacts/bin/Xlide.Vbe.Shim/release_$runtime/Xlide.Vbe.Shim.dll"
+            if (-not (Test-Path $shim)) { throw "No managed Release assembly at $shim to check." }
 
-          $bytes = [IO.File]::ReadAllBytes($shim)
-          $text = [Text.Encoding]::Unicode.GetString($bytes) +
-            [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) +
-            [Text.Encoding]::ASCII.GetString($bytes)
+            $bytes = [IO.File]::ReadAllBytes($shim)
+            $text = [Text.Encoding]::Unicode.GetString($bytes) +
+              [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) +
+              [Text.Encoding]::ASCII.GetString($bytes)
 
-          $shut = 'this build keeps the door shut unless told otherwise'
-          $open = 'this build opens the door unless told otherwise'
-          if (-not $text.Contains($shut)) { throw "$($env:RID) does not say it ships the api shut." }
-          if ($text.Contains($open)) { throw "RELEASE SHIPS THE API OPEN in $($env:RID): found '$open'." }
-          if (-not $text.Contains('xlide-api-')) { throw "$($env:RID) carries no api at all." }
+            $shut = 'this build keeps the door shut unless told otherwise'
+            $open = 'this build opens the door unless told otherwise'
+            if (-not $text.Contains($shut)) { throw "$runtime does not say it ships the api shut." }
+            if ($text.Contains($open)) { throw "RELEASE SHIPS THE API OPEN in ${runtime}: found '$open'." }
+            if (-not $text.Contains('xlide-api-')) { throw "$runtime carries no api at all." }
 
-          foreach ($needle in '--remote-debugging-port', '--remote-allow-origins') {
-            if ($text.Contains($needle)) { throw "$($env:RID) carries an unauthenticated door: found '$needle'." }
+            foreach ($needle in '--remote-debugging-port', '--remote-allow-origins') {
+              if ($text.Contains($needle)) { throw "$runtime carries an unauthenticated door: found '$needle'." }
+            }
+            Write-Host "$runtime ships the api shut, and no unauthenticated door."
           }
-          Write-Host "$($env:RID) ships the api shut, and no unauthenticated door."
 
-      - name: Load the shim into a process of its own width
+      - name: Load each shim into a process of its own width
         shell: powershell
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: ./tools/harness/Test-ShimLoad.ps1 -Architecture $env:ARCH -Configuration Release
-
-      - name: Keep the load report on failure
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shim-load-release-${{ matrix.rid }}
-          path: artifacts/shim-load/*.txt
-          if-no-files-found: warn
-
-      - name: Upload Release shim for installer assembly
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shim-release-${{ matrix.rid }}
-          path: |
-            artifacts/publish/Xlide.Vbe.Shim/release_${{ matrix.rid }}/
-            !artifacts/publish/Xlide.Vbe.Shim/release_${{ matrix.rid }}/**/*.pdb
-            !artifacts/publish/Xlide.Vbe.Shim/release_${{ matrix.rid }}/**/*.lib
-            !artifacts/publish/Xlide.Vbe.Shim/release_${{ matrix.rid }}/**/*.exp
-          if-no-files-found: error
-
-  shim:
-    name: Native shim installer
-    needs: [changes, page, shim-build]
-    if: needs.changes.outputs.shim == 'true'
-    runs-on: windows-2025
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Download the built page
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: editor-page
-          path: ui/editor/dist
-
-      - name: Download Release win-x64 shim
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: shim-release-win-x64
-          path: artifacts/publish/Xlide.Vbe.Shim/release_win-x64
-
-      - name: Download Release win-x86 shim
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: shim-release-win-x86
-          path: artifacts/publish/Xlide.Vbe.Shim/release_win-x86
-
-      - name: Pack the installer from both pre-built shims
-        shell: pwsh
-        run: ./installer/build.ps1 -NoBuildProduct -WithoutEngine
+        run: ./tools/harness/Test-ShimLoad.ps1 -Configuration Release
 
       - name: Install, check both widths resolve, and uninstall
         shell: powershell
         run: ./tools/harness/Test-InstallerWidths.ps1 -Installer artifacts/xlide-setup-editor-only.exe
+
+      - name: Keep the load reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shim-load-release
+          path: artifacts/shim-load/*.txt
+          if-no-files-found: warn
 
       - name: Upload artifacts
         if: github.event_name != 'pull_request'
@@ -580,7 +511,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [changes, engine, page, dotnet, shim-build, shim, shim-check-build, shim-check]
+    needs: [changes, engine, page, dotnet, shim, shim-check-build, shim-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
