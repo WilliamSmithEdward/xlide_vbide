@@ -2234,7 +2234,6 @@ body.live-resize .minimap {
 /* The scaffold rides .modal-backdrop / .modal-card; below the dialogs sit at 90 so the
    remove confirm at 95 can stand over any of them. */
 #help-backdrop {
-  padding-top: 12vh;
   z-index: 90;
 }
 
@@ -2392,7 +2391,6 @@ body.live-resize .minimap {
 /* Support xlide. Shares the About card's frame — same width, same head, same copy button — because
    it is the same kind of thing: one card, a few facts, and a way to take an address away with you. */
 #sponsor-backdrop {
-  padding-top: 12vh;
   z-index: 90;
 }
 
@@ -2819,7 +2817,6 @@ body.live-resize .minimap {
 /* The settings dialog: a small modal card, one row per choice, saved as choices change. */
 
 #settings-backdrop {
-  padding-top: 12vh;
   z-index: 90;
 }
 
@@ -3148,14 +3145,10 @@ body.live-resize .minimap {
   inset: 0;
   background: rgba(0, 0, 0, 0.35);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding-top: 18vh;
-
-  /* Room under the card as well as over it, so the ceiling below can be "what the backdrop
-     leaves" rather than a figure that assumes this padding. A dialog that sets its own geometry
-     - the change log centres itself with no head-room and asks for 92vh - keeps it. */
-  padding-bottom: 24px;
+  padding: 24px 20px;
+  box-sizing: border-box;
   z-index: 95;
 }
 
@@ -3165,18 +3158,10 @@ body.live-resize .minimap {
   box-sizing: border-box;
   max-width: calc(100vw - 40px);
 
-  /* AND A CEILING: whatever the backdrop leaves it. A card taller than that ran off the bottom
-     of the screen - with its buttons on it, in a short window or at a high zoom, and no way to
-     reach them. Past the ceiling the card scrolls instead, and the bar is the page's own: the
-     ::-webkit-scrollbar rules at the top of this file paint every scrollable box in the product,
-     so a modal's bar matches the panes' (the owner, 2026-09-13).
-
-     100% OF THE BACKDROP, not a figure of its own. Written as `calc(100vh - 18vh - 24px)` it
-     assumed every dialog sits under the shared head-room, and clamped the two that do not: the
-     change log centres itself and asks for 92vh, which this cut to 82vh on any window under
-     about 1200px tall, and change-log.mjs caught it. A percentage resolves against whatever
-     padding each backdrop actually sets. */
-  max-height: 100%;
+  /* Vertically centered with a balanced 76vh ceiling so tall scrollable dialogs (Settings, About,
+     Agent, References) stay comfortable on screen without hugging the bottom edge. Full-size
+     surfaces such as #changes-full-card override max-height explicitly. */
+  max-height: min(76vh, 100%);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--vscode-editorWidget-background, #252526);
@@ -3303,7 +3288,6 @@ body.live-resize .minimap {
    row. Its parts are appended straight to the card, so the card pads them, like the other
    question cards. Wide enough for a sentence about closing Excel to read as one. */
 #update-backdrop {
-  padding-top: 12vh;
   z-index: 90;
 }
 
@@ -3843,6 +3827,126 @@ body.live-resize .minimap {
   min-width: 0;
 }
 
+.tags-help-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.tags-help-button:hover,
+.tags-help-button:focus-visible {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  outline: none;
+}
+
+.tags-help-button:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #0078d4);
+}
+
+#tags-help-backdrop {
+  z-index: 90;
+}
+
+#tags-help-card {
+  width: 540px;
+}
+
+#tags-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+}
+
+.tags-help-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tags-help-body {
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Explanatory prose in the Tags reference modal wraps naturally. */
+.tags-help-intro {
+  margin: 0;
+  opacity: 0.9;
+  white-space: normal;
+}
+
+.tags-help-section h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.78;
+}
+
+.tags-help-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tags-help-examples {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: baseline;
+}
+
+.tags-help-examples dt {
+  margin: 0;
+}
+
+.tags-help-examples code {
+  font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.18));
+  white-space: nowrap;
+}
+
+/* Description text beside each example wraps naturally. */
+.tags-help-examples dd {
+  margin: 0;
+  opacity: 0.85;
+  white-space: normal;
+}
+
+/* Bullet explanations wrap naturally. */
+.tags-help-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  opacity: 0.88;
+  white-space: normal;
+}
+
 #tags-list {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -3897,8 +4001,10 @@ body.live-resize .minimap {
   white-space: nowrap;
 }
 
-.tag-row {
-  padding-left: calc(12px + var(--tag-depth, 0) * 16px);
+/* Specificity higher than `.row` (defined later) so nested item rows stay indented under their
+   parent tag, category, or subcategory header. */
+.row.tag-row {
+  padding-left: calc(10px + var(--tag-depth, 0) * 16px);
   align-items: center;
 }
 
@@ -5514,7 +5620,6 @@ body.objbrowser-page #objbrowser-card {
 /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that
    are nearly the same shape read as a mistake rather than a family. */
 #references-backdrop {
-  padding-top: 10vh;
   z-index: 90;
 }
 
@@ -5641,7 +5746,6 @@ body.objbrowser-page #objbrowser-card {
    --------------------------------------------------------------------------------------------- */
 
 #sync-backdrop {
-  padding-top: 6vh;
   z-index: 90;
 }
 
@@ -7610,13 +7714,14 @@ body.objbrowser-page #objbrowser-card {
    92vh an even 4vh above and below instead of stacking it on padding meant for something else. */
 #changes-full-backdrop {
   align-items: center;
-  padding-top: 0;
+  padding: 0;
   z-index: 90;
 }
 
 #changes-full-card {
   width: 96vw;
   height: 92vh;
+  max-height: 92vh;
   max-width: none;
   display: flex;
   flex-direction: column;
@@ -7959,13 +8064,12 @@ body.objbrowser-page #objbrowser-card {
    ------------------------------------------------------------------------------------------- */
 
 #agent-backdrop {
-  padding-top: 8vh;
   z-index: 90;
 }
 
 #agent-card {
   width: 720px;
-  max-height: calc(100vh - 8vh - 24px);
+  max-height: min(76vh, 100%);
   display: flex;
   flex-direction: column;
 }

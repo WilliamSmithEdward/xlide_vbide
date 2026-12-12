@@ -1798,7 +1798,15 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
         _editorSurface.LiveTextPushed = (module, project, full, edits, length) =>
-            _analysis?.NotifyLiveText(module, full, edits, projectId: ProjectIdFromDisplay(project), length: length);
+        {
+            var projectId = ProjectIdFromDisplay(project);
+            _analysis?.NotifyLiveText(module, full, edits, projectId: projectId, length: length);
+            var currentText = full ?? _editorSurface?.TextOf(module, project);
+            if (currentText is not null && currentText.Length < 65_536)
+            {
+                NoteTypedTags(projectId ?? _shownProject, module, currentText);
+            }
+        };
 
         // The active-line hold: typing on a line hides the verdicts about it, and the caret
         // settling anywhere else brings them back. Both handlers run on the host thread, and
@@ -3522,7 +3530,6 @@ internal sealed partial class AddInSession : IDisposable
                 // nothing else would read the annotation again - the tree kept the typed folder
                 // over a document that no longer carried it (2026-09-05).
                 NoteTypedFolder(foundOwner ?? owner, component, stored ?? text);
-                NoteTypedTags(foundOwner ?? owner, component, stored ?? text);
             }
             else
             {
@@ -3536,6 +3543,8 @@ internal sealed partial class AddInSession : IDisposable
                     roundNumber,
                     false);
             }
+
+            NoteTypedTags(foundOwner ?? owner, component, stored ?? text);
 
             Log.Verbose($"write: {component} took {diffing.ElapsedMilliseconds}ms to compare"
                         + (windows is { Count: 1 } touched
@@ -11636,14 +11645,20 @@ internal sealed partial class AddInSession : IDisposable
         var module = surface?.Module;
         var source = surface?.Text;
 
-        if (surface is null || module is null || source is null || _analysis is not { } analysis)
+        if (surface is null || module is null || source is null)
         {
             return;
         }
 
         // The folder and comment tags the typed text names, on this same cadence (#23, #352).
-        NoteTypedFolder(_shownProject, module, source);
-        NoteTypedTags(_shownProject, module, source);
+        var liveProjectId = ProjectIdFromDisplay(surface.Project) ?? _shownProject;
+        NoteTypedFolder(liveProjectId, module, source);
+        NoteTypedTags(liveProjectId, module, source);
+
+        if (_analysis is not { } analysis)
+        {
+            return;
+        }
 
         // A full pass skipped during the typing runs once things go quiet.
         var now = Environment.TickCount64;
