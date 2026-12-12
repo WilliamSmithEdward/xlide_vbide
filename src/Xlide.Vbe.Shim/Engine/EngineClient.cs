@@ -1596,9 +1596,9 @@ internal sealed class EngineClient : IAsyncDisposable
         var process = Interlocked.Exchange(ref _process, null);
         var job = Interlocked.Exchange(ref _job, null);
 
-        writer?.Dispose();
-        reader?.Dispose();
-        pipe?.Dispose();
+        try { writer?.Dispose(); } catch (Exception) { }
+        try { reader?.Dispose(); } catch (Exception) { }
+        try { pipe?.Dispose(); } catch (Exception) { }
 
         try
         {

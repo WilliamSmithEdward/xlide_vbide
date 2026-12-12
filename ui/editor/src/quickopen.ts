@@ -129,23 +129,30 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     }
   };
 
-  const updateSelection = (nextIndex: number): void => {
-    const rows = [...list.querySelectorAll<HTMLElement>(".quickopen-row")];
-    if (rows.length === 0) {
+  let renderedRows: HTMLButtonElement[] = [];
+  let lastPointerX = -1;
+  let lastPointerY = -1;
+
+  const updateSelection = (nextIndex: number, scroll = true): void => {
+    if (renderedRows.length === 0) {
       selectedIndex = -1;
       input.removeAttribute("aria-activedescendant");
       return;
     }
-    selectedIndex = Math.max(0, Math.min(rows.length - 1, nextIndex));
-    rows.forEach((row, idx) => {
-      const selected = idx === selectedIndex;
-      row.classList.toggle("selected", selected);
-      row.setAttribute("aria-selected", String(selected));
-      if (selected) {
-        input.setAttribute("aria-activedescendant", row.id);
-        row.scrollIntoView({ block: "nearest" });
-      }
-    });
+    const clamped = Math.max(0, Math.min(renderedRows.length - 1, nextIndex));
+    if (selectedIndex >= 0 && selectedIndex < renderedRows.length && selectedIndex !== clamped) {
+      const prev = renderedRows[selectedIndex]!;
+      prev.classList.remove("selected");
+      prev.setAttribute("aria-selected", "false");
+    }
+    selectedIndex = clamped;
+    const current = renderedRows[selectedIndex]!;
+    current.classList.add("selected");
+    current.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", current.id);
+    if (scroll) {
+      current.scrollIntoView({ block: "nearest" });
+    }
   };
 
   const render = (): void => {
@@ -173,6 +180,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
         });
 
     if (shown.length === 0) {
+      renderedRows = [];
       const empty = document.createElement("div");
       empty.className = "quickopen-empty";
       empty.textContent = entries.length === 0 ? "No open modules." : `No modules matching "${input.value.trim()}".`;
@@ -183,6 +191,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     }
 
     const fragment = document.createDocumentFragment();
+    renderedRows = [];
     shown.forEach((entry, idx) => {
       const row = document.createElement("button");
       row.type = "button";
@@ -217,8 +226,16 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       meta.textContent = metaParts.join(" · ");
 
       row.append(icon, name, meta);
-      row.addEventListener("mouseenter", () => updateSelection(idx));
+      row.addEventListener("pointermove", (event) => {
+        if (event.clientX === lastPointerX && event.clientY === lastPointerY) {
+          return;
+        }
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
+        updateSelection(idx, false);
+      });
       row.addEventListener("click", (event) => activate(entry, event.ctrlKey || event.metaKey));
+      renderedRows.push(row);
       fragment.appendChild(row);
     });
 

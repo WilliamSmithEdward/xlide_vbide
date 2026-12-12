@@ -57,13 +57,13 @@ internal sealed partial class KillOnCloseJob : IDisposable
     public bool Assign(Process process)
     {
         ArgumentNullException.ThrowIfNull(process);
-        return _handle != 0 && AssignProcessToJobObject(_handle, process.Handle);
+        var handle = Volatile.Read(ref _handle);
+        return handle != 0 && AssignProcessToJobObject(handle, process.Handle);
     }
 
     public void Dispose()
     {
-        var handle = _handle;
-        _handle = 0;
+        var handle = Interlocked.Exchange(ref _handle, 0);
 
         if (handle != 0)
         {

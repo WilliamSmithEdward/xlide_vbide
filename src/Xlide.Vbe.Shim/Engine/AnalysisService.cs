@@ -1614,15 +1614,15 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         // Bounded, because the door can also drop its action silently when the surface dies
         // between accept and tick, and a pass that waits forever would sit on nothing.
-        var settled = await Task.WhenAny(read.Task, Task.Delay(TimeSpan.FromSeconds(10), _stoppingToken))
-            .ConfigureAwait(false);
-
-        if (settled != read.Task)
+        try
+        {
+            return await read.Task.WaitAsync(TimeSpan.FromSeconds(10), _stoppingToken)
+                .ConfigureAwait(false);
+        }
+        catch (TimeoutException)
         {
             return null;
         }
-
-        return await read.Task.ConfigureAwait(false);
     }
 
     private async Task AnalyseEverythingAsync()

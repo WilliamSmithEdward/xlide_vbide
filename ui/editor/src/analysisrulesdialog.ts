@@ -184,10 +184,14 @@ export function openAnalysisRulesDialog(
     return row;
   };
 
+  let loaded = false;
   let pendingFocus = focusCode;
 
   const draw = (): void => {
     syncOverrideButtons();
+    if (!loaded) {
+      return;
+    }
     const wanted = search.value.trim().toLowerCase();
 
     const shown = catalog.filter((rule) => {
@@ -287,11 +291,14 @@ export function openAnalysisRulesDialog(
     draw();
   });
 
+  search.focus();
+
   void access.fetch().then((answer) => {
     if (!body.isConnected) {
       return;
     }
 
+    loaded = true;
     catalog = answer?.rules ?? [];
     overrides.clear();
     for (const [code, severity] of Object.entries(answer?.overrides ?? {})) {
@@ -299,6 +306,8 @@ export function openAnalysisRulesDialog(
     }
 
     draw();
-    search.focus();
+    if (!card.contains(document.activeElement)) {
+      search.focus();
+    }
   });
 }

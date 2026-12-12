@@ -2192,7 +2192,7 @@ function boot(): void {
         hover = cached;
       } else {
         hover = await bridge.requestHover(offset);
-        if (model.isDisposed() || token.isCancellationRequested || model.getVersionId() !== version) {
+        if (model.isDisposed() || token.isCancellationRequested || model.getVersionId() !== version || model !== bridge.hostActiveModel()) {
           return null;
         }
         // Only cache non-null answers that match the current model version and analysis epoch
@@ -2787,7 +2787,10 @@ function boot(): void {
       // spot: a comment painted as five spans in two colours, breaking at "Idemp|otent" and
       // "the ol|d on|e", the fragments in the colour of a type.
       const askedAt = model.getVersionId();
-      const tokens = await bridge.requestSemanticTokens(model);
+      const tokens = await bridge.requestSemanticTokens(model, (candidate) => tokensFitTheText({
+        positionAt: (offset) => model.getPositionAt(offset),
+        lineAt: (lineNumber) => model.getLineContent(lineNumber),
+      }, candidate));
       if (!tokens || model.isDisposed()) {
         // Null keeps what is already painted. Returning an empty set would strip the colouring
         // from a module whose analysis merely took too long.

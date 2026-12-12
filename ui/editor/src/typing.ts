@@ -602,6 +602,9 @@ class TypingAutomation {
         const at = new monaco.Position(typedLine + 1, indent.length + 1);
         this.editor.setPosition(at);
         this.candidate = { model, position: at };
+      } else {
+        const pos = this.editor.getPosition();
+        this.candidate = pos ? { model, position: pos } : null;
       }
     } finally {
       this.applying = false;

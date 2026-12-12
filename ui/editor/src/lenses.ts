@@ -83,6 +83,7 @@ export class Lenses {
   /** Moves whenever a count could have changed without this module's text changing. */
   private epoch = 0;
   private readonly counts = new Map<string, number | null>();
+  private readonly inflight = new Map<string, Promise<number | null>>();
   private readonly planned = new WeakMap<monaco.editor.ITextModel, PlannedCodeLens[]>();
 
   /** How many counts were asked of the host, for the cost to be read rather than guessed. */
@@ -119,6 +120,7 @@ export class Lenses {
   analysisMoved(): void {
     this.epoch++;
     this.counts.clear();
+    this.inflight.clear();
     this.askAgain();
   }
 
@@ -218,9 +220,19 @@ export class Lenses {
 
     let count = this.counts.get(key);
     if (count === undefined) {
-      this.asked++;
-      count = await this.deps.countReferences(
-        model, model.getOffsetAt({ lineNumber: planned.line, column: planned.column }));
+      let pending = this.inflight.get(key);
+      if (!pending) {
+        this.asked++;
+        const offset = model.getOffsetAt({ lineNumber: planned.line, column: planned.column });
+        pending = this.deps.countReferences(model, offset).finally(() => {
+          if (this.inflight.get(key) === pending) {
+            this.inflight.delete(key);
+          }
+        });
+        this.inflight.set(key, pending);
+      }
+
+      count = await pending;
 
       if (model.isDisposed() || model.getVersionId() !== askedAt || this.epoch !== askedEpoch) {
         return lens;
@@ -228,6 +240,12 @@ export class Lenses {
 
       // A count nobody could give is not kept: the next time the lens is shown, it is asked again.
       if (count !== null) {
+        if (this.counts.size >= 500) {
+          const oldest = this.counts.keys().next().value;
+          if (oldest !== undefined) {
+            this.counts.delete(oldest);
+          }
+        }
         this.counts.set(key, count);
       }
     }
