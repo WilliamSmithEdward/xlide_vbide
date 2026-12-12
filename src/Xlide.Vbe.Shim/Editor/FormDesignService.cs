@@ -1343,12 +1343,13 @@ internal static partial class FormDesignService
             foreach (var spec in wanted.Controls)
             {
                 var isPage = string.Equals(spec.Type, "Page", StringComparison.OrdinalIgnoreCase);
+                var isTab = string.Equals(spec.Type, "Tab", StringComparison.OrdinalIgnoreCase);
                 var match = currentByName.TryGetValue(spec.Name, out var row) ? row : null;
                 var survived = match is not null
                     && string.Equals(match.Type, spec.Type, StringComparison.OrdinalIgnoreCase)
                     && SameParent(spec, match, module)
                     && !removedSet.Contains(match.Name)
-                    && controlsByName.ContainsKey(spec.Name);
+                    && (isTab || controlsByName.ContainsKey(spec.Name));
 
                 if (isPage && match is null)
                 {

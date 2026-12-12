@@ -858,6 +858,9 @@ export class EditorBridge {
    */
   semanticsMayHaveMoved: (() => void) | null = null;
 
+  /** Fires whenever a module's live text changes (user edit or host adoption), so Outline stays current. */
+  onDocumentTextChanged: ((module: string, project: string | null) => void) | null = null;
+
   /** The floating search widget; assigned after construction, the same way openSettings is.
    * Search answers from the host route here - the widget owns the whole search UI. */
   searchWidget: SearchWidget | null = null;
@@ -3106,12 +3109,16 @@ export class EditorBridge {
     // the version id can be taken. Anything typed afterwards moves the id away from this value,
     // which is how Ctrl+Z knows to take that back first.
     const renamed = this.renameUndoable;
-    const renamedId = renamed ? this.documents.idOf(model) : null;
+    const adoptedId = this.documents.idOf(model);
     if (renamed
-      && renamedId
-      && (renamed.project ?? null) === (renamedId.project ?? null)
-      && renamed.modules.has(renamedId.module.toLowerCase())) {
-      renamed.settled.set(renamedId.module.toLowerCase(), model.getAlternativeVersionId());
+      && adoptedId
+      && (renamed.project ?? null) === (adoptedId.project ?? null)
+      && renamed.modules.has(adoptedId.module.toLowerCase())) {
+      renamed.settled.set(adoptedId.module.toLowerCase(), model.getAlternativeVersionId());
+    }
+
+    if (adoptedId) {
+      this.onDocumentTextChanged?.(adoptedId.module, adoptedId.project);
     }
 
     // Set again, because replacing the text collapsed them all onto its end. Without this a
@@ -3210,6 +3217,7 @@ export class EditorBridge {
     if (model === this.ed()?.getModel()) {
       this.scheduleCaretRescan();
     }
+    this.onDocumentTextChanged?.(id.module, id.project);
 
     // Monaco reports changes bottom-up so that earlier ranges stay valid; the order is
     // preserved here and the host must apply them in the same order.

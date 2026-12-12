@@ -1286,7 +1286,7 @@ span.prop-value.readonly {
   flex: 0 0 auto;
   margin-left: 6px;
   font-size: 11px;
-  opacity: 0.58;
+  opacity: 0.72;
   white-space: nowrap;
 }
 
@@ -1317,7 +1317,7 @@ span.prop-value.readonly {
 }
 
 .member-vis-plate {
-  fill: var(--vscode-sideBar-background, #252526);
+  fill: var(--vscode-editor-background, #1e1e1e);
 }
 
 .outline-row:hover .member-vis-plate,
@@ -1325,11 +1325,12 @@ span.prop-value.readonly {
   fill: var(--vscode-list-hoverBackground, #2a2d2e);
 }
 
-.outline-row.current .member-vis-plate,
 .tree-item.tree-proc.selected .member-vis-plate {
   fill: var(--vscode-list-inactiveSelectionBackground, #37373d);
 }
 
+.outline-row.current .member-vis-plate,
+.tree-item.tree-proc.current .member-vis-plate,
 .tree-item.tree-proc.active .member-vis-plate {
   fill: var(--vscode-list-activeSelectionBackground, #094771);
 }
@@ -1466,7 +1467,7 @@ span.prop-value.readonly {
 }
 
 .outline-row.current {
-  background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.2));
+  background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.35));
   font-weight: 600;
   box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
 }
@@ -1521,6 +1522,7 @@ span.prop-value.readonly {
 /* The procedure the caret is in: weight and a bar at its edge, so the mark survives without
    its colour. aria-current carries it to a reader. */
 .tree-item.tree-proc.current {
+  background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.35));
   font-weight: 600;
   box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
 }
@@ -8584,7 +8586,7 @@ body.objbrowser-page #objbrowser-card {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  opacity: 0.65;
+  color: var(--vscode-descriptionForeground, rgba(212, 212, 212, 0.72));
 }
 
 .scm-section-count {
@@ -8980,7 +8982,6 @@ body.objbrowser-page #objbrowser-card {
 :where(:root[data-theme="light"], :root[data-palette]) .references-line,
 :where(:root[data-theme="light"], :root[data-palette]) .row .where,
 :where(:root[data-theme="light"], :root[data-palette]) .scm-author,
-:where(:root[data-theme="light"], :root[data-palette]) .scm-section,
 :where(:root[data-theme="light"], :root[data-palette]) .scm-short,
 :where(:root[data-theme="light"], :root[data-palette]) .scm-state-detail,
 :where(:root[data-theme="light"], :root[data-palette]) .scm-when,

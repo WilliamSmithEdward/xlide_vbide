@@ -272,6 +272,11 @@ export class BookmarksPane {
     this.list.replaceChildren();
     this.host.badge(everywhere.length);
     const narrowed = !this.scope.showsEverything();
+    if (this.pending !== 0) {
+      cancelAnimationFrame(this.pending);
+      this.pending = 0;
+    }
+
     this.clear.disabled = this.entries.length === 0;
     (this.clear.lastElementChild as HTMLElement).textContent = narrowed ? "Clear File" : "Clear All";
     this.clear.title = narrowed
@@ -304,11 +309,6 @@ export class BookmarksPane {
       }
       this.list.appendChild(empty);
       return;
-    }
-
-    if (this.pending !== 0) {
-      cancelAnimationFrame(this.pending);
-      this.pending = 0;
     }
 
     const fragment = document.createDocumentFragment();

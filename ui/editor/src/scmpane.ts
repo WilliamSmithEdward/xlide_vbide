@@ -1214,7 +1214,7 @@ export class ScmPane {
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "scm-section-act";
-      const allSelected = this.state.rows.every((row) => !this.unticked.has(row.module.toLowerCase()));
+      const allSelected = this.allChangesSelected();
       toggle.textContent = allSelected ? "None" : "All";
       toggle.title = allSelected ? "Uncheck all changed modules" : "Check all changed modules";
       toggle.addEventListener("click", (event) => {
@@ -1222,7 +1222,7 @@ export class ScmPane {
         if (!this.state) {
           return;
         }
-        if (allSelected) {
+        if (this.allChangesSelected()) {
           for (const row of this.state.rows) {
             this.unticked.add(row.module.toLowerCase());
           }
@@ -1236,6 +1236,22 @@ export class ScmPane {
     }
 
     return head;
+  }
+
+  private allChangesSelected(): boolean {
+    return this.state !== null
+      && this.state.rows.length > 0
+      && this.state.rows.every((row) => !this.unticked.has(row.module.toLowerCase()));
+  }
+
+  private syncChangesToggleButton(): void {
+    const toggle = this.list.querySelector<HTMLButtonElement>(".scm-section-act");
+    if (!toggle) {
+      return;
+    }
+    const allSelected = this.allChangesSelected();
+    toggle.textContent = allSelected ? "None" : "All";
+    toggle.title = allSelected ? "Uncheck all changed modules" : "Check all changed modules";
   }
 
   private drawRow(row: ScmRow): HTMLElement {
@@ -1260,6 +1276,7 @@ export class ScmPane {
         this.unticked.add(row.module.toLowerCase());
       }
       this.enable();
+      this.syncChangesToggleButton();
     });
 
     const name = document.createElement("span");

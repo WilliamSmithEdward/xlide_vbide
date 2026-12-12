@@ -10165,15 +10165,10 @@ internal sealed partial class AddInSession : IDisposable
         // The tree names the workbook its row belongs to, which is what makes a shared module
         // name unfold the right workbook's procedures.
         var projectId = ProjectIdFromDisplay(projectDisplay);
-        // Only send source when the project is not seeded in the engine (e.g. an ignored project
-        // opened for browsing), keeping the common seeded path zero-copy over the pipe.
-        string? fallbackSource = null;
-        if (projectId is null || IsProjectIgnored(projectId, projectDisplay))
-        {
-            fallbackSource = surface.TextOf(moduleName, projectDisplay);
-        }
+        // Pass the live surface text whenever the module is open on the editor surface so Outline
+        // always reflects the exact latest keystrokes without racing the debounced didChange pipe.
+        var liveSource = surface.TextOf(moduleName, projectDisplay);
 
-        // No source travels with the request for seeded projects: the engine's live copy is exact.
         _ = Task.Run(async () =>
         {
             SurfaceOutlineProcedure[] procedures = [];
@@ -10183,7 +10178,7 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var answered = await analysis.OutlineFullAsync(moduleName, projectId, source: fallbackSource, deadline.Token)
+                var answered = await analysis.OutlineFullAsync(moduleName, projectId, source: liveSource, deadline.Token)
                     .ConfigureAwait(false);
 
                 if (answered is not null)

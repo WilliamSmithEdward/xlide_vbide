@@ -890,6 +890,8 @@ export function openSyncDialog(
 
     if (typeof answer.error === "string") {
       plan = null;
+      ticked.clear();
+      selectedId = null;
       // No plan, so no project's name over the empty list: the last plan's stayed in the title
       // after a change of project whose own plan failed.
       title.textContent = "Import and export";
@@ -952,7 +954,7 @@ export function openSyncDialog(
     } catch (error) {
       if (!disposed) {
         say(error instanceof Error ? error.message : String(error), "error");
-        apply.disabled = ticked.size === 0;
+        apply.disabled = !plan || ticked.size === 0;
       }
       return;
     } finally {
@@ -969,7 +971,7 @@ export function openSyncDialog(
         wanted = false;
         await refresh();
       } else {
-        apply.disabled = ticked.size === 0;
+        apply.disabled = !plan || ticked.size === 0;
       }
       return;
     }
@@ -982,7 +984,7 @@ export function openSyncDialog(
       wanted = false;
       await refresh();
     } else {
-      apply.disabled = ticked.size === 0;
+      apply.disabled = !plan || ticked.size === 0;
       if (status.textContent === "Waiting for a folder...") {
         say(previousStatus, previousTone);
       }
@@ -1066,8 +1068,10 @@ export function openSyncDialog(
     });
   }
 
+  let prompting = false;
+
   async function applyPlan(): Promise<void> {
-    if (busy || disposed || ticked.size === 0) {
+    if (busy || prompting || disposed || !plan || ticked.size === 0) {
       return;
     }
 
@@ -1077,8 +1081,14 @@ export function openSyncDialog(
         (item) => ticked.has(item.id) && item.folderAnnotationMismatch === true,
       );
       if (mismatched.length > 0) {
-        const choice = await promptFolderMismatch(mismatched);
-        if (choice === "cancel" || disposed) {
+        prompting = true;
+        let choice: "adjust" | "keep" | "cancel";
+        try {
+          choice = await promptFolderMismatch(mismatched);
+        } finally {
+          prompting = false;
+        }
+        if (choice === "cancel" || busy || disposed || !plan || ticked.size === 0) {
           return;
         }
         adjustFolder = choice;

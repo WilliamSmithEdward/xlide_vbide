@@ -254,8 +254,7 @@ export class ChangesPane {
     // what is on screen is dropped first - a comparison from the old file's round would be read
     // as belonging to the new one.
     this.file.addEventListener("change", () => {
-      this.showing = null;
-      this.state = null;
+      this.resetProjectView();
       void this.reload();
     });
 
@@ -385,12 +384,24 @@ export class ChangesPane {
     // Read back, so what is drawn and what is sent cannot disagree: assigning a value the list
     // does not hold leaves a select showing its first option and reports nothing about it.
     if (this.file.value !== chosen) {
-      this.showing = null;
-      this.state = null;
-      this.loadError = null;
+      this.resetProjectView();
       if (allowReload && (!this.root.hidden || this.full !== null)) {
         void this.reload();
       }
+    }
+  }
+
+  private resetProjectView(): void {
+    this.diffSeq++;
+    this.showing = null;
+    this.state = null;
+    this.loadError = null;
+    this.drawn = null;
+    this.showingRows = [];
+    this.showingTitle = "";
+    this.growWhenDrawn = null;
+    if (this.full) {
+      this.drawFullDiff();
     }
   }
 
@@ -723,6 +734,7 @@ export class ChangesPane {
 
   /** A row asked for full size before its comparison had arrived. */
   private growWhenDrawn: { round: number; module: string } | null = null;
+  private diffSeq = 0;
 
   private async open(round: number, module: string): Promise<void> {
     this.summaryShowing = false;
@@ -733,6 +745,7 @@ export class ChangesPane {
       this.growWhenDrawn = null;
     }
 
+    const seq = ++this.diffSeq;
     this.showing = { round, module };
     this.draw();
 
@@ -742,7 +755,7 @@ export class ChangesPane {
     try {
       answer = await this.ask(askedProject ? { project: askedProject, ...asking } : asking);
     } catch (failed) {
-      if (this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
+      if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
         return;
       }
       const message = failed instanceof Error ? failed.message : String(failed);
@@ -751,7 +764,7 @@ export class ChangesPane {
       return;
     }
 
-    if (this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
+    if (seq !== this.diffSeq || this.file.value !== askedProject || this.showing?.round !== round || this.showing.module !== module) {
       return;
     }
 
@@ -1291,7 +1304,15 @@ export class ChangesPane {
     this.full.title.textContent = this.showingTitle;
     this.full.card.setAttribute("aria-label", `What changed in ${this.showingTitle}`);
     this.full.body.replaceChildren();
-    drawDiffRows(this.full.body, this.showingRows, "sync");
+    if (this.showingRows.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "changes-empty";
+      const detail = this.drawn?.detail;
+      empty.textContent = detail && detail !== "held" ? detail : "Nothing on either side.";
+      this.full.body.appendChild(empty);
+    } else {
+      drawDiffRows(this.full.body, this.showingRows, "sync");
+    }
     this.full.body.scrollTop = 0;
   }
 
