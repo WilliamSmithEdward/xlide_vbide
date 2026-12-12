@@ -33,7 +33,7 @@ jobs:
       matrix:
         include:
           - language: csharp
-            os: windows-2025
+            os: ubuntu-24.04
             build-mode: manual
           - language: javascript-typescript
             os: ubuntu-24.04
@@ -56,7 +56,7 @@ jobs:
           queries: security-extended
       - name: Build C# with source generators for extraction
         if: matrix.language == 'csharp'
-        run: dotnet build xlide_vbide.slnx --configuration Release --no-incremental -p:UseSharedCompilation=false
+        run: dotnet build xlide_vbide.slnx --configuration Release --no-incremental -p:UseSharedCompilation=false -p:EnableWindowsTargeting=true
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           output: security-results/codeql-${{ matrix.language }}
@@ -110,11 +110,11 @@ jobs:
 
   # Known advisories in the locked npm and NuGet dependencies, development
   # tools included. Any advisory fails, whatever its severity. npm reads only
-  # the lockfiles and runs no install scripts; NuGet needs a restore first,
-  # on Windows because the projects target net10.0-windows.
+  # the lockfiles and runs no install scripts; NuGet restores on Ubuntu with
+  # EnableWindowsTargeting=true for the net10.0-windows projects.
   dependencies:
     name: Dependency audit
-    runs-on: windows-2025
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -139,7 +139,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: Restore NuGet packages
-        run: dotnet restore xlide_vbide.slnx
+        run: dotnet restore xlide_vbide.slnx -p:EnableWindowsTargeting=true
       # The list command exits 0 even when it finds a vulnerable package, so
       # its JSON is read instead: a package listed under any project fails.
       - name: Audit the NuGet packages

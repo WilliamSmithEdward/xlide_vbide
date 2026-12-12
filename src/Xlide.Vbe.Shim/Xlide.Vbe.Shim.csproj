@@ -9,6 +9,7 @@
 
     <!-- Compiled ahead of time to a native library so no .NET runtime is loaded into Excel. -->
     <PublishAot>true</PublishAot>
+    <RuntimeIdentifiers>win-x64;win-x86</RuntimeIdentifiers>
     <NativeLib>Shared</NativeLib>
     <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
