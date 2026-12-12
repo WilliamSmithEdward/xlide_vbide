@@ -383,7 +383,7 @@ public static class ShimLoadProbe
 # The driver.
 # ---------------------------------------------------------------------------------------------
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$architectures = if ($Architecture -eq 'both') { @('x86', 'x64') } else { @($Architecture) }
+$architectures = @(if ($Architecture -eq 'both') { 'x86', 'x64' } else { $Architecture })
 
 if ($Shim -and $architectures.Count -ne 1) {
     throw '-Shim names one library, so it needs -Architecture x86 or x64.'
