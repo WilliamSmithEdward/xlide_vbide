@@ -227,11 +227,17 @@ export class ChangesPane {
     splitter: HTMLElement;
     toggle: HTMLButtonElement;
     body: HTMLElement;
+    diffDivider: HTMLElement;
+    syncDiffDivider: () => void;
   } | null = null;
 
   /** How wide the rail was left, and whether it was left up. Kept across opens in this session. */
   private railWidth = 200;
   private railHidden = false;
+  /** Left/right split ratios for the docked and expanded side-by-side diff columns. */
+  private dockedDiffRatio = 0.5;
+  private fullDiffRatio = 0.5;
+  private cancelDockedDiffDrag: (() => void) | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -780,6 +786,9 @@ export class ChangesPane {
   }
 
   private drawDiff(rows?: SyncDiffLine[], title?: string, detail?: string): void {
+    this.cancelDockedDiffDrag?.();
+    this.cancelDockedDiffDrag = null;
+
     if (this.summaryShowing) {
       this.drawSummaryList();
       return;
@@ -841,6 +850,9 @@ export class ChangesPane {
     this.showingRows = rows;
     this.showingTitle = title ?? "";
 
+    const wrap = document.createElement("div");
+    wrap.className = "changes-diff-wrap";
+
     const body = document.createElement("div");
     body.className = "changes-diff-body";
     if (rows.length === 0) {
@@ -848,11 +860,21 @@ export class ChangesPane {
       hint.className = "changes-empty";
       hint.textContent = detail && detail !== "held" ? detail : "Nothing on either side.";
       body.appendChild(hint);
+      wrap.appendChild(body);
     } else {
       drawDiffRows(body, rows, "sync");
+      const divider = this.createDiffDivider("changes-diff-divider");
+      wrap.append(body, divider);
+      const handle = this.attachDiffSplitter(
+        body,
+        divider,
+        () => this.dockedDiffRatio,
+        (ratio) => { this.dockedDiffRatio = ratio; },
+      );
+      this.cancelDockedDiffDrag = handle.dispose;
     }
 
-    this.diff.appendChild(body);
+    this.diff.appendChild(wrap);
 
     // And the card, when one is up, from the rows the strip was just given.
     this.drawFullDiff();
@@ -889,6 +911,7 @@ export class ChangesPane {
     }
 
     let cancelDrag: (() => void) | null = null;
+    let cancelDiffDrag: (() => void) | null = null;
     const { card, dismiss } = openModal({
       backdropId: "changes-full-backdrop",
       cardId: "changes-full-card",
@@ -896,6 +919,8 @@ export class ChangesPane {
       closed: () => {
         cancelDrag?.();
         cancelDrag = null;
+        cancelDiffDrag?.();
+        cancelDiffDrag = null;
         this.full = null;
       },
     });
@@ -986,18 +1011,193 @@ export class ChangesPane {
     grip.id = "changes-full-grip";
     splitter.appendChild(grip);
 
+    const diffWrap = document.createElement("div");
+    diffWrap.id = "changes-full-diff-wrap";
+    diffWrap.className = "changes-diff-wrap";
+
     const body = document.createElement("div");
     body.id = "changes-full-diff";
 
-    split.append(rail, splitter, body);
+    const diffDivider = this.createDiffDivider("changes-full-diff-divider");
+    diffWrap.append(body, diffDivider);
+
+    split.append(rail, splitter, diffWrap);
     card.append(head, split);
 
-    this.full = { card, dismiss, title: named, split, rail, splitter, toggle, body };
+    const diffSplit = this.attachDiffSplitter(
+      body,
+      diffDivider,
+      () => this.fullDiffRatio,
+      (ratio) => { this.fullDiffRatio = ratio; },
+    );
+    cancelDiffDrag = diffSplit.dispose;
+
+    this.full = {
+      card,
+      dismiss,
+      title: named,
+      split,
+      rail,
+      splitter,
+      toggle,
+      body,
+      diffDivider,
+      syncDiffDivider: diffSplit.sync,
+    };
     cancelDrag = this.dragRail(splitter);
     this.showRail(!this.railHidden);
     this.drawFullList();
     this.drawFullDiff();
     (rail.querySelector<HTMLElement>(".changes-full-showing") ?? toggle).focus();
+  }
+
+  private createDiffDivider(id: string): HTMLElement {
+    const divider = document.createElement("div");
+    divider.id = id;
+    divider.className = "changes-diff-divider";
+    divider.setAttribute("role", "separator");
+    divider.setAttribute("aria-orientation", "vertical");
+    divider.setAttribute("aria-label", "Resize before and after diff columns");
+    divider.setAttribute("aria-valuemin", "15");
+    divider.setAttribute("aria-valuemax", "85");
+    divider.title = "Drag to resize before and after panes; double-click to reset";
+    divider.tabIndex = 0;
+
+    const grip = document.createElement("div");
+    grip.className = "changes-diff-divider-grip";
+    divider.appendChild(grip);
+    return divider;
+  }
+
+  private attachDiffSplitter(
+    body: HTMLElement,
+    divider: HTMLElement,
+    getRatio: () => number,
+    setRatio: (ratio: number) => void,
+  ): { sync: () => void; dispose: () => void } {
+    const GUTTER_WIDTH = 44;
+    let activeDone: (() => void) | null = null;
+
+    const clampRatio = (raw: number): number => {
+      const codeWidth = Math.max(1, body.clientWidth - GUTTER_WIDTH * 2);
+      const minCodeWidth = Math.min(120, Math.floor(codeWidth * 0.25));
+      const minRatio = Math.max(0.15, Math.min(0.45, minCodeWidth / codeWidth));
+      return Math.min(1 - minRatio, Math.max(minRatio, raw));
+    };
+
+    const sync = (): void => {
+      const ratio = clampRatio(getRatio());
+      body.style.setProperty("--diff-left", `${(ratio * 100).toFixed(3)}fr`);
+      body.style.setProperty("--diff-right", `${((1 - ratio) * 100).toFixed(3)}fr`);
+      divider.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+
+      const width = body.clientWidth;
+      if (width > GUTTER_WIDTH * 2) {
+        const seam = GUTTER_WIDTH + (width - GUTTER_WIDTH * 2) * ratio;
+        divider.style.left = `${seam.toFixed(1)}px`;
+      } else {
+        divider.style.left = `${(ratio * 100).toFixed(2)}%`;
+      }
+    };
+
+    const apply = (raw: number): void => {
+      const clamped = clampRatio(raw);
+      setRatio(clamped);
+      sync();
+    };
+
+    divider.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      const pointerId = event.pointerId;
+      let finished = false;
+      divider.classList.add("dragging");
+
+      const onMove = (moved: PointerEvent): void => {
+        if (finished || moved.pointerId !== pointerId) {
+          return;
+        }
+        if ((moved.buttons & 1) === 0) {
+          done();
+          return;
+        }
+        const rect = body.getBoundingClientRect();
+        const codeWidth = Math.max(1, body.clientWidth - GUTTER_WIDTH * 2);
+        const nextRatio = (moved.clientX - rect.left - GUTTER_WIDTH) / codeWidth;
+        apply(nextRatio);
+      };
+
+      const done = (finish?: Event): void => {
+        if (finished) {
+          return;
+        }
+        if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
+          return;
+        }
+        finished = true;
+        activeDone = null;
+        divider.classList.remove("dragging");
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", done);
+        window.removeEventListener("pointercancel", done);
+        window.removeEventListener("blur", done);
+        if (divider.hasPointerCapture(pointerId)) {
+          try {
+            divider.releasePointerCapture(pointerId);
+          } catch {
+            /* already released */
+          }
+        }
+      };
+
+      activeDone = () => done();
+      try {
+        divider.setPointerCapture(pointerId);
+      } catch {
+        /* window listeners still track the drag */
+      }
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", done);
+      window.addEventListener("pointercancel", done);
+      window.addEventListener("blur", done);
+    });
+
+    divider.addEventListener("dblclick", (event) => {
+      event.preventDefault();
+      apply(0.5);
+    });
+
+    divider.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        apply(getRatio() - 0.05);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        apply(getRatio() + 0.05);
+      } else if (event.key === "Home" || event.key === "0") {
+        event.preventDefault();
+        apply(0.5);
+      }
+    });
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver === "function") {
+      observer = new ResizeObserver(() => sync());
+      observer.observe(body);
+    }
+
+    sync();
+    requestAnimationFrame(() => sync());
+
+    return {
+      sync,
+      dispose: () => {
+        activeDone?.();
+        observer?.disconnect();
+      },
+    };
   }
 
   /**
@@ -1313,7 +1513,9 @@ export class ChangesPane {
     } else {
       drawDiffRows(this.full.body, this.showingRows, "sync");
     }
+    this.full.diffDivider.hidden = this.showingRows.length === 0;
     this.full.body.scrollTop = 0;
+    this.full.syncDiffDivider();
   }
 
   /**

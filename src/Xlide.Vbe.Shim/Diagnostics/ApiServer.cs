@@ -1605,7 +1605,9 @@ public sealed record DebugFindingRow(
     /// can draw them the way the editor does - which is the api mirroring the UI rather than
     /// describing a different product.
     /// </summary>
-    [property: JsonPropertyName("tag")] string? Tag = null);
+    [property: JsonPropertyName("tag")] string? Tag = null,
+    [property: JsonPropertyName("project")] string? Project = null,
+    [property: JsonPropertyName("projectId")] string? ProjectId = null);
 
 public sealed record DebugProblemsReply(
     [property: JsonPropertyName("findings")] DebugFindingRow[] Findings);
@@ -1623,7 +1625,19 @@ public sealed record DebugDrainReply(
 public sealed record DebugModuleReply(
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("project")] string? Project,
-    [property: JsonPropertyName("text")] string Text);
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("projectId")] string? ProjectId = null);
+
+/// <summary>Confirmation reply for POST module, preserving ran/command/detail alongside write metadata.</summary>
+public sealed record DebugModuleWriteReply(
+    [property: JsonPropertyName("ran")] bool Ran,
+    [property: JsonPropertyName("command")] int Command,
+    [property: JsonPropertyName("detail")] string Detail,
+    [property: JsonPropertyName("module")] string Module,
+    [property: JsonPropertyName("project")] string? Project,
+    [property: JsonPropertyName("projectId")] string? ProjectId,
+    [property: JsonPropertyName("round")] int? Round,
+    [property: JsonPropertyName("syncedBuffer")] bool SyncedBuffer);
 
 /// <summary>
 /// A UserForm's design: the form's own look, then every control with its identity, geometry
@@ -1894,6 +1908,7 @@ public sealed record DebugAgentExamplesReply(
 [JsonSerializable(typeof(DebugProblemsReply))]
 [JsonSerializable(typeof(DebugDrainReply))]
 [JsonSerializable(typeof(DebugModuleReply))]
+[JsonSerializable(typeof(DebugModuleWriteReply))]
 [JsonSerializable(typeof(DebugDesignerReply))]
 [JsonSerializable(typeof(DebugDesignerForm))]
 [JsonSerializable(typeof(DebugDesignerControl))]

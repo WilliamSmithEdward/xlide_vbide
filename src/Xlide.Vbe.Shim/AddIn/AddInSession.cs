@@ -3160,13 +3160,30 @@ internal sealed partial class AddInSession : IDisposable
     ///   setting was removed for. So typing is told once and not refused; it cannot destroy a file
     ///   either way, because the module never held the good version for an export to write.
     /// </param>
+    private readonly record struct ModuleWriteOutcome(
+        string? ProjectId,
+        string? ProjectDisplay,
+        int? Round,
+        bool SyncedBuffer);
+
     private string? WriteModule(
         string component,
         string text,
         string? ownerProject = null,
         bool hostRewrite = false,
-        bool keepEveryCharacter = false)
+        bool keepEveryCharacter = false) =>
+        WriteModule(component, text, out _, ownerProject, hostRewrite, keepEveryCharacter, clearUnwritten: false);
+
+    private string? WriteModule(
+        string component,
+        string text,
+        out ModuleWriteOutcome outcome,
+        string? ownerProject = null,
+        bool hostRewrite = false,
+        bool keepEveryCharacter = false,
+        bool clearUnwritten = false)
     {
+        outcome = default;
         try
         {
             // Read fresh rather than trusting _inBreak, which is as old as the last poll. Running
@@ -3483,7 +3500,21 @@ internal sealed partial class AddInSession : IDisposable
                 // edits, so a host rewrite flushes first. An edit still on its way from the page
                 // is stamped with the text it was made against, and the surface drops it once
                 // this sync has replaced that text (#105), rather than apply it to the new one.
-                _editorSurface?.Sync(component, DisplayFromProjectId(foundOwner ?? owner), stored ?? text);
+                var synced = _editorSurface?.Sync(
+                    component,
+                    DisplayFromProjectId(foundOwner ?? owner),
+                    stored ?? text,
+                    clearUnwritten: clearUnwritten) == true;
+
+                var resolvedProjectId = foundOwner ?? owner;
+                var roundNumber = ChangeLogFor(resolvedProjectId)?.RoundCount is > 0 and var count
+                    ? (int?)count
+                    : null;
+                outcome = new ModuleWriteOutcome(
+                    resolvedProjectId,
+                    DisplayFromProjectId(resolvedProjectId),
+                    roundNumber,
+                    synced);
 
                 // AND THE FOLDER, from the same text (#23). Typing moves a module on the typing
                 // pause, from text that may not have reached the host yet; a rewrite that puts
@@ -3492,6 +3523,18 @@ internal sealed partial class AddInSession : IDisposable
                 // over a document that no longer carried it (2026-09-05).
                 NoteTypedFolder(foundOwner ?? owner, component, stored ?? text);
                 NoteTypedTags(foundOwner ?? owner, component, stored ?? text);
+            }
+            else
+            {
+                var resolvedProjectId = foundOwner ?? owner;
+                var roundNumber = ChangeLogFor(resolvedProjectId)?.RoundCount is > 0 and var count
+                    ? (int?)count
+                    : null;
+                outcome = new ModuleWriteOutcome(
+                    resolvedProjectId,
+                    DisplayFromProjectId(resolvedProjectId),
+                    roundNumber,
+                    false);
             }
 
             Log.Verbose($"write: {component} took {diffing.ElapsedMilliseconds}ms to compare"
@@ -14760,7 +14803,90 @@ internal sealed partial class AddInSession : IDisposable
         return null;
     }
 
-    /// <summary>Finds the code pane a component's module is displayed in, opening one if needed.</summary>
+    /// <summary>
+    /// Resolves which project owns <paramref name="component"/> when <paramref name="explicitProjectId"/>
+    /// is omitted: prefers <see cref="_shownProject"/> when it holds a matching unlocked component,
+    /// otherwise returns the unique unlocked project holding that component, or sets
+    /// <paramref name="ambiguityError"/> when multiple non-shown projects match.
+    /// </summary>
+    private string? ResolveModuleTargetProject(
+        string component,
+        string? explicitProjectId,
+        out string? ambiguityError)
+    {
+        ambiguityError = null;
+        if (explicitProjectId is not null)
+        {
+            return explicitProjectId;
+        }
+
+        if (_shownProject is not null)
+        {
+            using var inShown = FindComponent(component, _shownProject, out var shownMatch);
+            if (inShown is not null)
+            {
+                return shownMatch ?? _shownProject;
+            }
+        }
+
+        var matches = new List<string>();
+        using var projects = _editor.GetObject("VBProjects");
+        var count = projects?.GetInt32("Count") ?? 0;
+
+        for (var i = 1; i <= count; i++)
+        {
+            using var project = projects!.GetItem(i);
+            if (project is null || ProjectReader.IsLocked(project))
+            {
+                continue;
+            }
+
+            using var components = project.GetObject("VBComponents");
+            if (components is null)
+            {
+                continue;
+            }
+
+            var componentCount = components.GetInt32("Count");
+            for (var j = 1; j <= componentCount; j++)
+            {
+                using var candidate = components.GetItem(j);
+                if (candidate is null)
+                {
+                    continue;
+                }
+
+                string? name;
+                try
+                {
+                    name = candidate.GetString("Name");
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (string.Equals(name, component, StringComparison.OrdinalIgnoreCase))
+                {
+                    matches.Add(ProjectReader.Identity(project).Id);
+                    break;
+                }
+            }
+        }
+
+        if (matches.Count == 1)
+        {
+            return matches[0];
+        }
+
+        if (matches.Count > 1)
+        {
+            var names = matches.Select(id => DisplayFromProjectId(id) ?? id).Distinct(StringComparer.OrdinalIgnoreCase);
+            ambiguityError = $"'{component}' exists in multiple open projects ({string.Join(", ", names)}); pass project= to choose one.";
+        }
+
+        return null;
+    }
     private DispatchObject? FindCodePane(string component, string? projectId = null)
     {
         // An explicit project wins; the shown project stands in when the name is the module on
