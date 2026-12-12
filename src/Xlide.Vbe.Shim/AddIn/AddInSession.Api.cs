@@ -1860,13 +1860,18 @@ internal sealed partial class AddInSession
                 // join it, as they do on the surface.
                 var held = _findings.Concat(AttributeFindings()).ToList();
                 request.Query.TryGetValue("module", out var onlyModule);
+                request.Query.TryGetValue("project", out var onlyProject);
                 var rows = held
-                    .Where(finding => onlyModule is null
-                        || string.Equals(finding.Module, onlyModule, StringComparison.OrdinalIgnoreCase))
+                    .Where(finding =>
+                        (string.IsNullOrEmpty(onlyModule)
+                            || string.Equals(finding.Module, onlyModule, StringComparison.OrdinalIgnoreCase))
+                        && (string.IsNullOrEmpty(onlyProject)
+                            || string.Equals(finding.Project, onlyProject, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(DisplayFromProjectId(finding.Project), onlyProject, StringComparison.OrdinalIgnoreCase)))
                     .Select(finding => new DebugFindingRow(
                         finding.Module, finding.StartLine, finding.StartColumn,
                         finding.Severity, finding.Code ?? string.Empty, finding.Message,
-                        finding.Tag))
+                        finding.Tag, DisplayFromProjectId(finding.Project), finding.Project))
                     .ToArray();
                 return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
                     new DebugProblemsReply(rows), DebugJsonContext.Default.DebugProblemsReply));
@@ -2674,6 +2679,8 @@ internal sealed partial class AddInSession
 
                 var standing = DialogWatch.Dialogs().Select(row => row.Window).ToHashSet(StringComparer.Ordinal);
                 var command = VbeCommands.ForName("compile");
+                request.Query.TryGetValue("project", out var compileProjectAsked);
+                string? compiledProjectName = null;
 
                 // Whether the command STARTED is a separate question from what it said, and the
                 // two used to collapse into one another: a greyed Compile item ran nothing, no
@@ -2693,6 +2700,33 @@ internal sealed partial class AddInSession
                     var outcome = VbeCommands.CommandRun.No("the command threw before answering");
                     try
                     {
+                        if (!string.IsNullOrEmpty(compileProjectAsked))
+                        {
+                            var targetId = ResolveNamedProject(compileProjectAsked, out var unknownProject);
+                            if (unknownProject is not null)
+                            {
+                                outcome = VbeCommands.CommandRun.No(unknownProject);
+                                return;
+                            }
+
+                            using var targetProject = FindProjectByDisplayName(targetId ?? compileProjectAsked);
+                            if (targetProject is null)
+                            {
+                                outcome = VbeCommands.CommandRun.No($"no open project answers to '{compileProjectAsked}'");
+                                return;
+                            }
+
+                            _editor.SetObject("ActiveVBProject", targetProject);
+                            compiledProjectName = DisplayFromProjectId(ProjectReader.Identity(targetProject).Id);
+                        }
+                        else
+                        {
+                            using var activeProject = _editor.GetObject("ActiveVBProject");
+                            compiledProjectName = activeProject is not null
+                                ? DisplayFromProjectId(ProjectReader.Identity(activeProject).Id)
+                                : DisplayFromProjectId(_shownProject);
+                        }
+
                         outcome = ExecuteEditorCommand(command);
                     }
                     finally
@@ -2757,7 +2791,7 @@ internal sealed partial class AddInSession
                     new DebugCompileReply(
                         startedOk && said.Count == 0,
                         [.. said],
-                        DisplayFromProjectId(_shownProject) ?? string.Empty,
+                        compiledProjectName ?? DisplayFromProjectId(_shownProject) ?? string.Empty,
                         startedOk,
                         reachedTheHost ? started.Detail : "the command never reached the host thread"),
                     DebugJsonContext.Default.DebugCompileReply));
@@ -4648,6 +4682,15 @@ internal sealed partial class AddInSession
             {
                 request.Query.TryGetValue("action", out var changesAction);
                 request.Query.TryGetValue("project", out var changesProject);
+                if (!string.IsNullOrEmpty(changesProject))
+                {
+                    var resolvedChangesProject = ResolveNamedProject(changesProject, out var changesProjectUnknown);
+                    if (changesProjectUnknown is not null)
+                    {
+                        return HostError(changesProjectUnknown);
+                    }
+                    changesProject = resolvedChangesProject ?? changesProject;
+                }
                 request.Query.TryGetValue("module", out var changesModule);
                 request.Query.TryGetValue("label", out var changesLabel);
                 request.Query.TryGetValue("which", out var changesWhich);
@@ -5448,6 +5491,10 @@ internal sealed partial class AddInSession
                 // `Workbook.VBProject`, which needs the trust setting. Answered from inside, where
                 // the add-in already is.
                 request.Query.TryGetValue("project", out var wantedProject);
+                if (string.IsNullOrEmpty(wantedProject))
+                {
+                    request.Query.TryGetValue("name", out wantedProject);
+                }
 
                 // A NAMED workbook that does not resolve is refused rather than answered about the
                 // active one. This route is how a fixture asks "what is in this workbook", twice,
@@ -5460,6 +5507,7 @@ internal sealed partial class AddInSession
                 }
 
                 using var project = FindProjectByDisplayName(wantedProject)
+                    ?? FindProjectByDisplayName(_shownProject)
                     ?? _editor.GetObject("ActiveVBProject");
 
                 if (project is null)
@@ -5687,16 +5735,35 @@ internal sealed partial class AddInSession
                 {
                     // A write goes through the session's own writer, so it carries everything
                     // a host rewrite carries: the baseline bookkeeping and the engine's
-                    // live-copy correction (the stale-problems lesson). This is also the
-                    // bridge's first limb: another editor pushing code into a running VBE.
-                    //
-                    // AND ITS ANSWER IS THE WRITER'S ANSWER. This replied ok unconditionally, so a
-                    // write the editor refused - which can cost the module its previous text - was
-                    // indistinguishable here from one that landed. The fixture builder works around
-                    // it by reading the line count back, which is the right instinct and should not
-                    // have been necessary (2026-08-09).
-                    var complaint = WriteModule(moduleName, request.Body, projectId, hostRewrite: true);
-                    return complaint is null ? HostOk() : HostError(complaint);
+                    // live-copy correction (the stale-problems lesson). Passing clearUnwritten: true
+                    // reconciles any stale unwritten buffer on the editor surface so a deferred
+                    // flush cannot later overwrite this API write (#375).
+                    var targetProjectId = ResolveModuleTargetProject(moduleName, projectId, out var writeAmbiguous);
+                    if (writeAmbiguous is not null)
+                    {
+                        return HostError(writeAmbiguous);
+                    }
+
+                    var complaint = WriteModule(
+                        moduleName,
+                        request.Body,
+                        out var writeOutcome,
+                        targetProjectId,
+                        hostRewrite: true,
+                        clearUnwritten: true);
+                    return complaint is null
+                        ? System.Text.Json.JsonSerializer.Serialize(
+                            new DebugModuleWriteReply(
+                                true,
+                                0,
+                                string.Empty,
+                                moduleName,
+                                writeOutcome.ProjectDisplay,
+                                writeOutcome.ProjectId,
+                                writeOutcome.Round,
+                                writeOutcome.SyncedBuffer),
+                            DebugJsonContext.Default.DebugModuleWriteReply)
+                        : HostError(complaint);
                 }
 
                 // live=1 reads the SURFACE's copy rather than the workbook's.
@@ -5708,20 +5775,49 @@ internal sealed partial class AddInSession
                 // typing produced, so those features could only be checked by eye (2026-08-08).
                 if (Flag(request, "live"))
                 {
-                    var live = _editorSurface?.TextOf(moduleName, DisplayFromProjectId(projectId));
+                    string? live;
+                    string? liveProject = null;
+                    if (projectId is not null)
+                    {
+                        liveProject = DisplayFromProjectId(projectId);
+                        live = _editorSurface?.TextOf(moduleName, liveProject);
+                    }
+                    else
+                    {
+                        var shownDisplay = DisplayFromProjectId(_shownProject);
+                        live = shownDisplay is not null
+                            ? _editorSurface?.TextOf(moduleName, shownDisplay)
+                            : null;
+                        if (live is not null)
+                        {
+                            liveProject = shownDisplay;
+                        }
+                        else
+                        {
+                            live = _editorSurface?.TextOf(moduleName, null, out liveProject);
+                        }
+                    }
+
+                    var liveProjectId = projectId ?? ProjectIdFromDisplay(liveProject);
                     return live is null
                         ? HostError($"the surface holds no text for {moduleName}")
                         : System.Text.Json.JsonSerializer.Serialize(
-                            new DebugModuleReply(moduleName, DisplayFromProjectId(projectId), live),
+                            new DebugModuleReply(moduleName, liveProject, live, liveProjectId),
                             DebugJsonContext.Default.DebugModuleReply);
                 }
 
-                using var found = FindComponent(moduleName, projectId, out var foundProject);
+                var readProjectId = ResolveModuleTargetProject(moduleName, projectId, out var readAmbiguous);
+                if (readAmbiguous is not null)
+                {
+                    return HostError(readAmbiguous);
+                }
+
+                using var found = FindComponent(moduleName, readProjectId, out var foundProject);
                 var source = found is null ? null : ProjectReader.ReadSource(found);
                 return source is null
                     ? HostError($"no module named {moduleName}")
                     : System.Text.Json.JsonSerializer.Serialize(
-                        new DebugModuleReply(moduleName, DisplayFromProjectId(foundProject), source),
+                        new DebugModuleReply(moduleName, DisplayFromProjectId(foundProject), source, foundProject),
                         DebugJsonContext.Default.DebugModuleReply);
             }
 

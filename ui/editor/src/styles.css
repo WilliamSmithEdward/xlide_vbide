@@ -5974,6 +5974,18 @@ body.objbrowser-page #objbrowser-card {
   background: rgba(199, 78, 57, 0.14);
 }
 
+/* Intra-line token diff highlights on changed rows: stronger tint over the row wash so the exact
+   edited identifier, literal, or operator stands out on both the before and after sides. */
+.sync-inline-del {
+  background: rgba(244, 71, 71, 0.34);
+  border-radius: 2px;
+}
+
+.sync-inline-add {
+  background: rgba(106, 153, 85, 0.36);
+  border-radius: 2px;
+}
+
 .sync-empty {
   padding: 16px;
   opacity: 0.6;
@@ -7107,6 +7119,10 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #changes-diff {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   overflow: auto;
   font-family: var(--vscode-editor-font-family, Consolas, monospace);
   font-size: 12px;
@@ -7725,6 +7741,89 @@ body.objbrowser-page #objbrowser-card {
   font-size: 10px;
 }
 
+.changes-diff-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.changes-diff-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.changes-diff-body .sync-diff-row {
+  grid-template-columns: 44px minmax(0, var(--diff-left, 50fr)) 44px minmax(0, var(--diff-right, 50fr));
+}
+
+.changes-diff-body .sync-diff-row[data-kind="gap"] {
+  grid-template-columns: 1fr;
+}
+
+/* Draggable vertical resize handle between the before and after diff columns in both the docked
+   Changes panel and the expanded diff modal. */
+.changes-diff-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  transform: translateX(-50%);
+  cursor: col-resize;
+  z-index: 3;
+  background: transparent;
+}
+
+.changes-diff-divider[hidden] {
+  display: none;
+}
+
+.changes-diff-divider::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.32));
+}
+
+.changes-diff-divider:hover::before,
+.changes-diff-divider:focus-visible::before,
+.changes-diff-divider.dragging::before {
+  width: 2px;
+  background: var(--vscode-focusBorder, #0078d4);
+}
+
+.changes-diff-divider:focus-visible {
+  outline: none;
+}
+
+.changes-diff-divider-grip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 3px;
+  height: 28px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease;
+}
+
+.changes-diff-divider:hover .changes-diff-divider-grip,
+.changes-diff-divider:focus-visible .changes-diff-divider-grip,
+.changes-diff-divider.dragging .changes-diff-divider-grip {
+  opacity: 0.65;
+}
+
 /* The first and last lines get room to breathe rather than sitting against the head's rule and the
    card's bottom edge (the owner, 2026-08-22: "so the top and bottom lines don't feel squished").
    Vertical only: the horizontal inset belongs to the row, which shades the full width when a line
@@ -7732,25 +7831,18 @@ body.objbrowser-page #objbrowser-card {
 #changes-full-diff {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow: auto;
   padding: 10px 0;
   font-family: var(--vscode-editor-font-family, Consolas, monospace);
   font-size: 12px;
 }
 
-/* Full size, the code is the point: long lines scroll rather than being clipped with an
-   ellipsis. The pane's own strip keeps the ellipsis, where a horizontal scrollbar under 60
-   pixels of height would be worse than the truncation.
-
-   ONE GRID FOR EVERY ROW. Each row used to be its own grid with min-width: max-content, which
-   sized every row to its own longest line - so the right column wandered row by row, worst
-   exactly where a comment ran long (the owner's popout screenshot; measured as five distinct
-   track widths across twenty rows). The rows dissolve into the card's single grid instead:
-   the columns are shared, so one width per column across the whole comparison, the widest
-   line sets it, and the body's scrollbar does the rest. */
+/* Shared 4-column grid driven by --diff-left / --diff-right so the before/after column splitter
+   resizes both sides in lockstep while keeping vertical scroll aligned across every row. */
 #changes-full-diff {
   display: grid;
-  grid-template-columns: max-content minmax(min-content, 1fr) max-content minmax(min-content, 1fr);
+  grid-template-columns: 44px minmax(0, var(--diff-left, 50fr)) 44px minmax(0, var(--diff-right, 50fr));
   align-content: start;
 }
 
@@ -7784,9 +7876,9 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #changes-full-diff .sync-code {
-  overflow: visible;
+  overflow: hidden;
   text-overflow: clip;
-  padding-right: 24px;
+  padding-right: 16px;
 }
 
 /* -------------------------------------------------------------------------------------------

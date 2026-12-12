@@ -90,10 +90,28 @@ internal sealed partial class AddInSession
     /// one. Exactly the defect the sync route carried until this morning, in a new place
     /// (2026-08-21). Named nothing at all means the project on screen.
     /// </summary>
-    private string? ChangeLogProject(string? asked) =>
-        asked is { Length: > 0 }
-            ? ProjectIdFromDisplay(asked) ?? asked
-            : _shownProject;
+    private string? ChangeLogProject(string? asked)
+    {
+        if (asked is { Length: > 0 })
+        {
+            return ProjectIdFromDisplay(asked) ?? asked;
+        }
+
+        if (_shownProject is { Length: > 0 })
+        {
+            return _shownProject;
+        }
+
+        try
+        {
+            using var active = _editor.GetObject("ActiveVBProject");
+            return active is null ? null : ProjectReader.Identity(active).Id;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     /// <summary>The log for a project, or null when there is nowhere to keep one.</summary>
     private ChangeLog? ChangeLogFor(string? projectId)

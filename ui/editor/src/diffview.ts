@@ -21,6 +21,153 @@ export interface SyncDiffLine {
   kind: "equal" | "changed" | "added" | "removed" | "gap";
 }
 
+/** One segment of an intra-line diff: unchanged context or changed text. */
+export interface InlineDiffSegment {
+  text: string;
+  changed: boolean;
+}
+
+const INLINE_TOKEN_RE = /[A-Za-z0-9_]+|[ \t]+|[^A-Za-z0-9_ \t]/g;
+const MAX_INLINE_LCS_CELLS = 4096;
+
+function tokenizeInline(line: string): string[] {
+  return line.match(INLINE_TOKEN_RE) ?? [];
+}
+
+function pushSegment(target: InlineDiffSegment[], text: string, changed: boolean): void {
+  if (text.length === 0) {
+    return;
+  }
+  const last = target[target.length - 1];
+  if (last && last.changed === changed) {
+    last.text += text;
+  } else {
+    target.push({ text, changed });
+  }
+}
+
+/**
+ * Computes token-level inline diff segments between a left (before) and right (after) line.
+ * Trims common prefix/suffix in O(n) and runs bounded LCS on the differing middle so huge
+ * lines remain fast while ordinary VBA edits highlight the exact changed identifiers/literals.
+ */
+export function diffInlineSegments(
+  left: string,
+  right: string,
+): { left: InlineDiffSegment[]; right: InlineDiffSegment[] } {
+  if (left === right) {
+    const seg = left.length > 0 ? [{ text: left, changed: false }] : [];
+    return { left: seg, right: seg.map((one) => ({ ...one })) };
+  }
+
+  const a = tokenizeInline(left);
+  const b = tokenizeInline(right);
+
+  let prefix = 0;
+  const minLen = Math.min(a.length, b.length);
+  while (prefix < minLen && a[prefix] === b[prefix]) {
+    prefix++;
+  }
+
+  let suffix = 0;
+  while (
+    suffix < minLen - prefix
+    && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+
+  const leftOut: InlineDiffSegment[] = [];
+  const rightOut: InlineDiffSegment[] = [];
+
+  if (prefix > 0) {
+    const shared = a.slice(0, prefix).join("");
+    pushSegment(leftOut, shared, false);
+    pushSegment(rightOut, shared, false);
+  }
+
+  const midA = a.slice(prefix, a.length - suffix);
+  const midB = b.slice(prefix, b.length - suffix);
+
+  if (midA.length === 0) {
+    pushSegment(rightOut, midB.join(""), true);
+  } else if (midB.length === 0) {
+    pushSegment(leftOut, midA.join(""), true);
+  } else if (midA.length * midB.length > MAX_INLINE_LCS_CELLS) {
+    pushSegment(leftOut, midA.join(""), true);
+    pushSegment(rightOut, midB.join(""), true);
+  } else {
+    const m = midA.length;
+    const n = midB.length;
+    const cols = n + 1;
+    const dp = new Uint16Array((m + 1) * cols);
+
+    for (let i = m - 1; i >= 0; i--) {
+      const rowOffset = i * cols;
+      const nextRowOffset = (i + 1) * cols;
+      for (let j = n - 1; j >= 0; j--) {
+        if (midA[i] === midB[j]) {
+          dp[rowOffset + j] = (dp[nextRowOffset + j + 1] ?? 0) + 1;
+        } else {
+          const down = dp[nextRowOffset + j] ?? 0;
+          const rightCell = dp[rowOffset + j + 1] ?? 0;
+          dp[rowOffset + j] = down >= rightCell ? down : rightCell;
+        }
+      }
+    }
+
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      const leftTok = midA[i] ?? "";
+      const rightTok = midB[j] ?? "";
+      if (leftTok === rightTok) {
+        pushSegment(leftOut, leftTok, false);
+        pushSegment(rightOut, rightTok, false);
+        i++;
+        j++;
+      } else if ((dp[(i + 1) * cols + j] ?? 0) >= (dp[i * cols + j + 1] ?? 0)) {
+        pushSegment(leftOut, leftTok, true);
+        i++;
+      } else {
+        pushSegment(rightOut, rightTok, true);
+        j++;
+      }
+    }
+    while (i < m) {
+      pushSegment(leftOut, midA[i++] ?? "", true);
+    }
+    while (j < n) {
+      pushSegment(rightOut, midB[j++] ?? "", true);
+    }
+  }
+
+  if (suffix > 0) {
+    const shared = a.slice(a.length - suffix).join("");
+    pushSegment(leftOut, shared, false);
+    pushSegment(rightOut, shared, false);
+  }
+
+  return { left: leftOut, right: rightOut };
+}
+
+function appendInlineSegments(
+  cell: HTMLElement,
+  segments: readonly InlineDiffSegment[],
+  changedClass: string,
+): void {
+  for (const segment of segments) {
+    if (!segment.changed) {
+      cell.appendChild(document.createTextNode(segment.text));
+      continue;
+    }
+    const span = document.createElement("span");
+    span.className = changedClass;
+    span.textContent = segment.text;
+    cell.appendChild(span);
+  }
+}
+
 /**
  * Draws the rows into `into`, replacing whatever was there.
  *
@@ -55,7 +202,6 @@ export function drawDiffRows(into: HTMLElement, lines: readonly SyncDiffLine[], 
 
     const leftText = document.createElement("span");
     leftText.className = `${prefix}-code`;
-    leftText.textContent = line.left;
 
     const rightNumber = document.createElement("span");
     rightNumber.className = `${prefix}-gutter`;
@@ -63,7 +209,15 @@ export function drawDiffRows(into: HTMLElement, lines: readonly SyncDiffLine[], 
 
     const rightText = document.createElement("span");
     rightText.className = `${prefix}-code`;
-    rightText.textContent = line.right;
+
+    if (line.kind === "changed" && line.left.length > 0 && line.right.length > 0) {
+      const inline = diffInlineSegments(line.left, line.right);
+      appendInlineSegments(leftText, inline.left, `${prefix}-inline-del`);
+      appendInlineSegments(rightText, inline.right, `${prefix}-inline-add`);
+    } else {
+      leftText.textContent = line.left;
+      rightText.textContent = line.right;
+    }
 
     row.append(leftNumber, leftText, rightNumber, rightText);
     fragment.appendChild(row);

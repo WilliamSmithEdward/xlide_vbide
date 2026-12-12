@@ -140,8 +140,8 @@ internal static class AgentGuide
         new("projects", "GET", "-",
             "Every open VBA project.",
             "GET projects", true, DoorPolicy.Open),
-        new("project", "GET", "project=<display>?",
-            "One project in detail; the shown one when unnamed.",
+        new("project", "GET", "project=<display>? name=<display>?",
+            "One project in detail; the shown one when unnamed. Accepts either project= or name= with a display name or canonical projectId.",
             "GET project", true, DoorPolicy.Open),
         new("documents", "GET", "-",
             "The modules the EDITOR holds text for, one row each: module, project, lines, whether "
@@ -152,9 +152,8 @@ internal static class AgentGuide
             "A module with a TAB and no text is the state most of a workspace is in, so this list "
             + "is shorter than the tab strip and shorter still than the project. Reading it as a "
             + "list of projects makes an empty answer look like the api cannot see an open file."),
-        new("module", "GET|POST", "name=<module> project=<display>? live=1? body:<source on POST>",
-            "Reads a module's code, or replaces it with the POSTed body. `live=1` reads the "
-            + "EDITOR's copy instead of the project's.",
+        new("module", "GET|POST", "name=<module> project=<display>? live=1? by=<author>? body:<source on POST>",
+            "Reads a module's code, or replaces it with the POSTed body (syncing and clearing any unwritten editor buffer, and returning project, projectId, module, round, and syncedBuffer). `live=1` reads the EDITOR's copy instead of the project's. When `project=` is omitted, prefers the shown project.",
             "GET module?name=Module1", true, DoorPolicy.Open,
             "The two copies differ for as long as the developer has typed and the write-back has "
             + "not fired, which is the window every typing behaviour lives in: smart Enter, comment "
@@ -172,14 +171,14 @@ internal static class AgentGuide
             "GET engine?module=Module1", true, DoorPolicy.Open,
             "The question this answers is which side drifted: a finding was once seen six columns "
             + "out after a format, with no way to ask whether the engine or the surface had moved."),
-        new("problems", "GET", "module=<name>?",
-            "The analyzer's findings, optionally for one module.",
+        new("problems", "GET", "module=<name>? project=<display>?",
+            "The analyzer's findings, optionally filtered by module and/or project (display name or projectId). Each finding includes project and projectId.",
             "GET problems", true, DoorPolicy.Open),
         new("component", "POST", "action=add|remove|rename name=<component> kind=<kind on add> newName=<on rename> project=<display>?",
             "Adds, removes or renames a project component the way the editor would. kind=form is refused in Access, whose VBA has no UserForms.",
             "POST component?action=add&name=Helper&kind=module", true, DoorPolicy.Open),
-        new("compile", "POST", "-",
-            "Runs Debug > Compile and answers with the error dialog's own words, or that it compiled cleanly.",
+        new("compile", "POST", "project=<display>?",
+            "Runs Debug > Compile (optionally targeting a named project) and answers with the error dialog's own words, or that it compiled cleanly.",
             "POST compile", false, DoorPolicy.HttpOnly,
             "Starts the command and reads its modal from the pool thread; inside callers hold the very thread that must pump."),
         new("sync", "GET|POST", "action=plan|apply direction=import|export folder=<path> project=<display>? mode=? folderLayout=folders|flat? adjustFolder=adjust|keep? select=?",

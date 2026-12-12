@@ -1656,30 +1656,46 @@ internal sealed partial class EditorSurface : IDisposable
     /// Adopting its version closes that immediately, at the one moment the difference is known to
     /// be the editor's doing and not an edit in flight.
     /// </summary>
-    public void Sync(string moduleName, string? project, string text)
+    public bool Sync(string moduleName, string? project, string text, bool clearUnwritten = false)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        if (!_docs.TryGetValue(DocKey(moduleName, project), out var doc))
+        var key = DocKey(moduleName, project);
+        if (!_docs.TryGetValue(key, out var doc))
         {
-            return;
+            return false;
         }
 
         // A refused break-mode edit lives only in this model until Reset applies it. An
-        // unrelated native refresh must not replace the developer's only copy. The caller may
-        // have handed the engine the workbook's text already; the engine mirrors this copy, so
-        // it is told this copy again.
-        if (doc.WriteRefused)
+        // unrelated native refresh must not replace the developer's only copy. An explicit host
+        // rewrite (POST module with clearUnwritten: true) deliberately supersedes the buffer, so
+        // it clears Unwritten/WriteRefused and stops any pending deferred flush that would
+        // otherwise overwrite the API write.
+        if (clearUnwritten)
+        {
+            doc.Unwritten = false;
+            doc.WriteRefused = false;
+            if (_activeKey == key)
+            {
+                _heldForLineLeave = false;
+            }
+            if (!_docs.Values.Any(other => other.Unwritten))
+            {
+                _overlay?.StopWriteTimer();
+            }
+        }
+        else if (doc.WriteRefused)
         {
             if (doc.Mirrored)
             {
                 LiveTextPushed?.Invoke(doc.Module, doc.Project, doc.Text, null, null);
             }
-            return;
+            return false;
         }
 
         Replace(doc, text);
         PostSyncDocument(doc);
+        return true;
     }
 
     /// <summary>
@@ -1863,7 +1879,54 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>A document's text as the surface holds it, or null when it is not open.</summary>
     public string? TextOf(string moduleName, string? project) =>
-        _docs.TryGetValue(DocKey(moduleName, project), out var doc) ? doc.Text : null;
+        TextOf(moduleName, project, out _);
+
+    /// <summary>
+    /// A document's text as the surface holds it, plus its owning project display name. When
+    /// <paramref name="project"/> is null, prefers the active document if it matches
+    /// <paramref name="moduleName"/>, otherwise returns the unique open document with that name.
+    /// </summary>
+    public string? TextOf(string moduleName, string? project, out string? resolvedProject)
+    {
+        if (project is not null)
+        {
+            if (_docs.TryGetValue(DocKey(moduleName, project), out var exact))
+            {
+                resolvedProject = exact.Project;
+                return exact.Text;
+            }
+
+            resolvedProject = null;
+            return null;
+        }
+
+        if (ActiveDoc is { } active
+            && string.Equals(active.Module, moduleName, StringComparison.OrdinalIgnoreCase))
+        {
+            resolvedProject = active.Project;
+            return active.Text;
+        }
+
+        OpenDoc? match = null;
+        foreach (var doc in _docs.Values)
+        {
+            if (!string.Equals(doc.Module, moduleName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (match is not null)
+            {
+                resolvedProject = null;
+                return null;
+            }
+
+            match = doc;
+        }
+
+        resolvedProject = match?.Project;
+        return match?.Text;
+    }
 
     /// <summary>True when this one document holds typing that has not reached its module.</summary>
     public bool HasUnwritten(string moduleName, string? project) =>
