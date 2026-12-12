@@ -121,7 +121,7 @@ const DRIVE = `(async () => {
     rows().includes('module:Module1') && state().explorer.projects[0].folders.every((one) => one.expanded),
     rows().join(' '));
   check('and the accordion unfolds the module there, under its folder',
-    state().explorer.unfolded?.module === 'Module1' && rows().indexOf('proc:Sub Recalculate') > rows().indexOf('module:Module1'),
+    state().explorer.unfolded?.module === 'Module1' && rows().indexOf('proc:RecalculateSub') > rows().indexOf('module:Module1'),
     rows().join(' '));
   check('the procedure rows sit one level deeper than their module',
     depthOf('[data-proc-module="Module1"]') === '2', depthOf('[data-proc-module="Module1"]'));
@@ -135,7 +135,7 @@ const DRIVE = `(async () => {
   check('and the snapshot reads the same', state().statusProcedure === 'Sub Recalculate', state().statusProcedure);
   const marked = () => [...document.querySelectorAll('.tree-proc.current')].map((row) => row.textContent.trim());
   check('the tree marks that procedure\\'s row, and only it',
-    marked().join(',') === 'Sub Recalculate' && document.querySelector('.tree-proc.current').getAttribute('aria-current') === 'location',
+    marked().join(',') === 'RecalculateSub' && document.querySelector('.tree-proc.current').getAttribute('aria-current') === 'location',
     marked().join(','));
   check('the snapshot names the marked row',
     state().explorer.currentProcedure?.name === 'Recalculate' && state().explorer.currentProcedure?.module === 'Module1',
@@ -146,7 +146,7 @@ const DRIVE = `(async () => {
     bar() === '(Declarations)' && marked().length === 0, bar() + ' / ' + marked().join(','));
   act('select', { startLine: 44 });
   await sleep(50);
-  check('a later procedure moves the mark', bar() === 'Function Describe' && marked().join(',') === 'Function Describe', bar());
+  check('a later procedure moves the mark', bar() === 'Function Describe' && marked().join(',') === 'DescribeFunction', bar());
 
   // ---- back to the flat tree ----
   act('explorerView', { view: 'tree' });
@@ -155,7 +155,7 @@ const DRIVE = `(async () => {
     !rows().some((row) => row.startsWith('folder:')) && depthOf('[data-component="Module1"]') === '0'
       && book1().filter((row) => !row.startsWith('proc:')).join(' ') === 'module:Sheet1 module:ThisWorkbook module:Module1 module:SalesRow',
     book1().join(' '));
-  check('the mark survives the layout', marked().join(',') === 'Function Describe', marked().join(','));
+  check('the mark survives the layout', marked().join(',') === 'DescribeFunction', marked().join(','));
   const refused = act('explorerView', { view: 'sideways' });
   check('a layout that does not exist is refused', !refused.did, refused.detail);
 
