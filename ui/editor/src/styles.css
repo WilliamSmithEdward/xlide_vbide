@@ -238,16 +238,34 @@ body {
 
 #dock-left-splitter,
 #dock-right-splitter {
+  position: relative;
   flex: 0 0 auto;
   width: 5px;
   cursor: ew-resize;
 }
 
+#dock-left-splitter::before,
+#dock-right-splitter::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4.5px;
+  z-index: 4;
+}
+
 #dock-top-splitter,
 #dock-bottom-splitter {
+  position: relative;
   flex: 0 0 auto;
   height: 5px;
   cursor: ns-resize;
+}
+
+#dock-top-splitter::before,
+#dock-bottom-splitter::before {
+  content: "";
+  position: absolute;
+  inset: -4.5px 0;
+  z-index: 4;
 }
 
 #dock-left-splitter,
@@ -488,6 +506,7 @@ body {
 }
 
 .group-splitter {
+  position: relative;
   flex: 0 0 auto;
   background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
 }
@@ -497,9 +516,23 @@ body {
   cursor: ew-resize;
 }
 
+.group-splitter.split-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 -5px;
+  z-index: 4;
+}
+
 .group-splitter.split-column {
   height: 4px;
   cursor: ns-resize;
+}
+
+.group-splitter.split-column::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+  z-index: 4;
 }
 
 .group-splitter:hover,
@@ -4755,6 +4788,13 @@ body.objbrowser-page #objbrowser-card {
   border-top: 1px solid var(--vscode-editorWidget-border, #454545);
 }
 
+#objbrowser-splitter::before {
+  content: "";
+  position: absolute;
+  inset: -4.5px 0;
+  z-index: 4;
+}
+
 /* The same centred grip every resizable divider wears (developer, 2026-08-06). */
 #objbrowser-splitter::after {
   content: "";
@@ -6073,7 +6113,7 @@ body.objbrowser-page #objbrowser-card {
 
 .designer-splitter {
   flex: 0 0 4px;
-  cursor: col-resize;
+  cursor: ew-resize;
   background: var(--xl-border, #333);
 }
 
@@ -6937,12 +6977,28 @@ body.objbrowser-page #objbrowser-card {
 
 .designer-view.stacked .designer-splitter {
   flex: 0 0 6px;
-  cursor: row-resize;
+  cursor: ns-resize;
 }
 
 .designer-splitter {
   position: relative;
   flex: 0 0 6px;
+}
+
+.designer-splitter::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+  z-index: 4;
+}
+
+.designer-view.stacked .designer-splitter::before {
+  inset: -4px 0;
+}
+
+.designer-view.hide-markup .designer-splitter::before,
+.designer-view.hide-canvas .designer-splitter::before {
+  pointer-events: none;
 }
 
 .designer-splitter-grip {
@@ -7643,8 +7699,19 @@ body.objbrowser-page #objbrowser-card {
 #changes-full-splitter {
   position: relative;
   flex: 0 0 6px;
-  cursor: col-resize;
+  cursor: ew-resize;
   background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+}
+
+#changes-full-splitter::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+  z-index: 4;
+}
+
+.changes-rail-away #changes-full-splitter::before {
+  pointer-events: none;
 }
 
 #changes-full-splitter[hidden] {
@@ -7774,7 +7841,7 @@ body.objbrowser-page #objbrowser-card {
   bottom: 0;
   width: 14px;
   transform: translateX(-50%);
-  cursor: col-resize;
+  cursor: ew-resize;
   z-index: 3;
   background: transparent;
 }
@@ -8544,8 +8611,15 @@ body.objbrowser-page #objbrowser-card {
 #scm-splitter {
   position: relative;
   flex: 0 0 6px;
-  cursor: col-resize;
+  cursor: ew-resize;
   background: var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+}
+
+#scm-splitter::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+  z-index: 4;
 }
 
 #scm-splitter:hover,
