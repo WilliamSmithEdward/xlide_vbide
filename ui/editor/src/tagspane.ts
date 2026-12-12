@@ -16,6 +16,7 @@ import {
   type TagTreeNode,
 } from "./codetags.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import { openModal } from "./modal.js";
 import { ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 
 const ALL_TAGS_VALUE = "@all";
@@ -50,6 +51,7 @@ export class TagsPane {
   private readonly tagSelect: HTMLSelectElement;
   private readonly searchInput: HTMLInputElement;
   private readonly refreshButton: HTMLButtonElement;
+  private readonly helpButton: HTMLButtonElement | null;
   private readonly summary: HTMLElement;
   private readonly scope: ScopeSelect;
 
@@ -70,6 +72,7 @@ export class TagsPane {
     this.tagSelect = root.querySelector("#tags-kind") as HTMLSelectElement;
     this.searchInput = root.querySelector("#tags-search") as HTMLInputElement;
     this.refreshButton = root.querySelector("#tags-refresh") as HTMLButtonElement;
+    this.helpButton = root.querySelector("#tags-help") as HTMLButtonElement | null;
     this.summary = root.querySelector("#tags-summary") as HTMLElement;
 
     const scopeSeat = root.querySelector("#tags-scope-seat") as HTMLElement;
@@ -110,6 +113,10 @@ export class TagsPane {
     this.refreshButton.addEventListener("click", () => {
       this.requested = true;
       this.host.request(true);
+    });
+
+    this.helpButton?.addEventListener("click", () => {
+      this.openHelpModal();
     });
 
     this.list.addEventListener("click", (event) => {
@@ -352,6 +359,105 @@ export class TagsPane {
   /** Presses Refresh. */
   refresh(): void {
     this.refreshButton.click();
+  }
+
+  /** Opens the Code Tags syntax and configuration reference modal. */
+  private openHelpModal(): void {
+    const { card, dismiss } = openModal({
+      backdropId: "tags-help-backdrop",
+      cardId: "tags-help-card",
+      label: "Code Tags Reference",
+    });
+
+    const head = document.createElement("div");
+    head.id = "tags-help-head";
+    head.className = "modal-head";
+
+    const title = document.createElement("h2");
+    title.className = "tags-help-title";
+    title.textContent = "Code Tags";
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.id = "tags-help-close";
+    close.className = "toolbar-button";
+    close.title = "Close (Esc)";
+    close.setAttribute("aria-label", "Close");
+    close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+    close.addEventListener("click", () => dismiss());
+
+    head.append(title, close);
+
+    const body = document.createElement("div");
+    body.className = "tags-help-body";
+
+    const intro = document.createElement("p");
+    intro.className = "tags-help-intro";
+    intro.textContent = "Add structured VBA comments anywhere in open projects to collect, group, and jump to them from the Tags pane. Keywords are case-insensitive, optional spaces after the apostrophe and an optional colon before the note are allowed.";
+    body.appendChild(intro);
+
+    const keywordsSection = document.createElement("div");
+    keywordsSection.className = "tags-help-section";
+    const keywordsHeading = document.createElement("h3");
+    keywordsHeading.textContent = "Supported keywords";
+    const pills = document.createElement("div");
+    pills.className = "tags-help-pills";
+    for (const kw of ["TODO", "BUG", "FIXME", "NOTE", "HACK", "TAG"]) {
+      const pill = document.createElement("span");
+      pill.className = `tag-pill tag-tone-${tagTone(kw)}`;
+      pill.textContent = kw;
+      pills.appendChild(pill);
+    }
+    keywordsSection.append(keywordsHeading, pills);
+    body.appendChild(keywordsSection);
+
+    const syntaxSection = document.createElement("div");
+    syntaxSection.className = "tags-help-section";
+    const syntaxHeading = document.createElement("h3");
+    syntaxHeading.textContent = "Syntax examples";
+    const list = document.createElement("dl");
+    list.className = "tags-help-examples";
+
+    const examples: ReadonlyArray<[string, string]> = [
+      ["'TODO Refactor loop", "Basic tag with a note"],
+      ["' todo: Check edge case", "Leading spaces after apostrophe and optional colon"],
+      ["'BUG|Validation Empty input crashes", "Tag with a category (grouped under BUG > Validation)"],
+      ["'TAG|UI|Ribbon Align status icon", "Tag with category and subcategory (TAG > UI > Ribbon)"],
+      ["x = 1 'NOTE Inline note", "Trailing comment on a code line"],
+    ];
+
+    for (const [codeText, descText] of examples) {
+      const dt = document.createElement("dt");
+      const code = document.createElement("code");
+      code.textContent = codeText;
+      dt.appendChild(code);
+      const dd = document.createElement("dd");
+      dd.textContent = descText;
+      list.append(dt, dd);
+    }
+    syntaxSection.append(syntaxHeading, list);
+    body.appendChild(syntaxSection);
+
+    const notesSection = document.createElement("div");
+    notesSection.className = "tags-help-section";
+    const notesHeading = document.createElement("h3");
+    notesHeading.textContent = "Behavior and options";
+    const notes = document.createElement("ul");
+    notes.className = "tags-help-notes";
+    for (const line of [
+      "Group by Tag (Tag > Category > Subcategory), by Module, or as a Flat List.",
+      "Filter by tag keyword, project/module scope, or free-text search.",
+      "XML doc comments ('''), string literals, carried continuation lines, and ignored projects are skipped.",
+    ]) {
+      const li = document.createElement("li");
+      li.textContent = line;
+      notes.appendChild(li);
+    }
+    notesSection.append(notesHeading, notes);
+    body.appendChild(notesSection);
+
+    card.append(head, body);
+    close.focus();
   }
 
   /** Clears all active filters back to showing every tag. */
