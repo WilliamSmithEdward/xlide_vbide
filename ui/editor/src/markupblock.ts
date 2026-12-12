@@ -262,6 +262,66 @@ export function scanTagAttributes(inner: string): TagAttribute[] {
  * Returns the 1-based line number of the opening tag declaring `Name="<name>"` (case-insensitive),
  * skipping XML comments and respecting quoted `>` and `""` escapes. Returns 0 when not found.
  */
+/**
+ * Indexes every control's opening tag line (1-based) by lowercased Name in a single O(L) pass.
+ * Keeps multi-select DesignerView operations O(L + M) instead of O(M * L).
+ */
+export function indexControlHeaderLines(lines: readonly string[]): Map<string, number> {
+  const index = new Map<string, number>();
+  let inComment = false;
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    const text = lines[lineIdx] ?? "";
+    let col = 0;
+
+    while (col < text.length) {
+      if (inComment) {
+        const close = text.indexOf("-->", col);
+        if (close < 0) {
+          break;
+        }
+        inComment = false;
+        col = close + 3;
+        continue;
+      }
+
+      const open = text.indexOf("<", col);
+      if (open < 0) {
+        break;
+      }
+
+      if (text.startsWith("<!--", open)) {
+        inComment = true;
+        col = open + 4;
+        continue;
+      }
+
+      if (text[open + 1] === "/" || !/[A-Za-z_]/.test(text[open + 1] ?? "")) {
+        col = open + 1;
+        continue;
+      }
+
+      const close = findTagClose(text, open);
+      const rawBody = close >= 0 ? text.slice(open, close) : text.slice(open);
+      const inner = rawBody.trimEnd().endsWith("/")
+        ? rawBody.slice(0, rawBody.lastIndexOf("/"))
+        : rawBody;
+      const attrs = scanTagAttributes(inner);
+      const nameAttr = attrs.find((attr) => attr.name.toLowerCase() === "name");
+      if (nameAttr) {
+        const key = nameAttr.value.toLowerCase();
+        if (!index.has(key)) {
+          index.set(key, lineIdx + 1);
+        }
+      }
+
+      col = close >= 0 ? close + 1 : text.length;
+    }
+  }
+
+  return index;
+}
+
 export function findControlHeaderLine(lines: readonly string[], name: string): number {
   const target = name.toLowerCase();
   let inComment = false;

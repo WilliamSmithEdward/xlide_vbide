@@ -2367,7 +2367,9 @@ internal sealed partial class EditorSurface : IDisposable
         try
         {
             using var document = JsonDocument.Parse(payload);
-            if (!document.RootElement.TryGetProperty("type", out var type))
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("type", out var type)
+                || type.ValueKind != JsonValueKind.String)
             {
                 return;
             }
@@ -2419,7 +2421,9 @@ internal sealed partial class EditorSurface : IDisposable
                     _lastMarkers.Clear();
                     Log.Info($"editor surface: ready{DescribeTimings(document.RootElement)}");
                     PageBuildStamp = document.RootElement.TryGetProperty("timings", out var readyTimings)
+                        && readyTimings.ValueKind == JsonValueKind.Object
                         && readyTimings.TryGetProperty("build", out var readyBuild)
+                        && readyBuild.ValueKind == JsonValueKind.String
                         ? readyBuild.GetString()
                         : null;
                     // Every live document is (re)opened before anything held is flushed: a page
@@ -3718,7 +3722,7 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
             }
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             Log.Warn("editor surface: a message from the page was not valid");
         }

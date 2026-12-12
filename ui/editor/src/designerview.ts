@@ -20,7 +20,7 @@
  * document's back.
  */
 
-import { findControlHeaderLine, findElementEndLine, findTagClose, scanTagAttributes } from "./markupblock.js";
+import { findElementEndLine, findTagClose, indexControlHeaderLines, scanTagAttributes } from "./markupblock.js";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupApplied, FormMarkupControl, FormMarkupDraft, FormMarkupKind, FormMarkupLintFinding, FormMarkupPayload } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
@@ -923,7 +923,7 @@ export class DesignerView {
     }
 
     return new Promise((settle) => {
-      this.pendingActOutcome = settle;
+      this.pendingActOutcomes.push(settle);
       this.errorStrip.hidden = true;
       this.pendingFinish = { run: false };
       this.deps.apply(this.model.getValue());
@@ -937,7 +937,7 @@ export class DesignerView {
   applyDocument(markup: string): Promise<FormMarkupApplied> {
     this.model.setValue(markup);
     return new Promise((settle) => {
-      this.pendingActOutcome = settle;
+      this.pendingActOutcomes.push(settle);
       this.errorStrip.hidden = true;
       this.pendingFinish = { run: false };
       this.deps.apply(this.model.getValue());
@@ -967,7 +967,7 @@ export class DesignerView {
     return `caret on line ${line}, selecting ${this.selectedName === "" ? "the form" : this.selectedName}`;
   }
 
-  private pendingActOutcome: ((outcome: FormMarkupApplied) => void) | null = null;
+  private readonly pendingActOutcomes: ((outcome: FormMarkupApplied) => void)[] = [];
 
   /** The squiggles: the host's tolerant parse, drawn on the document's own model. */
   private showLint(findings: FormMarkupLintFinding[]): void {
@@ -1195,8 +1195,10 @@ export class DesignerView {
   }
 
   private onApplied(outcome: FormMarkupApplied): void {
-    this.pendingActOutcome?.(outcome);
-    this.pendingActOutcome = null;
+    const waiters = this.pendingActOutcomes.splice(0);
+    for (const settle of waiters) {
+      settle(outcome);
+    }
 
     const finish = this.pendingFinish;
     this.pendingFinish = null;
@@ -2208,6 +2210,7 @@ export class DesignerView {
     }
 
     const step = Math.max(1, currentSettings().designerGridSize);
+    const startVersion = this.model.getAlternativeVersionId();
     const moves: { name: string; box: Box; sized: boolean }[] = [];
 
     for (const name of names) {
@@ -2248,6 +2251,9 @@ export class DesignerView {
         const natural = await this.deps.autoSize(name);
         if (this.model.isDisposed()) {
           return "The designer tab closed.";
+        }
+        if (this.model.getAlternativeVersionId() !== startVersion) {
+          return "The document changed while measuring.";
         }
         if (!natural) {
           return `${name} has no contents to size to.`;
@@ -4451,11 +4457,20 @@ export class DesignerView {
     };
   }
 
+  private headerLineCache: { version: number; map: Map<string, number> } | null = null;
+
   /** The 1-based line that declares a control, or 0 when the document names it nowhere. */
   /** The line an element's opening tag starts on, found by its `Name="..."` - which lands right
    * even when the tag's attributes wrap over several lines, because the Name is on the first. */
   private headerLineOf(name: string): number {
-    return findControlHeaderLine(this.model.getLinesContent(), name);
+    const version = this.model.getVersionId();
+    if (!this.headerLineCache || this.headerLineCache.version !== version) {
+      this.headerLineCache = {
+        version,
+        map: indexControlHeaderLines(this.model.getLinesContent()),
+      };
+    }
+    return this.headerLineCache.map.get(name.toLowerCase()) ?? 0;
   }
 
   /**
@@ -5282,6 +5297,23 @@ export class DesignerView {
   }
 
   private renderCanvas(payload: FormMarkupPayload): void {
+    // Cancel any in-flight drag or marquee before detaching its host/target DOM elements, so a
+    // mid-drag lint preview or host update never leaves a drag writing (0, 0) from detached rects.
+    if (this.band) {
+      const band = this.band;
+      this.band = null;
+      band.element?.remove();
+      try {
+        this.canvasScroll.releasePointerCapture(band.pointerId);
+      } catch {
+        // Already released.
+      }
+    }
+    if (this.drag) {
+      this.releaseDrag(this.drag);
+      this.lastPress = null;
+    }
+
     this.shownPayload = payload;
     this.canvasScroll.replaceChildren();
 
@@ -5769,14 +5801,16 @@ export class DesignerView {
   }
 
   dispose(): void {
-    this.pendingActOutcome?.({
-      ok: false,
-      added: [],
-      removed: [],
-      set: 0,
-      refused: "The designer tab closed before the update finished.",
-    });
-    this.pendingActOutcome = null;
+    const waiters = this.pendingActOutcomes.splice(0);
+    for (const settle of waiters) {
+      settle({
+        ok: false,
+        added: [],
+        removed: [],
+        set: 0,
+        refused: "The designer tab closed before the update finished.",
+      });
+    }
     this.pendingFinish = null;
     this.tabOrderDialog?.dismiss();
     this.tabOrderDialog = null;
