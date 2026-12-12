@@ -2254,7 +2254,10 @@ export class EditorBridge {
    * colouring already on screen - a module that suddenly loses its analysed colours reads as the
    * analysis having broken, which is exactly what it would be lying about.
    */
-  requestSemanticTokens(model: monaco.editor.ITextModel): Promise<HostSemanticToken[] | null> {
+  requestSemanticTokens(
+    model: monaco.editor.ITextModel,
+    accept?: (tokens: HostSemanticToken[]) => boolean,
+  ): Promise<HostSemanticToken[] | null> {
     const shown = this.documents.idOf(model);
     if (!shown) {
       return Promise.resolve(null);
@@ -2269,8 +2272,9 @@ export class EditorBridge {
     // Two things change the answer and both are known here: the model's own version, which moves
     // on every edit, and the analysis moving under it, which is exactly what semanticsMayHaveMoved
     // announces - and that clears this.
+    const askedVersion = model.getVersionId();
     const epoch = this.analysisEpoch;
-    const key = `${docKeyOf(shown.module, shown.project ?? null)}@${model.getVersionId()}#${epoch}`;
+    const key = `${docKeyOf(shown.module, shown.project ?? null)}@${askedVersion}#${epoch}`;
     const held = this.colouringByDoc.get(key);
     if (held) {
       return Promise.resolve(held);
@@ -2285,8 +2289,12 @@ export class EditorBridge {
       })).then((tokens) => {
         // Null is "the host could not answer", which the caller turns into "keep what is
         // painted". Holding on to that would keep the module uncoloured until something else
-        // moved, so only a real answer from the current analysis epoch is kept.
-        if (tokens && this.analysisEpoch === epoch) {
+        // moved, so only a real answer matching the current version, epoch, and text is kept.
+        if (tokens
+          && !model.isDisposed()
+          && model.getVersionId() === askedVersion
+          && this.analysisEpoch === epoch
+          && (!accept || accept(tokens))) {
           remember(this.colouringByDoc, key, tokens);
         }
 

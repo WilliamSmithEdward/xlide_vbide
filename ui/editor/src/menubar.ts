@@ -191,6 +191,9 @@ export class Menubar {
       // pointerdown rather than click, so the menu opens on press the way native menus do, and
       // the default is prevented so focus stays wherever the developer was working.
       button.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) {
+          return;
+        }
         event.preventDefault();
         if (this.levels[0]?.anchor === button) {
           this.closeAll(true, true);
@@ -328,7 +331,12 @@ export class Menubar {
       }
 
       row.addEventListener("pointerenter", () => this.onItemHover(level, i, row));
-      row.addEventListener("pointerup", () => this.onItemActivate(level, i, row));
+      row.addEventListener("pointerup", (event) => {
+        if (event.button !== 0) {
+          return;
+        }
+        this.onItemActivate(level, i, row);
+      });
 
       level.dropdown.appendChild(row);
     });
@@ -336,6 +344,10 @@ export class Menubar {
     if (level.wantsFirstHighlight) {
       level.wantsFirstHighlight = false;
       this.setHighlight(level, 0);
+    } else if (level.highlighted >= 0 && level.highlighted < level.items.length) {
+      this.setHighlight(level, level.highlighted);
+    } else {
+      level.highlighted = -1;
     }
 
     this.position(level);
@@ -369,7 +381,7 @@ export class Menubar {
     }, SUBMENU_HOVER_DELAY);
   }
 
-  private onItemActivate(level: Level, i: number, row: HTMLElement): void {
+  private onItemActivate(level: Level, i: number, row: HTMLElement, fromKeyboard = false): void {
     const item = level.items[i];
     if (!item || !item.enabled) {
       return;
@@ -379,12 +391,16 @@ export class Menubar {
       if (this.hoverTimer !== undefined) {
         clearTimeout(this.hoverTimer);
       }
-      this.openSub(level, i, row, false);
+      if (fromKeyboard) {
+        this.setHighlight(level, i);
+      }
+      this.openSub(level, i, row, fromKeyboard);
       return;
     }
 
-    this.handlers.execute([...level.path, item.index]);
+    const path = [...level.path, item.index];
     this.closeAll(true);
+    this.handlers.execute(path);
   }
 
   private openSub(level: Level, i: number, row: HTMLElement, fromKeyboard: boolean): void {
@@ -576,8 +592,9 @@ export class Menubar {
           }
           return;
         }
-        this.handlers.execute([...level.path, item.index]);
+        const path = [...level.path, item.index];
         this.closeAll(true);
+        this.handlers.execute(path);
         return;
       }
 
@@ -592,7 +609,7 @@ export class Menubar {
         }
         const row = this.rowOf(level, i);
         if (row) {
-          this.onItemActivate(level, i, row);
+          this.onItemActivate(level, i, row, true);
         }
         return;
       }

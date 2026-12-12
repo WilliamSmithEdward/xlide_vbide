@@ -352,7 +352,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
         if (handle == 0)
         {
             Log.Error($"overlay: could not be created, error {Marshal.GetLastWin32Error()}");
-            overlay._self.Free();
+            if (overlay._self.IsAllocated)
+            {
+                overlay._self.Free();
+                overlay._self = default;
+            }
             return null;
         }
 

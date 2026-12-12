@@ -14,6 +14,7 @@ namespace Xlide.Vbe.Shim.Interop;
 /// </summary>
 internal static unsafe class ShimModule
 {
+    private static readonly Lock ResolveLock = new();
     private static nint _handle;
     private static string? _directory;
     private static bool _resolved;
@@ -54,36 +55,49 @@ internal static unsafe class ShimModule
 
     private static void Resolve()
     {
-        if (_resolved)
+        if (Volatile.Read(ref _resolved))
         {
             return;
         }
 
-        _resolved = true;
-
-        // The address has to be one the loader can attribute to this image. A native entry point
-        // compiled into the library is such an address; a managed method or a static field is not
-        // guaranteed to be.
-        var anchor = (nint)(delegate* unmanaged<void>)&ModuleAnchor;
-
-        nint module = 0;
-        var flags = Win32.GetModuleHandleFromAddress | Win32.GetModuleHandleUnchangedRefCount;
-        if (!Win32.GetModuleHandleEx(flags, anchor, &module) || module == 0)
+        lock (ResolveLock)
         {
-            return;
+            if (_resolved)
+            {
+                return;
+            }
+
+            try
+            {
+                // The address has to be one the loader can attribute to this image. A native entry point
+                // compiled into the library is such an address; a managed method or a static field is not
+                // guaranteed to be.
+                var anchor = (nint)(delegate* unmanaged<void>)&ModuleAnchor;
+
+                nint module = 0;
+                var flags = Win32.GetModuleHandleFromAddress | Win32.GetModuleHandleUnchangedRefCount;
+                if (!Win32.GetModuleHandleEx(flags, anchor, &module) || module == 0)
+                {
+                    return;
+                }
+
+                _handle = module;
+
+                const int capacity = 1024;
+                var buffer = stackalloc char[capacity];
+                var length = Win32.GetModuleFileName(module, buffer, capacity);
+                if (length is 0 or >= capacity)
+                {
+                    return;
+                }
+
+                _directory = Path.GetDirectoryName(new string(buffer, 0, (int)length));
+            }
+            finally
+            {
+                Volatile.Write(ref _resolved, true);
+            }
         }
-
-        _handle = module;
-
-        const int capacity = 1024;
-        var buffer = stackalloc char[capacity];
-        var length = Win32.GetModuleFileName(module, buffer, capacity);
-        if (length is 0 or >= capacity)
-        {
-            return;
-        }
-
-        _directory = Path.GetDirectoryName(new string(buffer, 0, (int)length));
     }
 
     /// <summary>

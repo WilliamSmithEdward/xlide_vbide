@@ -527,10 +527,12 @@ export function bootObjectBrowserPage(): void {
           }
 
           shown++;
+          const rowKey = `${library.name}\0${type.name}\0${member.kind}\0${member.name}`;
           const item = document.createElement("div");
-          item.className = "objbrowser-row";
+          item.className = "objbrowser-row" + (selectedMemberKey === rowKey ? " selected" : "");
           item.setAttribute("role", "option");
           item.tabIndex = 0;
+          item.dataset.memberKey = rowKey;
           item.dataset.copyName = member.name;
           item.dataset.copySignature = member.signature || member.name;
 
@@ -554,6 +556,7 @@ export function bootObjectBrowserPage(): void {
           };
 
           item.addEventListener("click", () => {
+            selectedMemberKey = rowKey;
             describe();
             for (const other of membersPane.querySelectorAll(".objbrowser-row.selected")) {
               other.classList.remove("selected");
@@ -595,7 +598,19 @@ export function bootObjectBrowserPage(): void {
       fragment.appendChild(empty);
     }
 
+    const hadFocus = membersPane.contains(document.activeElement);
+    const focusedKey = hadFocus && document.activeElement instanceof HTMLElement
+      ? document.activeElement.dataset.memberKey ?? null
+      : null;
     membersPane.replaceChildren(fragment);
+    if (hadFocus) {
+      const restore = (focusedKey
+        ? membersPane.querySelector<HTMLElement>(`.objbrowser-row[data-member-key="${CSS.escape(focusedKey)}"]`)
+        : null)
+        ?? membersPane.querySelector<HTMLElement>(".objbrowser-row.selected")
+        ?? membersPane.querySelector<HTMLElement>(".objbrowser-row");
+      restore?.focus({ preventScroll: true });
+    }
   };
 
   // --- types pane ----------------------------------------------------------------------
@@ -629,7 +644,7 @@ export function bootObjectBrowserPage(): void {
   const pumpMemberLoads = (): void => {
     while (activeLoads < MAX_CONCURRENT_LOADS && pendingLoads.length > 0) {
       const next = pendingLoads.shift()!;
-      if (next.generation !== loadGeneration || scope !== next.library || membersOf.has(next.key)) {
+      if (next.generation !== loadGeneration || scope?.name !== next.library.name || membersOf.has(next.key)) {
         loadingMembers.delete(next.key);
         continue;
       }
@@ -639,7 +654,7 @@ export function bootObjectBrowserPage(): void {
         loadingMembers.delete(next.key);
         if (rows) {
           membersOf.set(next.key, [...rows].sort(byName));
-          if (scope === next.library) {
+          if (scope?.name === next.library.name) {
             scheduleRepaint();
           }
         }
@@ -672,19 +687,22 @@ export function bootObjectBrowserPage(): void {
     pumpMemberLoads();
   };
 
+  let selectedMemberKey: string | null = null;
+
   const pickType = (name: string): void => {
     selectedType = name;
+    selectedMemberKey = null;
     loadMembers(name, true);
     renderTypes();
     renderMembers();
   };
 
-  let renderedTypesScope: ObLibrary | null = null;
+  let renderedTypesScopeName: string | null = null;
 
   const renderTypes = (): void => {
-    const preserveScroll = scope !== null && scope === renderedTypesScope;
+    const preserveScroll = scope !== null && scope.name === renderedTypesScopeName;
     const scrollTop = preserveScroll ? typesPane.scrollTop : 0;
-    renderedTypesScope = scope;
+    renderedTypesScopeName = scope?.name ?? null;
 
     const wanted = query();
     const mode = scopePick.value;
@@ -786,13 +804,14 @@ export function bootObjectBrowserPage(): void {
     cancelQueuedLoads();
     scope = next;
     selectedType = null;
+    selectedMemberKey = null;
     typesFailedFor = null;
     setDetail(next.name, next.description);
 
     if (!typesOf.has(next.name)) {
       void host.types(next.name).then(
         (rows) => {
-          if (scope !== next) {
+          if (scope?.name !== next.name) {
             return;
           }
           if (rows) {
@@ -807,7 +826,7 @@ export function bootObjectBrowserPage(): void {
           renderMembers();
         },
         () => {
-          if (scope !== next) {
+          if (scope?.name !== next.name) {
             return;
           }
           typesFailedFor = next.name;
@@ -850,6 +869,7 @@ export function bootObjectBrowserPage(): void {
 
   // --- data ----------------------------------------------------------------------------
 
+  let refreshing = true;
   void host.libraries().then((rows) => {
     const first = rows?.[0];
     if (!rows || !first) {
@@ -860,6 +880,8 @@ export function bootObjectBrowserPage(): void {
     listLibraries(rows);
     picker.selectedIndex = 0;
     adoptScope(first);
+  }).finally(() => {
+    refreshing = false;
   });
 
   function listLibraries(rows: ObLibrary[]): void {
@@ -883,7 +905,6 @@ export function bootObjectBrowserPage(): void {
    *
    * What is on screen stays until its replacement lands, so a summons never blanks the panes.
    */
-  let refreshing = false;
   const refreshProjects = async (): Promise<void> => {
     if (refreshing) {
       return;
@@ -932,7 +953,7 @@ export function bootObjectBrowserPage(): void {
       }
 
       const types = await host.types(again.name);
-      if (!types || scope !== again) {
+      if (!types || scope?.name !== again.name) {
         return;
       }
 
