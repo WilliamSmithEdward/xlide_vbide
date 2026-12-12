@@ -390,12 +390,26 @@ public static class ModuleSync
      */
     public const string DesignExtension = "form";
 
-    /// <summary>The file a form's design is written to, beside the file its code goes to.</summary>
-    public static string DesignFileNameFor(string moduleName)
+    /// <summary>Sanitizes a VBA module name into a safe Windows file stem (excluding reserved device names).</summary>
+    private static string SafeFileStem(string moduleName)
     {
         var safe = UnsafeFileNameCharacters.Replace(moduleName, "_").TrimEnd('.', ' ');
-        return $"{(safe.Length == 0 ? moduleName : safe)}.{DesignExtension}";
+        if (safe.Length == 0)
+        {
+            safe = "_";
+        }
+
+        if (WindowsReservedName.IsMatch(safe))
+        {
+            safe = $"_{safe}";
+        }
+
+        return safe;
     }
+
+    /// <summary>The file a form's design is written to, beside the file its code goes to.</summary>
+    public static string DesignFileNameFor(string moduleName) =>
+        $"{SafeFileStem(moduleName)}.{DesignExtension}";
 
     /// <summary>True for a file this product reads as a form's DESIGN rather than as code.</summary>
     public static bool IsDesignFileName(string fileName) =>
@@ -403,20 +417,12 @@ public static class ModuleSync
 
     /// <summary>
     /// The file a module is written to. A module may be named things a file cannot be, so the unsafe
-    /// characters are replaced and a trailing dot or space is dropped, because Windows accepts neither at
-    /// the end of a name, and silently trims them, which would make the written file and the name we
-    /// looked for disagree.
+    /// characters are replaced, reserved Windows device names are prefixed, and a trailing dot or
+    /// space is dropped, because Windows accepts neither at the end of a name, and silently trims
+    /// them, which would make the written file and the name we looked for disagree.
     /// </summary>
-    public static string FileNameFor(string moduleName, string moduleKind)
-    {
-        var safe = UnsafeFileNameCharacters.Replace(moduleName, "_").TrimEnd('.', ' ');
-        if (safe.Length == 0)
-        {
-            safe = moduleName;
-        }
-
-        return $"{safe}.{ExtensionFor(moduleKind)}";
-    }
+    public static string FileNameFor(string moduleName, string moduleKind) =>
+        $"{SafeFileStem(moduleName)}.{ExtensionFor(moduleKind)}";
 
     /// <summary>True for a file this product will read as a module. A `.frx` is not one: it is a
     /// form's binary sidecar, read by the VBE's importer and by nothing here.</summary>
@@ -452,15 +458,19 @@ public static class ModuleSync
 
         while (at < source.Length)
         {
-            var nl = source.IndexOf('\n', at);
-            var lineEnd = nl < 0 ? source.Length : nl;
-            var contentEnd = lineEnd > at && source[lineEnd - 1] == '\r' ? lineEnd - 1 : lineEnd;
-            var line = source.AsSpan(at, contentEnd - at);
+            var eol = source.AsSpan(at).IndexOfAny('\r', '\n');
+            var lineEnd = eol < 0 ? source.Length : at + eol;
+            var nextAt = lineEnd < source.Length
+                ? (source[lineEnd] == '\r' && lineEnd + 1 < source.Length && source[lineEnd + 1] == '\n'
+                    ? lineEnd + 2
+                    : lineEnd + 1)
+                : source.Length;
+            var line = source.AsSpan(at, lineEnd - at);
 
             if (line.Trim().Length == 0 || scanner.IsHeaderLine(line))
             {
-                endOfHeader = nl < 0 ? source.Length : nl + 1;
-                at = endOfHeader;
+                endOfHeader = nextAt;
+                at = nextAt;
                 continue;
             }
 

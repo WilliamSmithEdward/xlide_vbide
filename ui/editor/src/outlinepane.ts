@@ -524,6 +524,10 @@ export class OutlinePane {
 
   private render(): void {
     const scrollTop = this.list.scrollTop;
+    const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
+      ? document.activeElement.closest<HTMLElement>(".outline-row")
+      : null;
+    const focusedKey = active?.dataset.key ?? null;
     this.list.textContent = "";
 
     if (!this.moduleName) {
@@ -581,6 +585,9 @@ export class OutlinePane {
 
     this.list.appendChild(frag);
     this.list.scrollTop = scrollTop;
+    if (focusedKey !== null) {
+      this.list.querySelector<HTMLElement>(`.outline-row[data-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
+    }
   }
 
   private makeRow(

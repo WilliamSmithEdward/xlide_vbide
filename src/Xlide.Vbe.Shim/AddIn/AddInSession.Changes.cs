@@ -719,11 +719,37 @@ internal sealed partial class AddInSession
 
             if (!progressed && renames.Count > 0)
             {
-                // A temp rename can only unblock a cycle among the remaining renames. If a target
-                // name is held by a component outside `renames` (e.g. a single-module restore or a
-                // newly-added module whose removal was skipped), moving `from` will never free `to`.
-                var cycleAt = renames.FindIndex(entry =>
-                    renames.Any(other => string.Equals(other.From, entry.To, StringComparison.OrdinalIgnoreCase)));
+                // A temp rename can only unblock a true cycle among the remaining renames. A chain
+                // like A -> B, B -> C where C is held by an external component outside `renames`
+                // has `other.From == "B"` for A -> B, but parking A never frees C and would loop
+                // forever. Walk each entry's chain to find a genuine cycle.
+                var byFrom = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                for (var idx = 0; idx < renames.Count; idx++)
+                {
+                    byFrom.TryAdd(renames[idx].From, idx);
+                }
+
+                var cycleAt = -1;
+                for (var start = 0; start < renames.Count && cycleAt < 0; start++)
+                {
+                    var visited = new HashSet<int>();
+                    var cur = start;
+                    while (visited.Add(cur))
+                    {
+                        if (!byFrom.TryGetValue(renames[cur].To, out var next))
+                        {
+                            cur = -1;
+                            break;
+                        }
+                        cur = next;
+                    }
+
+                    if (cur >= 0)
+                    {
+                        cycleAt = cur;
+                    }
+                }
+
                 if (cycleAt < 0)
                 {
                     foreach (var (blockedFrom, blockedTo) in renames)

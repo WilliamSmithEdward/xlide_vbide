@@ -40,6 +40,7 @@ internal sealed class ScmWatch : IDisposable
 
     private static FileSystemWatcher? TryWatch(string path, bool includeSubdirectories, FileSystemEventHandler handler)
     {
+        FileSystemWatcher? watcher = null;
         try
         {
             if (!Directory.Exists(path))
@@ -48,7 +49,7 @@ internal sealed class ScmWatch : IDisposable
                 return null;
             }
 
-            var watcher = new FileSystemWatcher(path)
+            watcher = new FileSystemWatcher(path)
             {
                 IncludeSubdirectories = includeSubdirectories,
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
@@ -63,6 +64,7 @@ internal sealed class ScmWatch : IDisposable
         }
         catch (Exception ex)
         {
+            watcher?.Dispose();
             Log.Warn($"scm: could not watch {path} ({ex.Message.Trim()})");
             return null;
         }

@@ -336,6 +336,11 @@ public sealed class ChangeLog
     /// <summary>Every round, newest first, with the one still running - if any - at the front.</summary>
     public IReadOnlyList<ChangeRound> Rounds(int limit = 200)
     {
+        if (limit <= 0)
+        {
+            return [];
+        }
+
         var all = new List<ChangeRound>();
         if (_running)
         {

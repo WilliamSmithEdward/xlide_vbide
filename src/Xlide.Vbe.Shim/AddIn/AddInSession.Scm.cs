@@ -44,7 +44,7 @@ internal sealed partial class AddInSession
 
     /// <summary>When git was last looked for and not found, so a session without it does not
     /// start a process per status.</summary>
-    private long _gitMissedAtTicks;
+    private long _gitMissedAtTicks = long.MinValue;
 
     /// <summary>
     /// git.exe, found on the first use and LOOKED FOR AGAIN when it was not there: the noGit
@@ -54,20 +54,26 @@ internal sealed partial class AddInSession
     /// </summary>
     private GitClient? GitNow()
     {
-        if (_gitClient is { } found)
+        if (Volatile.Read(ref _gitClient) is { } found)
         {
             return found;
         }
 
         var now = Environment.TickCount64;
-        if (now - Interlocked.Read(ref _gitMissedAtTicks) < 5000)
+        var missedAt = Interlocked.Read(ref _gitMissedAtTicks);
+        if (missedAt != long.MinValue && now - missedAt < 5000)
         {
             return null;
         }
 
         Interlocked.Exchange(ref _gitMissedAtTicks, now);
-        _gitClient = GitClient.Locate();
-        return _gitClient;
+        var located = GitClient.Locate();
+        if (located is not null)
+        {
+            Volatile.Write(ref _gitClient, located);
+        }
+
+        return located;
     }
 
     /// <summary>
@@ -1257,13 +1263,13 @@ internal sealed partial class AddInSession
 
         var statusTask = repo.Git.RunAsync(repo.Root, ["status", "--porcelain=v2", "--branch", "-z", "--", repo.Rel], GitDeadline);
         var branchesTask = repo.Git.RunAsync(repo.Root, ["for-each-ref", $"--format={GitBranches.Format}", "refs/heads", "refs/remotes"], GitDeadline);
+        var lastCommitRunTask = repo.Git.RunAsync(repo.Root, ["log", "-1", $"--format={GitArguments.LogFormat}", "--name-status", "-M", "--", repo.Rel], GitDeadline);
         var headFilesTask = Task.Run(() => HeadFiles(repo));
         var folderFilesTask = Task.Run(() => FolderFiles(g.Folder));
         var identityTask = Task.Run(() => repo.Identity.Value);
         var remotesTask = Task.Run(() => repo.Remotes.Value);
-        var lastCommitTask = Task.Run(() => LastCommit(repo));
 
-        Task.WhenAll(statusTask, branchesTask, headFilesTask, folderFilesTask, identityTask, remotesTask, lastCommitTask)
+        Task.WhenAll(statusTask, branchesTask, lastCommitRunTask, headFilesTask, folderFilesTask, identityTask, remotesTask)
             .GetAwaiter().GetResult();
         laps.Lap("git+folder parallel");
 
@@ -1273,7 +1279,8 @@ internal sealed partial class AddInSession
         var folderFiles = folderFilesTask.Result;
         var identity = identityTask.Result;
         var primary = GitRemotes.Primary(remotesTask.Result);
-        var last = lastCommitTask.Result;
+        var lastParsed = lastCommitRunTask.Result.Ok ? GitLog.Parse(lastCommitRunTask.Result.StdOut) : [];
+        var last = lastParsed.Count == 0 ? null : lastParsed[0];
 
         var rows = ScmRows.Compute(g.Live, headFiles, g.Renames);
         laps.Lap("rows");
@@ -1625,22 +1632,57 @@ internal sealed partial class AddInSession
         var diskByLeaf = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         if (Directory.Exists(g.Folder))
         {
-            foreach (var full in Directory.EnumerateFiles(g.Folder, "*", SearchOption.AllDirectories))
+            var dirs = new Stack<string>();
+            dirs.Push(g.Folder);
+            while (dirs.Count > 0)
             {
-                var relPath = Path.GetRelativePath(g.Folder, full).Replace('\\', '/');
-                if (relPath.Split('/').Any(seg => seg.StartsWith('.')))
+                var currentDir = dirs.Pop();
+                IEnumerable<string> entries;
+                try
+                {
+                    entries = Directory.EnumerateFileSystemEntries(currentDir);
+                }
+                catch (Exception)
                 {
                     continue;
                 }
 
-                var leaf = Path.GetFileName(relPath);
-                if (!diskByLeaf.TryGetValue(leaf, out var list))
+                foreach (var entry in entries)
                 {
-                    list = [];
-                    diskByLeaf[leaf] = list;
-                }
+                    var name = Path.GetFileName(entry);
+                    if (string.IsNullOrEmpty(name) || name.StartsWith('.'))
+                    {
+                        continue;
+                    }
 
-                list.Add(relPath);
+                    FileAttributes attrs;
+                    try
+                    {
+                        attrs = File.GetAttributes(entry);
+                    }
+                    catch (Exception)
+                    {
+                        continue;
+                    }
+
+                    if ((attrs & FileAttributes.Directory) != 0)
+                    {
+                        if ((attrs & FileAttributes.ReparsePoint) == 0)
+                        {
+                            dirs.Push(entry);
+                        }
+                        continue;
+                    }
+
+                    var relPath = Path.GetRelativePath(g.Folder, entry).Replace('\\', '/');
+                    if (!diskByLeaf.TryGetValue(name, out var list))
+                    {
+                        list = [];
+                        diskByLeaf[name] = list;
+                    }
+
+                    list.Add(relPath);
+                }
             }
         }
 
@@ -2328,7 +2370,9 @@ internal sealed partial class AddInSession
             chosen = new HashSet<string>(
                 plan.Items
                     .Where(item => item.Status != SyncStatus.Unchanged
-                        && (wantedFiles.Contains(item.FileName) || (item.IsDesign && wantedModules.Contains(item.ModuleName))))
+                        && (wantedFiles.Contains(item.FileName)
+                            || wantedFiles.Contains(Path.GetFileName(item.FileName))
+                            || (item.IsDesign && wantedModules.Contains(item.ModuleName))))
                     .Select(item => item.Id),
                 StringComparer.Ordinal);
         }

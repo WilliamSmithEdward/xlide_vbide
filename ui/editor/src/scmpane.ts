@@ -511,6 +511,7 @@ export class ScmPane {
           act();
         }
       } else if (event.key === "Escape") {
+        walking = false;
         if (pending) {
           pending = false;
           this.branch.value = this.state?.branch ?? "";
@@ -529,6 +530,7 @@ export class ScmPane {
       act();
     });
     this.branch.addEventListener("blur", () => {
+      walking = false;
       if (pending) {
         act();
       }
@@ -574,6 +576,9 @@ export class ScmPane {
 
     this.followTimer = setTimeout(() => {
       this.followTimer = undefined;
+      if (this.root.hidden) {
+        return;
+      }
       if (this.busy) {
         this.followLater();
         return;
@@ -1955,13 +1960,26 @@ export class ScmPane {
     live(false);
     card.error.textContent = "";
 
-    // Asked directly rather than through run(), so a read the host's stamp started while the
-    // card stood cannot swallow the answer: what comes back IS the status, and it is drawn here.
+    // Serialize behind any in-flight run() and hold `busy` so a background stamp read cannot
+    // race and overwrite the new branch's status with a pre-branch snapshot.
+    if (this.inFlightRun) {
+      await this.inFlightRun;
+      if (!card.input.isConnected || this.file.value !== askedProject) {
+        return;
+      }
+    }
+
+    const asOf = this.hostStamp;
+    this.busy = true;
+    this.enable();
     let answer: Record<string, unknown>;
     try {
       answer = await this.ask(this.withProject({ action: "branch", name }));
     } catch (failed) {
       answer = { error: failed instanceof Error ? failed.message : String(failed) };
+    } finally {
+      this.busy = false;
+      this.enable();
     }
 
     if (!card.input.isConnected || this.file.value !== askedProject) {
@@ -1978,10 +1996,18 @@ export class ScmPane {
     const status = statusOf(answer);
     if (status) {
       this.adopt(status);
+      this.drawnStamp = asOf;
     }
     this.setNotice(asString(answer.detail), false);
     card.dismiss();
     this.draw();
+    if (this.state?.state === "ready") {
+      const commits = await this.readLog(askedProject);
+      if (this.file.value === askedProject) {
+        this.commits = commits;
+        this.draw();
+      }
+    }
   }
 
   /**
