@@ -20,9 +20,11 @@ namespace Xlide.Vbe.Shim.AddIn;
 /// </summary>
 internal sealed partial class AddInSession
 {
-    private sealed class ProjectTagCache(string displayName)
+    private sealed class ProjectTagCache(string displayName, string? projectName = null)
     {
         public string DisplayName { get; set; } = displayName;
+
+        public string? ProjectName { get; set; } = projectName;
 
         public Dictionary<string, IReadOnlyList<CodeTag>> Modules { get; } =
             new(StringComparer.OrdinalIgnoreCase);
@@ -138,6 +140,12 @@ internal sealed partial class AddInSession
                 project.DisplayName = display;
             }
 
+            project.Modules.TryGetValue(module, out var existing);
+            if (SameTags(existing, scanned))
+            {
+                return;
+            }
+
             if (scanned.Count > 0)
             {
                 project.Modules[module] = scanned;
@@ -245,7 +253,7 @@ internal sealed partial class AddInSession
                     continue;
                 }
 
-                var entry = new ProjectTagCache(display);
+                var entry = new ProjectTagCache(display, projectName);
                 var componentCount = components.GetInt32("Count");
                 for (var j = 1; j <= componentCount; j++)
                 {
@@ -386,7 +394,7 @@ internal sealed partial class AddInSession
             }
 
             var display = DisplayFromProjectId(projectId) ?? project.DisplayName;
-            if (IsProjectIgnored(projectId, display))
+            if (IsProjectIgnored(projectId, display, project.ProjectName))
             {
                 continue;
             }
@@ -449,5 +457,28 @@ internal sealed partial class AddInSession
         }
 
         return builder.ToString();
+    }
+
+    private static bool SameTags(IReadOnlyList<CodeTag>? existing, IReadOnlyList<CodeTag> next)
+    {
+        if (existing is null)
+        {
+            return next.Count == 0;
+        }
+
+        if (existing.Count != next.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < existing.Count; i++)
+        {
+            if (existing[i] != next[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

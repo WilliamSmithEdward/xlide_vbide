@@ -1798,15 +1798,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
         _editorSurface.LiveTextPushed = (module, project, full, edits, length) =>
-        {
-            var projectId = ProjectIdFromDisplay(project);
-            _analysis?.NotifyLiveText(module, full, edits, projectId: projectId, length: length);
-            var currentText = full ?? _editorSurface?.TextOf(module, project);
-            if (currentText is not null && currentText.Length < 65_536)
-            {
-                NoteTypedTags(projectId ?? _shownProject, module, currentText);
-            }
-        };
+            _analysis?.NotifyLiveText(module, full, edits, projectId: ProjectIdFromDisplay(project), length: length);
 
         // The active-line hold: typing on a line hides the verdicts about it, and the caret
         // settling anywhere else brings them back. Both handlers run on the host thread, and
@@ -3490,7 +3482,7 @@ internal sealed partial class AddInSession : IDisposable
                 // order with the typing, and telling it here as well would send a large module twice.
                 if (_editorSurface?.Mirrors(component, DisplayFromProjectId(foundOwner ?? owner)) != true)
                 {
-                    _analysis?.NotifyLiveText(component, stored ?? text, null, owner);
+                    _analysis?.NotifyLiveText(component, stored ?? text, null, foundOwner ?? owner);
                 }
 
                 // AND THE SURFACE, which this used to leave behind entirely.

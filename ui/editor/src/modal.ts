@@ -82,13 +82,14 @@ export function openModal(options: ModalOptions): OpenModal {
 
     standing = false;
     const at = standingCards.lastIndexOf(card);
+    const wasTop = at === standingCards.length - 1;
     if (at >= 0) {
       standingCards.splice(at, 1);
     }
     document.removeEventListener("keydown", onKey, true);
     backdrop.remove();
 
-    if (wasFocused?.isConnected) {
+    if (wasTop && wasFocused?.isConnected) {
       wasFocused.focus();
     }
 

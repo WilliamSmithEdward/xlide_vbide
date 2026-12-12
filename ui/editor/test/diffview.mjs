@@ -92,4 +92,16 @@ test("formatUnifiedDiff produces standard unified lines", () => {
   );
 });
 
+test("non-BMP surrogate pairs are not split across inline diff spans", () => {
+  const { left, right } = diffInlineSegments("'TODO 😀", "'TODO 😃");
+  assert.deepEqual(left, [
+    { text: "'TODO ", changed: false },
+    { text: "😀", changed: true },
+  ]);
+  assert.deepEqual(right, [
+    { text: "'TODO ", changed: false },
+    { text: "😃", changed: true },
+  ]);
+});
+
 console.log(`\n${passed}/${passed} passed`);

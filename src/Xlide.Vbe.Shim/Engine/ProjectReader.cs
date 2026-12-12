@@ -303,9 +303,12 @@ internal static class ProjectReader
         // Word synthesizes `<CurrentWorkingDirectory>\Normal` (with no file extension and no file
         // on disk) for the implicit Normal template before it is saved. Returning that path lets
         // Normal's identity drift whenever Word changes working directory (e.g. System32 to
-        // Documents), breaking project lookups and casing. Treat it as unsaved so Identity()
-        // assigns one stable COM-identity key for the whole session.
-        if (string.IsNullOrEmpty(Path.GetExtension(fileName)) && !File.Exists(fileName))
+        // Documents), breaking project lookups and casing. Short-circuit without File.Exists when
+        // the extensionless file name matches the project's own Name so we never stall Word's STA
+        // thread on a slow UNC working directory.
+        if (string.IsNullOrEmpty(Path.GetExtension(fileName))
+            && (string.Equals(Path.GetFileName(fileName), project.GetString("Name"), StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(fileName)))
         {
             return null;
         }
