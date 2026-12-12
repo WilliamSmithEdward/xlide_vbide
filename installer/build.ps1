@@ -78,12 +78,46 @@ function Get-LibraryMachine([string] $Path) {
 }
 
 if (-not $NoBuildProduct) {
-    # One of each width. A host loads only a library of its own, and the installer registers
-    # both, so an installer with one missing would leave one kind of Office without xlide.
-    foreach ($runtime in 'win-x64', 'win-x86') {
-        Write-Host "==> Publishing the shim ($runtime)" -ForegroundColor Cyan
-        dotnet publish (Join-Path $repoRoot 'src\Xlide.Vbe.Shim\Xlide.Vbe.Shim.csproj') -c $Configuration -r $runtime
-        if ($LASTEXITCODE -ne 0) { throw "Publishing the shim for $runtime failed." }
+    # One of each width. Restore both RIDs and build Xlide.Vbe.Core once so the two Native AOT
+    # publishes can run in parallel without contending on shared NuGet restore or Core outputs.
+    $shimProject = Join-Path $repoRoot 'src\Xlide.Vbe.Shim\Xlide.Vbe.Shim.csproj'
+    $coreProject = Join-Path $repoRoot 'src\Xlide.Vbe.Core\Xlide.Vbe.Core.csproj'
+
+    Write-Host '==> Restoring shim for win-x64 and win-x86' -ForegroundColor Cyan
+    dotnet restore $shimProject
+    if ($LASTEXITCODE -ne 0) { throw 'Restoring the shim failed.' }
+
+    Write-Host '==> Building Xlide.Vbe.Core' -ForegroundColor Cyan
+    dotnet build $coreProject -c $Configuration --no-restore
+    if ($LASTEXITCODE -ne 0) { throw 'Building Xlide.Vbe.Core failed.' }
+
+    Write-Host '==> Publishing the shim (win-x64 and win-x86 in parallel)' -ForegroundColor Cyan
+    $jobs = foreach ($runtime in 'win-x64', 'win-x86') {
+        Start-Job -Name $runtime -ScriptBlock {
+            param($proj, $cfg, $rid, $dotnetPath, $dotnetRoot)
+            if ($dotnetPath) { $env:PATH = $dotnetPath }
+            if ($dotnetRoot) { $env:DOTNET_ROOT = $dotnetRoot }
+            $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+            dotnet publish $proj -c $cfg -r $rid --no-restore -p:BuildProjectReferences=false 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "Publishing the shim for $rid failed with exit code $LASTEXITCODE." }
+        } -ArgumentList $shimProject, $Configuration, $runtime, $env:PATH, $env:DOTNET_ROOT
+    }
+
+    Wait-Job -Job $jobs | Out-Null
+    $failed = @()
+    foreach ($job in $jobs) {
+        Write-Host "--- $($job.Name) ---" -ForegroundColor DarkCyan
+        try {
+            Receive-Job -Job $job -ErrorAction Stop | ForEach-Object { Write-Host $_ }
+        } catch {
+            Write-Host $_ -ForegroundColor Red
+            $failed += $job.Name
+        } finally {
+            Remove-Job -Job $job -Force
+        }
+    }
+    if ($failed.Count -gt 0) {
+        throw "Publishing the shim failed for: $($failed -join ', ')."
     }
 }
 
