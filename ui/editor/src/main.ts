@@ -2764,6 +2764,13 @@ function boot(): void {
     clearTimeout(semanticRefreshTimer);
     semanticRefreshTimer = setTimeout(() => semanticRefresh.fire(), 250);
   };
+  bridge.onDocumentTextChanged = (module, project) => {
+    if (outlineModule
+      && module.toLowerCase() === outlineModule.toLowerCase()
+      && (project ?? null) === (outlineProject ?? null)) {
+      scheduleOutlineRefresh();
+    }
+  };
   monaco.languages.registerDocumentSemanticTokensProvider(VBA_LANGUAGE_ID, {
     onDidChange: semanticRefresh.event,
     getLegend: () => ({ tokenTypes: SEMANTIC_TOKEN_TYPES, tokenModifiers: SEMANTIC_TOKEN_MODIFIERS }),

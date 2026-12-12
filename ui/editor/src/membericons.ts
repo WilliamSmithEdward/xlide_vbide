@@ -26,9 +26,8 @@ export function codiconForMemberKind(kind: string): string {
       return "symbol-constant";
     case "Variable":
     case "Local":
-      return "symbol-variable";
     case "Parameter":
-      return "symbol-parameter";
+      return "symbol-variable";
     case "Event":
       return "symbol-event";
     case "Declare":

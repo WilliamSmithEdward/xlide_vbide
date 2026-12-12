@@ -59,14 +59,28 @@ function formatFullSignature(sym: ExplorerProcedure): string {
   const vis = sym.visibility ? `${sym.visibility} ` : "";
   const isCallable = sym.kind === "Sub" || sym.kind === "Function" || sym.kind === "Event"
     || sym.kind === "Declare" || sym.kind.startsWith("Property ");
-  if (!isCallable) {
-    return `${vis}${sym.kind} ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+  if (isCallable) {
+    const params = (sym.children ?? [])
+      .filter((child) => child.kind === "Parameter")
+      .map((param) => formatParamSignature(param));
+    const ret = sym.detail ? ` ${sym.detail}` : "";
+    return `${vis}${sym.kind} ${sym.name}(${params.join(", ")})${ret}`;
   }
-  const params = (sym.children ?? [])
-    .filter((child) => child.kind === "Parameter")
-    .map((param) => formatParamSignature(param));
-  const ret = sym.detail ? ` ${sym.detail}` : "";
-  return `${vis}${sym.kind} ${sym.name}(${params.join(", ")})${ret}`;
+  switch (sym.kind) {
+    case "Parameter":
+      return formatParamSignature(sym);
+    case "Local":
+      return `Dim ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+    case "Variable":
+      return `${vis || "Dim "}${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+    case "Field":
+    case "EnumMember":
+      return `${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+    case "Const":
+      return `${vis}Const ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+    default:
+      return `${vis}${sym.kind} ${sym.name}${sym.detail ? ` ${sym.detail}` : ""}`;
+  }
 }
 
 function formatParamSignature(param: ExplorerProcedure): string {
@@ -261,13 +275,20 @@ export class OutlinePane {
     });
 
     this.list.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
       const row = (event.target as HTMLElement).closest<HTMLElement>(".outline-row");
       const key = row?.dataset.outlineKey;
       const sym = key ? this.symbolByKey.get(key) : undefined;
-      if (!row || !sym) {
+      if (!row || !sym || !key) {
+        if (this.symbols.length === 0) {
+          return;
+        }
+        showContextMenu(event.clientX, event.clientY, [
+          { label: "Expand All", run: () => this.expandAll() },
+          { label: "Collapse All", run: () => this.collapseAll() },
+        ]);
         return;
       }
-      event.preventDefault();
       const fullSig = formatFullSignature(sym);
       const items: ContextMenuItem[] = [
         {
@@ -287,9 +308,18 @@ export class OutlinePane {
           run: () => { void navigator.clipboard?.writeText(fullSig).catch(() => {}); },
         },
         {},
+      ];
+      if (row.hasAttribute("aria-expanded")) {
+        const isExpanded = row.getAttribute("aria-expanded") === "true";
+        items.push({
+          label: isExpanded ? "Collapse" : "Expand",
+          run: () => this.toggleExpand(key),
+        });
+      }
+      items.push(
         { label: "Expand All", run: () => this.expandAll() },
         { label: "Collapse All", run: () => this.collapseAll() },
-      ];
+      );
       showContextMenu(event.clientX, event.clientY, items);
     });
   }
