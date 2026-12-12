@@ -633,6 +633,10 @@ export class Explorer {
         return;
       }
 
+      if ((event.target as HTMLElement).closest("[data-add-project]")) {
+        return;
+      }
+
       if (row.classList.contains("tree-project") && row.dataset.project) {
         event.preventDefault();
         const project = row.dataset.project;

@@ -73,7 +73,8 @@ internal static unsafe partial class FilePicker
                 }
             }
 
-            var path = new string(chosen).TrimEnd('\0');
+            var nul = Array.IndexOf(chosen, '\0');
+            var path = nul >= 0 ? new string(chosen, 0, nul) : new string(chosen);
             return path.Length == 0 ? null : path;
         }
         catch (Exception ex)
@@ -134,7 +135,8 @@ internal static unsafe partial class FilePicker
                 }
             }
 
-            var path = new string(chosen).TrimEnd('\0');
+            var nul = Array.IndexOf(chosen, '\0');
+            var path = nul >= 0 ? new string(chosen, 0, nul) : new string(chosen);
             return path.Length == 0 ? null : path;
         }
         catch (Exception ex)

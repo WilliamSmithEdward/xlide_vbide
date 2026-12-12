@@ -284,8 +284,9 @@ internal static class ModuleSyncService
 
                 try
                 {
-                    // Skip symlinks/junctions to avoid cycles or escaping the sync folder.
-                    if ((File.GetAttributes(subdir) & FileAttributes.ReparsePoint) != 0)
+                    // Skip actual symlinks and junctions (avoiding cycles or escaping the sync folder)
+                    // without skipping OneDrive Files On-Demand cloud placeholder directories.
+                    if (new DirectoryInfo(subdir).LinkTarget is not null)
                     {
                         continue;
                     }
@@ -545,8 +546,9 @@ internal static class ModuleSyncService
         }
 
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var rootWithSep = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         var target = Path.GetFullPath(Path.Combine(root, fileName.Replace('/', Path.DirectorySeparatorChar)));
-        return target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return target.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -556,6 +558,7 @@ internal static class ModuleSyncService
     internal static void PruneEmptySubdirectories(string rootFolder, IEnumerable<string> deletedRelativePaths)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootFolder));
+        var rootWithSep = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var relPath in deletedRelativePaths)
@@ -569,7 +572,7 @@ internal static class ModuleSyncService
             var dir = Path.GetDirectoryName(fullFile);
             while (!string.IsNullOrEmpty(dir)
                 && !string.Equals(dir, root, StringComparison.OrdinalIgnoreCase)
-                && dir.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                && dir.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
             {
                 if (!visited.Add(dir))
                 {
@@ -746,11 +749,6 @@ internal static class ModuleSyncService
     /// </summary>
     private static void WriteFile(string folder, string fileName, string source)
     {
-        if (!IsInsideFolder(folder, fileName))
-        {
-            throw new InvalidOperationException($"'{fileName}' does not name a file in this folder.");
-        }
-
         if (!IsInsideFolder(folder, fileName))
         {
             throw new InvalidOperationException($"'{fileName}' does not name a file in this folder.");

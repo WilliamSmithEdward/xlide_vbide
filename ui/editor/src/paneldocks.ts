@@ -1132,12 +1132,15 @@ export class PanelDocks {
     });
 
     splitter.addEventListener("dblclick", () => {
-      const a = node.sizes[index] ?? 0;
-      const b = node.sizes[index + 1] ?? 0;
+      if (index <= 0 || index >= node.sizes.length) {
+        return;
+      }
+      const a = node.sizes[index - 1] ?? 0;
+      const b = node.sizes[index] ?? 0;
       const half = (a + b) / 2;
       if (half > 0) {
+        node.sizes[index - 1] = half;
         node.sizes[index] = half;
-        node.sizes[index + 1] = half;
         const cells = [...container.children].filter((child) => child.classList.contains("dock-cell")) as HTMLElement[];
         cells.forEach((cell, cellIndex) => {
           cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;

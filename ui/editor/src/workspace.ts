@@ -1025,11 +1025,14 @@ export class Workspace {
 
   /** Empties everything: the host said every pane is closed. */
   clear(): void {
+    this.placement = null;
+    this.openNameCounts.clear();
     for (const group of [...this.groups]) {
       group.forget();
       group.renderTabs();
     }
     this.dissolveEmptyGroups();
+    this.handlers.designerRetain(new Set());
     this.setEmpty(true);
     this.announceActive();
   }
@@ -1191,7 +1194,9 @@ export class Workspace {
 
     this.handlers.activate(id);
     this.announceActive();
-    owner.editor.focus();
+    if (!id.face) {
+      owner.editor.focus();
+    }
   }
 
   /** Splits the active group's active tab into a new group beside or below it. */
@@ -1304,12 +1309,15 @@ export class Workspace {
     });
 
     splitter.addEventListener("dblclick", () => {
-      const a = node.sizes[index] ?? 0;
-      const b = node.sizes[index + 1] ?? 0;
+      if (index <= 0 || index >= node.sizes.length) {
+        return;
+      }
+      const a = node.sizes[index - 1] ?? 0;
+      const b = node.sizes[index] ?? 0;
       const half = (a + b) / 2;
       if (half > 0) {
+        node.sizes[index - 1] = half;
         node.sizes[index] = half;
-        node.sizes[index + 1] = half;
         const cells = [...container.children].filter((child) => child.classList.contains("group-cell")) as HTMLElement[];
         cells.forEach((cell, cellIndex) => {
           cell.style.flex = `${node.sizes[cellIndex] ?? 1} 1 0`;
@@ -1336,17 +1344,18 @@ export class Workspace {
 
   /** Replaces a leaf with a split holding it and a new group; returns the new group. */
   private splitLeaf(of: EditorGroup, zone: Exclude<DropZone, "center">): EditorGroup {
-    const fresh = new EditorGroup(this);
-    this.groups.push(fresh);
-
     // docktree's own split-and-absorb - the tested copy, and the one that renormalises the
     // absorbed sizes. The transcription this replaces did not, which was the audit's B29:
     // arithmetically a no-op while sizes partition one, and a latent wrong the first time
     // they do not.
     const target = groupHolding(this.layout, of);
-    if (target) {
-      this.layout = splitBeside(this.layout, target, zone, leafOf(fresh)) ?? leafOf(fresh);
+    if (!target) {
+      return this.activeGroup;
     }
+
+    const fresh = new EditorGroup(this);
+    this.groups.push(fresh);
+    this.layout = splitBeside(this.layout, target, zone, leafOf(fresh)) ?? leafOf(fresh);
 
     this.render();
     this.rememberGeometry();
@@ -1479,7 +1488,9 @@ export class Workspace {
 
     this.handlers.activate(id);
     this.announceActive();
-    target.editor.focus();
+    if (!id.face) {
+      target.editor.focus();
+    }
     this.rememberGeometry();
   }
 
@@ -1681,12 +1692,21 @@ export class Workspace {
       let target: EditorGroup;
       let index: number;
       if ("strip" in landing) {
+        if (!this.groups.includes(landing.strip)) {
+          return;
+        }
         target = landing.strip;
         index = landing.index === -1 ? target.tabs.length : landing.index;
       } else if (landing.zone === "center") {
+        if (!this.groups.includes(landing.group)) {
+          return;
+        }
         target = landing.group;
         index = landing.group.tabs.length;
       } else {
+        if (!this.groups.includes(landing.group)) {
+          return;
+        }
         target = this.splitLeaf(landing.group, landing.zone);
         index = 0;
       }
@@ -1994,8 +2014,12 @@ export class Workspace {
         const landing = drop;
         drop = null;
 
-        if (landing && "strip" in landing) {
-          if (landing.strip === group) {
+        if (!this.groups.includes(group)) {
+          // Source group was dissolved while dragging; nothing left to move.
+        } else if (landing && "strip" in landing) {
+          if (!this.groups.includes(landing.strip)) {
+            group.redrawTabs();
+          } else if (landing.strip === group) {
             // The DOM already shows the new order; adopt it as the truth. Each tab once: a
             // strip redrawn mid-drag (a count or a dirty mark changing) holds a fresh element
             // for the dragged tab beside the one being dragged, and adopting both left the
@@ -2015,7 +2039,9 @@ export class Workspace {
             this.moveTab(id, group, { group: landing.strip, index: landing.index });
           }
         } else if (landing && "group" in landing) {
-          if (landing.zone === "center") {
+          if (!this.groups.includes(landing.group)) {
+            group.redrawTabs();
+          } else if (landing.zone === "center") {
             if (landing.group !== group) {
               this.moveTab(id, group, { group: landing.group });
             }
