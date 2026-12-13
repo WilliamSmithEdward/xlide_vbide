@@ -870,7 +870,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       btn.append(icon, label);
       if (issueCount > 0) {
         const err = document.createElement("span");
-        err.className = "pq-tree-err" + (errCount === 0 ? " warn" : "");
+        err.className = "pq-tree-err" + (errCount > 0 ? "" : warnCount > 0 ? " warn" : " info");
         err.textContent = String(issueCount);
         const parts: string[] = [];
         if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
