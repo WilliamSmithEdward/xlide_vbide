@@ -1,5 +1,5 @@
 import { formatMIdentifier, getMLibraryCatalog } from "./mCatalog";
-import { resolveBindingInScope, type MDocumentAnalysis } from "./mParser";
+import { resolveBindingCaseInsensitive, resolveBindingInScope, type MDocumentAnalysis } from "./mParser";
 
 export type MDiagnosticSeverity = "error" | "warning" | "info";
 
@@ -116,8 +116,8 @@ export function diagnoseMDocument(
     const tok = ref.token;
     const name = tok.value;
 
-    // Local scope binding?
-    const local = resolveBindingInScope(analysis.scopes, ref.scopeId, name);
+    // Local scope binding? (respects M non-recursive self-exclusion unless `@`)
+    const local = resolveBindingInScope(analysis.scopes, ref.scopeId, name, ref.excludeBindingStart);
     if (local) {
       referencedBindingTokens.add(local.token.start);
       continue;
@@ -172,34 +172,21 @@ export function diagnoseMDocument(
       continue;
     }
 
-    // Case mismatch against an in-scope local binding?
-    const lowerName = name.toLowerCase();
-    let localCaseMatch: string | null = null;
-    let curScopeId: number | null = ref.scopeId;
-    while (curScopeId !== null && !localCaseMatch) {
-      const sc: (typeof analysis.scopes)[number] | undefined = analysis.scopes[curScopeId];
-      if (!sc) break;
-      for (const b of sc.bindings) {
-        if (b.name.toLowerCase() === lowerName) {
-          localCaseMatch = b.rawName;
-          break;
-        }
-      }
-      curScopeId = sc.parentId;
-    }
+    // Case mismatch against an in-scope local binding? (O(scopeDepth) indexed lookup)
+    const localCaseMatch = resolveBindingCaseInsensitive(analysis.scopes, ref.scopeId, name, ref.excludeBindingStart);
     if (localCaseMatch) {
       diags.push({
         code: "PQ203",
         severity: "error",
-        message: `Power Query M is case-sensitive: '${name}' does not match step '${localCaseMatch}'.`,
+        message: `Power Query M is case-sensitive: '${name}' does not match step '${localCaseMatch.rawName}'.`,
         startLine: tok.startLine,
         startColumn: tok.startColumn,
         endLine: tok.endLine,
         endColumn: tok.endColumn,
         start: tok.start,
         end: tok.end,
-        fixTitle: `Change to '${localCaseMatch}'`,
-        fixReplacement: localCaseMatch,
+        fixTitle: `Change to '${localCaseMatch.rawName}'`,
+        fixReplacement: localCaseMatch.rawName,
       });
       continue;
     }
@@ -232,6 +219,8 @@ export function diagnoseMDocument(
   // 4. Deterministic argument count and enum parameter checks against the Excel stdlib catalog
   for (const call of analysis.calls) {
     if (!call.closeParen) continue; // Don't nag while still typing an unclosed call
+    // Skip stdlib checks when a local step/parameter shadows the callee name.
+    if (resolveBindingInScope(analysis.scopes, call.scopeId, call.callee)) continue;
     const sym = catalog.byName.get(call.callee);
     if (!sym || sym.kind !== "function") continue;
 

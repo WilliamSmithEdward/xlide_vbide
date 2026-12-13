@@ -3541,6 +3541,12 @@ body.live-resize .minimap {
   outline-offset: 1px;
 }
 
+.modal-button:disabled {
+  opacity: 0.48;
+  cursor: default;
+  pointer-events: none;
+}
+
 
 
 .panel-tab:focus-visible {
@@ -8307,7 +8313,8 @@ body.objbrowser-page #objbrowser-card {
 #update-close,
 #agent-close,
 #references-close,
-#changes-full-close {
+#changes-full-close,
+.modal-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8332,7 +8339,8 @@ body.objbrowser-page #objbrowser-card {
 #update-close:hover,
 #agent-close:hover,
 #references-close:hover,
-#changes-full-close:hover {
+#changes-full-close:hover,
+.modal-close:hover {
   opacity: 1;
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
@@ -8346,7 +8354,8 @@ body.objbrowser-page #objbrowser-card {
 #update-close:focus-visible,
 #agent-close:focus-visible,
 #references-close:focus-visible,
-#changes-full-close:focus-visible {
+#changes-full-close:focus-visible,
+.modal-close:focus-visible {
   opacity: 1;
   outline: 2px solid var(--vscode-focusBorder, #0078d4);
   outline-offset: -2px;
@@ -9306,6 +9315,11 @@ body.objbrowser-page #objbrowser-card {
 :where(:root[data-theme="light"], :root[data-palette]) .tree-folder .tree-twisty,
 :where(:root[data-theme="light"], :root[data-palette]) .tree-item .tree-kind,
 :where(:root[data-theme="light"], :root[data-palette]) .tree-item .tree-twisty,
+:where(:root[data-theme="light"], :root[data-palette]) .pq-tree-badge,
+:where(:root[data-theme="light"], :root[data-palette]) .pq-pill.muted,
+:where(:root[data-theme="light"], :root[data-palette]) .pq-cell-null,
+:where(:root[data-theme="light"], :root[data-palette]) .pq-cell-empty,
+:where(:root[data-theme="light"], :root[data-palette]) .pq-cell-muted,
 :where(:root[data-theme="light"], :root[data-palette]) .update-muted,
 :where(:root[data-theme="light"], :root[data-palette]) span.prop-value.readonly
  {
@@ -9768,7 +9782,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 /* =========================================================================
- * Power Query Explorer, Code View Bar, and Full Workbench Modal
+ * Power Query Explorer, Code View Bar, Live Data Preview, and Workbench Modal
  * ========================================================================= */
 
 .tree-pq-root {
@@ -9777,7 +9791,7 @@ body.objbrowser-page #objbrowser-card {
 
 .tree-pq-glyph {
   flex: 0 0 auto;
-  color: var(--vscode-symbolIcon-structForeground, #4ec9b0);
+  color: var(--vscode-charts-green, #4ec9b0);
 }
 
 .tree-pq-actions {
@@ -9813,6 +9827,11 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
 }
 
+.tree-pq-action-btn:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
 .tree-pq-empty {
   padding: 3px 8px 3px calc(24px + var(--tree-depth, 0) * 16px);
   font-size: 11px;
@@ -9822,7 +9841,13 @@ body.objbrowser-page #objbrowser-card {
   text-overflow: ellipsis;
 }
 
+.tree-pq-item {
+  box-sizing: border-box;
+  width: 100%;
+}
+
 .tree-pq-item .tree-item-name {
+  flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -9833,12 +9858,16 @@ body.objbrowser-page #objbrowser-card {
   color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
 }
 
+.tree-twisty.empty {
+  visibility: hidden;
+}
+
 .tab.pq {
   border-top: 2px solid transparent;
 }
 
 .tab.pq.active {
-  border-top-color: var(--vscode-symbolIcon-structForeground, #4ec9b0);
+  border-top-color: var(--vscode-charts-green, #4ec9b0);
 }
 
 /* Power Query Code View header bar (shown in place of VBA CodeBar) */
@@ -9854,6 +9883,7 @@ body.objbrowser-page #objbrowser-card {
   font-size: var(--ui-font-size, 12px);
   flex: 0 0 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .pq-codebar-left {
@@ -9866,7 +9896,7 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-codebar-icon {
   flex: 0 0 auto;
-  color: var(--vscode-symbolIcon-structForeground, #4ec9b0);
+  color: var(--vscode-charts-green, #4ec9b0);
 }
 
 .pq-codebar-title {
@@ -9880,7 +9910,7 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-codebar-steps {
   flex: 0 1 180px;
-  min-width: 80px;
+  min-width: 64px;
   height: 22px;
   padding: 0 6px;
   font-size: 11px;
@@ -9888,6 +9918,14 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-dropdown-background, #3c3c3c);
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-codebar-steps:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
 }
 
 .pq-codebar-badge {
@@ -9896,8 +9934,8 @@ body.objbrowser-page #objbrowser-card {
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 11px;
-  background: var(--vscode-badge-background, rgba(128, 128, 128, 0.2));
-  color: var(--vscode-descriptionForeground, #aaaaaa);
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #cccccc));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -9907,13 +9945,16 @@ body.objbrowser-page #objbrowser-card {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .pq-codebar-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 auto;
+  min-width: 24px;
   height: 22px;
   padding: 0 8px;
   border: 1px solid var(--vscode-button-border, transparent);
@@ -9923,15 +9964,46 @@ body.objbrowser-page #objbrowser-card {
   font-size: 11px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-codebar-btn-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pq-codebar-btn:hover {
   background: var(--vscode-button-secondaryHoverBackground, #45494e);
 }
 
-.pq-codebar-btn.primary.dirty {
+.pq-codebar-btn:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: 1px;
+}
+
+.pq-codebar-btn.primary.dirty,
+.pq-codebar-btn.active {
   background: var(--vscode-button-background, #0e639c);
   color: var(--vscode-button-foreground, #ffffff);
+}
+
+.pq-codebar-btn.primary.dirty:hover,
+.pq-codebar-btn.active:hover {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+
+.pq-code-preview-drawer {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 240px;
+  min-height: 120px;
+  max-height: 46%;
+  border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
+  background: var(--vscode-editor-background, #1e1e1e);
+  overflow: hidden;
 }
 
 /* Quick rename/create prompt modal */
@@ -9959,6 +10031,38 @@ body.objbrowser-page #objbrowser-card {
   color: var(--vscode-descriptionForeground, #cccccc);
 }
 
+/* Delete & unsaved confirmation alertdialogs */
+.pq-confirm-desc {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--vscode-foreground, #cccccc);
+  /* Dialog description wraps intentionally. */
+  white-space: normal;
+}
+
+.pq-confirm-warn {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 14%, transparent);
+  color: var(--vscode-foreground, #cccccc);
+  font-size: 11px;
+  line-height: 1.45;
+  /* Warning explanation wraps intentionally. */
+  white-space: normal;
+}
+
+.pq-confirm-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 /* Full 3-Pane Power Query Explorer & Editor Modal */
 #pq-modal {
   width: min(1360px, calc(100vw - 40px));
@@ -9974,10 +10078,11 @@ body.objbrowser-page #objbrowser-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 10px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
   flex: 0 0 auto;
+  min-width: 0;
 }
 
 .pq-modal-title-wrap {
@@ -9990,12 +10095,13 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-modal-title-wrap .codicon-database {
   flex: 0 0 auto;
-  color: var(--vscode-symbolIcon-structForeground, #4ec9b0);
+  color: var(--vscode-charts-green, #4ec9b0);
   font-size: 16px;
 }
 
 .pq-modal-title-wrap .modal-title {
   margin: 0;
+  flex: 0 1 auto;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10011,36 +10117,78 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-dropdown-background, #3c3c3c);
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 3px;
+  flex: 0 1 190px;
+  min-width: 72px;
   max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-wb-select:focus-visible,
+.pq-template-select:focus-visible,
+.pq-load-select:focus-visible,
+.pq-preview-select:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
 }
 
 .pq-modal-head-actions {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.pq-modal-head-actions .modal-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-inspector-toggle {
+  display: none;
 }
 
 .pq-modal-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(210px, 250px) minmax(0, 1fr) minmax(220px, 280px);
+  grid-template-columns: minmax(200px, 245px) minmax(0, 1fr) minmax(225px, 285px);
   overflow: hidden;
 }
 
 @media (max-width: 960px) {
   .pq-modal-body {
-    grid-template-columns: minmax(170px, 210px) minmax(0, 1fr);
+    grid-template-columns: minmax(165px, 205px) minmax(0, 1fr);
+  }
+  .pq-inspector-toggle {
+    display: inline-flex;
+    align-items: center;
   }
   .pq-modal-inspector {
     display: none;
+  }
+  .pq-modal-inspector.open {
+    display: flex;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(290px, 82%);
+    z-index: 6;
+    box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
   }
 }
 
 .pq-modal-sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   border-right: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-sideBar-background, #252526);
@@ -10056,9 +10204,11 @@ body.objbrowser-page #objbrowser-card {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--vscode-descriptionForeground, #aaaaaa);
+  min-width: 0;
 }
 
 .pq-count-pill {
+  flex: 0 0 auto;
   padding: 0 6px;
   border-radius: 999px;
   font-size: 11px;
@@ -10067,6 +10217,10 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   margin-left: auto;
   width: 22px;
   height: 22px;
@@ -10080,6 +10234,11 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-icon-btn:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+}
+
+.pq-icon-btn:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
 }
 
 .pq-search-input {
@@ -10110,6 +10269,7 @@ body.objbrowser-page #objbrowser-card {
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
+  min-width: 0;
 }
 
 .pq-tree-group {
@@ -10120,6 +10280,12 @@ body.objbrowser-page #objbrowser-card {
 .pq-tree-group:hover,
 .pq-tree-row:hover {
   background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
+}
+
+.pq-tree-group:focus-visible,
+.pq-tree-row:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 .pq-tree-row.active {
@@ -10156,7 +10322,7 @@ body.objbrowser-page #objbrowser-card {
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--vscode-editorError-foreground, #f14c4c);
+  background: var(--xl-badge-bg, #c93c3c);
   color: #ffffff;
   font-size: 10px;
   line-height: 16px;
@@ -10191,9 +10357,21 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-button-secondaryHoverBackground, #45494e);
 }
 
+.pq-mini-btn:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: 1px;
+}
+
+.pq-mini-btn:disabled {
+  opacity: 0.48;
+  cursor: default;
+  pointer-events: none;
+}
+
 .pq-mini-btn.danger:hover {
-  background: var(--vscode-inputValidation-errorBackground, #5a1d1d);
+  background: var(--vscode-inputValidation-errorBorder, #be1100);
   border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+  color: #ffffff;
 }
 
 .pq-modal-main {
@@ -10202,16 +10380,18 @@ body.objbrowser-page #objbrowser-card {
   min-width: 0;
   min-height: 0;
   background: var(--vscode-editor-background, #1e1e1e);
+  overflow: hidden;
 }
 
 .pq-meta-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px 8px;
+  gap: 8px 10px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-editorWidget-background, #252526);
+  flex: 0 0 auto;
 }
 
 .pq-meta-field {
@@ -10229,11 +10409,12 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-name-input {
-  width: 190px;
+  width: 175px;
+  max-width: 100%;
 }
 
 .pq-meta-desc {
-  flex: 1 1 220px;
+  flex: 1 1 200px;
 }
 
 .pq-meta-desc .modal-text-input {
@@ -10258,12 +10439,15 @@ body.objbrowser-page #objbrowser-card {
   padding: 6px 14px;
   border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-editorWidget-background, #252526);
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
 .pq-meta-pills {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
 }
@@ -10274,8 +10458,8 @@ body.objbrowser-page #objbrowser-card {
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;
-  background: var(--vscode-badge-background, rgba(128, 128, 128, 0.2));
-  color: var(--vscode-foreground, #cccccc);
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #cccccc));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10287,20 +10471,41 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-pill.muted {
-  opacity: 0.75;
+  opacity: 0.78;
+}
+
+.pq-delta-pill {
+  background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 18%, transparent);
+  color: var(--vscode-charts-green, #4ec9b0);
+  border: 1px solid color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 45%, transparent);
+}
+
+.pq-stale-pill {
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 16%, transparent);
+  color: var(--vscode-editorWarning-foreground, #cca700);
+  border: 1px solid color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 45%, transparent);
 }
 
 .pq-editor-actions {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.pq-editor-actions .modal-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pq-editor-stage {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 1 220px;
+  min-height: 110px;
   overflow: hidden;
 }
 
@@ -10321,6 +10526,535 @@ body.objbrowser-page #objbrowser-card {
   white-space: normal;
 }
 
+/* Live Data Preview Pane (embedded in modal + Code View drawer) */
+.pq-preview-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 245px;
+  min-height: 110px;
+  max-height: 46%;
+  border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
+  background: var(--vscode-editor-background, #1e1e1e);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pq-code-preview-drawer .pq-preview-pane {
+  flex: 1 1 auto;
+  max-height: none;
+  border-top: 0;
+}
+
+.pq-preview-pane.collapsed {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+.pq-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+  background: var(--vscode-editorWidget-background, #252526);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.pq-preview-pane.collapsed .pq-preview-head {
+  border-bottom: 0;
+}
+
+.pq-preview-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pq-preview-head-left .pq-icon-btn {
+  margin-left: 0;
+}
+
+.pq-preview-title {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vscode-descriptionForeground, #aaaaaa);
+  white-space: nowrap;
+}
+
+.pq-preview-stats {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, #aaaaaa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-preview-head-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.pq-preview-filter {
+  width: 148px;
+  min-width: 72px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.pq-preview-select {
+  height: 22px;
+  padding: 0 5px;
+  font-size: 11px;
+  color: var(--vscode-dropdown-foreground, #cccccc);
+  background: var(--vscode-dropdown-background, #3c3c3c);
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
+  border-radius: 3px;
+  flex: 0 1 auto;
+  min-width: 58px;
+}
+
+.pq-preview-run {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.pq-preview-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+  background: var(--vscode-sideBar-background, #252526);
+  font-size: 11px;
+  overflow-x: auto;
+  flex: 0 0 auto;
+}
+
+.pq-crumb-btn {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-textLink-foreground, #3794ff);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pq-crumb-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  text-decoration: underline;
+}
+
+.pq-crumb-btn:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
+.pq-crumb-btn.current {
+  color: var(--vscode-foreground, #cccccc);
+  font-weight: 600;
+  cursor: default;
+}
+
+.pq-crumb-sep {
+  color: var(--vscode-descriptionForeground, #858585);
+}
+
+.pq-preview-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+  background: var(--vscode-sideBar-background, #252526);
+  font-size: 11px;
+  flex: 0 0 auto;
+}
+
+.pq-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pq-profile-metrics {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--vscode-descriptionForeground, #aaaaaa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-profile-dist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pq-profile-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--vscode-editorWidget-background, #252526);
+  border: 1px solid var(--vscode-panel-border, #3c3c3c);
+  overflow: hidden;
+  max-width: 210px;
+}
+
+.pq-profile-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 22%, transparent);
+  pointer-events: none;
+}
+
+.pq-profile-chip-label {
+  position: relative;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-preview-err-inspect {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+  background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 14%, transparent);
+  color: var(--vscode-editorError-foreground, #f14c4c);
+  font-size: 11px;
+  flex: 0 0 auto;
+}
+
+.pq-err-inspect-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Error detail wraps intentionally so the full reason is readable. */
+  white-space: normal;
+}
+
+.pq-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.pq-preview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex: 1 1 auto;
+  padding: 14px 18px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #858585);
+  text-align: center;
+  /* Empty preview guidance wraps intentionally. */
+  white-space: normal;
+}
+
+.pq-preview-error-card {
+  margin: 10px 12px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+  background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 12%, transparent);
+  overflow-y: auto;
+}
+
+.pq-preview-error-title {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--vscode-editorError-foreground, #f14c4c);
+  margin-bottom: 4px;
+}
+
+.pq-preview-error-msg {
+  font-size: 12px;
+  color: var(--vscode-foreground, #cccccc);
+  /* Evaluation error explanation wraps intentionally. */
+  white-space: normal;
+}
+
+.pq-preview-error-detail {
+  margin-top: 6px;
+  font-family: var(--xl-code-font, Consolas, monospace);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, #aaaaaa);
+  /* Error diagnostic detail wraps intentionally. */
+  white-space: pre-wrap;
+}
+
+.pq-preview-scalar-card,
+.pq-preview-fn-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  overflow: auto;
+}
+
+.pq-preview-scalar-val,
+.pq-preview-fn-sig {
+  font-family: var(--xl-code-font, Consolas, monospace);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: var(--vscode-editorWidget-background, #252526);
+  border: 1px solid var(--vscode-panel-border, #3c3c3c);
+  /* Value / signature code wraps intentionally. */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pq-preview-scalar-card .pq-mini-btn {
+  flex: 0 0 auto;
+  padding: 0 10px;
+}
+
+.pq-preview-fn-desc {
+  flex: 1 0 100%;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground, #aaaaaa);
+  /* Function documentation wraps intentionally. */
+  white-space: normal;
+}
+
+.pq-grid-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pq-grid {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pq-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 4px 8px 3px;
+  text-align: left;
+  font-weight: 600;
+  background: var(--vscode-editorWidget-background, #252526);
+  border-right: 1px solid var(--vscode-panel-border, #3c3c3c);
+  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+  white-space: nowrap;
+}
+
+.pq-grid-colhead {
+  cursor: pointer;
+  min-width: 84px;
+  max-width: 240px;
+}
+
+.pq-grid-colhead:hover {
+  background: var(--vscode-list-hoverBackground, #2a2d2e);
+}
+
+.pq-grid-colhead.selected {
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(0, 120, 212, 0.2));
+  box-shadow: inset 0 -2px 0 var(--vscode-focusBorder, #0078d4);
+}
+
+.pq-colhead-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pq-colhead-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-type-glyph {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--xl-code-font, Consolas, monospace);
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.22));
+  color: var(--vscode-foreground, #cccccc);
+}
+
+.pq-type-glyph.tone-num {
+  color: var(--vscode-charts-blue, #3794ff);
+}
+
+.pq-type-glyph.tone-date {
+  color: var(--vscode-charts-purple, #b180d7);
+}
+
+.pq-type-glyph.tone-bool {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.pq-type-glyph.tone-text {
+  color: var(--vscode-charts-green, #4ec9b0);
+}
+
+.pq-col-quality {
+  display: flex;
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--vscode-panel-border, #3c3c3c);
+}
+
+.pq-qual-valid {
+  background: var(--vscode-charts-green, #4ec9b0);
+}
+
+.pq-qual-error {
+  background: var(--vscode-editorError-foreground, #f14c4c);
+}
+
+.pq-qual-empty {
+  background: var(--vscode-descriptionForeground, #858585);
+  opacity: 0.45;
+}
+
+.pq-grid tbody td {
+  padding: 3px 8px;
+  border-right: 1px solid var(--vscode-panel-border, #3c3c3c);
+  border-bottom: 1px solid color-mix(in srgb, var(--vscode-panel-border, #3c3c3c) 65%, transparent);
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-grid tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.08)) 40%, transparent);
+}
+
+.pq-grid tbody tr:hover td {
+  background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
+}
+
+.pq-grid-rownum {
+  width: 38px;
+  min-width: 38px;
+  text-align: right;
+  color: var(--vscode-editorLineNumber-foreground, #858585);
+  background: var(--vscode-editorWidget-background, #252526);
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.pq-grid thead .pq-grid-rownum {
+  z-index: 3;
+}
+
+.pq-grid-empty-row {
+  text-align: center;
+  padding: 14px;
+  color: var(--vscode-descriptionForeground, #858585);
+}
+
+.pq-cell-null,
+.pq-cell-empty,
+.pq-cell-muted {
+  font-style: italic;
+  color: var(--vscode-descriptionForeground, #858585);
+}
+
+.pq-cell-num {
+  text-align: right;
+  font-family: var(--xl-code-font, Consolas, monospace);
+}
+
+.pq-cell-bool,
+.pq-cell-date {
+  font-family: var(--xl-code-font, Consolas, monospace);
+}
+
+.pq-kv-key {
+  font-weight: 600;
+}
+
+.pq-kv-type {
+  font-family: var(--xl-code-font, Consolas, monospace);
+  color: var(--vscode-descriptionForeground, #858585);
+}
+
+.pq-cell-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pq-cell-pill:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: 1px;
+}
+
+.pq-cell-pill.nested {
+  border: 1px solid color-mix(in srgb, var(--vscode-textLink-foreground, #3794ff) 45%, transparent);
+  background: color-mix(in srgb, var(--vscode-textLink-foreground, #3794ff) 14%, transparent);
+  color: var(--vscode-textLink-foreground, #3794ff);
+}
+
+.pq-cell-pill.nested:hover {
+  background: color-mix(in srgb, var(--vscode-textLink-foreground, #3794ff) 24%, transparent);
+}
+
+.pq-cell-pill.error {
+  border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+  background: color-mix(in srgb, var(--vscode-editorError-foreground, #f14c4c) 16%, transparent);
+  color: var(--vscode-editorError-foreground, #f14c4c);
+}
+
 .pq-diag-bar {
   display: flex;
   align-items: center;
@@ -10331,10 +11065,12 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-editorWidget-background, #252526);
   font-size: 11px;
   min-width: 0;
+  flex: 0 0 auto;
 }
 
 .pq-diag-summary {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -10343,6 +11079,13 @@ body.objbrowser-page #objbrowser-card {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-diag-summary:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: 1px;
 }
 
 .pq-diag-summary.has-error {
@@ -10365,6 +11108,7 @@ body.objbrowser-page #objbrowser-card {
 .pq-modal-inspector {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-sideBar-background, #252526);
@@ -10393,6 +11137,11 @@ body.objbrowser-page #objbrowser-card {
   text-overflow: ellipsis;
 }
 
+.pq-insp-tab:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
+}
+
 .pq-insp-tab.active {
   color: var(--vscode-foreground, #ffffff);
   border-bottom-color: var(--vscode-focusBorder, #0078d4);
@@ -10405,13 +11154,24 @@ body.objbrowser-page #objbrowser-card {
   padding: 6px 0;
 }
 
+.pq-step-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pq-step-item.previewing {
+  background: color-mix(in srgb, var(--vscode-charts-green, #4ec9b0) 12%, transparent);
+}
+
 .pq-step-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   height: 26px;
-  padding-right: 10px;
+  padding-right: 6px;
   border: 0;
   border-left: 2px solid transparent;
   background: transparent;
@@ -10424,6 +11184,11 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-step-row:hover {
   background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
+}
+
+.pq-step-row:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
 }
 
 .pq-step-row.current {
@@ -10444,7 +11209,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-step-detail {
-  flex: 0 1 110px;
+  flex: 0 1 96px;
   min-width: 0;
   font-size: 11px;
   color: var(--vscode-descriptionForeground, #858585);
@@ -10454,6 +11219,43 @@ body.objbrowser-page #objbrowser-card {
   text-overflow: ellipsis;
 }
 
+.pq-step-preview-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground, #aaaaaa);
+  cursor: pointer;
+  opacity: 0.45;
+}
+
+.pq-step-item:hover .pq-step-preview-btn,
+.pq-step-item:focus-within .pq-step-preview-btn,
+.pq-step-preview-btn.active {
+  opacity: 1;
+}
+
+.pq-step-preview-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.25));
+  color: var(--vscode-foreground, #ffffff);
+}
+
+.pq-step-preview-btn.active {
+  color: var(--vscode-charts-green, #4ec9b0);
+}
+
+.pq-step-preview-btn:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+}
+
 .pq-inspector-heading {
   padding: 10px 12px 4px;
   font-size: 11px;
@@ -10461,6 +11263,9 @@ body.objbrowser-page #objbrowser-card {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--vscode-descriptionForeground, #aaaaaa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pq-lineage-link {
@@ -10476,6 +11281,13 @@ body.objbrowser-page #objbrowser-card {
   font-size: 12px;
   text-align: left;
   cursor: pointer;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.pq-lineage-link-text {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10486,12 +11298,18 @@ body.objbrowser-page #objbrowser-card {
   text-decoration: underline;
 }
 
+.pq-lineage-link:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
+}
+
 .pq-lineage-warn {
   margin: 6px 10px;
   padding: 8px 10px;
   border-radius: 4px;
-  background: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.15));
-  border: 1px solid var(--vscode-inputValidation-warningBorder, #cca700);
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 15%, transparent);
+  border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
+  color: var(--vscode-foreground, #cccccc);
   font-size: 11px;
   /* Explanation/warning message wraps intentionally. */
   white-space: normal;
@@ -10525,6 +11343,51 @@ body.objbrowser-page #objbrowser-card {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pq-load-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 12px;
+}
+
+.pq-load-select {
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--vscode-dropdown-foreground, #cccccc);
+  background: var(--vscode-dropdown-background, #3c3c3c);
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+
+.pq-load-sheet-row {
+  display: flex;
+  gap: 6px;
+}
+
+.pq-load-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.pq-load-cell {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 24px;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.pq-load-btn {
+  flex: 0 0 auto;
+  width: 100%;
 }
 
 .pq-empty-note {

@@ -16,7 +16,32 @@ namespace Xlide.Vbe.Shim.Com;
 /// on the member ordering of a particular typelib build. Hot paths that run per keystroke use
 /// early-bound interfaces instead.
 /// </summary>
-internal sealed unsafe class DispatchObject : IDisposable
+internal enum ComCellKind : byte
+{
+    Null,
+    String,
+    Number,
+    SpecialNumber,
+    Boolean,
+    Date,
+    DateTime,
+    Error,
+}
+
+/// <summary>
+/// A scalar value copied out of a COM <c>VARIANT</c> or <c>SAFEARRAY(VARIANT)</c> element
+/// without ever materialising a managed wrapper over an interface pointer.
+/// </summary>
+internal readonly record struct ComCellValue(
+    ComCellKind Kind,
+    string? Text = null,
+    double Number = 0,
+    bool Bool = false)
+{
+    public static ComCellValue Null => new(ComCellKind.Null);
+}
+
+internal sealed unsafe partial class DispatchObject : IDisposable
 {
     private static readonly Guid NullGuid = Guid.Empty;
 
@@ -548,6 +573,7 @@ internal sealed unsafe class DispatchObject : IDisposable
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
+        ObjectDisposedException.ThrowIf(!destination.IsAlive, destination);
 
         var dispId = GetDispId("Add");
         if (dispId == DispId.Unknown)
@@ -561,8 +587,234 @@ internal sealed unsafe class DispatchObject : IDisposable
         var vHeaders = ComVariant.Create(hasHeaders);
         var vDest = ComVariant.CreateRaw(VarEnum.VT_DISPATCH, destination.Pointer);
         using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [vSourceType, vSource, vMissing, vHeaders, vDest]);
+        GC.KeepAlive(destination);
         return FromVariant(result);
     }
+
+    /// <summary>
+    /// Reads a single COM property as a typed scalar cell without materialising any COM interface wrapper.
+    /// </summary>
+    public ComCellValue ReadVariantCell(string propertyName)
+    {
+        using var raw = GetProperty(propertyName);
+        return VariantToCell(raw);
+    }
+
+    /// <summary>
+    /// Reads an Excel <c>Range.Value</c> or <c>Range.Value2</c> property as a 2D matrix of scalar cells.
+    /// Handles single-cell scalars, 1D SAFEARRAYs, and 2D column-major Excel SAFEARRAYs directly via
+    /// <c>oleaut32.dll</c> without calling <c>ComVariant.As&lt;object&gt;()</c>.
+    /// </summary>
+    public ComCellValue[][] ReadRangeMatrix(string propertyName, int maxRows, int maxCols)
+    {
+        using var raw = GetProperty(propertyName);
+        if (raw.VarType == (VarEnum.VT_ARRAY | VarEnum.VT_VARIANT))
+        {
+            var psa = raw.GetRawDataRef<nint>();
+            if (psa == 0)
+            {
+                return [];
+            }
+
+            var dims = SafeArrayGetDim(psa);
+            if (dims == 0)
+            {
+                return [];
+            }
+
+            if (dims == 1)
+            {
+                if (SafeArrayGetLBound(psa, 1, out var l1) < 0 || SafeArrayGetUBound(psa, 1, out var u1) < 0)
+                {
+                    return [];
+                }
+
+                var count = u1 - l1 + 1;
+                if (count <= 0)
+                {
+                    return [];
+                }
+
+                var cols = Math.Min(count, Math.Max(1, maxCols));
+                if (SafeArrayAccessData(psa, out var dataPtr) < 0 || dataPtr == 0)
+                {
+                    return [];
+                }
+
+                try
+                {
+                    var items = (ComVariant*)dataPtr;
+                    var row = new ComCellValue[cols];
+                    for (var c = 0; c < cols; c++)
+                    {
+                        row[c] = VariantToCell(items[c]);
+                    }
+
+                    return [row];
+                }
+                finally
+                {
+                    _ = SafeArrayUnaccessData(psa);
+                }
+            }
+
+            if (dims == 2)
+            {
+                if (SafeArrayGetLBound(psa, 1, out var lRow) < 0
+                    || SafeArrayGetUBound(psa, 1, out var uRow) < 0
+                    || SafeArrayGetLBound(psa, 2, out var lCol) < 0
+                    || SafeArrayGetUBound(psa, 2, out var uCol) < 0)
+                {
+                    return [];
+                }
+
+                var totalRows = uRow - lRow + 1;
+                var totalCols = uCol - lCol + 1;
+                if (totalRows <= 0 || totalCols <= 0)
+                {
+                    return [];
+                }
+
+                var rows = Math.Min(totalRows, Math.Max(1, maxRows));
+                var cols = Math.Min(totalCols, Math.Max(1, maxCols));
+                if (SafeArrayAccessData(psa, out var dataPtr) < 0 || dataPtr == 0)
+                {
+                    return [];
+                }
+
+                try
+                {
+                    // OLE SAFEARRAY multidimensional storage is column-major: dimension 1 (row) varies fastest.
+                    var items = (ComVariant*)dataPtr;
+                    var matrix = new ComCellValue[rows][];
+                    for (var r = 0; r < rows; r++)
+                    {
+                        var row = new ComCellValue[cols];
+                        for (var c = 0; c < cols; c++)
+                        {
+                            row[c] = VariantToCell(items[(c * totalRows) + r]);
+                        }
+
+                        matrix[r] = row;
+                    }
+
+                    return matrix;
+                }
+                finally
+                {
+                    _ = SafeArrayUnaccessData(psa);
+                }
+            }
+
+            return [];
+        }
+
+        // Single-cell Range returns a scalar VARIANT instead of a 2D SAFEARRAY.
+        return [[VariantToCell(raw)]];
+    }
+
+    private static ComCellValue VariantToCell(in ComVariant value)
+    {
+        switch (value.VarType)
+        {
+            case VarEnum.VT_EMPTY:
+            case VarEnum.VT_NULL:
+                return ComCellValue.Null;
+
+            case VarEnum.VT_BSTR:
+                return new ComCellValue(ComCellKind.String, Text: value.As<string?>() ?? string.Empty);
+
+            case VarEnum.VT_BOOL:
+                return new ComCellValue(ComCellKind.Boolean, Bool: value.As<bool>());
+
+            case VarEnum.VT_I1:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<sbyte>());
+            case VarEnum.VT_UI1:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<byte>());
+            case VarEnum.VT_I2:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<short>());
+            case VarEnum.VT_UI2:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<ushort>());
+            case VarEnum.VT_I4:
+            case VarEnum.VT_INT:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<int>());
+            case VarEnum.VT_UI4:
+            case VarEnum.VT_UINT:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<uint>());
+            case VarEnum.VT_I8:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<long>());
+            case VarEnum.VT_UI8:
+                return new ComCellValue(ComCellKind.Number, Number: value.As<ulong>());
+            case VarEnum.VT_R4:
+            {
+                var f = value.As<float>();
+                if (float.IsNaN(f)) return new ComCellValue(ComCellKind.SpecialNumber, Text: "NaN");
+                if (float.IsPositiveInfinity(f)) return new ComCellValue(ComCellKind.SpecialNumber, Text: "Infinity");
+                if (float.IsNegativeInfinity(f)) return new ComCellValue(ComCellKind.SpecialNumber, Text: "-Infinity");
+                return new ComCellValue(ComCellKind.Number, Number: f);
+            }
+            case VarEnum.VT_R8:
+            {
+                var d = value.As<double>();
+                if (double.IsNaN(d)) return new ComCellValue(ComCellKind.SpecialNumber, Text: "NaN");
+                if (double.IsPositiveInfinity(d)) return new ComCellValue(ComCellKind.SpecialNumber, Text: "Infinity");
+                if (double.IsNegativeInfinity(d)) return new ComCellValue(ComCellKind.SpecialNumber, Text: "-Infinity");
+                return new ComCellValue(ComCellKind.Number, Number: d);
+            }
+            case VarEnum.VT_CY:
+                return new ComCellValue(ComCellKind.Number, Number: (double)(value.GetRawDataRef<long>() / 10000m));
+            case VarEnum.VT_DECIMAL:
+                return new ComCellValue(ComCellKind.Number, Number: (double)value.As<decimal>());
+            case VarEnum.VT_DATE:
+            {
+                var dt = value.As<DateTime>();
+                if (dt.TimeOfDay == TimeSpan.Zero)
+                {
+                    return new ComCellValue(ComCellKind.Date, Text: dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                }
+
+                return new ComCellValue(ComCellKind.DateTime, Text: dt.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture));
+            }
+            case VarEnum.VT_ERROR:
+            {
+                var code = value.As<int>();
+                var label = code switch
+                {
+                    unchecked((int)0x800A07D0) => "#NULL!",
+                    unchecked((int)0x800A07D7) => "#DIV/0!",
+                    unchecked((int)0x800A07DF) => "#VALUE!",
+                    unchecked((int)0x800A07E7) => "#REF!",
+                    unchecked((int)0x800A07ED) => "#NAME?",
+                    unchecked((int)0x800A07F4) => "#NUM!",
+                    unchecked((int)0x800A07FA) => "#N/A",
+                    unchecked((int)0x800A07FB) => "#GETTING_DATA",
+                    _ => $"Error 0x{code:X8}",
+                };
+                return new ComCellValue(ComCellKind.Error, Text: label);
+            }
+            case VarEnum.VT_DISPATCH:
+                return new ComCellValue(ComCellKind.String, Text: "(object)");
+            case VarEnum.VT_UNKNOWN:
+                return new ComCellValue(ComCellKind.String, Text: "(unknown)");
+            default:
+                return new ComCellValue(ComCellKind.String, Text: $"({value.VarType})");
+        }
+    }
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial uint SafeArrayGetDim(nint psa);
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayGetLBound(nint psa, uint nDim, out int plLbound);
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayGetUBound(nint psa, uint nDim, out int plUbound);
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayAccessData(nint psa, out nint ppvData);
+
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayUnaccessData(nint psa);
 
     /// <summary>
     /// Calls <c>Workbook.Connections.Add2(Name, Description, ConnectionString, CommandText, lCmdtype, CreateModelConnection, ImportRelationships)</c>.

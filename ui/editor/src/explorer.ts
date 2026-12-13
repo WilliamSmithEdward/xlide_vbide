@@ -610,6 +610,56 @@ export class Explorer {
           }
           return;
         }
+        if (row.classList.contains("tree-pq-root") && row.dataset.pqRoot) {
+          event.preventDefault();
+          const proj = row.dataset.pqRoot;
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.collapsedPqSections.delete(proj.toLowerCase());
+            this.render();
+            this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const idx = items.indexOf(row);
+            items[idx + 1]?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-pq-group") && row.dataset.pqGroup && row.dataset.pqProject) {
+          event.preventDefault();
+          const gid = row.dataset.pqGroup;
+          const proj = row.dataset.pqProject;
+          const gKey = `${proj.toLowerCase()}\0${gid}`;
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.collapsedPqGroups.delete(gKey);
+            this.render();
+            this.root.querySelector<HTMLElement>(
+              `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
+            )?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const idx = items.indexOf(row);
+            items[idx + 1]?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-pq-item") && row.dataset.pqQuery && row.dataset.pqProject) {
+          event.preventDefault();
+          const qName = row.dataset.pqQuery;
+          const proj = row.dataset.pqProject;
+          const expandKey = `${proj.toLowerCase()}\0${qName.toLowerCase()}`;
+          if (row.getAttribute("aria-expanded") === "false") {
+            this.expandedPqQueries.add(expandKey);
+            this.render();
+            this.root.querySelector<HTMLElement>(
+              `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+            )?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const idx = items.indexOf(row);
+            items[idx + 1]?.focus();
+          }
+          return;
+        }
         if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
           event.preventDefault();
           const { folder, folderProject } = row.dataset;
@@ -651,6 +701,51 @@ export class Explorer {
             this.expandedProjects.set(project, false);
             this.render();
             this.root.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-pq-root") && row.dataset.pqRoot) {
+          if (row.getAttribute("aria-expanded") === "true") {
+            event.preventDefault();
+            const proj = row.dataset.pqRoot;
+            this.collapsedPqSections.add(proj.toLowerCase());
+            this.render();
+            this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-pq-group") && row.dataset.pqGroup && row.dataset.pqProject) {
+          if (row.getAttribute("aria-expanded") === "true") {
+            event.preventDefault();
+            const gid = row.dataset.pqGroup;
+            const proj = row.dataset.pqProject;
+            this.collapsedPqGroups.add(`${proj.toLowerCase()}\0${gid}`);
+            this.render();
+            this.root.querySelector<HTMLElement>(
+              `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
+            )?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-pq-step") && row.dataset.pqStep && row.dataset.pqProject) {
+          event.preventDefault();
+          const qName = row.dataset.pqStep;
+          const proj = row.dataset.pqProject;
+          this.root.querySelector<HTMLElement>(
+            `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+          )?.focus();
+          return;
+        }
+        if (row.classList.contains("tree-pq-item") && row.dataset.pqQuery && row.dataset.pqProject) {
+          if (row.getAttribute("aria-expanded") === "true") {
+            event.preventDefault();
+            const qName = row.dataset.pqQuery;
+            const proj = row.dataset.pqProject;
+            this.expandedPqQueries.delete(`${proj.toLowerCase()}\0${qName.toLowerCase()}`);
+            this.render();
+            this.root.querySelector<HTMLElement>(
+              `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+            )?.focus();
           }
           return;
         }
@@ -703,7 +798,50 @@ export class Explorer {
         return;
       }
 
-      if ((event.target as HTMLElement).closest("[data-add-project]")) {
+      if ((event.target as HTMLElement).closest("[data-add-project], [data-pq-modal], [data-pq-add]")) {
+        return;
+      }
+
+      if (row.classList.contains("tree-pq-root") && row.dataset.pqRoot) {
+        event.preventDefault();
+        const proj = row.dataset.pqRoot;
+        const key = proj.toLowerCase();
+        if (this.collapsedPqSections.has(key)) this.collapsedPqSections.delete(key);
+        else this.collapsedPqSections.add(key);
+        this.render();
+        this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
+        return;
+      }
+
+      if (row.classList.contains("tree-pq-group") && row.dataset.pqGroup && row.dataset.pqProject) {
+        event.preventDefault();
+        const gid = row.dataset.pqGroup;
+        const proj = row.dataset.pqProject;
+        const gKey = `${proj.toLowerCase()}\0${gid}`;
+        if (this.collapsedPqGroups.has(gKey)) this.collapsedPqGroups.delete(gKey);
+        else this.collapsedPqGroups.add(gKey);
+        this.render();
+        this.root.querySelector<HTMLElement>(
+          `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
+        )?.focus();
+        return;
+      }
+
+      if (row.classList.contains("tree-pq-item") && row.dataset.pqQuery && row.dataset.pqProject) {
+        event.preventDefault();
+        const qName = row.dataset.pqQuery;
+        const proj = row.dataset.pqProject;
+        if (event.key === " ") {
+          const expandKey = `${proj.toLowerCase()}\0${qName.toLowerCase()}`;
+          if (this.expandedPqQueries.has(expandKey)) this.expandedPqQueries.delete(expandKey);
+          else this.expandedPqQueries.add(expandKey);
+          this.render();
+          this.root.querySelector<HTMLElement>(
+            `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
+          )?.focus();
+        } else {
+          this.pqHandlers?.openCode(proj, qName);
+        }
         return;
       }
 
@@ -1060,7 +1198,11 @@ export class Explorer {
 
     const soleProject = this.projects.length <= 1;
 
+    const hasOpenPq = this.expandedPqQueries.size > 0
+      || (this.pqStore?.isSupported() === true && this.projects.some((p) => !this.collapsedPqSections.has(p.name.toLowerCase())));
+
     const wasUnfolded = this.expandedModule !== null
+      || hasOpenPq
       || (!soleProject && [...this.expandedProjects.values()].some((open) => open))
       || this.projects.some((project) =>
         allFolders(this.folderTreeOf(project)).some((folder) => this.isFolderExpanded(project.name, folder.path)));
@@ -1071,6 +1213,16 @@ export class Explorer {
 
     this.expandedModule = null;
     this.expandedModuleProject = null;
+    this.expandedPqQueries.clear();
+    if (this.pqStore?.isSupported()) {
+      for (const project of this.projects) {
+        this.collapsedPqSections.add(project.name.toLowerCase());
+        const wb = this.pqStore.findWorkbook(project.name);
+        for (const g of wb?.groups ?? []) {
+          this.collapsedPqGroups.add(`${project.name.toLowerCase()}\0${g.id}`);
+        }
+      }
+    }
 
     // The folders fold with everything else, whatever the project count: folded folders still
     // show the shape of the project, where a folded sole project shows nothing at all. The
@@ -1866,7 +2018,7 @@ export class Explorer {
     label.textContent = "Power Query";
 
     const count = document.createElement("span");
-    count.className = "tree-folder-count";
+    count.className = "tree-kind";
     count.textContent = String(wb.queries.length);
 
     const actions = document.createElement("span");
@@ -1989,19 +2141,29 @@ export class Explorer {
       this.activePqQuery.name.toLowerCase() === q.name.toLowerCase();
     const isDirty = store.isDirty(project, q.name);
 
+    const hasSteps = steps.length > 0;
+    const diags = store.getDiagnostics(project, q.name);
+    const errCount = diags.filter((d) => d.severity === "error").length;
+
     const row = document.createElement("div");
     row.className = "tree-item tree-pq-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "");
     row.dataset.pqQuery = q.name;
     row.dataset.pqProject = project;
     row.tabIndex = 0;
     row.setAttribute("role", "treeitem");
-    row.setAttribute("aria-expanded", String(isExpanded));
+    if (hasSteps) {
+      row.setAttribute("aria-expanded", String(isExpanded));
+    }
     indent(row, depth);
 
     const toggle = document.createElement("span");
-    toggle.className = `codicon codicon-chevron-${isExpanded ? "down" : "right"} tree-twisty`;
-    toggle.dataset.pqToggle = q.name;
-    toggle.dataset.pqProject = project;
+    toggle.className = hasSteps
+      ? `codicon codicon-chevron-${isExpanded ? "down" : "right"} tree-twisty`
+      : "tree-twisty empty";
+    if (hasSteps) {
+      toggle.dataset.pqToggle = q.name;
+      toggle.dataset.pqProject = project;
+    }
     toggle.setAttribute("aria-hidden", "true");
 
     const icon = document.createElement("span");
@@ -2021,10 +2183,18 @@ export class Explorer {
     nameEl.textContent = isDirty ? `${q.name} *` : q.name;
 
     const loadEl = document.createElement("span");
-    loadEl.className = "tree-item-kind";
+    loadEl.className = "tree-kind";
     loadEl.textContent = loadTargetBadge(q.connection);
 
-    row.append(toggle, icon, nameEl, loadEl);
+    row.append(toggle, icon, nameEl);
+    if (errCount > 0) {
+      const badge = document.createElement("span");
+      badge.className = "tree-badge";
+      badge.textContent = String(errCount);
+      badge.title = `${errCount} Power Query error${errCount === 1 ? "" : "s"}`;
+      row.appendChild(badge);
+    }
+    row.appendChild(loadEl);
     this.rows.appendChild(row);
 
     if (!isExpanded || steps.length === 0) {

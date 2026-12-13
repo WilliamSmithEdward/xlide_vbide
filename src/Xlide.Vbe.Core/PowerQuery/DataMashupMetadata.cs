@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
+using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Xlide.Vbe.Core.PowerQuery;
@@ -14,6 +17,10 @@ namespace Xlide.Vbe.Core.PowerQuery;
 public static class DataMashupMetadata
 {
     public const string MashupNamespace = "http://schemas.microsoft.com/DataMashup";
+
+    private const int MaxCustomXmlChars = 16 * 1024 * 1024;
+    private const int MaxBase64Chars = 12 * 1024 * 1024;
+    private const int MaxMetadataXmlBytes = 4 * 1024 * 1024;
 
     public sealed record QueryGroupInfo(
         string Id,
@@ -44,7 +51,7 @@ public static class DataMashupMetadata
     /// </summary>
     public static MashupSnapshot ParseCustomXml(string? customXml)
     {
-        if (string.IsNullOrWhiteSpace(customXml))
+        if (string.IsNullOrWhiteSpace(customXml) || customXml.Length > MaxCustomXmlChars)
         {
             return MashupSnapshot.Empty;
         }
@@ -52,7 +59,7 @@ public static class DataMashupMetadata
         string base64;
         try
         {
-            var doc = XDocument.Parse(customXml, LoadOptions.None);
+            var doc = LoadSafeXml(customXml, MaxCustomXmlChars);
             base64 = doc.Root?.Value?.Trim() ?? string.Empty;
         }
         catch
@@ -60,7 +67,7 @@ public static class DataMashupMetadata
             return MashupSnapshot.Empty;
         }
 
-        if (base64.Length == 0)
+        if (base64.Length == 0 || base64.Length > MaxBase64Chars)
         {
             return MashupSnapshot.Empty;
         }
@@ -119,8 +126,14 @@ public static class DataMashupMetadata
         }
 
         var metadataSlice = payload.Slice((int)offset, (int)metadataLength);
+        var metaVersion = BinaryPrimitives.ReadUInt32LittleEndian(metadataSlice[..4]);
+        if (metaVersion != 0)
+        {
+            return MashupSnapshot.Empty;
+        }
+
         var metaXmlLength = BinaryPrimitives.ReadUInt32LittleEndian(metadataSlice.Slice(4, 4));
-        if (metaXmlLength == 0 || 8L + metaXmlLength > metadataSlice.Length)
+        if (metaXmlLength == 0 || metaXmlLength > MaxMetadataXmlBytes || 8L + metaXmlLength > metadataSlice.Length)
         {
             return MashupSnapshot.Empty;
         }
@@ -150,7 +163,7 @@ public static class DataMashupMetadata
     /// </summary>
     public static MashupSnapshot ParseMetadataXml(string? metadataXml)
     {
-        if (string.IsNullOrWhiteSpace(metadataXml))
+        if (string.IsNullOrWhiteSpace(metadataXml) || metadataXml.Length > MaxMetadataXmlBytes)
         {
             return MashupSnapshot.Empty;
         }
@@ -158,14 +171,14 @@ public static class DataMashupMetadata
         XDocument doc;
         try
         {
-            doc = XDocument.Parse(metadataXml, LoadOptions.None);
+            doc = LoadSafeXml(metadataXml, MaxMetadataXmlBytes);
         }
         catch
         {
             return MashupSnapshot.Empty;
         }
 
-        var groups = new List<QueryGroupInfo>();
+        var groupsById = new Dictionary<string, QueryGroupInfo>(StringComparer.OrdinalIgnoreCase);
         var entries = new Dictionary<string, QueryEntryInfo>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var item in doc.Descendants().Where(e => e.Name.LocalName == "Item"))
@@ -193,7 +206,7 @@ public static class DataMashupMetadata
                 if (string.Equals(typeAttr, "QueryGroups", StringComparison.OrdinalIgnoreCase))
                 {
                     var json = UnwrapStringEntry(rawVal);
-                    ParseQueryGroupsJson(json, groups);
+                    ParseQueryGroupsJson(json, groupsById);
                 }
                 else if (string.Equals(typeAttr, "QueryGroupID", StringComparison.OrdinalIgnoreCase))
                 {
@@ -235,6 +248,13 @@ public static class DataMashupMetadata
                 && itemPath.StartsWith("Section1/", StringComparison.OrdinalIgnoreCase))
             {
                 var rawName = itemPath["Section1/".Length..];
+                // Step-level metadata uses unencoded '/' separators ("Section1/Sales/Step1"),
+                // whereas a query whose name contains '/' encodes it as "%2F" ("Section1/Sales%2FQ1").
+                if (rawName.Contains('/'))
+                {
+                    continue;
+                }
+
                 string queryName;
                 try
                 {
@@ -257,6 +277,7 @@ public static class DataMashupMetadata
             }
         }
 
+        var groups = BreakGroupParentCycles(groupsById);
         groups.Sort(static (a, b) =>
         {
             var cmp = a.Order.CompareTo(b.Order);
@@ -264,6 +285,56 @@ public static class DataMashupMetadata
         });
 
         return new MashupSnapshot(groups, entries);
+    }
+
+    private static XDocument LoadSafeXml(string xml, long maxCharacters)
+    {
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            IgnoreComments = true,
+            MaxCharactersInDocument = maxCharacters,
+            MaxCharactersFromEntities = 1024,
+        };
+        using var stringReader = new StringReader(xml);
+        using var reader = XmlReader.Create(stringReader, settings);
+        return XDocument.Load(reader, LoadOptions.None);
+    }
+
+    private static List<QueryGroupInfo> BreakGroupParentCycles(Dictionary<string, QueryGroupInfo> groupsById)
+    {
+        var result = new List<QueryGroupInfo>(groupsById.Count);
+        foreach (var group in groupsById.Values)
+        {
+            var parentId = group.ParentId;
+            if (!string.IsNullOrWhiteSpace(parentId))
+            {
+                if (string.Equals(parentId, group.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    parentId = null;
+                }
+                else
+                {
+                    var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { group.Id };
+                    var cursor = parentId;
+                    while (!string.IsNullOrWhiteSpace(cursor))
+                    {
+                        if (!visited.Add(cursor))
+                        {
+                            parentId = null;
+                            break;
+                        }
+
+                        cursor = groupsById.TryGetValue(cursor, out var parent) ? parent.ParentId : null;
+                    }
+                }
+            }
+
+            result.Add(parentId == group.ParentId ? group : group with { ParentId = parentId });
+        }
+
+        return result;
     }
 
     private static string UnwrapStringEntry(string raw)
@@ -284,10 +355,10 @@ public static class DataMashupMetadata
             span = span[1..];
         }
 
-        return int.TryParse(span, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value);
+        return int.TryParse(span, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
     }
 
-    private static void ParseQueryGroupsJson(string json, List<QueryGroupInfo> target)
+    private static void ParseQueryGroupsJson(string json, Dictionary<string, QueryGroupInfo> target)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -324,12 +395,12 @@ public static class DataMashupMetadata
                     order = ord;
                 }
 
-                target.Add(new QueryGroupInfo(
+                target[id] = new QueryGroupInfo(
                     id,
                     name,
                     description,
                     string.IsNullOrWhiteSpace(parentId) ? null : parentId,
-                    order));
+                    order);
             }
         }
         catch

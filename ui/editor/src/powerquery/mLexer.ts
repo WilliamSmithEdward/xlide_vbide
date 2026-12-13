@@ -54,7 +54,7 @@ function isIdentStart(ch: number): boolean {
     (ch >= 65 && ch <= 90) ||
     (ch >= 97 && ch <= 122) ||
     ch === 95 ||
-    ch >= 0x80
+    (ch >= 0x80 && ch !== 0xa0 && ch !== 0xfeff && ch !== 0x2028 && ch !== 0x2029)
   );
 }
 
@@ -133,8 +133,17 @@ export function lexM(source: string): MLexResult {
   while (pos < len) {
     const ch = source.charCodeAt(pos);
 
-    // Whitespace
-    if (ch === 32 || ch === 9 || ch === 13 || ch === 10 || ch === 12 || ch === 0xFEFF) {
+    // Whitespace (space, tab, LF, VT, FF, CR, NBSP, BOM)
+    if (
+      ch === 32 ||
+      ch === 9 ||
+      ch === 10 ||
+      ch === 11 ||
+      ch === 12 ||
+      ch === 13 ||
+      ch === 0xa0 ||
+      ch === 0xfeff
+    ) {
       advance();
       continue;
     }

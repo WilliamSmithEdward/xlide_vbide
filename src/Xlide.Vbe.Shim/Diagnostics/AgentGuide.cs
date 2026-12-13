@@ -233,24 +233,33 @@ internal static class AgentGuide
             + "any open project in the same repository - is dirty, naming it; import and "
             + "restore are refused outside design mode; browse blocks in the folder chooser."),
         new("powerquery", "GET|POST",
-            "action=list|get|create|update|delete|open|close|load|refresh|refreshAll|analyze|outline|lineage|references|format|catalog? project=? name=? newName=? description=? deleteConnection=0|1? rewriteReferences=0|1? includeAnalysis=0|1? open=0|1? modal=0|1? apply=0|1? target=worksheet|model|connectionOnly? sheet=? cell=? tableName=? prefix=? search=? namespace=? kind=? limit=? body:<M_or_JSON>",
-            "Excel Power Query workbench and M language API over Workbook.Queries, Workbook.Connections, "
-            + "Workbook.Model.ModelTables, read-only DataMashup query groups, and Excel's 856-symbol M "
-            + "standard library. Bare or action=list lists all open workbooks' queries, M formulas, groups, "
-            + "and load targets. action=get reads one query (with outline, diagnostics, and lineage on HTTP "
-            + "when includeAnalysis=1). action=create and update accept either a raw M formula body (with "
-            + "name= in query) or JSON; update with newName= and rewriteReferences=1 automatically rewrites "
-            + "downstream query references. action=delete removes a query (and connection with deleteConnection=1). "
-            + "action=open (modal=1 for the 3-pane workbench) and close manage UI tabs. action=load binds a query "
-            + "to a worksheet table (sheet=, cell=, tableName=), Data Model (target=model), or switches back "
-            + "to connectionOnly. action=refresh and refreshAll run live refreshes. action=analyze, outline, "
-            + "lineage, references, format (apply=1 writes back), and catalog expose the full M language engine.",
+            "action=list|get|create|update|delete|open|close|load|refresh|refreshAll|preview|fastCombine|analyze|outline|lineage|references|format|catalog? project=? name=? newName=? description=? deleteConnection=0|1? rewriteReferences=0|1? includeAnalysis=0|1? open=0|1? modal=0|1? apply=0|1? target=worksheet|dataModel|model|worksheetAndModel|connectionOnly? sheet=? cell=? tableName=? mode=auto|loaded|live? step=? maxRows=? maxColumns=? drillPath=? waitMs=? enabled=0|1? prefix=? search=? namespace=? kind=? limit=? body:<M_or_JSON>",
+            "Excel Power Query workbench, live data preview, and M language API over Workbook.Queries, "
+            + "Workbook.Connections, Workbook.Model.ModelTables, read-only DataMashup query groups, and "
+            + "Excel's 853-symbol M standard library. Bare or action=list lists all open workbooks' queries, "
+            + "M formulas, groups, and load targets. action=get reads one query (with outline, diagnostics, "
+            + "and lineage on HTTP when includeAnalysis=1). action=create and update accept either a raw M "
+            + "formula body (with name= in query) or JSON; update with newName= and rewriteReferences=1 "
+            + "automatically rewrites downstream query references. action=delete removes a query (and "
+            + "connection with deleteConnection=1). action=open (modal=1 for the 3-pane workbench) and "
+            + "close (modal=1 closes the modal) manage UI state. action=load binds a query to a worksheet "
+            + "table (sheet=, cell=, tableName=), Data Model (target=dataModel or model), both "
+            + "(target=worksheetAndModel), or connectionOnly. action=refresh and refreshAll run synchronous "
+            + "refreshes. action=preview returns real data: Tier 1 (mode=loaded or auto on loaded queries) "
+            + "reads Worksheet ListObject or Data Model ModelTable instantaneously without mutating the "
+            + "workbook; Tier 2 (mode=live, connection-only queries, step=<letStep>, drillPath=, or a raw "
+            + "draft M body) evaluates live via Excel's Mashup engine on a temporary very-hidden sheet and "
+            + "restores ActiveSheet and Workbook.Saved. action=fastCombine toggles Workbook.Queries.FastCombine. "
+            + "action=analyze, outline, lineage, references, format (apply=1 writes back), and catalog expose "
+            + "the full M language engine.",
             "GET powerquery", true, DoorPolicy.Open,
             "Workbook actions require Excel (non-Excel hosts return supported=false); action=catalog works "
-            + "everywhere. On the in-process door (GetObject(, \"Xlide.Api\")), core COM actions (list, get "
-            + "with includeAnalysis=0, create, update without rewriteReferences, delete, open without modal, "
-            + "close) run directly, while M page-engine actions (analyze, outline, lineage, references, format, "
-            + "catalog, modal=1, rewriteReferences=1) and blocking load/refresh/refreshAll require the HTTP door."),
+            + "everywhere. Explicit project= fails cleanly if no matching open workbook exists. On the "
+            + "in-process door (GetObject(, \"Xlide.Api\")), core COM actions (list, get with "
+            + "includeAnalysis=0, create, update without rewriteReferences, delete, open without modal, "
+            + "close without modal, fastCombine) run directly, while M page-engine actions (analyze, "
+            + "outline, lineage, references, format, catalog, modal=1, rewriteReferences=1) and blocking "
+            + "load/refresh/refreshAll/preview require the HTTP door."),
         new("file", "POST", "action=close&project=<name>&saveChanges=0|1",
             "Closes one open file, the host's own File Close with the save question answered "
             + "in the request. The ONE safe route for the gesture: an immediate-window line runs "
@@ -578,10 +587,12 @@ internal static class AgentGuide
                     ],
                     "The command?name=run timeout is normal, not a failure; the break is the answer."),
                 new DebugAgentExample(
-                    "Read, analyze, create, rename, format, and load Excel Power Queries",
+                    "Read, preview, analyze, create, rename, format, and load Excel Power Queries",
                     [
                         "GET powerquery                                                        - list all open workbooks' queries, groups, and load targets",
                         "GET powerquery?action=get&name=Sales                                  - read one query with M outline steps, diagnostics, and lineage",
+                        "GET powerquery?action=preview&name=Sales&maxRows=50                   - preview real rows, column types, and values (sheet/model or live Mashup)",
+                        "POST powerquery?action=preview&name=Sales&step=FilteredRows&mode=live - evaluate an intermediate let-step (or unsaved draft M body) live",
                         "POST powerquery?action=analyze  (body: raw M formula)                 - validate M syntax, case sensitivity, arity, and enum args before writing",
                         "POST powerquery?action=create&name=SalesClean&open=1  (body: M text)  - create a query from raw M text (or JSON) and open its code tab",
                         "POST powerquery?action=update&name=SalesClean&newName=Sales_Clean&rewriteReferences=1",
@@ -589,11 +600,11 @@ internal static class AgentGuide
                         "POST powerquery?action=load&name=Sales_Clean&target=worksheet&sheet=Summary&cell=A1",
                         "POST powerquery?action=refresh&name=Sales_Clean                       - refresh the live query connection",
                     ],
-                    "M is case-sensitive. Both create and update accept raw M text in the body (with name= in the query string) or JSON."),
+                    "M is case-sensitive. Both create, update, and preview accept raw M text in the body (with name= in the query string) or JSON."),
                 new DebugAgentExample(
                     "Inspect Excel Power Query M standard library and workbook lineage",
                     [
-                        "GET powerquery?action=catalog                                         - inventory of Excel's 856 M functions, types, enums, and namespaces",
+                        "GET powerquery?action=catalog                                         - inventory of Excel's 853 M functions, types, enums, and namespaces",
                         "GET powerquery?action=catalog&name=Table.Join                         - exact signature, parameter types, and JoinKind/JoinAlgorithm enum values",
                         "GET powerquery?action=catalog&namespace=Excel                         - list Excel connectors (Excel.CurrentWorkbook, Excel.Workbook, etc.)",
                         "GET powerquery?action=lineage                                         - full workbook query dependency DAG and cycle detection",

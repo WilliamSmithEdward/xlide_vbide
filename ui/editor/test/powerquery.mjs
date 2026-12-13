@@ -25,6 +25,8 @@ const diagMod = await loadModule('src/powerquery/mDiagnostics.ts');
 const formatMod = await loadModule('src/powerquery/mFormat.ts');
 const lineageMod = await loadModule('src/powerquery/mLineage.ts');
 const pqApiMod = await loadModule('src/powerquery/pqApi.ts');
+const providerMod = await loadModule('src/powerquery/pqDiagnosticsProvider.ts');
+const previewMod = await loadModule('src/powerquery/pqpreview.ts');
 const agentDialogMod = await loadModule('src/agentdialog.ts');
 
 let passed = 0;
@@ -251,12 +253,190 @@ test('agentdialog instructionsFor includes Power Query API guidance for Excel an
   const excelText = agentDialogMod.instructionsFor(baseState);
   assert.ok(excelText.includes('Power Query'));
   assert.ok(excelText.includes('powerquery?action=catalog'));
+  assert.ok(excelText.includes('powerquery?action=preview'));
   assert.ok(excelText.includes('powerquery?action=analyze'));
   assert.ok(excelText.includes('rewriteReferences=1'));
   assert.ok(excelText.includes('action=load'));
+  assert.ok(excelText.includes('dataModel'));
 
   const wordText = agentDialogMod.instructionsFor({ ...baseState, host: 'word' });
   assert.ok(!wordText.includes('powerquery?action=catalog'));
+  assert.ok(!wordText.includes('powerquery?action=preview'));
+});
+
+test('catalog removes Arrow placeholders, classifies Number constants as const, and formats dotted keywords safely', () => {
+  const catalog = catalogMod.getMLibraryCatalog();
+  assert.ok(!catalog.byName.has('Arrow.From'), 'Arrow.From placeholder removed');
+  assert.equal(catalog.byName.get('Number.NaN').kind, 'const');
+  assert.equal(catalog.byName.get('Number.PositiveInfinity').kind, 'const');
+  assert.equal(catalogMod.formatMIdentifier('A.in'), '#"A.in"');
+  assert.equal(catalogMod.formatMIdentifier('A.B'), 'A.B');
+});
+
+test('lexer treats NBSP and VT as whitespace instead of identifiers', () => {
+  const res = lexerMod.lexM('let\u00A0A\u000B=\u00A01\u00A0in\u00A0A');
+  assert.equal(res.errors.length, 0);
+  const idents = res.tokens.filter((t) => t.kind === 'identifier').map((t) => t.value);
+  assert.deepEqual(idents, ['A', 'A']);
+});
+
+test('parser handles multiline equality, nested let call args, non-recursive self-shadowing, scopes, types, and sections', () => {
+  // Multiline equality must not raise PQ108
+  const eqAnalysis = parserMod.parseMDocument('let\n    A = 1\n        = 1\nin\n    A');
+  assert.equal(eqAnalysis.parseErrors.length, 0);
+
+  // Nested let inside Table.AddColumn callback must count as 3 args (not >3)
+  const nestedCall = [
+    'let',
+    '    Source = #table({"X"}, {{1}}),',
+    '    Added = Table.AddColumn(Source, "Y", each let a = [X], b = a + 1 in b)',
+    'in',
+    '    Added',
+  ].join('\n');
+  const nestedAnalysis = parserMod.parseMDocument(nestedCall);
+  const nestedDiags = diagMod.diagnoseMDocument(nestedAnalysis);
+  assert.equal(nestedDiags.filter((d) => d.severity === 'error').length, 0);
+
+  // Non-recursive self-shadowing: RHS Sales refers to external workbook query Sales
+  const selfShadow = 'let\n    Sales = Table.SelectRows(Sales, each [Amt] > 0)\nin\n    Sales';
+  const selfAnalysis = parserMod.parseMDocument(selfShadow);
+  assert.ok(selfAnalysis.externalRefs.has('Sales'));
+  const selfDiags = diagMod.diagnoseMDocument(selfAnalysis, { workbookQueries: ['Sales'] });
+  assert.equal(selfDiags.filter((d) => d.severity === 'error').length, 0);
+
+  // Complex type expressions + record sibling fields + section attributes must not raise PQ202
+  const complexSrc = [
+    '[Version = "1.0"]',
+    'section Demo;',
+    'shared Out = let',
+    '    Rec = [A = 1, B = A + 2],',
+    '    T = type table [Id = Int64.Type, Tags = {text}],',
+    '    Fn = (x as number) as text => Number.ToText(x)',
+    'in',
+    '    [Rec = Rec, T = T, Fn = Fn]',
+  ].join('\n');
+  const complexDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(complexSrc));
+  assert.equal(complexDiags.filter((d) => d.severity === 'error').length, 0);
+
+  // IsParameterQuery inside a comment must NOT classify query as parameter
+  const commentedParam = '// IsParameterQuery = true\nlet A = 1 in A';
+  assert.equal(parserMod.parseMDocument(commentedParam).queryKind, 'query');
+});
+
+test('formatter preserves field selectors, nested let indent, trailing comments, @Self, postfix ?, and unary minus', () => {
+  const cases = [
+    'let\r\n    Source = r[2026Q1] + r[Q1.2026] + r[let],\r\n    Next = r[X]? - -(1 + 2),\r\n    Self = each @F(x),\r\n    T = type [X = number, Y = text]\r\nin\r\n    Source',
+    'let\r\n    Source = #table({"A"}, {{1}}), // keep trailing comment\r\n    Added = Table.AddColumn(Source, "B", each\r\n        let\r\n            x = [A],\r\n            y = x + 1\r\n        in\r\n            y\r\n    )\r\nin\r\n    Added',
+  ];
+  for (const src of cases) {
+    const first = formatMod.formatMDocument(src);
+    assert.equal(formatMod.formatMDocument(first), first, 'formatter must be idempotent');
+  }
+  const tight = formatMod.formatMDocument('r[2026Q1] + r[Q1.2026] + r[let]');
+  assert.equal(tight, 'r[2026Q1] + r[Q1.2026] + r[let]');
+  const commentKept = formatMod.formatMDocument('let\n    A = 1, // note\n    B = 2\nin\n    B');
+  assert.ok(commentKept.includes('A = 1, // note'), `expected trailing comment preserved, got:\n${commentKept}`);
+});
+
+test('pluggable PQ diagnostics provider seam supports external analyzers and clean reset', () => {
+  const analysis = parserMod.parseMDocument('let A = 1 in A');
+  const v0 = providerMod.getPqDiagnosticsProviderVersion();
+  const custom = {
+    id: 'upstream-mock',
+    source: 'upstream',
+    diagnose: () => [{
+      code: 'UP001',
+      severity: 'warning',
+      message: 'Synthetic upstream finding',
+      startLine: 1,
+      startColumn: 1,
+      endLine: 1,
+      endColumn: 4,
+    }],
+  };
+  providerMod.registerPqDiagnosticsProvider(custom);
+  try {
+    assert.equal(providerMod.getPqDiagnosticsProvider().id, 'upstream-mock');
+    assert.equal(providerMod.getPqDiagnosticsProviderVersion(), v0 + 1);
+    const out = providerMod.runPqDiagnostics(analysis);
+    assert.equal(out.source, 'upstream');
+    assert.equal(out.diagnostics.length, 1);
+    assert.equal(out.diagnostics[0].code, 'UP001');
+  } finally {
+    providerMod.registerPqDiagnosticsProvider(null);
+  }
+  assert.equal(providerMod.getPqDiagnosticsProvider().id, 'xlide-builtin-pq');
+  assert.equal(providerMod.getPqDiagnosticsProviderVersion(), v0 + 2);
+});
+
+test('pqLineage preserves downstream on cyclic upstream and rewriteQueryReferences rewrites @Self', () => {
+  const cyclic = [
+    { name: 'A', formula: 'let x = B in x' },
+    { name: 'B', formula: 'let x = A in x' },
+    { name: 'C', formula: 'let x = A in x' },
+  ];
+  const lin = pqApiMod.pqLineage(cyclic, 'A');
+  assert.ok(lin.nodes.some((n) => n.name === 'C'), 'downstream C must remain visible even when A<->B cycles');
+
+  const recursive = 'let\n    fn = (n as number) => if n <= 0 then 0 else @fn(n - 1)\nin\n    fn';
+  const rw = lineageMod.rewriteQueryReferences('(n as number) => if n <= 0 then 0 else @Fact(n - 1)', 'Fact', 'My Fact');
+  assert.equal(rw.count, 1);
+  assert.ok(rw.formula.includes('@#"My Fact"'), `expected @#"My Fact", got ${rw.formula}`);
+  assert.equal(parserMod.parseMDocument(recursive).parseErrors.length, 0);
+});
+
+test('pqpreview helpers compute column profiles, step deltas, CSV, M literals, and insert steps cleanly', () => {
+  const cols = [
+    { name: 'Id', typeName: 'Int64.Type', kind: 'number', nullable: false },
+    { name: 'Note', typeName: 'Text.Type', kind: 'text', nullable: true },
+  ];
+  const rows = [
+    [1, 'alpha'],
+    [2, null],
+    [2, { __xlide: 'error', reason: 'Expression.Error', message: 'Boom' }],
+    [3, ''],
+  ];
+
+  const idProf = previewMod.computeColumnProfile(cols[0], rows, 0);
+  assert.equal(idProf.valid, 4);
+  assert.equal(idProf.distinct, 3);
+  assert.equal(idProf.unique, 2);
+  assert.equal(idProf.min, '1');
+  assert.equal(idProf.max, '3');
+
+  const noteProf = previewMod.computeColumnProfile(cols[1], rows, 1);
+  assert.equal(noteProf.valid, 1);
+  assert.equal(noteProf.empty, 2);
+  assert.equal(noteProf.errors, 1);
+
+  const prevReply = {
+    ok: true, source: 'live', kind: 'table', elapsedMs: 10, draft: false, truncated: false,
+    columns: [{ name: 'Id', typeName: 'Text.Type', kind: 'text', nullable: true }],
+    rows: [['1'], ['2'], ['3'], ['4'], ['5']],
+    totalColumns: 1, totalRows: 5,
+  };
+  const curReply = {
+    ok: true, source: 'live', kind: 'table', elapsedMs: 12, draft: false, truncated: false,
+    columns: cols,
+    rows,
+    totalColumns: 2, totalRows: 4,
+  };
+  const delta = previewMod.computePreviewDelta(prevReply, curReply);
+  assert.equal(delta.colDiff, 1);
+  assert.equal(delta.rowDiff, -1);
+  assert.equal(delta.typeChanges, 1);
+  assert.equal(delta.errorDiff, 1);
+  assert.ok(delta.badges.includes('+1 col'));
+  assert.ok(delta.badges.includes('-1 row'));
+
+  const csv = previewMod.formatPreviewAsCsv(cols, [[1, 'a, "b"'], [2, null]]);
+  assert.equal(csv, 'Id,Note\r\n1,"a, ""b"""\r\n2,');
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'date', text: '2026-12-12' }), '#date(2026, 12, 12)');
+
+  const snip = previewMod.buildInsertedStepSnippet('filterNotNull', '__PREV__', 'Amount');
+  const updated = previewMod.insertStepIntoMFormula('let\r\n    Source = #table({"Amount"}, {{1}})\r\nin\r\n    Source', snip.stepName, snip.expression);
+  assert.ok(updated.includes('#"Filtered Rows" = Table.SelectRows(Source, each [Amount] <> null and [Amount] <> "")'));
+  assert.ok(updated.endsWith('in\r\n    #"Filtered Rows"'));
 });
 
 console.log(`powerquery: ${passed}/${passed} passed`);

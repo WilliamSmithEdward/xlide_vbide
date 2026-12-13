@@ -1808,6 +1808,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.ChangesRequested = OnChangesRequested;
         _editorSurface.ScmRequested = OnScmRequested;
         _editorSurface.PowerQueryRequested = OnPowerQueryRequested;
+        _editorSurface.PowerQueryModalStateChanged = open => _pqModalOpen = open;
         _editorSurface.ApiRequested = OnApiRequested;
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
@@ -2680,6 +2681,12 @@ internal sealed partial class AddInSession : IDisposable
         if (command == VbeCommands.Command.Save && _settings.ApplyAttributesOnSave)
         {
             ApplyAnnotationsBeforeSave(_shownProject);
+        }
+
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen)
+        {
+            _editorSurface?.RequestPowerQueryApplySave(string.Empty, null);
+            return VbeCommands.CommandRun.Ok("the Power Query modal applies its draft");
         }
 
         if (command == VbeCommands.Command.Save && !skipDesignerApply && _activeDesignerTab is { } saveTab)
@@ -8250,6 +8257,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             _activeDesignerTab = (cased, ownerId);
+            _activePqTab = null;
 
             // The native designer's click selects the form in the Properties window; the
             // designer tab does the same (queued 2026-08-13, when a probe showed the panel

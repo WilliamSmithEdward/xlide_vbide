@@ -1,0 +1,853 @@
+using System.Globalization;
+using System.Text;
+
+namespace Xlide.Vbe.Core.PowerQuery;
+
+/// <summary>One drill-down navigation hop inside a live Power Query preview.</summary>
+public sealed record PreviewDrillStep(
+    string Kind,
+    int? Row = null,
+    string? Column = null,
+    string? Field = null,
+    int? Index = null);
+
+/// <summary>
+/// Prepares Power Query M expressions for safe, bounded live evaluation inside Excel's Mashup engine:
+/// rewrites a top-level <c>let ... in</c> expression to preview any intermediate step, applies
+/// optional drill-down hops into nested tables/records/lists, captures exact M schema types and
+/// cell-level errors, caps rows and columns, and serializes the result as chunked JSON.
+/// </summary>
+public static class PowerQueryPreviewWrapper
+{
+    public const int DefaultMaxRows = 100;
+    public const int MinMaxRows = 1;
+    public const int MaxMaxRows = 1000;
+    public const int DefaultMaxColumns = 100;
+    public const int MaxMaxColumns = 200;
+    public const int ChunkChars = 28000;
+
+    private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
+    {
+        "and", "as", "each", "else", "error", "false", "if", "in", "is", "let", "meta",
+        "not", "null", "or", "otherwise", "section", "shared", "then", "true", "try", "type",
+        "#binary", "#date", "#datetime", "#datetimezone", "#duration", "#infinity", "#nan",
+        "#sections", "#shared", "#table", "#time",
+    };
+
+    private enum TokKind
+    {
+        Word,
+        QuotedIdent,
+        String,
+        Symbol,
+    }
+
+    private readonly record struct Tok(TokKind Kind, string Text, string? Unquoted, int Start, int End);
+
+    /// <summary>
+    /// Formats a Power Query identifier, wrapping it in <c>#"..."</c> whenever required by M syntax.
+    /// </summary>
+    public static string FormatMIdentifier(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (IsPlainMIdentifier(name))
+        {
+            return name;
+        }
+
+        return "#\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
+    /// <summary>
+    /// Rewrites a top-level <c>let ... in ...</c> M formula so it evaluates and returns
+    /// <paramref name="stepName"/> instead of the final <c>in</c> expression.
+    /// </summary>
+    public static bool TryRewriteForStep(
+        string formula,
+        string stepName,
+        out string rewritten,
+        out string? error)
+    {
+        rewritten = formula;
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(formula))
+        {
+            error = "Formula is empty.";
+            return false;
+        }
+
+        var target = stepName.Trim();
+        if (target.Length == 0)
+        {
+            return true;
+        }
+
+        var tokens = Tokenize(formula);
+        if (tokens.Count == 0)
+        {
+            error = "Formula contains no M tokens.";
+            return false;
+        }
+
+        // Skip optional leading metadata record: [Key = Val] let ...
+        var i = 0;
+        if (tokens[i].Kind == TokKind.Symbol && tokens[i].Text == "[")
+        {
+            i = SkipBalanced(tokens, i, "[", "]");
+        }
+
+        if (i >= tokens.Count || tokens[i].Kind != TokKind.Word || tokens[i].Text != "let")
+        {
+            error = $"Formula does not begin with a top-level 'let' block, so step '{target}' cannot be isolated.";
+            return false;
+        }
+
+        var parenDepth = 0;
+        var bracketDepth = 0;
+        var braceDepth = 0;
+        var letDepth = 1;
+        var expectStep = true;
+        var steps = new List<(string Name, string RawIdent)>();
+        var inTokenIndex = -1;
+
+        for (var idx = i + 1; idx < tokens.Count; idx++)
+        {
+            var t = tokens[idx];
+            if (t.Kind == TokKind.Symbol)
+            {
+                switch (t.Text)
+                {
+                    case "(": parenDepth++; break;
+                    case ")": if (parenDepth > 0) parenDepth--; break;
+                    case "[": bracketDepth++; break;
+                    case "]": if (bracketDepth > 0) bracketDepth--; break;
+                    case "{": braceDepth++; break;
+                    case "}": if (braceDepth > 0) braceDepth--; break;
+                    case "," when letDepth == 1 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0:
+                        expectStep = true;
+                        break;
+                }
+
+                continue;
+            }
+
+            if (t.Kind == TokKind.Word && t.Text == "let")
+            {
+                letDepth++;
+                continue;
+            }
+
+            if (t.Kind == TokKind.Word && t.Text == "in")
+            {
+                if (letDepth == 1 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
+                {
+                    inTokenIndex = idx;
+                    break;
+                }
+
+                if (letDepth > 1)
+                {
+                    letDepth--;
+                }
+
+                continue;
+            }
+
+            if (expectStep && letDepth == 1 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
+            {
+                if ((t.Kind == TokKind.Word || t.Kind == TokKind.QuotedIdent)
+                    && idx + 1 < tokens.Count
+                    && tokens[idx + 1].Kind == TokKind.Symbol
+                    && tokens[idx + 1].Text == "=")
+                {
+                    var name = t.Kind == TokKind.QuotedIdent ? (t.Unquoted ?? t.Text) : t.Text;
+                    steps.Add((name, t.Text));
+                    expectStep = false;
+                }
+            }
+        }
+
+        if (inTokenIndex < 0)
+        {
+            error = "Could not locate the matching top-level 'in' keyword for this 'let' expression.";
+            return false;
+        }
+
+        string? matchedIdent = null;
+        foreach (var step in steps)
+        {
+            if (string.Equals(step.Name, target, StringComparison.Ordinal))
+            {
+                matchedIdent = step.RawIdent;
+                break;
+            }
+        }
+
+        if (matchedIdent is null)
+        {
+            foreach (var step in steps)
+            {
+                if (string.Equals(step.Name, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchedIdent = step.RawIdent;
+                    break;
+                }
+            }
+        }
+
+        if (matchedIdent is null)
+        {
+            var available = steps.Count == 0 ? "(none)" : string.Join(", ", steps.Select(s => s.Name));
+            error = $"Step '{target}' was not found in the top-level 'let' block. Available steps: {available}.";
+            return false;
+        }
+
+        var inTok = tokens[inTokenIndex];
+        var prefix = formula[..inTok.Start].TrimEnd();
+        rewritten = $"{prefix}\r\nin\r\n    {matchedIdent}";
+        return true;
+    }
+
+    /// <summary>
+    /// Builds a self-contained M expression that safely evaluates <paramref name="formula"/>
+    /// (optionally rewritten to <paramref name="stepName"/> and navigated through <paramref name="drillPath"/>)
+    /// and returns a 1-column table of UTF-8 JSON chunks (<c>[Chunk]</c>) describing the value,
+    /// its M schema, sample rows, and any query-level or cell-level errors.
+    /// </summary>
+    public static bool TryBuildWrappedFormula(
+        string formula,
+        string? stepName,
+        int maxRows,
+        int maxColumns,
+        IReadOnlyList<PreviewDrillStep>? drillPath,
+        out string wrappedFormula,
+        out string? error)
+    {
+        wrappedFormula = string.Empty;
+        error = null;
+
+        if (string.IsNullOrWhiteSpace(formula))
+        {
+            error = "Formula is empty.";
+            return false;
+        }
+
+        var effectiveFormula = formula;
+        if (!string.IsNullOrWhiteSpace(stepName))
+        {
+            if (!TryRewriteForStep(formula, stepName, out effectiveFormula, out error))
+            {
+                return false;
+            }
+        }
+
+        var clampedRows = Math.Clamp(maxRows <= 0 ? DefaultMaxRows : maxRows, MinMaxRows, MaxMaxRows);
+        var clampedCols = Math.Clamp(maxColumns <= 0 ? DefaultMaxColumns : maxColumns, 1, MaxMaxColumns);
+
+        var drillBlock = BuildDrillStepsM(drillPath, out error);
+        if (error is not null)
+        {
+            return false;
+        }
+
+        var sb = new StringBuilder(effectiveFormula.Length + 4096);
+        sb.AppendLine("let");
+        sb.Append("    __xlide_maxRows = ").Append(clampedRows.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
+        sb.Append("    __xlide_maxCols = ").Append(clampedCols.ToString(CultureInfo.InvariantCulture)).AppendLine(",");
+        sb.AppendLine("    __xlide_maxTextLen = 2000,");
+        sb.AppendLine("""
+    __xlide_typeLabel = (t as type) as text =>
+        if t = type any then "any"
+        else if t = type text then "text"
+        else if t = type nullable text then "nullable text"
+        else if t = type number then "number"
+        else if t = type nullable number then "nullable number"
+        else if t = Int64.Type then "Int64.Type"
+        else if t = Currency.Type then "Currency.Type"
+        else if t = Percentage.Type then "Percentage.Type"
+        else if t = type logical then "logical"
+        else if t = type nullable logical then "nullable logical"
+        else if t = type date then "date"
+        else if t = type nullable date then "nullable date"
+        else if t = type datetime then "datetime"
+        else if t = type nullable datetime then "nullable datetime"
+        else if t = type datetimezone then "datetimezone"
+        else if t = type time then "time"
+        else if t = type duration then "duration"
+        else if t = type binary then "binary"
+        else if Type.Is(t, type table) then "table"
+        else if Type.Is(t, type record) then "record"
+        else if Type.Is(t, type list) then "list"
+        else if Type.Is(t, type function) then "function"
+        else "any",
+    __xlide_valType = (v as any) as text =>
+        if v = null then "null"
+        else if v is table then "table"
+        else if v is record then "record"
+        else if v is list then "list"
+        else if v is function then "function"
+        else if v is binary then "binary"
+        else if v is date then "date"
+        else if v is datetime then "datetime"
+        else if v is datetimezone then "datetimezone"
+        else if v is time then "time"
+        else if v is duration then "duration"
+        else if v is number then "number"
+        else if v is text then "text"
+        else if v is logical then "logical"
+        else if v is type then "type"
+        else "any",
+    __xlide_fmtVal = (v as any) as any =>
+        if v = null then null
+        else if v is number then
+            if Number.IsNaN(v) then [ __xlide = "specialNumber", text = "NaN" ]
+            else if v = Number.PositiveInfinity then [ __xlide = "specialNumber", text = "Infinity" ]
+            else if v = Number.NegativeInfinity then [ __xlide = "specialNumber", text = "-Infinity" ]
+            else v
+        else if v is text then
+            if Text.Length(v) > __xlide_maxTextLen then Text.Start(v, __xlide_maxTextLen) & "..." else v
+        else if v is logical then v
+        else if v is date then [ __xlide = "date", text = try Date.ToText(v, "yyyy-MM-dd", "en-US") otherwise Text.From(v) ]
+        else if v is datetime then [ __xlide = "datetime", text = try DateTime.ToText(v, "yyyy-MM-ddTHH:mm:ss.fff", "en-US") otherwise Text.From(v) ]
+        else if v is datetimezone then [ __xlide = "datetimezone", text = try DateTimeZone.ToText(v, "yyyy-MM-ddTHH:mm:ss.fffzzz", "en-US") otherwise Text.From(v) ]
+        else if v is time then [ __xlide = "time", text = try Time.ToText(v, "HH:mm:ss.fff", "en-US") otherwise Text.From(v) ]
+        else if v is duration then [ __xlide = "duration", text = try Duration.ToText(v) otherwise Text.From(v) ]
+        else if v is binary then [ __xlide = "binary", bytes = try Binary.Length(v) otherwise 0 ]
+        else if v is table then
+            let
+                __cols = try Table.ColumnNames(v) otherwise {}
+            in
+                [ __xlide = "table", cols = List.Count(__cols) ]
+        else if v is record then
+            let
+                __f = try Record.FieldNames(v) otherwise {}
+            in
+                [ __xlide = "record", fields = List.Count(__f) ]
+        else if v is list then
+            let
+                __p = try List.FirstN(v, 101) otherwise {},
+                __c = List.Count(__p)
+            in
+                [ __xlide = "list", count = if __c > 100 then 100 else __c, hasMore = __c > 100 ]
+        else if v is function then [ __xlide = "function" ]
+        else if v is type then [ __xlide = "type", text = __xlide_typeLabel(v) ]
+        else try Text.From(v) otherwise "(value)",
+    __xlide_fmtErr = (e as record) as record =>
+        [
+            __xlide = "error",
+            reason = try Text.From(e[Reason]) otherwise "Error",
+            message = try Text.From(e[Message]) otherwise "Evaluation error",
+            detail = try Text.From(e[Detail]) otherwise null
+        ],
+    __xlide_eval = try (
+""");
+        sb.AppendLine(effectiveFormula);
+        sb.AppendLine("    ),");
+        sb.AppendLine(drillBlock);
+        sb.AppendLine("""
+    __xlide_payloadTry = try (
+        if __xlide_drilled[HasError] then
+            [
+                kind = "error",
+                error = [
+                    reason = try Text.From(__xlide_drilled[Error][Reason]) otherwise "Error",
+                    message = try Text.From(__xlide_drilled[Error][Message]) otherwise "Evaluation error",
+                    detail = try Text.From(__xlide_drilled[Error][Detail]) otherwise null
+                ]
+            ]
+        else
+            let
+                __v = __xlide_drilled[Value]
+            in
+                if __v is table then
+                    let
+                        __buffered = Table.Buffer(Table.FirstN(__v, __xlide_maxRows + 1)),
+                        __allColNames = Table.ColumnNames(__buffered),
+                        __totalCols = List.Count(__allColNames),
+                        __truncatedCols = __totalCols > __xlide_maxCols,
+                        __visibleColNames = if __truncatedCols then List.FirstN(__allColNames, __xlide_maxCols) else __allColNames,
+                        __visibleTable = if __truncatedCols then Table.SelectColumns(__buffered, __visibleColNames) else __buffered,
+                        __allRows = Table.ToRows(__visibleTable),
+                        __truncated = List.Count(__allRows) > __xlide_maxRows,
+                        __rowsRaw = if __truncated then List.FirstN(__allRows, __xlide_maxRows) else __allRows,
+                        __schemaTbl = try Table.Schema(__buffered) otherwise null,
+                        __schemaCols =
+                            if __schemaTbl <> null then
+                                List.Transform(
+                                    Table.ToRecords(__schemaTbl),
+                                    each [
+                                        name = _[Name],
+                                        typeName = try Text.From(_[TypeName]) otherwise "Any.Type",
+                                        kind = try Text.From(_[Kind]) otherwise "any",
+                                        nullable = try _[IsNullable] otherwise true
+                                    ]
+                                )
+                            else
+                                List.Transform(
+                                    __allColNames,
+                                    each [ name = _, typeName = "Any.Type", kind = "any", nullable = true ]
+                                ),
+                        __colCount = List.Count(__visibleColNames),
+                        __safeRows = List.Transform(
+                            __rowsRaw,
+                            (rowList) =>
+                                if __colCount = 0 then {}
+                                else List.Transform(
+                                    {0 .. __colCount - 1},
+                                    (ci) =>
+                                        let
+                                            __cellTry = try rowList{ci}
+                                        in
+                                            if __cellTry[HasError] then __xlide_fmtErr(__cellTry[Error])
+                                            else __xlide_fmtVal(__cellTry[Value])
+                                )
+                        )
+                    in
+                        [
+                            kind = "table",
+                            columns = __schemaCols,
+                            visibleColumns = __colCount,
+                            totalColumns = __totalCols,
+                            truncatedColumns = __truncatedCols,
+                            rows = __safeRows,
+                            truncated = __truncated
+                        ]
+                else if __v is record then
+                    let
+                        __fnamesAll = Record.FieldNames(__v),
+                        __totalFields = List.Count(__fnamesAll),
+                        __truncated = __totalFields > __xlide_maxRows,
+                        __fnames = if __truncated then List.FirstN(__fnamesAll, __xlide_maxRows) else __fnamesAll,
+                        __fields = List.Transform(
+                            __fnames,
+                            (fn) =>
+                                let
+                                    __r = try Record.Field(__v, fn)
+                                in
+                                    if __r[HasError] then
+                                        [ name = fn, typeName = "error", value = __xlide_fmtErr(__r[Error]) ]
+                                    else
+                                        [ name = fn, typeName = __xlide_valType(__r[Value]), value = __xlide_fmtVal(__r[Value]) ]
+                        )
+                    in
+                        [
+                            kind = "record",
+                            fields = __fields,
+                            totalRows = __totalFields,
+                            truncated = __truncated
+                        ]
+                else if __v is list then
+                    let
+                        __itemsAll = List.FirstN(__v, __xlide_maxRows + 1),
+                        __truncated = List.Count(__itemsAll) > __xlide_maxRows,
+                        __itemsRaw = if __truncated then List.FirstN(__itemsAll, __xlide_maxRows) else __itemsAll,
+                        __itemCount = List.Count(__itemsRaw),
+                        __items =
+                            if __itemCount = 0 then {}
+                            else List.Transform(
+                                {0 .. __itemCount - 1},
+                                (idx) =>
+                                    let
+                                        __r = try __itemsRaw{idx}
+                                    in
+                                        if __r[HasError] then
+                                            [ index = idx, typeName = "error", value = __xlide_fmtErr(__r[Error]) ]
+                                        else
+                                            [ index = idx, typeName = __xlide_valType(__r[Value]), value = __xlide_fmtVal(__r[Value]) ]
+                            )
+                    in
+                        [
+                            kind = "list",
+                            items = __items,
+                            truncated = __truncated
+                        ]
+                else if __v is function then
+                    let
+                        __ft = Value.Type(__v),
+                        __meta = try Value.Metadata(__ft) otherwise [],
+                        __params = try Type.FunctionParameters(__ft) otherwise [],
+                        __reqCount = try Type.FunctionRequiredParameters(__ft) otherwise 0,
+                        __retType = try __xlide_typeLabel(Type.FunctionReturn(__ft)) otherwise "any",
+                        __paramNames = Record.FieldNames(__params),
+                        __paramCount = List.Count(__paramNames),
+                        __paramList =
+                            if __paramCount = 0 then {}
+                            else List.Transform(
+                                {0 .. __paramCount - 1},
+                                (i) =>
+                                    let
+                                        __pn = __paramNames{i},
+                                        __pt = Record.Field(__params, __pn)
+                                    in
+                                        [
+                                            name = __pn,
+                                            optional = i >= __reqCount,
+                                            typeName = __xlide_typeLabel(__pt)
+                                        ]
+                            )
+                    in
+                        [
+                            kind = "function",
+                            returnType = __retType,
+                            parameters = __paramList,
+                            documentation = [
+                                name = try Text.From(__meta[Documentation.Name]) otherwise null,
+                                description = try Text.From(__meta[Documentation.LongDescription]) otherwise (try Text.From(__meta[Documentation.Description]) otherwise null)
+                            ]
+                        ]
+                else if __v is binary then
+                    [
+                        kind = "binary",
+                        byteLength = try Binary.Length(__v) otherwise 0
+                    ]
+                else
+                    [
+                        kind = "scalar",
+                        typeName = __xlide_valType(__v),
+                        value = __xlide_fmtVal(__v)
+                    ]
+    ),
+    __xlide_payload =
+        if __xlide_payloadTry[HasError] then
+            [
+                kind = "error",
+                error = [
+                    reason = try Text.From(__xlide_payloadTry[Error][Reason]) otherwise "Error",
+                    message = try Text.From(__xlide_payloadTry[Error][Message]) otherwise "Evaluation error",
+                    detail = try Text.From(__xlide_payloadTry[Error][Detail]) otherwise null
+                ]
+            ]
+        else
+            __xlide_payloadTry[Value],
+    __xlide_json = Text.FromBinary(Json.FromValue(__xlide_payload)),
+    __xlide_chunks = Splitter.SplitTextByRepeatedLengths(28000)(__xlide_json),
+    __xlide_out = #table(type table [Chunk = text], List.Transform(__xlide_chunks, each {_}))
+in
+    __xlide_out
+""");
+
+        wrappedFormula = sb.ToString();
+        return true;
+    }
+
+    private static string BuildDrillStepsM(IReadOnlyList<PreviewDrillStep>? drillPath, out string? error)
+    {
+        error = null;
+        if (drillPath is null || drillPath.Count == 0)
+        {
+            return "    __xlide_drilled = __xlide_eval,";
+        }
+
+        if (drillPath.Count > 16)
+        {
+            error = "Drill path exceeds maximum depth of 16.";
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("    __xlide_d0 = __xlide_eval,");
+        for (var i = 0; i < drillPath.Count; i++)
+        {
+            var hop = drillPath[i];
+            var prev = $"__xlide_d{i}";
+            var next = $"__xlide_d{i + 1}";
+            var kind = (hop.Kind ?? string.Empty).Trim().ToLowerInvariant();
+            string stepExpr;
+
+            switch (kind)
+            {
+                case "cell":
+                {
+                    if (hop.Row is null || hop.Row < 0 || string.IsNullOrEmpty(hop.Column))
+                    {
+                        error = $"Drill hop {i} ('cell') requires non-negative row and column name.";
+                        return string.Empty;
+                    }
+
+                    var rowIdx = hop.Row.Value.ToString(CultureInfo.InvariantCulture);
+                    var colLit = EscapeMString(hop.Column);
+                    stepExpr = $"Record.Field(Table.FirstN({prev}[Value], {rowIdx} + 1){{{rowIdx}}}, {colLit})";
+                    break;
+                }
+
+                case "field":
+                {
+                    if (string.IsNullOrEmpty(hop.Field))
+                    {
+                        error = $"Drill hop {i} ('field') requires field name.";
+                        return string.Empty;
+                    }
+
+                    stepExpr = $"Record.Field({prev}[Value], {EscapeMString(hop.Field)})";
+                    break;
+                }
+
+                case "item":
+                {
+                    if (hop.Index is null || hop.Index < 0)
+                    {
+                        error = $"Drill hop {i} ('item') requires non-negative index.";
+                        return string.Empty;
+                    }
+
+                    var idx = hop.Index.Value.ToString(CultureInfo.InvariantCulture);
+                    stepExpr = $"({prev}[Value]){{{idx}}}";
+                    break;
+                }
+
+                default:
+                    error = $"Unknown drill hop kind '{hop.Kind}'. Expected cell, field, or item.";
+                    return string.Empty;
+            }
+
+            sb.Append("    ")
+                .Append(next)
+                .Append(" = if ")
+                .Append(prev)
+                .Append("[HasError] then ")
+                .Append(prev)
+                .Append(" else try (")
+                .Append(stepExpr)
+                .AppendLine("),");
+        }
+
+        sb.Append("    __xlide_drilled = __xlide_d").Append(drillPath.Count.ToString(CultureInfo.InvariantCulture)).Append(',');
+        return sb.ToString();
+    }
+
+    private static string EscapeMString(string text)
+    {
+        var sb = new StringBuilder(text.Length + 4);
+        sb.Append('"');
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            switch (ch)
+            {
+                case '"':
+                    sb.Append("\"\"");
+                    break;
+                case '\r':
+                    sb.Append("#(cr)");
+                    break;
+                case '\n':
+                    sb.Append("#(lf)");
+                    break;
+                case '\t':
+                    sb.Append("#(tab)");
+                    break;
+                case '#' when i + 1 < text.Length && text[i + 1] == '(':
+                    sb.Append("#(#)");
+                    break;
+                default:
+                    sb.Append(ch);
+                    break;
+            }
+        }
+
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    private static bool IsPlainMIdentifier(string name)
+    {
+        if (string.IsNullOrEmpty(name) || Keywords.Contains(name))
+        {
+            return false;
+        }
+
+        var segments = name.Split('.');
+        foreach (var seg in segments)
+        {
+            if (seg.Length == 0 || Keywords.Contains(seg))
+            {
+                return false;
+            }
+
+            if (!(char.IsLetter(seg[0]) || seg[0] == '_'))
+            {
+                return false;
+            }
+
+            for (var i = 1; i < seg.Length; i++)
+            {
+                if (!(char.IsLetterOrDigit(seg[i]) || seg[i] == '_'))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static int SkipBalanced(List<Tok> tokens, int openIdx, string openSym, string closeSym)
+    {
+        var depth = 0;
+        for (var i = openIdx; i < tokens.Count; i++)
+        {
+            if (tokens[i].Kind == TokKind.Symbol)
+            {
+                if (tokens[i].Text == openSym)
+                {
+                    depth++;
+                }
+                else if (tokens[i].Text == closeSym)
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        return i + 1;
+                    }
+                }
+            }
+        }
+
+        return tokens.Count;
+    }
+
+    private static List<Tok> Tokenize(string src)
+    {
+        var tokens = new List<Tok>();
+        var i = 0;
+        var len = src.Length;
+
+        while (i < len)
+        {
+            var ch = src[i];
+            if (char.IsWhiteSpace(ch))
+            {
+                i++;
+                continue;
+            }
+
+            // Line comment
+            if (ch == '/' && i + 1 < len && src[i + 1] == '/')
+            {
+                i += 2;
+                while (i < len && src[i] != '\n' && src[i] != '\r')
+                {
+                    i++;
+                }
+
+                continue;
+            }
+
+            // Block comment
+            if (ch == '/' && i + 1 < len && src[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < len && !(src[i] == '*' && src[i + 1] == '/'))
+                {
+                    i++;
+                }
+
+                i = Math.Min(len, i + 2);
+                continue;
+            }
+
+            // Quoted identifier #"..."
+            if (ch == '#' && i + 1 < len && src[i + 1] == '"')
+            {
+                var start = i;
+                i += 2;
+                var inner = new StringBuilder();
+                while (i < len)
+                {
+                    if (src[i] == '"')
+                    {
+                        if (i + 1 < len && src[i + 1] == '"')
+                        {
+                            inner.Append('"');
+                            i += 2;
+                            continue;
+                        }
+
+                        i++;
+                        break;
+                    }
+
+                    inner.Append(src[i]);
+                    i++;
+                }
+
+                tokens.Add(new Tok(TokKind.QuotedIdent, src[start..i], inner.ToString(), start, i));
+                continue;
+            }
+
+            // String literal "..."
+            if (ch == '"')
+            {
+                var start = i;
+                i++;
+                while (i < len)
+                {
+                    if (src[i] == '"')
+                    {
+                        if (i + 1 < len && src[i + 1] == '"')
+                        {
+                            i += 2;
+                            continue;
+                        }
+
+                        i++;
+                        break;
+                    }
+
+                    i++;
+                }
+
+                tokens.Add(new Tok(TokKind.String, src[start..i], null, start, i));
+                continue;
+            }
+
+            // Identifier or keyword (including #intrinsic and dotted identifiers)
+            if (char.IsLetter(ch) || ch == '_' || (ch == '#' && i + 1 < len && char.IsLetter(src[i + 1])))
+            {
+                var start = i;
+                i++;
+                while (i < len)
+                {
+                    if (char.IsLetterOrDigit(src[i]) || src[i] == '_')
+                    {
+                        i++;
+                    }
+                    else if (src[i] == '.'
+                        && i + 1 < len
+                        && (char.IsLetter(src[i + 1]) || src[i + 1] == '_'))
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+
+                tokens.Add(new Tok(TokKind.Word, src[start..i], null, start, i));
+                continue;
+            }
+
+            // Multi-char operators that could interfere with '=' detection
+            if (ch == '=' && i + 1 < len && src[i + 1] == '>')
+            {
+                tokens.Add(new Tok(TokKind.Symbol, "=>", null, i, i + 2));
+                i += 2;
+                continue;
+            }
+
+            if ((ch == '<' || ch == '>') && i + 1 < len && (src[i + 1] == '=' || (ch == '<' && src[i + 1] == '>')))
+            {
+                tokens.Add(new Tok(TokKind.Symbol, src[i..(i + 2)], null, i, i + 2));
+                i += 2;
+                continue;
+            }
+
+            tokens.Add(new Tok(TokKind.Symbol, ch.ToString(), null, i, i + 1));
+            i++;
+        }
+
+        return tokens;
+    }
+}

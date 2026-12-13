@@ -381,6 +381,8 @@ export interface DevSurfaceParts {
     openCode(project: string, queryName: string, line?: number): void;
     applyTab(project: string, queryName: string): Promise<boolean>;
     refreshList(): Promise<void>;
+    preview?(project: string, queryName: string, opts?: Record<string, unknown>): Promise<unknown>;
+    load?(project: string, queryName: string, payload: { target: "connectionOnly" | "worksheet" | "dataModel" | "worksheetAndModel"; sheet?: string; cell?: string }): Promise<unknown>;
   };
   blame: {
     blameOn(model: monaco.editor.ITextModel): {

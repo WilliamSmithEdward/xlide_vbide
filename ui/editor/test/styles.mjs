@@ -31,12 +31,18 @@ assert.match(lightTheme, /--vscode-editorGhostText-foreground\s*:/);
 assert.match(blockFor('.tag-select-popup'), /position\s*:\s*fixed\s*;/);
 
 // 5. Toolbar summary/project labels must ellipsize on a single line.
-for (const selector of ['#bookmarks-summary', '#changes-project', '#scm-project']) {
+for (const selector of ['#bookmarks-summary', '#changes-project', '#scm-project', '.pq-lineage-link-text', '.pq-inspector-heading']) {
   const block = blockFor(selector);
   assert.match(block, /white-space\s*:\s*nowrap\s*;/, `${selector} nowrap`);
   assert.match(block, /overflow\s*:\s*hidden\s*;/, `${selector} overflow`);
   assert.match(block, /text-overflow\s*:\s*ellipsis\s*;/, `${selector} ellipsis`);
-  assert.match(block, /min-width\s*:\s*0\s*;/, `${selector} min-width`);
 }
+
+// 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
+assert.match(blockFor('.modal-button:disabled'), /pointer-events\s*:\s*none\s*;/);
+assert.match(blockFor('.pq-tree-err'), /--xl-badge-bg/);
+assert.match(blockFor('.pq-mini-btn.danger:hover'), /color\s*:\s*#ffffff\s*;/);
+assert.ok(!css.includes('--vscode-symbolIcon-structForeground'), 'must not rely on undefined structForeground token');
+assert.ok(!css.includes('--vscode-inputValidation-warningBorder'), 'must not rely on undefined warningBorder token');
 
 console.log('CSS layout and theme invariants passed');

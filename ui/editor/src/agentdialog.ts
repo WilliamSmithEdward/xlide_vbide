@@ -90,10 +90,12 @@ export function instructionsFor(state: ApiState): string {
   const isExcel = !state.host || state.host.toLowerCase() === "excel";
   const pqJobLines = isExcel
     ? [
-      "  Power Query        powerquery: list, get, create, update (rename + rewriteReferences=1),",
-      "                     delete, open (code tab or modal=1), close, load (worksheet, model,",
-      "                     connectionOnly), refresh, refreshAll, analyze, outline, lineage,",
-      "                     references, format, catalog (Excel M standard library)",
+      "  Power Query        powerquery: list, get, preview (loaded sheet/model or live Mashup with",
+      "                     step= / drillPath= / draft body), create, update (rename +",
+      "                     rewriteReferences=1), delete, open/close (code tab or modal=1), load",
+      "                     (worksheet, dataModel, worksheetAndModel, connectionOnly), refresh,",
+      "                     refreshAll, fastCombine, analyze, outline, lineage, references, format,",
+      "                     catalog (Excel M standard library)",
     ]
     : [];
   const pqBehaviorLines = isExcel
@@ -102,6 +104,10 @@ export function instructionsFor(state: ApiState): string {
       "  or `GET powerquery?action=get&name=<query>` before editing, and look up Excel M library",
       "  signatures and enum constants with `GET powerquery?action=catalog&name=Table.Join` (or",
       "  `namespace=Table`, `search=join`) instead of guessing.",
+      "- Preview real query output with `GET powerquery?action=preview&name=<query>&maxRows=50`",
+      "  (instant read for worksheet/Data Model queries, or live Mashup evaluation with `mode=live`,",
+      "  `step=<letStep>` for intermediate steps, `drillPath=` for nested tables/records/lists, or",
+      "  a POST raw M draft body without modifying the saved query).",
       "- Validate M before or after writing with `POST powerquery?action=analyze` (raw M body) or",
       "  `GET powerquery?action=analyze&name=<query>`, and format with",
       "  `POST powerquery?action=format&name=<query>&apply=1`. Both `create` and `update` accept",
@@ -110,9 +116,10 @@ export function instructionsFor(state: ApiState): string {
       "  `&rewriteReferences=1` so downstream queries are updated automatically; inspect dependencies",
       "  with `GET powerquery?action=lineage` or `GET powerquery?action=references&name=<query>`.",
       "- Load a query to a sheet table (`POST powerquery?action=load&name=<q>&target=worksheet`",
-      "  `&sheet=Out&cell=A1`), the Data Model (`target=model`), or back to connection-only",
-      "  (`target=connectionOnly`). `refresh` and `refreshAll` run live queries and may wait on",
-      "  external sources or credential dialogs; `command?name=save` saves the workbook.",
+      "  `&sheet=Out&cell=A1`), the Data Model (`target=dataModel`), both (`worksheetAndModel`), or",
+      "  back to connection-only (`target=connectionOnly`). `refresh` and `refreshAll` run live",
+      "  queries and may wait on external sources or credential dialogs; `command?name=save` saves",
+      "  the workbook.",
     ]
     : [];
   return [

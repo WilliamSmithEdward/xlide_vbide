@@ -671,6 +671,7 @@ export type ClientMessage =
   | ({ type: "changes"; id: number } & Record<string, string | number>)
   | ({ type: "scm"; id: number; body: string } & Record<string, string | number>)
   | ({ type: "powerQuery"; id: number; body: string } & Record<string, string | number>)
+  | { type: "pqModalState"; open: boolean }
   | ({ type: "api"; id: number } & Record<string, string | number>)
   | { type: "obLibraries"; id: number }
   | { type: "obTypes"; id: number; library: string }
@@ -1698,6 +1699,11 @@ export class EditorBridge {
       () => ({ ok: false, refusal: "Power Query did not answer in time. Try again." }),
       60000,
       (id) => this.transport.post({ type: "powerQuery", id, body, ...strings }));
+  }
+
+  /** Tells the host whether the Power Query modal workbench is currently open so Ctrl+S applies modal edits. */
+  notifyPowerQueryModalState(open: boolean): void {
+    this.transport.post({ type: "pqModalState", open });
   }
 
   /** Called when the host bumped its Power Query mutation stamp. */
