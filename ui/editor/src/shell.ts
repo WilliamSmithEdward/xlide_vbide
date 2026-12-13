@@ -11,7 +11,8 @@
 
 import { closeColourPicker, colourPickerState, onColourPickerClosed, openColourPicker } from "./colourpicker.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
-import { ComponentKind, Explorer, problemCountKey, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
+import { ComponentKind, Explorer, problemCountKey, type ExplorerPowerQueryHandlers, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
+import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import { ImmediateEntry } from "./immediateentry.js";
 import { Menubar, type MenuItem } from "./menubar.js";
 import { openModal } from "./modal.js";
@@ -308,6 +309,8 @@ export class Shell {
   private lastLocalsSignature: string | null = null;
   private lastWatchesSignature: string | null = null;
 
+  private vbaFindings: ShellFinding[] = [];
+  private pqFindings: ShellFinding[] = [];
   private findings: ShellFinding[] = [];
 
   /** Closes the host is holding for an answer about unsaved changes, asked one at a time. */
@@ -2453,12 +2456,34 @@ export class Shell {
     return this.statusProcedure.textContent ?? "";
   }
 
-  /** Replaces the panel's contents. */
+  /** Attaches the Power Query store to the Explorer tree (Excel host). */
+  setPowerQueryStore(store: PowerQueryStore, handlers: ExplorerPowerQueryHandlers): void {
+    this.explorer.setPowerQueryStore(store, handlers);
+  }
+
+  /** Syncs the active Power Query highlight in the Explorer tree. */
+  setActivePowerQuery(project: string | null, queryName: string | null): void {
+    this.explorer.setActivePowerQuery(project, queryName);
+  }
+
+  /** Replaces the VBA host findings, merging with live Power Query M diagnostics. */
   setFindings(findings: ShellFinding[]): void {
-    if (findingsEqual(this.findings, findings)) {
+    this.vbaFindings = findings;
+    this.applyMergedFindings();
+  }
+
+  /** Replaces the live Power Query M diagnostics, merging with VBA host findings. */
+  setPowerQueryFindings(findings: ShellFinding[]): void {
+    this.pqFindings = findings;
+    this.applyMergedFindings();
+  }
+
+  private applyMergedFindings(): void {
+    const merged = this.pqFindings.length === 0 ? this.vbaFindings : [...this.vbaFindings, ...this.pqFindings];
+    if (findingsEqual(this.findings, merged)) {
       return;
     }
-    this.findings = findings;
+    this.findings = merged;
     this.findingsRevision += 1;
     this.renderPanel();
   }

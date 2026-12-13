@@ -1497,6 +1497,15 @@ internal sealed partial class AddInSession
                 return ApiServer.ApiReply.Json(AnswerScmFromPool(request.Query, request.Body));
             }
 
+            case "powerquery":
+            {
+                request.Query.TryGetValue("action", out _);
+                request.Query.TryGetValue("project", out _);
+                request.Query.TryGetValue("name", out _);
+                request.Query.TryGetValue("deleteConnection", out _);
+                return ApiServer.ApiReply.Json(HandlePowerQueryApiPool(request));
+            }
+
             // The agent front door. Pool-side and host-free on purpose: orientation must answer
             // even while the host thread is busy or wedged, which is exactly when a caller that
             // has never seen this api is most likely to be asking what it is looking at.

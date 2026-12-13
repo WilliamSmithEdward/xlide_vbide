@@ -13,12 +13,13 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { POWER_QUERY_LANGUAGE_ID } from "./powerquery/mLanguage.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
 /** One open document's identity: the module, its project display name when known, and the
  * FACE when it is not the code pane - a form's designer tab is the same module worn a second
  * way, and the two are two tabs. `design` is the designer; `history:<short>` is the module's
- * text at a commit, read-only, one tab per commit opened. */
+ * text at a commit, read-only, one tab per commit opened; `pq` is a Power Query M code tab. */
 export interface DocumentId {
   module: string;
   project: string | null;
@@ -28,6 +29,9 @@ export interface DocumentId {
 /** The face prefix of a past-version tab; the short hash follows it. */
 export const HISTORY_FACE_PREFIX = "history:";
 
+/** The face of a Power Query M code tab. */
+export const POWER_QUERY_FACE = "pq";
+
 /** Whether an id is a form's designer tab. */
 export function isDesignFace(id: { face?: string | null | undefined }): boolean {
   return id.face === "design";
@@ -36,6 +40,11 @@ export function isDesignFace(id: { face?: string | null | undefined }): boolean 
 /** Whether an id is a module's past-version tab. */
 export function isHistoryFace(id: { face?: string | null | undefined }): boolean {
   return typeof id.face === "string" && id.face.startsWith(HISTORY_FACE_PREFIX);
+}
+
+/** Whether an id is a Power Query M code tab. */
+export function isPowerQueryFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === POWER_QUERY_FACE;
 }
 
 /** The face a past-version tab wears for a commit. */
@@ -59,7 +68,7 @@ export function historyShortOf(face: string | null | undefined): string {
  */
 export function knownFace(face: string | null | undefined): string | undefined {
   const id = { face };
-  return isDesignFace(id) || isHistoryFace(id) ? face ?? undefined : undefined;
+  return isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id) ? face ?? undefined : undefined;
 }
 
 /** The identity two documents are the same by. Case-insensitive, the way the host compares. */
@@ -102,6 +111,15 @@ export function docUriOf(module: string, project: string | null | undefined): mo
 
 /** The scheme a past-version tab's model wears, so nothing mistakes it for a live document. */
 export const HISTORY_URI_SCHEME = "xlide-history";
+
+/** The scheme a Power Query M code tab's model wears, distinct from VBA `xlide://` URIs. */
+export const POWER_QUERY_URI_SCHEME = "xlide-pq";
+
+/** The model URI for a Power Query M document. */
+export function pqUriOf(queryName: string, project: string | null | undefined): monaco.Uri {
+  return monaco.Uri.parse(
+    `${POWER_QUERY_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(queryName)}`);
+}
 
 /**
  * The model URI for a module's text at a commit. A DIFFERENT scheme from the live documents',
@@ -155,9 +173,35 @@ export class DocumentStore {
     return model;
   }
 
+  /**
+   * Opens or updates a Power Query M document model (face: "pq", language: "powerquery").
+   * Stored under a distinct key and URI scheme so a query named the same as a VBA module never collides.
+   */
+  openPowerQuery(
+    queryName: string,
+    project: string | null,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    const key = docKeyOf(queryName, project, POWER_QUERY_FACE);
+    const existing = this.entries.get(key);
+    if (existing) {
+      if (adopt && existing.model.getValue() !== text) {
+        adopt(existing.model, text);
+      }
+      return existing.model;
+    }
+
+    const model = monaco.editor.createModel(text, POWER_QUERY_LANGUAGE_ID, pqUriOf(queryName, project));
+    const entry: Entry = { id: { module: queryName, project, face: POWER_QUERY_FACE }, model };
+    this.entries.set(key, entry);
+    this.onModelCreated?.(entry.id, model);
+    return model;
+  }
+
   /** The model for a document, or null when it is not open. */
-  get(module: string, project: string | null | undefined): monaco.editor.ITextModel | null {
-    return this.entries.get(docKeyOf(module, project))?.model ?? null;
+  get(module: string, project: string | null | undefined, face?: string | null): monaco.editor.ITextModel | null {
+    return this.entries.get(docKeyOf(module, project, face))?.model ?? null;
   }
 
   /** The identity behind a model, or null for a model this store does not own. */
@@ -181,7 +225,7 @@ export class DocumentStore {
    * undo history honestly dies with it.
    */
   closeMissing(open: DocumentId[]): DocumentId[] {
-    const keep = new Set(open.map((id) => docKeyOf(id.module, id.project)));
+    const keep = new Set(open.map((id) => docKeyOf(id.module, id.project, id.face)));
     const closed: DocumentId[] = [];
 
     for (const [key, entry] of [...this.entries]) {
@@ -199,7 +243,7 @@ export class DocumentStore {
   /** Disposes everything: the empty workspace. */
   clear(): void {
     for (const entry of [...this.entries.values()]) {
-      this.entries.delete(docKeyOf(entry.id.module, entry.id.project));
+      this.entries.delete(docKeyOf(entry.id.module, entry.id.project, entry.id.face));
       this.onModelClosing?.(entry.id, entry.model);
       entry.model.dispose();
     }

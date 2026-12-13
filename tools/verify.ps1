@@ -1206,7 +1206,7 @@ if ($Live) {
             # another suite reads would be either useless for that or a landmine for the other
             # suite - DebugFixture alone is read by nine. Its Untouched module is edited by
             # nobody, which is how "the log did not over-report" is a real question.
-            @{ Fixture = 'ChangeFixture.xlsm'; Suites = @('change-log.mjs') }
+            @{ Fixture = 'ChangeFixture.xlsm'; Suites = @('change-log.mjs', 'powerquery.mjs') }
         )
 
         foreach ($group in $plan) {

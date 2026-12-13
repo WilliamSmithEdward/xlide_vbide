@@ -232,6 +232,16 @@ internal static class AgentGuide
             + "message and with nothing to commit; checkout is refused while the project - or "
             + "any open project in the same repository - is dirty, naming it; import and "
             + "restore are refused outside design mode; browse blocks in the folder chooser."),
+        new("powerquery", "GET|POST", "action=list|open|close|create|update|delete|refresh|refreshAll, project=, name=, deleteConnection=0|1",
+            "Excel Power Query management over Workbook.Queries, Workbook.Connections, Model, and "
+            + "read-only DataMashup query groups. Bare or action=list returns all open Excel workbooks' "
+            + "queries, M formulas, descriptions, groups, and connection/load targets. POST action=create, "
+            + "update (with optional newName and relatedUpdates), or delete mutates Workbook.Queries. "
+            + "action=open and close manage Power Query code tabs. action=refresh and refreshAll trigger "
+            + "connection or workbook refresh.",
+            "GET powerquery", true, DoorPolicy.HttpOnly,
+            "Excel only; non-Excel hosts return supported=false. Refresh actions may wait on external "
+            + "data sources or raise Excel dialogs, so the route runs HTTP-only."),
         new("file", "POST", "action=close&project=<name>&saveChanges=0|1",
             "Closes one open file, the host's own File Close with the save question answered "
             + "in the request. The ONE safe route for the gesture: an immediate-window line runs "

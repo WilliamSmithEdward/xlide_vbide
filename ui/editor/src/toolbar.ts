@@ -134,6 +134,7 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "objectBrowser", target: "host", icon: "library", label: "Object browser (F2)", separatorBefore: true },
 
   { id: "openSync", target: "editor", icon: "repo-sync", label: "Import and export modules", separatorBefore: true },
+  { id: "openPowerQuery", target: "editor", icon: "database", label: "Power Query Explorer & Editor" },
   { id: "openAgent", target: "editor", icon: "robot", label: "Work with an AI agent" },
   { id: "openPanes", target: "editor", icon: "layout", label: "Panes", separatorBefore: true },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.

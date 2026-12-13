@@ -1552,6 +1552,25 @@ function clientFor(entry) {
       }),
 
     /**
+     * Excel Power Query management over Workbook.Queries, Connections, and DataMashup metadata.
+     * Bare or action="list" reads all open Excel workbooks; create/update/delete/refresh/open/close
+     * use POST (passing optional JSON body for create/update/delete).
+     */
+    powerQuery: ({ action = "list", project, name, deleteConnection, body, timeoutMs = 30000 } = {}) => {
+      const isPost = action !== "list";
+      const serialized = body === undefined
+        ? ""
+        : typeof body === "string"
+          ? body
+          : JSON.stringify(body);
+      return call(`powerquery${query({ action, project, name, deleteConnection })}`, {
+        method: isPost ? "POST" : "GET",
+        ...(isPost ? { body: serialized } : {}),
+        timeout: timeoutMs,
+      });
+    },
+
+    /**
      * What an import or an export WOULD do, without doing any of it.
      *
      * The plan is the same object the import/export dialog draws, from the same service, so a row

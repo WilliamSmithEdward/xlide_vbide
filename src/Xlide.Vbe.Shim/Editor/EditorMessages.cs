@@ -1144,6 +1144,23 @@ public sealed record ScmStampMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("stamp")] int Stamp);
 
+/// <summary>Answers a Power Query UI request with the powerquery route's JSON payload.</summary>
+public sealed record PowerQueryResultMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("json")] string Json);
+
+/// <summary>Notifies the page that workbook Power Queries changed since it last fetched.</summary>
+public sealed record PowerQueryStampMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("stamp")] int Stamp);
+
+/// <summary>Asks an active Power Query code tab to apply its buffered formula to Excel, then save.</summary>
+public sealed record PowerQueryApplySaveMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("queryName")] string QueryName,
+    [property: JsonPropertyName("project")] string? Project);
+
 /// <summary>
 /// The project's own words for the tokenizer: names that denote types and names that denote
 /// procedures, so a name reads as what it is wherever it appears.
@@ -1250,6 +1267,9 @@ public sealed record SetTagsMessage(
 [JsonSerializable(typeof(ChangesStampMessage))]
 [JsonSerializable(typeof(ScmResultMessage))]
 [JsonSerializable(typeof(ScmStampMessage))]
+[JsonSerializable(typeof(PowerQueryResultMessage))]
+[JsonSerializable(typeof(PowerQueryStampMessage))]
+[JsonSerializable(typeof(PowerQueryApplySaveMessage))]
 [JsonSerializable(typeof(SurfaceCodeAction))]
 [JsonSerializable(typeof(CodeActionResultMessage))]
 [JsonSerializable(typeof(SurfaceRefactorVerdict))]
