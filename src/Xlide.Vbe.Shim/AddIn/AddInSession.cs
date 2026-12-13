@@ -2674,7 +2674,9 @@ internal sealed partial class AddInSession : IDisposable
         // "CTRL+S still not working" from both halves (the owner, 2026-08-15).
         if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen)
         {
-            _editorSurface?.RequestPowerQueryApplySave(string.Empty, null);
+            _editorSurface?.RequestPowerQueryApplySave(
+                _activePqTab?.QueryName ?? string.Empty,
+                _activePqTab is { } modalPq ? DisplayFromProjectId(modalPq.ProjectId) : null);
             return VbeCommands.CommandRun.Ok("the Power Query modal applies its draft");
         }
 
@@ -2684,10 +2686,37 @@ internal sealed partial class AddInSession : IDisposable
             return VbeCommands.CommandRun.Ok("the designer tab applies, then saves");
         }
 
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && _activePqTab is { } savePqTab)
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && (_activePqTab is not null || _pqTabs.Count > 0))
         {
-            _editorSurface?.RequestPowerQueryApplySave(savePqTab.QueryName, DisplayFromProjectId(savePqTab.ProjectId));
+            _editorSurface?.RequestPowerQueryApplySave(
+                _activePqTab?.QueryName ?? string.Empty,
+                _activePqTab is { } savePqTab ? DisplayFromProjectId(savePqTab.ProjectId) : null);
             return VbeCommands.CommandRun.Ok("the Power Query tab applies, then saves");
+        }
+
+        // When saving from an active Power Query or Designer tab across multiple open workbooks,
+        // activate that tab's project first so VBE's File -> Save persists the right workbook.
+        var saveProjectId = _shownProject;
+        if (command == VbeCommands.Command.Save)
+        {
+            if (_activePqTab is { } activePq)
+            {
+                saveProjectId = activePq.ProjectId;
+                var pqDisp = DisplayFromProjectId(activePq.ProjectId);
+                if (!string.IsNullOrWhiteSpace(pqDisp))
+                {
+                    ActivateProject(pqDisp);
+                }
+            }
+            else if (_activeDesignerTab is { } activeDesign)
+            {
+                saveProjectId = activeDesign.ProjectId;
+                var designDisp = DisplayFromProjectId(activeDesign.ProjectId);
+                if (!string.IsNullOrWhiteSpace(designDisp))
+                {
+                    ActivateProject(designDisp);
+                }
+            }
         }
 
         // A SAVE WRITES THE ANNOTATIONS FIRST. An annotation the developer typed is what they
@@ -2698,7 +2727,7 @@ internal sealed partial class AddInSession : IDisposable
         // touches nothing.
         if (command == VbeCommands.Command.Save && _settings.ApplyAttributesOnSave)
         {
-            ApplyAnnotationsBeforeSave(_shownProject);
+            ApplyAnnotationsBeforeSave(saveProjectId);
         }
 
         // Toggling a breakpoint is bookkeeping as well as a command. The editor cannot report which

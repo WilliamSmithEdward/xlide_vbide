@@ -43,7 +43,7 @@ export function codiconForMemberKind(kind: string): string {
     case "Record":
       return "symbol-object";
     case "Step":
-      return "symbol-operator";
+      return "symbol-variable";
     case "Value":
       return "symbol-constant";
     default:
@@ -52,6 +52,20 @@ export function codiconForMemberKind(kind: string): string {
       }
       return "symbol-method";
   }
+}
+
+/** Shared Codicon + semantic tone class for a Power Query item across Explorer, Modal, Lineage, Code Bar, and Quick Open. */
+export function pqQueryGlyphClass(isParameterQuery: boolean, queryKind: string): string {
+  if (isParameterQuery || queryKind === "parameter") {
+    return "codicon-symbol-parameter member-tone-param";
+  }
+  if (queryKind === "function") {
+    return "codicon-symbol-method member-tone-method";
+  }
+  if (queryKind === "value") {
+    return "codicon-symbol-constant member-tone-constant";
+  }
+  return "codicon-table member-tone-struct";
 }
 
 /** Semantic colour class for the base Codicon, matching VS Code Outline symbol colours. */

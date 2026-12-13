@@ -452,6 +452,16 @@ export class PowerQueryStore {
     if (this.drafts.delete(key)) {
       this.diagnosticsByKey.delete(key);
       this.analysisCache.delete(key);
+      const found = this.findQuery(project, queryName);
+      if (found) {
+        const workbookQueries = found.workbook.queries.map((q) => q.name);
+        const analysis = this.getAnalysis(found.workbook.display, found.query.name, found.query.formula);
+        const { diagnostics } = runPqDiagnostics(analysis, {
+          workbookQueries,
+          currentQueryName: found.query.name,
+        });
+        this.diagnosticsByKey.set(key, diagnostics);
+      }
       this.emit("draft");
     }
   }
@@ -589,6 +599,32 @@ export class PowerQueryStore {
 
   public getSchemaColumns(project: string, queryName: string): readonly PowerQueryPreviewColumn[] {
     return this.schemaByKey.get(this.itemKey(project, queryName)) ?? [];
+  }
+
+  public invalidatePreview(project: string, queryName?: string): void {
+    const canonProject = this.canonicalProject(project);
+    const prefix = queryName
+      ? `${pqItemKey(canonProject, queryName)}\0`
+      : `${canonProject.toLowerCase()}\0`;
+    let removed = false;
+    for (const stepKey of Array.from(this.previewsByStepKey.keys())) {
+      if (stepKey.startsWith(prefix)) {
+        this.previewsByStepKey.delete(stepKey);
+        removed = true;
+      }
+    }
+    if (queryName) {
+      this.schemaIsFinalByKey.delete(pqItemKey(canonProject, queryName));
+    } else {
+      for (const key of Array.from(this.schemaIsFinalByKey.keys())) {
+        if (key.startsWith(prefix)) {
+          this.schemaIsFinalByKey.delete(key);
+        }
+      }
+    }
+    if (removed) {
+      this.emitPreview();
+    }
   }
 
   public isPreviewStale(project: string, queryName: string, step: string | null = null): boolean {

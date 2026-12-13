@@ -871,7 +871,7 @@ internal sealed partial class AddInSession
         bool isDraft,
         Stopwatch sw)
     {
-        if (_pqLivePreviewInFlight)
+        if (_pqLivePreviewInFlight || _pqBlockingOpInFlight)
         {
             return SerializePreviewRefusal(
                 display,
@@ -881,7 +881,7 @@ internal sealed partial class AddInSession
                 "mashup",
                 sw.ElapsedMilliseconds,
                 isDraft,
-                "Another live Power Query preview is already running; wait for it to finish and try again.");
+                "Another Power Query refresh, load, or live preview is already running; wait for it to finish and try again.");
         }
 
         var protectedStruct = false;

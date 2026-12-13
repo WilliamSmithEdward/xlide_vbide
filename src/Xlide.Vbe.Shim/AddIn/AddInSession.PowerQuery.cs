@@ -277,6 +277,7 @@ internal sealed partial class AddInSession
 
     private bool _pqOriginatingFromPage;
     private bool _pqPendingPublishModules;
+    private bool _pqBlockingOpInFlight;
 
     private void BroadcastPowerQueryStamp(int stamp)
     {
@@ -1375,7 +1376,7 @@ internal sealed partial class AddInSession
             }
 
             var lowerAction = action.ToLowerInvariant();
-            if (_pqLivePreviewInFlight
+            if ((_pqLivePreviewInFlight || _pqBlockingOpInFlight)
                 && lowerAction is "create" or "update" or "delete" or "load" or "refresh" or "refreshall" or "fastcombine")
             {
                 return SerializeMutation(
@@ -1386,7 +1387,7 @@ internal sealed partial class AddInSession
                     null,
                     0,
                     null,
-                    "A live Power Query preview is currently in progress; wait for it to finish before modifying or refreshing queries.",
+                    "Another Power Query refresh, load, or live preview is currently in progress; wait for it to finish and try again.",
                     null);
             }
 
@@ -1680,6 +1681,7 @@ internal sealed partial class AddInSession
         }
 
         var renamed = false;
+        var mutated = false;
         var finalName = queryName;
         var canonicalForCatch = queryName;
 
@@ -1729,11 +1731,13 @@ internal sealed partial class AddInSession
             if (payload.Formula is not null)
             {
                 query.SetString("Formula", payload.Formula);
+                mutated = true;
             }
 
             if (payload.Description is not null)
             {
                 query.SetString("Description", payload.Description);
+                mutated = true;
             }
 
             if (candidateRename is not null)
@@ -1741,6 +1745,7 @@ internal sealed partial class AddInSession
                 query.SetString("Name", candidateRename);
                 finalName = candidateRename;
                 renamed = true;
+                mutated = true;
                 SyncConnectionsAfterRename(book, canonicalName, finalName);
             }
 
@@ -1768,6 +1773,7 @@ internal sealed partial class AddInSession
                         {
                             dep.SetString("Formula", newFormula);
                             updatedRefs++;
+                            mutated = true;
                         }
                     }
                 }
@@ -1800,6 +1806,10 @@ internal sealed partial class AddInSession
             {
                 RenamePowerQueryTab(canonicalForCatch, finalName, projectId, publish: false);
                 QueueOrPublishModulesForPq();
+            }
+
+            if (mutated)
+            {
                 var partialStamp = AdvancePowerQueryStamp();
                 partialState = GatherPowerQuerySnapshot(null);
                 BroadcastPowerQueryStamp(partialStamp);
@@ -2026,6 +2036,7 @@ internal sealed partial class AddInSession
             return SerializeMutation(false, "refresh", display, queryName, null, 0, null, $"Workbook '{display}' could not be reached in Excel.", null);
         }
 
+        _pqBlockingOpInFlight = true;
         try
         {
             // Refresh ALL matching connections (handles worksheetAndModel queries with both worksheet and model connections).
@@ -2089,6 +2100,10 @@ internal sealed partial class AddInSession
             Log.Error($"powerquery refresh '{queryName}' failed: {ex.Message}");
             return SerializeMutation(false, "refresh", display, queryName, null, 0, null, ex.Message, null);
         }
+        finally
+        {
+            _pqBlockingOpInFlight = false;
+        }
     }
 
     private static void RefreshConnectionSynchronously(DispatchObject conn)
@@ -2151,6 +2166,7 @@ internal sealed partial class AddInSession
             return SerializeMutation(false, "refreshAll", display, null, null, 0, null, $"Workbook '{display}' could not be reached in Excel.", null);
         }
 
+        _pqBlockingOpInFlight = true;
         try
         {
             book.Invoke("RefreshAll");
@@ -2175,6 +2191,10 @@ internal sealed partial class AddInSession
         {
             Log.Error($"powerquery refreshAll on '{display}' failed: {ex.Message}");
             return SerializeMutation(false, "refreshAll", display, null, null, 0, null, ex.Message, null);
+        }
+        finally
+        {
+            _pqBlockingOpInFlight = false;
         }
     }
 
@@ -3093,6 +3113,13 @@ internal sealed partial class AddInSession
         return matches;
     }
 
+    private static string BuildUniqueConnectionName(string canonicalName)
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var prefix = canonicalName.Length <= 44 ? canonicalName : canonicalName[..44];
+        return $"Query - {prefix} ({tag})";
+    }
+
     private static bool HasConnectionNamed(DispatchObject connections, string name)
     {
         var count = connections.GetInt32("Count");
@@ -3352,12 +3379,13 @@ internal sealed partial class AddInSession
                 var hasExistingDesired = HasConnectionNamed(connections, desiredName);
                 if (hasExistingDesired)
                 {
-                    stagingName = $"Query - {canonicalName} (Model {Guid.NewGuid():N})"[..Math.Min(64, canonicalName.Length + 24)];
+                    stagingName = BuildUniqueConnectionName(canonicalName);
                 }
 
                 DispatchObject? added = null;
                 var modelCommitted = false;
                 var removedTables = 0;
+                _pqBlockingOpInFlight = true;
                 try
                 {
                     added = connections.CallAddModelConnection(
@@ -3385,6 +3413,7 @@ internal sealed partial class AddInSession
                 }
                 finally
                 {
+                    _pqBlockingOpInFlight = false;
                     if (!modelCommitted && added is not null)
                     {
                         try { added.Invoke("Delete"); } catch { }
@@ -3424,6 +3453,7 @@ internal sealed partial class AddInSession
             DispatchObject? addedWorksheetConn = null;
             DispatchObject? addedModel = null;
             var committed = false;
+            _pqBlockingOpInFlight = true;
             try
             {
                 using var destRange = sheet.CallObject("Range", requestedCell);
@@ -3478,7 +3508,7 @@ internal sealed partial class AddInSession
                         else
                         {
                             var modelConnName = HasConnectionNamed(connections, $"Query - {canonicalName} (Model)")
-                                ? $"Query - {canonicalName} (Model {Guid.NewGuid():N})"[..Math.Min(64, canonicalName.Length + 24)]
+                                ? BuildUniqueConnectionName(canonicalName)
                                 : $"Query - {canonicalName} (Model)";
                             addedModel = connections.CallAddModelConnection(
                                 modelConnName,
@@ -3507,11 +3537,28 @@ internal sealed partial class AddInSession
             }
             finally
             {
+                _pqBlockingOpInFlight = false;
                 if (!committed)
                 {
                     if (addedModel is not null)
                     {
                         try { addedModel.Invoke("Delete"); } catch { }
+                    }
+
+                    if (addedWorksheetConn is null && listObj is not null)
+                    {
+                        try
+                        {
+                            using var rollbackQt = listObj.GetObject("QueryTable");
+                            if (rollbackQt is not null)
+                            {
+                                addedWorksheetConn = rollbackQt.GetObject("WorkbookConnection");
+                            }
+                        }
+                        catch
+                        {
+                            // Best-effort connection lookup before deleting ListObject.
+                        }
                     }
 
                     if (listObj is not null)

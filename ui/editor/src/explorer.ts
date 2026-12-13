@@ -36,7 +36,7 @@
 
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
-import { memberGlyphElement, scrollRowWithLookahead } from "./membericons.js";
+import { memberGlyphElement, pqQueryGlyphClass, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
 import { loadTargetBadge, loadTargetLabel, type PowerQueryGroup, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
 
@@ -2334,14 +2334,7 @@ export class Explorer {
     toggle.setAttribute("aria-hidden", "true");
 
     const icon = document.createElement("span");
-    const kindIcon =
-      q.isParameterQuery || analysis.queryKind === "parameter"
-        ? "codicon-symbol-parameter member-tone-param"
-        : analysis.queryKind === "function"
-          ? "codicon-symbol-method member-tone-method"
-          : analysis.queryKind === "value"
-            ? "codicon-symbol-constant member-tone-constant"
-            : "codicon-table member-tone-struct";
+    const kindIcon = pqQueryGlyphClass(q.isParameterQuery, analysis.queryKind);
     icon.className = `codicon ${kindIcon} tree-item-glyph`;
     icon.setAttribute("aria-hidden", "true");
 
