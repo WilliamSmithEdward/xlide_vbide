@@ -233,7 +233,7 @@ internal static class AgentGuide
             + "any open project in the same repository - is dirty, naming it; import and "
             + "restore are refused outside design mode; browse blocks in the folder chooser."),
         new("powerquery", "GET|POST",
-            "action=list|get|create|update|delete|open|close|load|refresh|refreshAll|preview|fastCombine|analyze|outline|lineage|references|format|catalog? project=? name=? newName=? description=? deleteConnection=0|1? rewriteReferences=0|1? includeAnalysis=0|1? open=0|1? modal=0|1? apply=0|1? target=worksheet|dataModel|model|worksheetAndModel|connectionOnly? sheet=? cell=? tableName=? mode=auto|loaded|live? step=? maxRows=? maxColumns=? drillPath=? waitMs=? enabled=0|1? prefix=? search=? namespace=? kind=? limit=? body:<M_or_JSON>",
+            "action=list|get|create|update|delete|open|close|load|refresh|refreshAll|preview|fastCombine|analyze|outline|lineage|references|format|catalog? project=? name=? newName=? description=? deleteConnection=0|1? rewriteReferences=0|1? includeAnalysis=0|1? open=0|1? modal=0|1? apply=0|1? target=worksheet|dataModel|model|worksheetAndModel|connectionOnly? sheet=? cell=? tableName=? mode=auto|loaded|live? step=? maxRows=? maxColumns=? drillPath=? waitMs=? enabled=0|1? fastCombine=0|1? prefix=? search=? namespace=? kind=? limit=? body:<M_or_JSON>",
             "Excel Power Query workbench, live data preview, and M language API over Workbook.Queries, "
             + "Workbook.Connections, Workbook.Model.ModelTables, read-only DataMashup query groups, and "
             + "Excel's 853-symbol M standard library. Bare or action=list lists all open workbooks' queries, "
@@ -256,10 +256,10 @@ internal static class AgentGuide
             "Workbook actions require Excel (non-Excel hosts return supported=false); action=catalog works "
             + "everywhere. Explicit project= fails cleanly if no matching open workbook exists. On the "
             + "in-process door (GetObject(, \"Xlide.Api\")), core COM actions (list, get with "
-            + "includeAnalysis=0, create, update without rewriteReferences, delete, open without modal, "
-            + "close without modal, fastCombine) run directly, while M page-engine actions (analyze, "
-            + "outline, lineage, references, format, catalog, modal=1, rewriteReferences=1) and blocking "
-            + "load/refresh/refreshAll/preview require the HTTP door."),
+            + "includeAnalysis=0, preview with mode=loaded, create, update without rewriteReferences, "
+            + "delete, open without modal, close without modal, fastCombine) run directly, while M "
+            + "page-engine actions (analyze, outline, lineage, references, format, catalog, modal=1, "
+            + "rewriteReferences=1) and blocking load/refresh/refreshAll/live preview require the HTTP door."),
         new("file", "POST", "action=close&project=<name>&saveChanges=0|1",
             "Closes one open file, the host's own File Close with the save question answered "
             + "in the request. The ONE safe route for the gesture: an immediate-window line runs "

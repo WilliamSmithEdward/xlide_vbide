@@ -2538,6 +2538,7 @@ internal sealed partial class EditorSurface : IDisposable
                     _sentByKind.Clear();
                     _lastFindings = null;
                     _lastMarkers.Clear();
+                    PowerQueryModalStateChanged?.Invoke(false);
                     Log.Info($"editor surface: ready{DescribeTimings(document.RootElement)}");
                     PageBuildStamp = document.RootElement.TryGetProperty("timings", out var readyTimings)
                         && readyTimings.ValueKind == JsonValueKind.Object
@@ -3700,6 +3701,7 @@ internal sealed partial class EditorSurface : IDisposable
 
                 case "powerQuery":
                     if (document.RootElement.TryGetProperty("id", out var pqId)
+                        && pqId.ValueKind == JsonValueKind.Number
                         && pqId.TryGetInt32(out var pqRequestId))
                     {
                         var pqArguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -3711,7 +3713,8 @@ internal sealed partial class EditorSurface : IDisposable
                             }
 
                             if (pqField.Value.ValueKind == JsonValueKind.String
-                                && pqField.Value.GetString() is { Length: > 0 } argument)
+                                && pqField.Value.GetString() is { } argument
+                                && (argument.Length > 0 || string.Equals(pqField.Name, "description", StringComparison.OrdinalIgnoreCase)))
                             {
                                 pqArguments[pqField.Name] = argument;
                             }
@@ -3722,6 +3725,7 @@ internal sealed partial class EditorSurface : IDisposable
                         }
 
                         var pqBody = document.RootElement.TryGetProperty("body", out var pqBodyElement)
+                            && pqBodyElement.ValueKind == JsonValueKind.String
                             ? pqBodyElement.GetString() ?? string.Empty
                             : string.Empty;
                         PowerQueryRequested?.Invoke(pqRequestId, pqArguments, pqBody);
@@ -4268,6 +4272,7 @@ internal sealed partial class EditorSurface : IDisposable
         _docs.Clear();
         _activeKey = null;
         _loaded = false;
+        PowerQueryModalStateChanged?.Invoke(false);
         _pending.Clear();
         _pendingOrder.Clear();
     }

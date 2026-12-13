@@ -39,6 +39,9 @@ export interface MIntrinsicInfo {
   readonly signature: string;
   readonly summary: string;
   readonly insertText: string;
+  readonly callable: boolean;
+  readonly minArgs: number;
+  readonly maxArgs: number;
 }
 
 export const M_KEYWORDS: readonly string[] = [
@@ -98,22 +101,41 @@ export const M_PRIMITIVE_TYPES: readonly string[] = [
 export const M_PRIMITIVE_TYPE_SET: ReadonlySet<string> = new Set(M_PRIMITIVE_TYPES);
 
 export const M_INTRINSICS: readonly MIntrinsicInfo[] = [
-  { name: "#date", signature: "#date(year as number, month as number, day as number) as date", summary: "Constructs a date value from year, month, and day numbers.", insertText: "#date(${1:2026}, ${2:1}, ${3:1})" },
-  { name: "#time", signature: "#time(hour as number, minute as number, second as number) as time", summary: "Constructs a time value from hour, minute, and second numbers.", insertText: "#time(${1:0}, ${2:0}, ${3:0})" },
-  { name: "#datetime", signature: "#datetime(year as number, month as number, day as number, hour as number, minute as number, second as number) as datetime", summary: "Constructs a datetime value from calendar and clock components.", insertText: "#datetime(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0})" },
-  { name: "#datetimezone", signature: "#datetimezone(year as number, month as number, day as number, hour as number, minute as number, second as number, offsetHours as number, offsetMinutes as number) as datetimezone", summary: "Constructs a datetimezone value with a UTC hour/minute offset.", insertText: "#datetimezone(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0}, ${7:0}, ${8:0})" },
-  { name: "#duration", signature: "#duration(days as number, hours as number, minutes as number, seconds as number) as duration", summary: "Constructs a duration value from days, hours, minutes, and seconds.", insertText: "#duration(${1:0}, ${2:0}, ${3:0}, ${4:0})" },
-  { name: "#table", signature: "#table(columns as any, rows as list) as table", summary: "Constructs a table value from column names (or a table type) and a list of row lists.", insertText: "#table(${1:{\"Col1\", \"Col2\"}}, {${2:{\"A\", 1}}})" },
-  { name: "#binary", signature: "#binary(data as any) as binary", summary: "Constructs a binary value from a Base64 string or list of byte numbers.", insertText: "#binary(${1:\"\"})" },
-  { name: "#infinity", signature: "#infinity as number", summary: "Positive floating-point infinity.", insertText: "#infinity" },
-  { name: "#nan", signature: "#nan as number", summary: "Floating-point Not-a-Number (NaN).", insertText: "#nan" },
-  { name: "#sections", signature: "#sections as record", summary: "Record of all sections in the current document environment.", insertText: "#sections" },
-  { name: "#shared", signature: "#shared as record", summary: "Record of all shared library functions, types, constants, and workbook queries in scope.", insertText: "#shared" },
+  { name: "#date", signature: "#date(year as number, month as number, day as number) as date", summary: "Constructs a date value from year, month, and day numbers.", insertText: "#date(${1:2026}, ${2:1}, ${3:1})", callable: true, minArgs: 3, maxArgs: 3 },
+  { name: "#time", signature: "#time(hour as number, minute as number, second as number) as time", summary: "Constructs a time value from hour, minute, and second numbers.", insertText: "#time(${1:0}, ${2:0}, ${3:0})", callable: true, minArgs: 3, maxArgs: 3 },
+  { name: "#datetime", signature: "#datetime(year as number, month as number, day as number, hour as number, minute as number, second as number) as datetime", summary: "Constructs a datetime value from calendar and clock components.", insertText: "#datetime(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0})", callable: true, minArgs: 6, maxArgs: 6 },
+  { name: "#datetimezone", signature: "#datetimezone(year as number, month as number, day as number, hour as number, minute as number, second as number, offsetHours as number, offsetMinutes as number) as datetimezone", summary: "Constructs a datetimezone value with a UTC hour/minute offset.", insertText: "#datetimezone(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0}, ${7:0}, ${8:0})", callable: true, minArgs: 8, maxArgs: 8 },
+  { name: "#duration", signature: "#duration(days as number, hours as number, minutes as number, seconds as number) as duration", summary: "Constructs a duration value from days, hours, minutes, and seconds.", insertText: "#duration(${1:0}, ${2:0}, ${3:0}, ${4:0})", callable: true, minArgs: 4, maxArgs: 4 },
+  { name: "#table", signature: "#table(columns as any, rows as list) as table", summary: "Constructs a table value from column names (or a table type) and a list of row lists.", insertText: "#table(${1:{\"Col1\", \"Col2\"}}, {${2:{\"A\", 1}}})", callable: true, minArgs: 2, maxArgs: 2 },
+  { name: "#binary", signature: "#binary(data as any) as binary", summary: "Constructs a binary value from a Base64 string or list of byte numbers.", insertText: "#binary(${1:\"\"})", callable: true, minArgs: 1, maxArgs: 1 },
+  { name: "#infinity", signature: "#infinity as number", summary: "Positive floating-point infinity.", insertText: "#infinity", callable: false, minArgs: 0, maxArgs: 0 },
+  { name: "#nan", signature: "#nan as number", summary: "Floating-point Not-a-Number (NaN).", insertText: "#nan", callable: false, minArgs: 0, maxArgs: 0 },
+  { name: "#sections", signature: "#sections as record", summary: "Record of all sections in the current document environment.", insertText: "#sections", callable: false, minArgs: 0, maxArgs: 0 },
+  { name: "#shared", signature: "#shared as record", summary: "Record of all shared library functions, types, constants, and workbook queries in scope.", insertText: "#shared", callable: false, minArgs: 0, maxArgs: 0 },
 ];
 
 export const M_INTRINSIC_MAP: ReadonlyMap<string, MIntrinsicInfo> = new Map(
   M_INTRINSICS.map((item) => [item.name, item]),
 );
+
+export const M_INTRINSIC_BY_LOWER: ReadonlyMap<string, MIntrinsicInfo> = new Map(
+  M_INTRINSICS.map((item) => [item.name.toLowerCase(), item]),
+);
+
+/**
+ * Explicit enum namespace overrides for standard library parameters whose runtime metadata
+ * widens the type to `number`, `text`, or `any` instead of `Enum.Type`.
+ */
+const PARAM_ENUM_OVERRIDES: Readonly<Record<string, string>> = {
+  "Csv.Document:extraValues": "ExtraValues",
+  "Diagnostics.Trace:traceLevel": "TraceLevel",
+  "Lines.FromBinary:quoteStyle": "QuoteStyle",
+  "Lines.FromText:quoteStyle": "QuoteStyle",
+  "Table.PositionOf:occurrence": "Occurrence",
+  "Table.PositionOfAny:occurrence": "Occurrence",
+  "Table.SplitColumn:extraColumns": "ExtraValues",
+  "WebAction.Request:method": "WebMethod",
+};
 
 const NAMESPACE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   Access: "Microsoft Access database connector functions.",
@@ -289,7 +311,7 @@ export function getMLibraryCatalog(): MLibraryCatalog {
         optional: (rp[2] & 1) !== 0,
         nullable: (rp[2] & 2) !== 0,
       };
-      let enumNs = rp[3];
+      let enumNs = rp[3] ?? PARAM_ENUM_OVERRIDES[`${name}:${rp[0]}`];
       if (!enumNs && rp[1].endsWith(".Type")) {
         const candidateNs = rp[1].slice(0, -".Type".length);
         if (enumsByNamespace.has(candidateNs)) {
@@ -345,8 +367,17 @@ export function getMLibraryCatalog(): MLibraryCatalog {
 
 /** Formats an identifier for M source, wrapping in #"..." when required. */
 export function formatMIdentifier(name: string): string {
+  const quote = (): string => {
+    const escaped = name
+      .replace(/#\(/g, "#(#)(")
+      .replace(/"/g, "\"\"")
+      .replace(/\r/g, "#(cr)")
+      .replace(/\n/g, "#(lf)")
+      .replace(/\t/g, "#(tab)");
+    return `#"${escaped}"`;
+  };
   if (name.length === 0 || M_KEYWORD_SET.has(name)) {
-    return `#"${name.replace(/"/g, "\"\"")}"`;
+    return quote();
   }
   const segments = name.split(".");
   for (const seg of segments) {
@@ -355,16 +386,65 @@ export function formatMIdentifier(name: string): string {
       M_KEYWORD_SET.has(seg) ||
       !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(seg)
     ) {
-      return `#"${name.replace(/"/g, "\"\"")}"`;
+      return quote();
     }
   }
   return name;
 }
 
+/**
+ * Formats a column/field name for insertion inside an M bracket selector `[...]`.
+ * Simple alphanumeric/space names remain bare (`[Total Sales]`), while names containing
+ * punctuation, dots, quotes, control chars, or M keywords are quoted (`[#"Total (USD)"]`).
+ */
+export function formatMFieldSelector(name: string): string {
+  if (name.length === 0) return '#""';
+  const trimmed = name.trim();
+  if (trimmed === name && !/\s{2,}/.test(name) && !M_KEYWORD_SET.has(name)) {
+    const words = name.split(" ");
+    if (words.every((w) => /^[\p{L}\p{N}_]+$/u.test(w)) && !words.some((w) => M_KEYWORD_SET.has(w))) {
+      return name;
+    }
+  }
+  return formatMIdentifier(name);
+}
+
+/** Decodes Power Query M `#(...)` escape sequences inside quoted identifiers and string literals. */
+export function decodeMEscapes(inner: string): string {
+  const unescapedQuotes = inner.replace(/""/g, "\"");
+  if (!unescapedQuotes.includes("#(")) return unescapedQuotes;
+  return unescapedQuotes.replace(/#\(([^)]*)\)/g, (match, body: string) => {
+    const parts = body.split(",");
+    let out = "";
+    for (const rawPart of parts) {
+      const p = rawPart.trim();
+      if (p === "#") {
+        out += "#";
+      } else if (p === "cr") {
+        out += "\r";
+      } else if (p === "lf") {
+        out += "\n";
+      } else if (p === "tab") {
+        out += "\t";
+      } else if (/^[0-9A-Fa-f]{4}$/.test(p) || /^[0-9A-Fa-f]{8}$/.test(p)) {
+        const cp = parseInt(p, 16);
+        if (cp >= 0 && cp <= 0x10ffff) {
+          out += String.fromCodePoint(cp);
+        } else {
+          return match;
+        }
+      } else {
+        return match;
+      }
+    }
+    return out;
+  });
+}
+
 /** Unquotes a #"..." M identifier to its logical name, or returns regular identifiers unchanged. */
 export function unquoteMIdentifier(raw: string): string {
   if (raw.length >= 3 && raw.startsWith("#\"") && raw.endsWith("\"")) {
-    return raw.slice(2, -1).replace(/""/g, "\"");
+    return decodeMEscapes(raw.slice(2, -1));
   }
   return raw;
 }

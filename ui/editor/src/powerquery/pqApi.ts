@@ -300,6 +300,7 @@ export function pqCatalog(query: PqCatalogQuery = {}): Record<string, unknown> {
       return {
         ok: true,
         found: true,
+        caseMismatch: intrinsic.name !== name,
         symbol: {
           name: intrinsic.name,
           kind: "intrinsic",

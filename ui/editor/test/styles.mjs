@@ -41,8 +41,24 @@ for (const selector of ['#bookmarks-summary', '#changes-project', '#scm-project'
 // 6. Power Query modal controls must have disabled, close, and theme-safe contrast rules.
 assert.match(blockFor('.modal-button:disabled'), /pointer-events\s*:\s*none\s*;/);
 assert.match(blockFor('.pq-tree-err'), /--xl-badge-bg/);
+assert.match(blockFor('.pq-tree-err.warn'), /color\s*:\s*#ffffff\s*;/);
 assert.match(blockFor('.pq-mini-btn.danger:hover'), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor('.modal-button.danger'), /color\s*:\s*#ffffff\s*;/);
+assert.match(blockFor('.modal-button.danger:hover'), /--vscode-inputValidation-errorBorder/);
 assert.ok(!css.includes('--vscode-symbolIcon-structForeground'), 'must not rely on undefined structForeground token');
 assert.ok(!css.includes('--vscode-inputValidation-warningBorder'), 'must not rely on undefined warningBorder token');
+
+// 7. Context menus must layer above modals so right-click menus inside #pq-modal are visible.
+const backdropZ = Number(blockFor('.modal-backdrop').match(/z-index\s*:\s*(\d+)/)?.[1] ?? 0);
+const menuZ = Number(blockFor('.menu-dropdown').match(/z-index\s*:\s*(\d+)/)?.[1] ?? 0);
+assert.ok(menuZ > backdropZ, `expected .menu-dropdown z-index (${menuZ}) > .modal-backdrop (${backdropZ})`);
+
+// 8. Sticky preview row-number column must stay opaque over scrolling data cells, and drawer collapse must shrink.
+assert.ok(
+  !/rgba\(/i.test(blockFor('.pq-grid tbody tr:nth-child(even) td.pq-grid-rownum')),
+  'sticky # column on even rows must use an opaque background',
+);
+assert.match(blockFor('#pq-delete-card,\n#pq-unsaved-card'), /width\s*:\s*min\(460px/);
+assert.match(blockFor('.pq-code-preview-drawer:has(> .pq-preview-pane.collapsed)'), /flex\s*:\s*0 0 auto\s+!important\s*;/);
 
 console.log('CSS layout and theme invariants passed');

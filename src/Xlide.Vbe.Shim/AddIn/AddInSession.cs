@@ -2672,17 +2672,6 @@ internal sealed partial class AddInSession : IDisposable
         // calls back for the raw save ("saveOnly"). Ctrl+S is a HOST accelerator - the
         // page never sees the key at all, which is why a page-side binding alone read as
         // "CTRL+S still not working" from both halves (the owner, 2026-08-15).
-        // A SAVE WRITES THE ANNOTATIONS FIRST. An annotation the developer typed is what they
-        // meant the module to be, and the save is the moment the module is committed, so every
-        // module of the workbook being saved whose annotations are not yet its attributes is
-        // re-imported with them before the save goes (the owner, 2026-09-05: "apply it on save").
-        // Under the setting, and only for modules with drift - a save with nothing to apply
-        // touches nothing.
-        if (command == VbeCommands.Command.Save && _settings.ApplyAttributesOnSave)
-        {
-            ApplyAnnotationsBeforeSave(_shownProject);
-        }
-
         if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen)
         {
             _editorSurface?.RequestPowerQueryApplySave(string.Empty, null);
@@ -2699,6 +2688,17 @@ internal sealed partial class AddInSession : IDisposable
         {
             _editorSurface?.RequestPowerQueryApplySave(savePqTab.QueryName, DisplayFromProjectId(savePqTab.ProjectId));
             return VbeCommands.CommandRun.Ok("the Power Query tab applies, then saves");
+        }
+
+        // A SAVE WRITES THE ANNOTATIONS FIRST. An annotation the developer typed is what they
+        // meant the module to be, and the save is the moment the module is committed, so every
+        // module of the workbook being saved whose annotations are not yet its attributes is
+        // re-imported with them before the save goes (the owner, 2026-09-05: "apply it on save").
+        // Under the setting, and only for modules with drift - a save with nothing to apply
+        // touches nothing.
+        if (command == VbeCommands.Command.Save && _settings.ApplyAttributesOnSave)
+        {
+            ApplyAnnotationsBeforeSave(_shownProject);
         }
 
         // Toggling a breakpoint is bookkeeping as well as a command. The editor cannot report which
@@ -12463,9 +12463,9 @@ internal sealed partial class AddInSession : IDisposable
 
             // Sent on change only: the polls re-derive this several times a second during an
             // episode, and an identical strip is not news to the page or the log.
-            var key = string.Join("|", names) + "\n" + string.Join("|", projects)
-                + "\n" + string.Join("|", dirty) + "\n" + active + "\n" + activeProject
-                + "\n" + string.Join("|", faces ?? []) + "\n" + activeFace;
+            var key = string.Join("\0", names) + "\n" + string.Join("\0", projects)
+                + "\n" + string.Join("\0", dirty) + "\n" + active + "\n" + activeProject
+                + "\n" + string.Join("\0", faces ?? []) + "\n" + activeFace;
             if (key == _lastModulesKey)
             {
                 return;

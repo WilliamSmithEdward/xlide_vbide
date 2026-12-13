@@ -27,6 +27,11 @@ let closeListeners: (() => void) | null = null;
 /** What to run when the menu goes, whichever way it goes. See showContextMenu. */
 let dismissed: (() => void) | null = null;
 
+/** True while a shell context menu dropdown is open on top of the page. */
+export function hasOpenContextMenu(): boolean {
+  return openMenu !== null;
+}
+
 /** Closes the open context menu, if any. */
 export function closeContextMenu(): void {
   openMenu?.remove();
@@ -76,15 +81,19 @@ export function showContextMenu(
   const ticked = rows.some((item) => item.checked !== undefined);
 
   let first = true;
+  let pendingSep = false;
   for (const item of items) {
     if (item.label === undefined) {
-      if (!first) {
-        const divider = document.createElement("div");
-        divider.className = "menu-separator";
-        divider.setAttribute("role", "separator");
-        menu.appendChild(divider);
-      }
+      if (!first) pendingSep = true;
       continue;
+    }
+
+    if (pendingSep) {
+      const divider = document.createElement("div");
+      divider.className = "menu-separator";
+      divider.setAttribute("role", "separator");
+      menu.appendChild(divider);
+      pendingSep = false;
     }
 
     first = false;
@@ -112,7 +121,9 @@ export function showContextMenu(
     caption.textContent = item.label;
     row.appendChild(caption);
 
-    row.addEventListener("pointerenter", () => setHighlight(menu, Number(row.dataset.i)));
+    row.addEventListener("pointerenter", () => {
+      if (enabled) setHighlight(menu, Number(row.dataset.i));
+    });
     row.addEventListener("pointerup", (event) => {
       if (event.button !== 0) {
         return;
@@ -136,8 +147,19 @@ export function showContextMenu(
   openMenu = menu;
 
   const onPointerDown = (event: PointerEvent) => {
-    if (!(event.target as HTMLElement).closest(".menu-dropdown")) {
+    if (!(event.target instanceof Element) || !event.target.closest(".menu-dropdown")) {
       closeContextMenu();
+    }
+  };
+
+  const moveHighlight = (startIdx: number, delta: 1 | -1): void => {
+    if (!openMenu || rows.length === 0) return;
+    for (let step = 0; step < rows.length; step++) {
+      const idx = (startIdx + step * delta + rows.length) % rows.length;
+      if (rows[idx]?.enabled !== false) {
+        setHighlight(openMenu, idx);
+        return;
+      }
     }
   };
 
@@ -146,14 +168,18 @@ export function showContextMenu(
       return;
     }
 
-    if (event.key === "Escape") {
+    if (event.key === "Escape" || event.key === "Tab") {
       closeContextMenu();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const delta = event.key === "ArrowDown" ? 1 : -1;
-      const next = highlighted < 0
+      const delta: 1 | -1 = event.key === "ArrowDown" ? 1 : -1;
+      const start = highlighted < 0
         ? delta > 0 ? 0 : rows.length - 1
         : (highlighted + delta + rows.length) % rows.length;
-      setHighlight(openMenu, next);
+      moveHighlight(start, delta);
+    } else if (event.key === "Home") {
+      moveHighlight(0, 1);
+    } else if (event.key === "End") {
+      moveHighlight(rows.length - 1, -1);
     } else if (event.key === "Enter" || event.key === " ") {
       const item = rows[highlighted];
       if (item && item.enabled !== false) {
@@ -166,6 +192,7 @@ export function showContextMenu(
 
     event.preventDefault();
     event.stopPropagation();
+    event.stopImmediatePropagation();
   };
 
   document.addEventListener("pointerdown", onPointerDown, true);
@@ -183,6 +210,10 @@ export function showContextMenu(
 function setHighlight(menu: HTMLElement, i: number): void {
   highlighted = i;
   for (const row of menu.querySelectorAll<HTMLElement>(".menu-item")) {
-    row.classList.toggle("highlight", row.dataset.i === String(i));
+    const active = row.dataset.i === String(i);
+    row.classList.toggle("highlight", active);
+    if (active) {
+      row.scrollIntoView({ block: "nearest" });
+    }
   }
 }

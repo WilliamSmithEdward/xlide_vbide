@@ -1514,6 +1514,14 @@ internal sealed partial class AddInSession
                 request.Query.TryGetValue("sheet", out _);
                 request.Query.TryGetValue("cell", out _);
                 request.Query.TryGetValue("tableName", out _);
+                request.Query.TryGetValue("mode", out _);
+                request.Query.TryGetValue("step", out _);
+                request.Query.TryGetValue("maxRows", out _);
+                request.Query.TryGetValue("maxColumns", out _);
+                request.Query.TryGetValue("drillPath", out _);
+                request.Query.TryGetValue("waitMs", out _);
+                request.Query.TryGetValue("enabled", out _);
+                request.Query.TryGetValue("fastCombine", out _);
                 request.Query.TryGetValue("prefix", out _);
                 request.Query.TryGetValue("search", out _);
                 request.Query.TryGetValue("namespace", out _);

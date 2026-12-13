@@ -179,6 +179,25 @@ try {
       && uiPq.powerQuery?.workbooks?.[0]?.queryCount >= 2,
     JSON.stringify(uiPq.powerQuery));
 
+  const pqSync = await api.inSync();
+  check("api.inSync() agrees on active Power Query tab",
+    pqSync.agreed === true && pqSync.face === "pq" && pqSync.surfaceModule === queryB,
+    JSON.stringify(pqSync));
+
+  // Verify Quick Open lists Power Queries cleanly
+  const quickOpenHasPq = await api.eval(`(() => {
+    window.xlideBridge?.workspace?.activeEditor?.()?.getAction?.("xlide.quickOpen")?.run?.();
+    const rows = [...document.querySelectorAll("#quickopen-list .quickopen-row")].map((r) => (r.textContent ?? "").trim());
+    const found = rows.some((t) => t.includes(${JSON.stringify(queryB)}) && t.includes("PQ"));
+    document.querySelector("#quickopen-backdrop")?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    const closeBtn = document.querySelector("#quickopen-input");
+    closeBtn?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return { found, count: rows.length };
+  })()`);
+  check("Quick Open (Ctrl+P) includes Power Queries with PQ tag",
+    quickOpenHasPq?.value?.found === true,
+    JSON.stringify(quickOpenHasPq?.value));
+
   const surfaceState = await waitFor(
     "Power Query code view model, PqCodeBar, and Explorer tree",
     async () => {
@@ -287,13 +306,28 @@ try {
 
   const modalEnhancements = await api.eval(`(() => {
     const card = document.querySelector("#pq-modal");
+    const backdrop = document.querySelector("#pq-modal-backdrop");
+    const backdropZ = backdrop ? Number(getComputedStyle(backdrop).zIndex) : 0;
+    const probeMenu = document.createElement("div");
+    probeMenu.className = "menu-dropdown";
+    document.body.appendChild(probeMenu);
+    const menuZ = Number(getComputedStyle(probeMenu).zIndex);
+    probeMenu.remove();
+    const census = window.xlideBridge?.modelCensus?.() ?? null;
     return {
       hasPreviewPane: Boolean(card?.querySelector(".pq-preview-pane")),
       hasStepEyeBtn: Boolean(card?.querySelector(".pq-step-preview-btn")),
+      backdropZ,
+      menuZ,
+      census,
     };
   })()`);
   check("Modal Power Query workbench mounts Live Preview pane and Step Time Travel button",
     modalEnhancements?.value?.hasPreviewPane === true && modalEnhancements?.value?.hasStepEyeBtn === true,
+    JSON.stringify(modalEnhancements?.value));
+  check("Context menu layers above #pq-modal backdrop and modal model is excluded from modelCensus",
+    modalEnhancements?.value?.menuZ > modalEnhancements?.value?.backdropZ
+      && modalEnhancements?.value?.census?.models === modalEnhancements?.value?.census?.documents,
     JSON.stringify(modalEnhancements?.value));
 
   // Verify HTTP action=close&modal=1 closes the modal cleanly
@@ -400,6 +434,44 @@ try {
       && cellErrPrev.rows?.[0]?.[1]?.__xlide === "error"
       && cellErrPrev.rows?.[0]?.[1]?.reason === "Cell.Boom",
     JSON.stringify({ ok: cellErrPrev.ok, rows: cellErrPrev.rows }));
+
+  // Hardening refusals: malformed JSON body, out-of-bounds drillPath, and section doc
+  const badJsonPreview = await api.powerQuery({
+    action: "preview",
+    project,
+    name: queryB,
+    mode: "live",
+    body: '{"formula": 123',
+  });
+  check("Malformed JSON payload on preview refuses cleanly",
+    badJsonPreview.ok === false && /json|invalid|malformed/i.test(badJsonPreview.refusal ?? ""),
+    JSON.stringify(badJsonPreview));
+
+  const badDrillPrev = await api.powerQuery({
+    action: "preview",
+    project,
+    name: queryB,
+    mode: "live",
+    body: { drillPath: [{ kind: "cell", row: 200000, column: "Id" }] },
+  });
+  check("Out-of-bounds drillPath refuses cleanly",
+    badDrillPrev.ok === false && /requires row in|range|invalid|exceed/i.test(badDrillPrev.refusal ?? ""),
+    JSON.stringify(badDrillPrev));
+
+  const sectionPrev = await api.powerQuery({
+    action: "preview",
+    project,
+    mode: "live",
+    body: "section Section1;\r\nshared Q = 1;",
+  });
+  check("Section document live preview refuses cleanly",
+    sectionPrev.ok === false && /section/i.test(sectionPrev.refusal ?? ""),
+    JSON.stringify(sectionPrev));
+
+  const devPreviewAct = await api.act("powerQuery", { press: "preview", project, name: queryB, mode: "live", maxRows: 10 });
+  check("act('powerQuery', { press: 'preview' }) runs live preview through devsurface",
+    devPreviewAct.did === true && /previewed/i.test(devPreviewAct.detail ?? ""),
+    JSON.stringify(devPreviewAct));
 
   // Verify zero leftover __xlide_prev_* scratch queries or sheets after all live previews
   const afterPreviews = await api.powerQuery({ action: "list", project });

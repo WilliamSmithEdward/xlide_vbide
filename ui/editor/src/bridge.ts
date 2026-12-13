@@ -1,7 +1,8 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isImmediateModel } from "./immediateentry.js";
 import { DocumentStore, HISTORY_URI_SCHEME, docKeyOf, isPowerQueryFace, knownFace, type DocumentId } from "./documents.js";
-import { getModelMAnalysis } from "./powerquery/mLanguage.js";
+import { getModelMParse } from "./powerquery/mLanguage.js";
+import { PQ_MODAL_URI_SCHEME } from "./powerquery/pqmodal.js";
 import type { CodeTagItem } from "./codetags.js";
 import type { ExplorerProject } from "./explorer.js";
 import { setSystemColours, type SystemColour } from "./colourpicker.js";
@@ -1898,7 +1899,7 @@ export class EditorBridge {
   renameIsNextUndo(model: monaco.editor.ITextModel): boolean {
     const pending = this.renameUndoable;
     const id = this.documents.idOf(model);
-    if (!pending || !id || (pending.project ?? null) !== (id.project ?? null)) {
+    if (!pending || !id || id.face || (pending.project ?? null) !== (id.project ?? null)) {
       return false;
     }
 
@@ -2471,7 +2472,13 @@ export class EditorBridge {
         this.modulesRevision = typeof message.revision === "number" ? message.revision : null;
 
         this.workspace?.setOpen(open, message.dirty ?? [], this.hostActive);
-        this.shell?.setActiveModule(message.active, message.activeProject ?? null);
+        this.shell?.setWorkspaceEmpty(open.length === 0);
+        const resolvedActive = this.hostActive ?? this.workspace?.activeDocument() ?? null;
+        this.shell?.setActiveModule(
+          resolvedActive?.module ?? null,
+          resolvedActive?.project ?? null,
+          resolvedActive?.face ?? null,
+        );
 
         // A navigation whose module just became the shown one lands its caret now.
         this.applyPendingCaret();
@@ -3023,7 +3030,9 @@ export class EditorBridge {
     // Nor is the Immediate entry line's (#97): one model for the page's life, never a module.
     return {
       models: monaco.editor.getModels().filter((model) =>
-        model.uri.scheme !== HISTORY_URI_SCHEME && !isImmediateModel(model)).length,
+        model.uri.scheme !== HISTORY_URI_SCHEME
+        && model.uri.scheme !== PQ_MODAL_URI_SCHEME
+        && !isImmediateModel(model)).length,
       documents: this.documents.all().length,
     };
   }
@@ -3376,18 +3385,20 @@ export class EditorBridge {
       const model = editor?.getModel() ?? null;
       const position = editor?.getPosition() ?? null;
       if (!editor || !model || !position) {
-        this.shell?.setCaret(null, null, 1, null);
+        this.shell?.setPowerQueryCaret(null, null, 1, null);
         return;
       }
-      const { analysis } = getModelMAnalysis(model);
-      let activeStep: ProcedureRange | null = null;
+      const analysis = getModelMParse(model);
+      let activeStepName: string | null = null;
+      let activeStepLine = position.lineNumber;
       for (const item of analysis.outline) {
         if (position.lineNumber >= item.line && position.lineNumber <= item.endLine) {
-          activeStep = { name: item.name, kind: item.kind, header: item.line, start: item.line, end: item.endLine };
+          activeStepName = item.name;
+          activeStepLine = item.line;
           break;
         }
       }
-      this.shell?.setCaret(activeDoc.module, activeDoc.project, position.lineNumber, activeStep);
+      this.shell?.setPowerQueryCaret(activeDoc.project, activeDoc.module, activeStepLine, activeStepName, position.lineNumber);
       const selection = editor.getSelection() ?? monaco.Selection.fromPositions(position, position);
       let selectedChars = 0;
       let selectedLines = 0;
@@ -3624,6 +3635,12 @@ export class EditorBridge {
     const line = event.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN
       ? event.target.position?.lineNumber
       : undefined;
+
+    // Power Query tabs do not support VBA breakpoints; never paint breakpoint hover glyphs.
+    if (isPowerQueryFace(this.workspace?.activeDocument() ?? {})) {
+      clearHover();
+      return;
+    }
 
     // Nothing under the pointer, or a line that already has one: either way there is nothing
     // useful to preview.

@@ -14,7 +14,7 @@ import { orderMembers, type MemberSort } from "./memberorder.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
 
 export interface OutlinePaneHandlers {
-  navigate(module: string, line: number, project?: string): void;
+  navigate(module: string, line: number, project?: string, face?: string): void;
   focusEditor?(): void;
 }
 
@@ -55,7 +55,10 @@ function buildIndexedSymbols(symbols: readonly ExplorerProcedure[]): IndexedSymb
   });
 }
 
-function formatFullSignature(sym: ExplorerProcedure): string {
+function formatFullSignature(sym: ExplorerProcedure, face?: string | null): string {
+  if (face === "pq") {
+    return sym.detail ? `${sym.name} = ${sym.detail}` : sym.name;
+  }
   const vis = sym.visibility ? `${sym.visibility} ` : "";
   const isCallable = sym.kind === "Sub" || sym.kind === "Function" || sym.kind === "Event"
     || sym.kind === "Declare" || sym.kind.startsWith("Property ");
@@ -109,6 +112,7 @@ export class OutlinePane {
 
   private moduleName: string | null = null;
   private projectName: string | null = null;
+  private moduleFace: string | null = null;
   private symbols: ExplorerProcedure[] = [];
   private indexed: IndexedSymbol[] = [];
   private readonly symbolByKey = new Map<string, ExplorerProcedure>();
@@ -262,7 +266,7 @@ export class OutlinePane {
       }
       const line = Number(row.dataset.outlineLine);
       if (this.moduleName && Number.isFinite(line) && line > 0) {
-        this.handlers.navigate(this.moduleName, line, this.projectName ?? undefined);
+        this.handlers.navigate(this.moduleName, line, this.projectName ?? undefined, this.moduleFace ?? undefined);
       }
     });
 
@@ -289,13 +293,13 @@ export class OutlinePane {
         ]);
         return;
       }
-      const fullSig = formatFullSignature(sym);
+      const fullSig = formatFullSignature(sym, this.moduleFace);
       const items: ContextMenuItem[] = [
         {
           label: "Go To",
           run: () => {
             if (this.moduleName) {
-              this.handlers.navigate(this.moduleName, sym.line, this.projectName ?? undefined);
+              this.handlers.navigate(this.moduleName, sym.line, this.projectName ?? undefined, this.moduleFace ?? undefined);
             }
           },
         },
@@ -330,10 +334,13 @@ export class OutlinePane {
     projectName: string | null,
     symbols: ExplorerProcedure[],
     caretLine?: number,
+    face?: string | null,
   ): void {
-    const moduleChanged = moduleName !== this.moduleName || projectName !== this.projectName;
+    const nextFace = face ?? null;
+    const moduleChanged = moduleName !== this.moduleName || projectName !== this.projectName || nextFace !== this.moduleFace;
     this.moduleName = moduleName;
     this.projectName = projectName;
+    this.moduleFace = nextFace;
     this.symbols = symbols;
     this.indexed = buildIndexedSymbols(symbols);
 
@@ -379,8 +386,9 @@ export class OutlinePane {
   }
 
   /** Updates cursor-follow highlight, auto-expansion, and lookahead scroll for the given 1-based line. */
-  setCaretLine(moduleName: string | null, projectName: string | null, line: number): void {
+  setCaretLine(moduleName: string | null, projectName: string | null, line: number, face?: string | null): void {
     if (!moduleName || moduleName !== this.moduleName
+      || (face !== undefined && (face ?? null) !== this.moduleFace)
       || (projectName !== null && this.projectName !== null && projectName.toLowerCase() !== this.projectName.toLowerCase())) {
       return;
     }
@@ -527,7 +535,7 @@ export class OutlinePane {
     const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
       ? document.activeElement.closest<HTMLElement>(".outline-row")
       : null;
-    const focusedKey = active?.dataset.key ?? null;
+    const focusedKey = active?.dataset.outlineKey ?? null;
     this.list.textContent = "";
 
     if (!this.moduleName) {
@@ -586,7 +594,7 @@ export class OutlinePane {
     this.list.appendChild(frag);
     this.list.scrollTop = scrollTop;
     if (focusedKey !== null) {
-      this.list.querySelector<HTMLElement>(`.outline-row[data-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
+      this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
     }
   }
 
@@ -615,7 +623,7 @@ export class OutlinePane {
       row.setAttribute("aria-current", "location");
     }
     row.style.paddingLeft = `${6 + depth * 14}px`;
-    row.title = `${formatFullSignature(sym)} (Line ${sym.line})`;
+    row.title = `${formatFullSignature(sym, this.moduleFace)} (Line ${sym.line})`;
 
     const twisty = document.createElement("span");
     twisty.className = hasChildren

@@ -175,6 +175,7 @@ export class Blame {
         label: "Toggle Blame",
         contextMenuGroupId: "1_xlide",
         contextMenuOrder: 3,
+        precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
           if (target) {

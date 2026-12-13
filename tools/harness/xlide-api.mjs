@@ -561,11 +561,48 @@ function clientFor(entry) {
       };
     },
 
-    /** True when the native pane, the surface and the page all name the same module. */
+    /** True when the native pane, the surface and the page all name the same module (or active Power Query tab). */
     async inSync() {
       const [below, ui] = await Promise.all([this.native(), this.ui()]);
-      const page = ui.focus.model ? ui.focus.model.split("/").pop() : null;
       const same = (a, b) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+
+      // Power Query tabs are page-owned (there is no native VBE code pane for M formulas),
+      // so compare the surface's active PQ tab against the focused Monaco model.
+      if (ui.workspace?.active?.face === "pq") {
+        let pageQuery = null;
+        if (ui.focus.model) {
+          try {
+            const parsed = new URL(ui.focus.model);
+            pageQuery = parsed.searchParams.get("query") ?? decodeURIComponent(parsed.pathname.split("/").pop() ?? "");
+          } catch {
+            pageQuery = ui.focus.model.split("/").pop() ?? null;
+          }
+        }
+        const activeQuery = ui.workspace.active.module;
+        return {
+          agreed: same(activeQuery, pageQuery),
+          contentAgrees: true,
+          face: "pq",
+          nativeModule: below.activeModule,
+          surfaceModule: activeQuery,
+          pageModule: pageQuery,
+          nativeLines: below.nativeLines,
+          surfaceLines: below.surfaceLines,
+          nativeContent: null,
+          surfaceContent: null,
+          nativeCaret: `${below.caretLine}:${below.caretColumn}`,
+          pageCaret: `${ui.focus.line}:${ui.focus.column}`,
+        };
+      }
+
+      let page = null;
+      if (ui.focus.model) {
+        try {
+          page = decodeURIComponent(new URL(ui.focus.model).pathname.split("/").pop() ?? "");
+        } catch {
+          page = ui.focus.model.split("/").pop() ?? null;
+        }
+      }
 
       // THE CONTENT, not a proxy for it. A surface holding an empty document for a module the
       // host has 42 lines of agrees on every name and shows a blank editor, which is how this

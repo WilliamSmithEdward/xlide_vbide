@@ -571,6 +571,9 @@ function closeIfFocusLeft(button: HTMLButtonElement, next: EventTarget | null): 
 export function toolbarEntries(root: HTMLElement): { id: string; label: string; disabled: boolean; group?: string }[] {
   const entries: { id: string; label: string; disabled: boolean; group?: string }[] = [];
   for (const button of root.querySelectorAll<HTMLButtonElement>("button[data-command], button[data-group]")) {
+    if (button.hidden) {
+      continue;
+    }
     const group = groups.get(button);
     if (group) {
       for (const command of group.items) {
@@ -590,6 +593,9 @@ export function toolbarEntries(root: HTMLElement): { id: string; label: string; 
 export function pressGroupedCommand(root: HTMLElement, id: string): { did: boolean; detail: string } | null {
   const wanted = id.trim().toLowerCase();
   for (const button of root.querySelectorAll<HTMLButtonElement>("button[data-group]")) {
+    if (button.hidden) {
+      continue;
+    }
     const group = groups.get(button);
     if (!group?.items.some((command) => command.id.toLowerCase() === wanted)) {
       continue;
