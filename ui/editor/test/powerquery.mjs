@@ -729,6 +729,22 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   });
   const eagerDiags = eagerStore.allDiagnostics();
   assert.ok(eagerDiags.some((e) => e.queryName === 'StaticCatalog' && e.diagnostic.code === 'PQ401' && e.diagnostic.severity === 'info'));
+
+  // clearDraft re-diagnoses the saved host formula instead of wiping diagnostics; invalidatePreview evicts cached rows
+  eagerStore.setDraft('Demo.xlsm', 'StaticCatalog', 'let Source = 1 in Source');
+  eagerStore.setPreview('Demo.xlsm', 'StaticCatalog', null, 'let Source = 1 in Source', {
+    ok: true, source: 'live', kind: 'table', elapsedMs: 1, draft: true, truncated: false,
+    columns: [{ name: 'A', typeName: 'Int64.Type', kind: 'number', nullable: false }],
+    rows: [[1]],
+  });
+  assert.ok(eagerStore.getPreview('Demo.xlsm', 'StaticCatalog', null));
+  eagerStore.invalidatePreview('Demo.xlsm', 'StaticCatalog');
+  assert.equal(eagerStore.getPreview('Demo.xlsm', 'StaticCatalog', null), undefined);
+  eagerStore.clearDraft('Demo.xlsm', 'StaticCatalog');
+  assert.ok(
+    eagerStore.getDiagnostics('Demo.xlsm', 'StaticCatalog').some((d) => d.code === 'PQ401'),
+    'clearDraft must re-diagnose saved host formula',
+  );
 });
 
 console.log(`powerquery: ${passed}/${passed} passed`);

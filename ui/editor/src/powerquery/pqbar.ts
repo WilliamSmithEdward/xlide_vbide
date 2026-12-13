@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { DocumentId } from "../documents.js";
 import { isPowerQueryFace } from "../documents.js";
+import { pqQueryGlyphClass } from "../membericons.js";
 import { currentSettings } from "../settings.js";
 import { formatMDocument } from "./mFormat.js";
 import { getModelMParse } from "./mLanguage.js";
@@ -28,6 +29,7 @@ export interface PqCodeBarActions {
 export class PqCodeBar {
   readonly root: HTMLElement;
   readonly previewDrawer: HTMLElement;
+  private readonly iconEl: HTMLElement;
   private readonly titleEl: HTMLElement;
   private readonly stepSelect: HTMLSelectElement;
   private readonly loadBadge: HTMLButtonElement;
@@ -65,9 +67,9 @@ export class PqCodeBar {
     const left = document.createElement("div");
     left.className = "pq-codebar-left";
 
-    const icon = document.createElement("span");
-    icon.className = "codicon codicon-table pq-codebar-icon";
-    left.appendChild(icon);
+    this.iconEl = document.createElement("span");
+    this.iconEl.className = "codicon codicon-table member-tone-struct pq-codebar-icon";
+    left.appendChild(this.iconEl);
 
     this.titleEl = document.createElement("span");
     this.titleEl.className = "pq-codebar-title";
@@ -421,6 +423,8 @@ export class PqCodeBar {
     const id = this.activeId;
     if (!id) return;
     const found = this.store.findQuery(id.project, id.module);
+    const analysis = id.project ? this.store.getAnalysis(id.project, id.module) : null;
+    this.iconEl.className = `codicon ${pqQueryGlyphClass(found?.query.isParameterQuery === true, analysis?.queryKind ?? "table")} pq-codebar-icon`;
     const groupName = found?.query.groupId
       ? found.workbook.groups.find((g) => g.id === found.query.groupId)?.name
       : undefined;

@@ -77,6 +77,7 @@ import { installDevSurface, reportSemanticMisfits } from "./devsurface.js";
 import { tokensFitTheText } from "./semanticfit.js";
 import { openReferencesDialog } from "./referencesdialog.js";
 import { isQuickOpenOpen, openQuickOpenDialog } from "./quickopen.js";
+import { pqQueryGlyphClass } from "./membericons.js";
 import { openExtractDialog } from "./extractdialog.js";
 import { DocumentStore, POWER_QUERY_FACE, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDesignFace, isHistoryFace, isPowerQueryFace, namesTheSameProject, type DocumentId } from "./documents.js";
 import { openModal } from "./modal.js";
@@ -871,6 +872,7 @@ function boot(): void {
       group?: string;
       description?: string;
       loadTarget?: string;
+      iconClass?: string;
       isOpen?: boolean;
       isActive?: boolean;
       openRank?: number;
@@ -882,6 +884,7 @@ function boot(): void {
         group?: string;
         description?: string;
         loadTarget?: string;
+        iconClass?: string;
         isOpen?: boolean;
         isActive?: boolean;
         openRank?: number;
@@ -893,12 +896,14 @@ function boot(): void {
           const key = `${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`;
           const match = pqOpenRank.get(key);
           const group = q.groupId ? groupNameById.get(q.groupId) : undefined;
+          const analysis = pqStore.getAnalysis(wb.display, q.name);
           list.push({
             project: wb.display,
             name: q.name,
             ...(group ? { group } : {}),
             ...(q.description ? { description: q.description } : {}),
             loadTarget: loadTargetBadge(q.connection),
+            iconClass: pqQueryGlyphClass(q.isParameterQuery, analysis.queryKind),
             isOpen: match !== undefined,
             isActive: match?.active === true,
             openRank: match ? (match.active ? match.rank + 1000 : match.rank) : Number.MAX_SAFE_INTEGER,
@@ -1393,12 +1398,11 @@ function boot(): void {
     for (const wb of snap.workbooks) {
       for (const q of wb.queries) {
         existingKeys.add(`${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`);
-        if (pqStore.isDirty(wb.display, q.name)) continue;
         const m = documents.get(q.name, wb.display, POWER_QUERY_FACE);
-        if (m && m.getValue() !== q.formula) {
+        if (!m) continue;
+        const isDirty = pqStore.isDirty(wb.display, q.name);
+        if (!isDirty && m.getValue() !== q.formula) {
           applyTextMinimal(m, q.formula);
-          const diags = applyPowerQueryDiagnostics(m);
-          pqStore.setDiagnostics(wb.display, q.name, diags);
           if (
             activeDoc &&
             isPowerQueryFace(activeDoc) &&
@@ -1408,6 +1412,10 @@ function boot(): void {
             activePqUpdated = true;
           }
         }
+        // Re-apply Monaco markers on all open PQ tabs (O(1) cached when workbook context is unchanged,
+        // refreshes PQ202/PQ204 squiggles when a sibling query is created, renamed, or deleted).
+        const diags = applyPowerQueryDiagnostics(m);
+        pqStore.setDiagnostics(wb.display, q.name, diags);
       }
     }
 
@@ -1510,12 +1518,16 @@ function boot(): void {
 
   const pqRefreshQuery = async (project: string, queryName: string): Promise<PowerQueryMutationReply> => {
     const raw = await bridge.requestPowerQuery({ action: "refresh", project, name: queryName });
-    return applyMutationReply(raw);
+    const reply = applyMutationReply(raw);
+    if (reply.ok) pqStore.invalidatePreview(project, queryName);
+    return reply;
   };
 
   const pqRefreshAll = async (project: string): Promise<PowerQueryMutationReply> => {
     const raw = await bridge.requestPowerQuery({ action: "refreshAll", project });
-    return applyMutationReply(raw);
+    const reply = applyMutationReply(raw);
+    if (reply.ok) pqStore.invalidatePreview(project);
+    return reply;
   };
 
   const pqLoadQuery = async (
@@ -1527,7 +1539,9 @@ function boot(): void {
       { action: "load", project, name: queryName, target: payload.target },
       JSON.stringify({ name: queryName, ...payload }),
     );
-    return applyMutationReply(raw);
+    const reply = applyMutationReply(raw);
+    if (reply.ok) pqStore.invalidatePreview(project, queryName);
+    return reply;
   };
 
   const pqPreviewQuery = async (
@@ -1716,9 +1730,7 @@ function boot(): void {
         syncOpenCodeModel(canonProj, dep.name, dep.formula);
       }
     }
-    if (isRename && requestedName) {
-      syncOpenCodeModel(canonProj, requestedName, finalFormula);
-    }
+    syncOpenCodeModel(canonProj, isRename && requestedName ? requestedName : queryName, finalFormula);
     shell?.notify(reply.detail ?? `Applied '${requestedName || queryName}'.`);
     if (thenSaveWorkbook) {
       bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
@@ -1810,11 +1822,12 @@ function boot(): void {
       eventHandler: (id, object, event) => bridge.goToEventHandler(id.module, id.project ?? null, object, event),
     }),
     pqBar: (editor) => new PqCodeBar(editor, pqStore, {
-      applyQuery: (project, queryName) => { void applyPowerQueryTabDraft(project, queryName, false); },
+      applyQuery: (project, queryName) =>
+        applyPowerQueryTabDraft(project, queryName, false).then(() => undefined),
       discardQuery: (project, queryName) => discardPowerQueryDraft(project, queryName),
       refreshQuery: (project, queryName) => {
         shell?.notify(`Refreshing Power Query '${queryName}'...`);
-        void pqRefreshQuery(project, queryName).then((reply) => {
+        return pqRefreshQuery(project, queryName).then((reply) => {
           shell?.notify(reply.ok ? (reply.detail ?? `Refreshed '${queryName}'.`) : (reply.refusal ?? "Refresh failed."));
         });
       },
@@ -1838,7 +1851,7 @@ function boot(): void {
     },
     canReopenTab: (id) => {
       if (isPowerQueryFace(id)) {
-        return pqStore.findQuery(id.project, id.module) !== null;
+        return pqStore.findQuery(id.project, id.module) !== undefined;
       }
       const projects = shell?.currentProjects() ?? [];
       if (projects.length === 0) return true;
@@ -2727,19 +2740,34 @@ function boot(): void {
     void refreshPowerQueryList();
   };
 
-  bridge.powerQueryApplySaveRequested = (queryName, project) => {
+  bridge.powerQueryApplySaveRequested = (_queryName, _project) => {
     if (pqModal.isOpen()) {
       void pqModal.applyCurrent();
       return;
     }
-    const targetProject = project ?? workspace.activeDocument()?.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "";
-    if (!targetProject || !queryName) return;
-    if (!pqStore.isDirty(targetProject, queryName)) {
+    const dirtyDrafts = pqStore.listDirtyDrafts();
+    if (dirtyDrafts.length === 0) {
       bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
       return;
     }
-    void applyPowerQueryTabDraft(targetProject, queryName, true);
+    void (async () => {
+      for (const item of dirtyDrafts) {
+        const ok = await applyPowerQueryTabDraft(item.project, item.queryName, false);
+        if (!ok) return;
+      }
+      bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
+    })();
   };
+
+  // Pick up external Power Query edits (e.g. from Excel's native Power Query Editor) when VBE regains focus.
+  let lastPqFocusRefresh = 0;
+  window.addEventListener("focus", () => {
+    if (!pqStore.isSupported() || pqModal.isOpen()) return;
+    const now = Date.now();
+    if (now - lastPqFocusRefresh < 2500) return;
+    lastPqFocusRefresh = now;
+    void refreshPowerQueryList();
+  });
 
   bridge.onPowerQueryTextChanged = (queryName, project, model) => {
     if (suppressPqCodeEcho) return;

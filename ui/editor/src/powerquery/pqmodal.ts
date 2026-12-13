@@ -1,5 +1,5 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import { memberGlyphElement } from "../membericons.js";
+import { memberGlyphElement, pqQueryGlyphClass } from "../membericons.js";
 import { openModal, type OpenModal } from "../modal.js";
 import { currentSettings, editorFontPixels, onSettingsApplied } from "../settings.js";
 import { effectiveTheme } from "../theme.js";
@@ -657,8 +657,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "pq-lineage-link";
+        const targetItem = wb.queries.find((item) => item.name.toLowerCase() === targetName.toLowerCase());
+        const targetAnalysis = host.store.getAnalysis(wb.display, targetItem?.name ?? targetName);
         const ic = document.createElement("span");
-        ic.className = "codicon codicon-table";
+        ic.className = `codicon ${pqQueryGlyphClass(targetItem?.isParameterQuery === true, targetAnalysis.queryKind)}`;
         const tx = document.createElement("span");
         tx.className = "pq-lineage-link-text";
         tx.textContent = targetName;
@@ -849,14 +851,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       btn.style.paddingLeft = `${10 + depth * 14}px`;
 
       const icon = document.createElement("span");
-      const kindIcon =
-        q.isParameterQuery || analysis.queryKind === "parameter"
-          ? "codicon-symbol-parameter member-tone-param"
-          : analysis.queryKind === "function"
-            ? "codicon-symbol-method member-tone-method"
-            : analysis.queryKind === "value"
-              ? "codicon-symbol-constant member-tone-constant"
-              : "codicon-table member-tone-struct";
+      const kindIcon = pqQueryGlyphClass(q.isParameterQuery, analysis.queryKind);
       icon.className = `codicon ${kindIcon} pq-tree-icon`;
 
       const label = document.createElement("span");
@@ -2054,14 +2049,17 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     editor.onDidChangeModelContent(() => {
       if (suppressEditorSync || !model || !selectedProject || !selectedQuery) return;
+      const proj = selectedProject;
+      const qName = selectedQuery;
       const value = model.getValue();
-      const dirty = host.store.setDraft(selectedProject, selectedQuery, value, descInput?.value, nameInput?.value.trim());
-      host.syncOpenCodeModel(selectedProject, selectedQuery, value);
-      host.setCodeTabDirty?.(selectedProject, selectedQuery, dirty);
+      const dirty = host.store.setDraft(proj, qName, value, descInput?.value, nameInput?.value.trim());
+      host.setCodeTabDirty?.(proj, qName, dirty);
       syncActionDisabled();
       previewPane?.refreshStaleIndicator();
       if (editTimer !== undefined) clearTimeout(editTimer);
       editTimer = setTimeout(() => {
+        if (!modal || !model || selectedProject !== proj || selectedQuery !== qName) return;
+        host.syncOpenCodeModel(proj, qName, model.getValue());
         renderDiagnosticsBar();
         renderInspector();
       }, 150);

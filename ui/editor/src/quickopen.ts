@@ -12,6 +12,7 @@ export interface QuickOpenPowerQueryEntry {
   group?: string;
   description?: string;
   loadTarget?: string;
+  iconClass?: string;
   isOpen?: boolean;
   isActive?: boolean;
   openRank?: number;
@@ -32,6 +33,7 @@ interface QuickOpenEntry {
   name: string;
   kind: number;
   isPowerQuery?: boolean;
+  iconClass?: string;
   sheetName?: string;
   folder?: string;
   loadTarget?: string;
@@ -115,6 +117,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       name: pq.name,
       kind: -1,
       isPowerQuery: true,
+      ...(pq.iconClass ? { iconClass: pq.iconClass } : {}),
       ...(group ? { folder: group } : {}),
       ...(loadTarget ? { loadTarget } : {}),
       openRank: pq.openRank ?? Number.MAX_SAFE_INTEGER,
@@ -246,7 +249,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       row.setAttribute("aria-selected", String(idx === 0));
 
       const icon = document.createElement("span");
-      icon.className = `quickopen-icon codicon codicon-${entry.isPowerQuery ? "database" : iconForKind(entry.kind)}`;
+      icon.className = entry.isPowerQuery
+        ? `quickopen-icon codicon ${entry.iconClass ?? "codicon-table member-tone-struct"}`
+        : `quickopen-icon codicon codicon-${iconForKind(entry.kind)}`;
       icon.setAttribute("aria-hidden", "true");
 
       const name = document.createElement("span");
