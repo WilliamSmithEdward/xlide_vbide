@@ -87,6 +87,7 @@ import type { MOutlineItem } from "./powerquery/mParser.js";
 import { unquoteMIdentifier } from "./powerquery/mCatalog.js";
 import { PqCodeBar } from "./powerquery/pqbar.js";
 import { createPowerQueryModal } from "./powerquery/pqmodal.js";
+import { pqAnalyze, pqCatalog, pqFormat, pqLineage, pqOutline, pqReferences, pqRewriteReferences } from "./powerquery/pqApi.js";
 import { PowerQueryStore, type PowerQueryListReply, type PowerQueryMutationReply } from "./powerquery/pqStore.js";
 import { DesignerView } from "./designerview.js";
 import { SearchWidget } from "./searchwidget.js";
@@ -1350,6 +1351,25 @@ function boot(): void {
     openInCodeTab: openPowerQueryCodeTab,
     syncOpenCodeModel,
   });
+
+  // Shared Power Query M intelligence surface for the xlide-api powerquery route
+  // (one brain between the Monaco editor, modal workbench, and external API callers).
+  (globalThis as Record<string, unknown>).xlidePowerQuery = {
+    analyze: pqAnalyze,
+    outline: pqOutline,
+    lineage: pqLineage,
+    references: pqReferences,
+    rewriteReferences: pqRewriteReferences,
+    format: pqFormat,
+    catalog: pqCatalog,
+    openModal: (project?: string, queryName?: string) => pqModal.open({ project, queryName }),
+    closeModal: () => {
+      const wasOpen = pqModal.isOpen();
+      pqModal.close();
+      return wasOpen;
+    },
+    modalState: () => pqModal.state(),
+  };
 
   setPowerQueryLanguageCallbacks({
     resolveContext: (model) => {
@@ -3574,6 +3594,42 @@ function boot(): void {
     bookmarks,
     bookmarksPane,
     tagsPane,
+    powerQuery: {
+      state: () => {
+        const snap = pqStore.getSnapshot();
+        const modalState = pqModal.state();
+        const activeDoc = workspace.activeDocument();
+        const activeTab = activeDoc && isPowerQueryFace(activeDoc)
+          ? {
+            project: activeDoc.project ?? null,
+            queryName: activeDoc.module,
+            dirty: activeDoc.project ? pqStore.isDirty(activeDoc.project, activeDoc.module) : false,
+          }
+          : null;
+        return {
+          supported: pqStore.isSupported(),
+          stamp: snap.stamp,
+          modalOpen: modalState.open,
+          modalProject: modalState.project,
+          modalQuery: modalState.queryName,
+          activeTab,
+          workbooks: snap.workbooks.map((wb) => ({
+            display: wb.display,
+            queryCount: wb.queries.length,
+            dirtyCount: wb.queries.filter((q) => pqStore.isDirty(wb.display, q.name)).length,
+          })),
+        };
+      },
+      openModal: (project, queryName) => pqModal.open({ project, queryName }),
+      closeModal: () => {
+        if (!pqModal.isOpen()) return false;
+        pqModal.close();
+        return true;
+      },
+      openCode: (project, queryName, line) => openPowerQueryCodeTab(project, queryName, line),
+      applyTab: (project, queryName) => applyPowerQueryTabDraft(project, queryName, false),
+      refreshList: refreshPowerQueryList,
+    },
     blame,
     lenses,
     vim: vimMode,

@@ -9884,7 +9884,7 @@ body.objbrowser-page #objbrowser-card {
   height: 22px;
   padding: 0 6px;
   font-size: 11px;
-  color: inherit;
+  color: var(--vscode-dropdown-foreground, #cccccc);
   background: var(--vscode-dropdown-background, #3c3c3c);
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 3px;
@@ -10007,7 +10007,7 @@ body.objbrowser-page #objbrowser-card {
   height: 26px;
   padding: 0 8px;
   font-size: 12px;
-  color: inherit;
+  color: var(--vscode-dropdown-foreground, #cccccc);
   background: var(--vscode-dropdown-background, #3c3c3c);
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 3px;
@@ -10062,8 +10062,8 @@ body.objbrowser-page #objbrowser-card {
   padding: 0 6px;
   border-radius: 999px;
   font-size: 11px;
-  background: var(--vscode-badge-background, #4d4d4d);
-  color: var(--vscode-badge-foreground, #ffffff);
+  background: var(--vscode-button-secondaryBackground, #3a3d41);
+  color: var(--vscode-button-secondaryForeground, #cccccc);
 }
 
 .pq-icon-btn {

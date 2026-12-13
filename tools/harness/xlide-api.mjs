@@ -1556,14 +1556,18 @@ function clientFor(entry) {
      * Bare or action="list" reads all open Excel workbooks; create/update/delete/refresh/open/close
      * use POST (passing optional JSON body for create/update/delete).
      */
-    powerQuery: ({ action = "list", project, name, deleteConnection, body, timeoutMs = 30000 } = {}) => {
-      const isPost = action !== "list";
-      const serialized = body === undefined
-        ? ""
-        : typeof body === "string"
-          ? body
-          : JSON.stringify(body);
-      return call(`powerquery${query({ action, project, name, deleteConnection })}`, {
+    /**
+     * Excel Power Query API: list, get, create, update (with rename & rewriteReferences),
+     * delete, open (code tab or modal=1), close, load (worksheet/model/connectionOnly),
+     * refresh, refreshAll, analyze, outline, lineage, references, format, and catalog.
+     * `body` may be a raw M formula string or a JSON object.
+     */
+    powerQuery: (opts = {}) => {
+      const { action = "list", body, timeoutMs = 30000, ...params } = opts;
+      const readOnly = action === "list" || action === "get" || action === "catalog" || action === "lineage" || action === "references";
+      const isPost = !readOnly || body !== undefined;
+      const serialized = body === undefined ? "" : (typeof body === "string" ? body : JSON.stringify(body));
+      return call(`powerquery${query({ action, ...params })}`, {
         method: isPost ? "POST" : "GET",
         ...(isPost ? { body: serialized } : {}),
         timeout: timeoutMs,
@@ -1773,6 +1777,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           action: rest[0],
           ...pairs,
           modules: pairs.modules === undefined ? undefined : String(pairs.modules).split(","),
+        });
+      }
+      // powerquery                                       list all workbooks' queries
+      // powerquery get name Sales                        read one query + outline/diagnostics/lineage
+      // powerquery catalog name Table.Join               inspect M stdlib signature & enum values
+      // powerquery lineage / powerquery references name Base
+      // powerquery create name Foo body "let x = 1 in x"
+      // powerquery update name Foo newName Bar rewriteReferences 1
+      // powerquery load name Foo target worksheet sheet Out cell A1
+      case "powerquery": {
+        const pairs = Object.fromEntries(
+          rest.slice(1).reduce((all, value, at, list) =>
+            at % 2 === 0 ? [...all, [value, list[at + 1]]] : all, []));
+        return api.powerQuery({
+          action: rest[0] ?? "list",
+          project,
+          ...pairs,
         });
       }
       case "instances": return (await discover()).map((e) => ({ pid: e.pid, port: e.port, host: e.host, shown: e.state.shownProject, agent: e.agent }));

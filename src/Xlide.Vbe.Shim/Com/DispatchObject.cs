@@ -541,6 +541,67 @@ internal sealed unsafe class DispatchObject : IDisposable
     }
 
     /// <summary>
+    /// Calls <c>Worksheet.ListObjects.Add(SourceType, Source, Missing, XlListObjectHasHeaders, Destination)</c>
+    /// to bind a Power Query Mashup OLEDB source directly to an Excel Table.
+    /// </summary>
+    public DispatchObject? CallAddExternalListObject(int sourceType, string source, int hasHeaders, DispatchObject destination)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(destination);
+
+        var dispId = GetDispId("Add");
+        if (dispId == DispId.Unknown)
+        {
+            throw new InvalidOperationException("The object has no member named 'Add'.");
+        }
+
+        var vSourceType = ComVariant.Create(sourceType);
+        using var vSource = ComVariant.Create(source);
+        var vMissing = ComVariant.CreateRaw(VarEnum.VT_ERROR, unchecked((int)0x80020004));
+        var vHeaders = ComVariant.Create(hasHeaders);
+        var vDest = ComVariant.CreateRaw(VarEnum.VT_DISPATCH, destination.Pointer);
+        using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [vSourceType, vSource, vMissing, vHeaders, vDest]);
+        return FromVariant(result);
+    }
+
+    /// <summary>
+    /// Calls <c>Workbook.Connections.Add2(Name, Description, ConnectionString, CommandText, lCmdtype, CreateModelConnection, ImportRelationships)</c>.
+    /// </summary>
+    public DispatchObject? CallAddModelConnection(
+        string name,
+        string description,
+        string connectionString,
+        string commandText,
+        int cmdType,
+        bool createModelConnection,
+        bool importRelationships)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(description);
+        ArgumentNullException.ThrowIfNull(connectionString);
+        ArgumentNullException.ThrowIfNull(commandText);
+
+        var dispId = GetDispId("Add2");
+        if (dispId == DispId.Unknown)
+        {
+            throw new InvalidOperationException("The object has no member named 'Add2'.");
+        }
+
+        using var vName = ComVariant.Create(name);
+        using var vDesc = ComVariant.Create(description);
+        using var vConn = ComVariant.Create(connectionString);
+        using var vCmd = ComVariant.Create(commandText);
+        var vCmdType = ComVariant.Create(cmdType);
+        var vModel = ComVariant.Create(createModelConnection);
+        var vRel = ComVariant.Create(importRelationships);
+        using var result = InvokeCore(
+            dispId,
+            InvokeKind.Method | InvokeKind.PropertyGet,
+            [vName, vDesc, vConn, vCmd, vCmdType, vModel, vRel]);
+        return FromVariant(result);
+    }
+
+    /// <summary>
     /// Calls a method with two integer arguments and renders whatever it returns as text - the
     /// shape of `CodeModule.Lines(1, CountOfLines)`, a module's whole text in one read.
     /// </summary>

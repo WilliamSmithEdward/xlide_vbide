@@ -1,8 +1,8 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { memberGlyphElement } from "../membericons.js";
 import { openModal, type OpenModal } from "../modal.js";
-import { currentSettings, editorFontPixels } from "../settings.js";
-import { effectiveTheme, themeName } from "../theme.js";
+import { currentSettings, editorFontPixels, onSettingsApplied } from "../settings.js";
+import { effectiveTheme } from "../theme.js";
 import { formatMDocument } from "./mFormat.js";
 import {
   POWER_QUERY_LANGUAGE_ID,
@@ -50,8 +50,10 @@ export interface PowerQueryModalOpenOptions {
 
 export interface PowerQueryModalController {
   readonly open: (opts?: PowerQueryModalOpenOptions) => void;
+  readonly close: () => void;
   readonly selectQuery: (project: string, queryName: string) => void;
   readonly isOpen: () => boolean;
+  readonly state: () => { open: boolean; project: string | null; queryName: string | null };
   readonly resolveModalContext: (model: monaco.editor.ITextModel) => { project: string; queryName: string } | null;
 }
 
@@ -91,6 +93,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let editor: monaco.editor.IStandaloneCodeEditor | null = null;
   let model: monaco.editor.ITextModel | null = null;
   let unsubStore: (() => void) | null = null;
+  let unsubSettings: (() => void) | null = null;
 
   let selectedProject = "";
   let selectedQuery = "";
@@ -691,6 +694,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       closed: () => {
         unsubStore?.();
         unsubStore = null;
+        unsubSettings?.();
+        unsubSettings = null;
         editor?.dispose();
         editor = null;
         model?.dispose();
@@ -1092,7 +1097,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     editor = monaco.editor.create(editorHost, {
       model: null,
       language: POWER_QUERY_LANGUAGE_ID,
-      theme: themeName(effectiveTheme(settings.theme)),
+      theme: effectiveTheme(settings.theme),
       automaticLayout: true,
       fontSize: editorFontPixels(settings),
       tabSize: settings.formatIndentSize,
@@ -1106,6 +1111,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       parameterHints: { enabled: true },
       hover: { enabled: "on", delay: 180 },
       fixedOverflowWidgets: true,
+    });
+
+    unsubSettings = onSettingsApplied((next) => {
+      editor?.updateOptions({
+        fontSize: editorFontPixels(next),
+        tabSize: next.formatIndentSize,
+      });
     });
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
@@ -1158,6 +1170,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
   return {
     open,
+    close: () => modal?.dismiss(),
     selectQuery: (project, queryName) => {
       if (modal) {
         selectQueryInternal(project, queryName);
@@ -1166,6 +1179,11 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }
     },
     isOpen: () => modal !== null,
+    state: () => ({
+      open: modal !== null,
+      project: modal && selectedProject ? selectedProject : null,
+      queryName: modal && selectedQuery ? selectedQuery : null,
+    }),
     resolveModalContext: (targetModel) => {
       if (model && targetModel === model && selectedProject && selectedQuery) {
         return { project: selectedProject, queryName: selectedQuery };

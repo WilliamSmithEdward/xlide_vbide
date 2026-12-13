@@ -229,6 +229,16 @@ export interface UiSnapshot {
   bookmarksPane: BookmarksPaneState;
   /** The Tags pane: grouping, filters, and drawn rows across open projects (#352). */
   tagsPane: TagsPaneState;
+  /** Excel Power Query surface state: support flag, modal workbench state, active PQ tab, and workbook counts. */
+  powerQuery: {
+    supported: boolean;
+    stamp: number;
+    modalOpen: boolean;
+    modalProject: string | null;
+    modalQuery: string | null;
+    activeTab: { project: string | null; queryName: string; dirty: boolean } | null;
+    workbooks: { display: string; queryCount: number; dirtyCount: number }[];
+  };
   /**
    * What is at a position, when `ui` was asked with `line`/`column` or `word`.
    *
@@ -363,6 +373,14 @@ export interface DevSurfaceParts {
     goTo(i: number): boolean;
     refresh(): void;
     resetFilters(): void;
+  };
+  powerQuery: {
+    state(): UiSnapshot["powerQuery"];
+    openModal(project?: string, queryName?: string): void;
+    closeModal(): boolean;
+    openCode(project: string, queryName: string, line?: number): void;
+    applyTab(project: string, queryName: string): Promise<boolean>;
+    refreshList(): Promise<void>;
   };
   blame: {
     blameOn(model: monaco.editor.ITextModel): {
@@ -877,6 +895,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     })(),
     bookmarksPane: parts.bookmarksPane.state(),
     tagsPane: parts.tagsPane.state(),
+    powerQuery: parts.powerQuery.state(),
     at: at ? describeAt(at) : null,
   });
 
@@ -3888,6 +3907,57 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: true, detail: `went to ${target.module} line ${target.line} col ${target.column}` };
       }
       return { did: false, detail: `press must be goto, refresh or reset; got ${press}` };
+    },
+
+    /**
+     * Drives the Excel Power Query workbench and code tabs through the UI controls:
+     * `{press: "openModal" | "closeModal" | "openCode" | "apply" | "refreshList"}`,
+     * with optional `{project, name, line}`.
+     */
+    powerQuery: (args) => {
+      const press = String(args.press ?? "openModal").toLowerCase();
+      const project = typeof args.project === "string" && args.project.trim() ? args.project.trim() : undefined;
+      const name = typeof args.name === "string" && args.name.trim() ? args.name.trim() : undefined;
+      const line = args.line !== undefined ? Number(args.line) : undefined;
+
+      if (press === "openmodal") {
+        parts.powerQuery.openModal(project, name);
+        return { did: true, detail: name ? `opened Power Query modal on ${name}` : "opened Power Query modal" };
+      }
+      if (press === "closemodal") {
+        const closed = parts.powerQuery.closeModal();
+        return closed
+          ? { did: true, detail: "closed Power Query modal" }
+          : { did: false, detail: "Power Query modal is not open" };
+      }
+      if (press === "opencode") {
+        const snap = parts.powerQuery.state();
+        const targetProject = project ?? snap.workbooks[0]?.display;
+        if (!targetProject || !name) {
+          return { did: false, detail: "openCode requires name (and an open Excel workbook)" };
+        }
+        parts.powerQuery.openCode(targetProject, name, Number.isFinite(line) ? line : undefined);
+        return { did: true, detail: `opened Power Query code tab ${name} in ${targetProject}` };
+      }
+      if (press === "apply") {
+        const snap = parts.powerQuery.state();
+        const targetProject = project ?? snap.activeTab?.project ?? snap.workbooks[0]?.display;
+        const targetName = name ?? snap.activeTab?.queryName;
+        if (!targetProject || !targetName) {
+          return { did: false, detail: "apply requires an active Power Query tab or name" };
+        }
+        return parts.powerQuery.applyTab(targetProject, targetName).then((ok) => ({
+          did: ok,
+          detail: ok ? `applied Power Query ${targetName}` : `could not apply Power Query ${targetName}`,
+        }));
+      }
+      if (press === "refreshlist") {
+        return parts.powerQuery.refreshList().then(() => ({
+          did: true,
+          detail: "reloaded Power Query list from Excel",
+        }));
+      }
+      return { did: false, detail: `press must be openModal, closeModal, openCode, apply or refreshList; got ${press}` };
     },
 
     /**

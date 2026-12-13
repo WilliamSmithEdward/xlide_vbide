@@ -24,6 +24,8 @@ const parserMod = await loadModule('src/powerquery/mParser.ts');
 const diagMod = await loadModule('src/powerquery/mDiagnostics.ts');
 const formatMod = await loadModule('src/powerquery/mFormat.ts');
 const lineageMod = await loadModule('src/powerquery/mLineage.ts');
+const pqApiMod = await loadModule('src/powerquery/pqApi.ts');
+const agentDialogMod = await loadModule('src/agentdialog.ts');
 
 let passed = 0;
 function test(name, fn) {
@@ -176,6 +178,85 @@ test('computeWorkbookLineage, findQueryReferences, and rewriteQueryReferences ha
   // Shadowed local step must NOT be rewritten
   const untouched = lineageMod.rewriteQueryReferences(queries[2].formula, 'Raw Sales', 'Other');
   assert.equal(untouched.count, 0);
+});
+
+test('pqApi analyze, outline, lineage, references, rewriteReferences, format, and catalog work cleanly', () => {
+  const queries = [
+    { name: 'BaseData', formula: 'let Source = Excel.CurrentWorkbook() in Source' },
+    { name: 'Summary', formula: 'let Source = BaseData, Filtered = Table.SelectRow(Source, each true) in Filtered' },
+  ];
+
+  const analyzed = pqApiMod.pqAnalyze(queries[1].formula, ['BaseData', 'Summary'], 'Summary');
+  assert.equal(analyzed.ok, true);
+  assert.equal(analyzed.queryKind, 'query');
+  assert.equal(analyzed.errorCount, 1);
+  assert.ok(Array.isArray(analyzed.externalRefs) && analyzed.externalRefs.includes('BaseData'));
+  assert.equal(analyzed.diagnostics[0].code, 'PQ204');
+
+  const outlined = pqApiMod.pqOutline(queries[1].formula);
+  assert.equal(outlined.outline.length, 2);
+
+  const lin = pqApiMod.pqLineage(queries, 'Summary');
+  assert.equal(lin.focus, 'Summary');
+  assert.equal(lin.edges.length, 1);
+  assert.deepEqual(lin.edges[0], { from: 'BaseData', to: 'Summary' });
+
+  const refs = pqApiMod.pqReferences(queries, 'basedata');
+  assert.equal(refs.name, 'BaseData');
+  assert.equal(refs.count, 1);
+
+  const rewrites = pqApiMod.pqRewriteReferences(queries, 'BaseData', 'Base Data 2026');
+  assert.equal(rewrites.totalReplacements, 1);
+  assert.equal(rewrites.relatedUpdates.length, 1);
+  assert.ok(rewrites.relatedUpdates[0].formula.includes('#"Base Data 2026"'));
+
+  const fmt = pqApiMod.pqFormat('let A=1 in A');
+  assert.equal(fmt.changed, true);
+  assert.equal(fmt.formatted, 'let\r\n    A = 1\r\nin\r\n    A');
+
+  const catSummary = pqApiMod.pqCatalog();
+  assert.ok(catSummary.total >= 850);
+  assert.ok(catSummary.namespaces.some((n) => n.name === 'Excel'));
+
+  const joinInfo = pqApiMod.pqCatalog({ name: 'Table.Join' });
+  assert.equal(joinInfo.found, true);
+  assert.equal(joinInfo.symbol.name, 'Table.Join');
+  assert.ok(joinInfo.symbol.parameters[4].enumValues.includes('JoinKind.LeftOuter'));
+
+  const joinKindNs = pqApiMod.pqCatalog({ name: 'JoinKind' });
+  assert.equal(joinKindNs.found, true);
+  assert.equal(joinKindNs.isNamespace, true);
+  assert.ok(joinKindNs.members.some((m) => m.name === 'JoinKind.Inner'));
+
+  const searchRes = pqApiMod.pqCatalog({ namespace: 'Excel', search: 'workbook' });
+  assert.ok(searchRes.items.some((i) => i.name === 'Excel.CurrentWorkbook'));
+});
+
+test('agentdialog instructionsFor includes Power Query API guidance for Excel and scopes it off non-Excel hosts', () => {
+  const baseState = {
+    on: true,
+    leansOpen: false,
+    remembered: true,
+    host: 'excel',
+    pid: 1234,
+    port: 55555,
+    token: 'abcdef0123456789',
+    baseUrl: 'http://127.0.0.1:55555/abcdef0123456789',
+    agentUrl: 'http://127.0.0.1:55555/abcdef0123456789/agent',
+    progId: 'Xlide.Api',
+    discovery: 'xlide-api-1234.json',
+    project: 'Budget.xlsm',
+  };
+
+  const excelText = agentDialogMod.instructionsFor(baseState);
+  assert.ok(excelText.includes('Power Query'));
+  assert.ok(excelText.includes('powerquery?action=catalog'));
+  assert.ok(excelText.includes('powerquery?action=analyze'));
+  assert.ok(excelText.includes('rewriteReferences=1'));
+  assert.ok(excelText.includes('action=load'));
+
+  const wordText = agentDialogMod.instructionsFor({ ...baseState, host: 'word' });
+  assert.ok(!wordText.includes('powerquery?action=catalog'));
 });
 
 console.log(`powerquery: ${passed}/${passed} passed`);
