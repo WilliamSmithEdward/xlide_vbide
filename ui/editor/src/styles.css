@@ -10026,25 +10026,25 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-code-preview-drawer {
+  grid-row: 4;
   display: flex;
   flex-direction: column;
-  flex: 0 0 240px;
+  height: 240px;
   min-height: 120px;
-  max-height: 46%;
+  max-height: 75%;
   border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-editor-background, #1e1e1e);
   overflow: hidden;
 }
 
 .pq-code-preview-drawer:has(> .pq-preview-pane.collapsed) {
-  flex: 0 0 auto !important;
+  height: auto !important;
   min-height: 0;
   max-height: none !important;
 }
 
 .pq-code-preview-drawer.maximized {
-  flex: 1 0 70% !important;
-  max-height: 82% !important;
+  max-height: none !important;
 }
 
 /* Delete & unsaved confirmation alertdialogs */
@@ -10616,9 +10616,9 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-preview-splitter {
   position: relative;
-  flex: 0 0 6px;
-  height: 6px;
-  cursor: ns-resize;
+  flex: 0 0 8px;
+  height: 8px;
+  cursor: row-resize;
   background: var(--vscode-editorWidget-background, #252526);
   border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
   user-select: none;

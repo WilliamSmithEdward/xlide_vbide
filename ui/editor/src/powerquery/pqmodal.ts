@@ -1884,7 +1884,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     previewSplitter.addEventListener("dblclick", () => {
       if (!previewPane) return;
-      previewPane.root.style.flexBasis = "";
+      previewPane.root.style.flex = "";
       previewPane.root.style.maxHeight = "";
       editor?.layout();
     });
@@ -1894,14 +1894,14 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         ev.preventDefault();
         const step = ev.shiftKey ? 48 : 16;
         const curH = previewPane.root.getBoundingClientRect().height;
-        const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.72));
+        const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
         const nextH = Math.max(110, Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))));
-        previewPane.root.style.flexBasis = `${nextH}px`;
+        previewPane.root.style.flex = `0 0 ${nextH}px`;
         previewPane.root.style.maxHeight = "none";
         editor?.layout();
       } else if (ev.key === "Home") {
         ev.preventDefault();
-        previewPane.root.style.flexBasis = "";
+        previewPane.root.style.flex = "";
         previewPane.root.style.maxHeight = "";
         editor?.layout();
       }
@@ -1909,24 +1909,35 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     previewSplitter.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0 || !previewPane || previewPane.isCollapsed()) return;
       ev.preventDefault();
-      previewSplitter.setPointerCapture(ev.pointerId);
+      try {
+        previewSplitter.setPointerCapture(ev.pointerId);
+      } catch {
+        /* still tracked on window */
+      }
       const startY = ev.clientY;
       const startHeight = previewPane.root.getBoundingClientRect().height;
-      const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.72));
+      const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
       const onMove = (moveEv: PointerEvent): void => {
         const nextH = Math.max(110, Math.min(maxH, Math.round(startHeight - (moveEv.clientY - startY))));
-        previewPane!.root.style.flexBasis = `${nextH}px`;
+        previewPane!.root.style.flex = `0 0 ${nextH}px`;
         previewPane!.root.style.maxHeight = "none";
         editor?.layout();
       };
       const onUp = (): void => {
-        previewSplitter.removeEventListener("pointermove", onMove);
-        previewSplitter.removeEventListener("pointerup", onUp);
-        previewSplitter.removeEventListener("pointercancel", onUp);
+        try {
+          previewSplitter.releasePointerCapture(ev.pointerId);
+        } catch {
+          /* already released */
+        }
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        previewSplitter.removeEventListener("lostpointercapture", onUp);
       };
-      previewSplitter.addEventListener("pointermove", onMove);
-      previewSplitter.addEventListener("pointerup", onUp);
-      previewSplitter.addEventListener("pointercancel", onUp);
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+      previewSplitter.addEventListener("lostpointercapture", onUp);
     });
 
     main.append(metaGrid, editorBar, editorStage, diagFooter, previewSplitter, previewPane.root);
