@@ -1451,6 +1451,7 @@ function boot(): void {
       pqStore.setSnapshot(reply);
       syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply);
+      pushPowerQueryFindingsToShell();
     }
   };
 
@@ -1460,6 +1461,7 @@ function boot(): void {
       pqStore.setSnapshot(reply.state);
       syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply.state);
+      pushPowerQueryFindingsToShell();
     }
     return reply ?? { ok: false, action: "unknown", refusal: "Unexpected Power Query response." };
   };

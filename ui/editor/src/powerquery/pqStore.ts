@@ -360,6 +360,23 @@ export class PowerQueryStore {
       }
     }
 
+    // Eagerly diagnose any query whose diagnostics are missing or invalidated so Explorer badges
+    // and the Problems pane show findings across the whole workbook before a query tab is opened.
+    for (const wb of next.workbooks) {
+      const workbookQueries = wb.queries.map((q) => q.name);
+      for (const q of wb.queries) {
+        const key = pqItemKey(wb.display, q.name);
+        if (this.diagnosticsByKey.has(key)) continue;
+        const effectiveFormula = this.drafts.get(key)?.formula ?? q.formula;
+        const analysis = this.getAnalysis(wb.display, q.name, effectiveFormula);
+        const { diagnostics } = runPqDiagnostics(analysis, {
+          workbookQueries,
+          currentQueryName: q.name,
+        });
+        this.diagnosticsByKey.set(key, diagnostics);
+      }
+    }
+
     this.emit("snapshot");
   }
 

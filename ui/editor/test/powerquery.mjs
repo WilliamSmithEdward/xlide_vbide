@@ -145,7 +145,7 @@ test('diagnoseMDocument catches case mismatches, typos, arg counts, enum mismatc
   // Unused step warning fires on clean-syntax query
   const unusedSrc = 'let\n    A = 1,\n    Dead = 2\nin\n    A';
   const unusedDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(unusedSrc));
-  assert.ok(unusedDiags.some((d) => d.code === 'PQ401' && d.unnecessary === true));
+  assert.ok(unusedDiags.some((d) => d.code === 'PQ401' && d.severity === 'info' && d.unnecessary === true));
 });
 
 test('formatMDocument formats let/in cleanly and is idempotent', () => {
@@ -704,6 +704,31 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   const withTrailing = 'let\n    Source = 1\nin\n    Source // final note\n';
   const ins = previewMod.insertStepIntoMFormulaDetailed(withTrailing, 'Next', '__PREV__ + 1');
   assert.ok(ins && ins.formula.endsWith('Next // final note\n'), ins?.formula);
+  // setSnapshot eagerly diagnoses unopened queries so Explorer and Problems show PQ401 immediately
+  const eagerStore = new storeMod.PowerQueryStore();
+  eagerStore.setSnapshot({
+    ok: true,
+    supported: true,
+    host: 'excel',
+    stamp: 1,
+    workbooks: [{
+      display: 'Demo.xlsm',
+      projectId: 'p1',
+      supported: true,
+      fastCombine: false,
+      groups: [],
+      queries: [{
+        name: 'StaticCatalog',
+        formula: 'let Source = 1, UnusedNote = "hi" in Source',
+        description: '',
+        order: 0,
+        isParameterQuery: false,
+        connection: { loadTarget: 'connectionOnly', ranges: [], inModel: false, refreshWithRefreshAll: false, backgroundQuery: true },
+      }],
+    }],
+  });
+  const eagerDiags = eagerStore.allDiagnostics();
+  assert.ok(eagerDiags.some((e) => e.queryName === 'StaticCatalog' && e.diagnostic.code === 'PQ401' && e.diagnostic.severity === 'info'));
 });
 
 console.log(`powerquery: ${passed}/${passed} passed`);

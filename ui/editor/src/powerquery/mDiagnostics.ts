@@ -437,7 +437,7 @@ export function diagnoseMDocument(
     }
   }
 
-  // 5. Unused `let` step warnings (skip when syntax errors exist to avoid noisy false positives)
+  // 5. Unused `let` step hints (info / blue squiggly, matching VBA unused symbols; skip when syntax errors exist)
   if (analysis.lexErrors.length === 0 && analysis.parseErrors.length === 0) {
     for (const scope of analysis.scopes) {
       if (scope.kind !== "let") continue;
@@ -449,7 +449,7 @@ export function diagnoseMDocument(
           const fixRange = computeUnusedStepRemovalRange(analysis, scope, sIdx, steps);
           diags.push({
             code: "PQ401",
-            severity: "warning",
+            severity: "info",
             message: `Step '${b.name}' is defined but never referenced.`,
             startLine: b.token.startLine,
             startColumn: b.token.startColumn,

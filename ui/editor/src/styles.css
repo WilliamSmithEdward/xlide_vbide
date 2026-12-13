@@ -10392,6 +10392,11 @@ body.objbrowser-page #objbrowser-card {
   color: #ffffff;
 }
 
+.pq-tree-err.info {
+  background: #0052a3;
+  color: #ffffff;
+}
+
 .pq-sidebar-foot {
   display: flex;
   align-items: center;
