@@ -10130,7 +10130,8 @@ body.objbrowser-page #objbrowser-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
   flex: 0 0 auto;
@@ -10162,15 +10163,15 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-wb-select,
 .pq-template-select {
-  height: 26px;
+  height: 28px;
   padding: 0 8px;
   font-size: 12px;
   color: var(--vscode-dropdown-foreground, #cccccc);
   background: var(--vscode-dropdown-background, #3c3c3c);
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 3px;
-  flex: 0 1 190px;
-  min-width: 72px;
+  flex: 0 1 180px;
+  min-width: 110px;
   max-width: 220px;
   white-space: nowrap;
   overflow: hidden;
@@ -10188,17 +10189,18 @@ body.objbrowser-page #objbrowser-card {
 .pq-modal-head-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  max-width: 100%;
   min-width: 0;
 }
 
 .pq-modal-head-actions .modal-button {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 4px 12px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .pq-inspector-toggle {
@@ -10496,7 +10498,8 @@ body.objbrowser-page #objbrowser-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   padding: 6px 14px;
   border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-editorWidget-background, #252526);
@@ -10570,17 +10573,16 @@ body.objbrowser-page #objbrowser-card {
 .pq-editor-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  max-width: 100%;
   min-width: 0;
 }
 
 .pq-editor-actions .modal-button {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .pq-editor-stage {
