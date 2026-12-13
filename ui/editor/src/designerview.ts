@@ -634,6 +634,7 @@ export class DesignerView {
     tabOrder.type = "button";
     tabOrder.className = "designer-taborder";
     tabOrder.title = "The order the Tab key reaches the controls in";
+    tabOrder.setAttribute("aria-label", "Tab order");
     tabOrder.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" '
       + 'fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" '
       + 'stroke-linejoin="round">'
@@ -3606,7 +3607,11 @@ export class DesignerView {
    * namespace however deeply a control is nested. */
   /** The same, for a gesture that has to ask the host before it knows. */
   private async sayLater(said: Promise<string>): Promise<void> {
-    this.say(await said);
+    try {
+      this.say(await said);
+    } catch {
+      this.deps.notify("Could not complete the form operation.");
+    }
   }
 
   /** A gesture's answer, on the status line when it is a refusal and nowhere when it worked -
@@ -5059,7 +5064,12 @@ export class DesignerView {
 
   private async paintHandlers(): Promise<void> {
     const ticket = ++this.handlerRead;
-    const procedures = await this.deps.handlers();
+    let procedures: Awaited<ReturnType<typeof this.deps.handlers>>;
+    try {
+      procedures = await this.deps.handlers();
+    } catch {
+      return;
+    }
     if (ticket !== this.handlerRead) {
       return;
     }
@@ -5793,9 +5803,16 @@ export class DesignerView {
       }
       event.preventDefault();
       const box = this.markupHalf.getBoundingClientRect();
-      const size = (this.orientation === "beside" ? box.width : box.height)
+      const parentBox = this.markupHalf.parentElement?.getBoundingClientRect();
+      const min = this.orientation === "beside" ? 160 : 80;
+      const total = parentBox
+        ? (this.orientation === "beside" ? parentBox.width : parentBox.height)
+        : 0;
+      const max = total > 0 ? Math.max(min, total - min - 8) : Number.POSITIVE_INFINITY;
+      const raw = (this.orientation === "beside" ? box.width : box.height)
         + (event.key === grow ? 24 : -24);
-      this.markupHalf.style.flex = `0 0 ${Math.max(this.orientation === "beside" ? 160 : 80, size)}px`;
+      const size = Math.min(max, Math.max(min, raw));
+      this.markupHalf.style.flex = `0 0 ${size}px`;
       this.layout();
     });
   }

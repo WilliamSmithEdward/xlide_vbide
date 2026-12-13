@@ -144,6 +144,9 @@ internal sealed class AnalysisService : IAsyncDisposable
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _seededGenerations =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string? DisplayName, string? ProjectName)> _projectMeta =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Which seeding each project's record came from, numbered across the session and never
     /// reused. A project that REFERENCES another one is judged against that one's number (#207):
@@ -1670,6 +1673,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         // is asked whether anything moved, its library has already been seeded by this pass.
         foreach (var snapshot in InReferenceOrder(snapshots))
         {
+            _projectMeta[snapshot.ProjectId] = (snapshot.DisplayName, snapshot.ProjectName);
             if (IsProjectIgnored(snapshot.ProjectId, snapshot.DisplayName, snapshot.ProjectName))
             {
                 Log.Verbose($"engine: {snapshot.ProjectId} is ignored, skipping analysis");
@@ -2200,7 +2204,8 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        if (IsProjectIgnored(home.ProjectId))
+        _projectMeta.TryGetValue(home.ProjectId, out var meta);
+        if (IsProjectIgnored(home.ProjectId, meta.DisplayName, meta.ProjectName))
         {
             return [];
         }

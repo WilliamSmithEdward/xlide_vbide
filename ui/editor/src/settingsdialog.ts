@@ -285,6 +285,26 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
       dismiss();
       // Back to the button that opened it, where the keyboard was before the menu.
       anchor.focus();
+      return;
+    }
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+      const enabled = [...menu.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
+      if (enabled.length === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const idx = enabled.indexOf(document.activeElement as HTMLButtonElement);
+      let next = 0;
+      if (event.key === "Home") {
+        next = 0;
+      } else if (event.key === "End") {
+        next = enabled.length - 1;
+      } else if (event.key === "ArrowDown") {
+        next = idx < 0 ? 0 : (idx + 1) % enabled.length;
+      } else {
+        next = idx <= 0 ? enabled.length - 1 : idx - 1;
+      }
+      enabled[next]!.focus();
     }
   };
 
@@ -568,6 +588,7 @@ export function openSettingsDialog(
 
         const asked = Math.round(Number(field.value));
         const legal = Math.min(option.max, Math.max(option.min, Number.isFinite(asked) ? asked : option.min));
+        field.value = String(legal);
         update(option.key, legal as never);
       });
 
@@ -704,20 +725,32 @@ export function openSettingsDialog(
     card.appendChild(row);
   }
 
-  filterInput.addEventListener("input", () => {
+  const emptyFilter = document.createElement("div");
+  emptyFilter.className = "settings-list-empty";
+  emptyFilter.hidden = true;
+  card.appendChild(emptyFilter);
+
+  const applyFilter = (): void => {
     const needle = filterInput.value.trim().toLowerCase();
+    let visibleCount = 0;
     for (const entry of optionRows) {
-      entry.row.hidden = needle.length > 0 && !entry.text.includes(needle);
+      const hide = needle.length > 0 && !entry.text.includes(needle);
+      entry.row.hidden = hide;
+      if (!hide) visibleCount++;
     }
-  });
+    emptyFilter.hidden = visibleCount > 0;
+    if (visibleCount === 0) {
+      emptyFilter.textContent = `No settings matching "${filterInput.value.trim()}".`;
+    }
+  };
+
+  filterInput.addEventListener("input", applyFilter);
   filterInput.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && filterInput.value.length > 0) {
       event.preventDefault();
       event.stopPropagation();
       filterInput.value = "";
-      for (const entry of optionRows) {
-        entry.row.hidden = false;
-      }
+      applyFilter();
     }
   });
 

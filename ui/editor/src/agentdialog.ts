@@ -343,7 +343,13 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
       state = { ...state, error: "No response." };
     } finally {
       busy = false;
+      if (!card.isConnected) {
+        return;
+      }
       draw();
+      if (!card.contains(document.activeElement)) {
+        toggle.focus();
+      }
     }
   };
 
@@ -399,6 +405,9 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
     state: () => ({ open: true, api: state.on, busy, text: text.value, copied }),
     press: (control) => {
       if (control === "toggle") {
+        if (toggle.disabled) {
+          return false;
+        }
         toggle.checked = !toggle.checked;
         toggle.dispatchEvent(new Event("change"));
         return true;

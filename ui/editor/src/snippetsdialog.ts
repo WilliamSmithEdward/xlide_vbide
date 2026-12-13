@@ -19,11 +19,15 @@ export function openSnippetsDialog(closed: () => void): void {
     return;
   }
 
+  let flushOnClose: (() => void) | null = null;
   const { card, dismiss } = openModal({
     backdropId: "snippets-backdrop",
     cardId: "snippets-card",
     label: "Code snippets",
-    closed,
+    closed: () => {
+      flushOnClose?.();
+      closed?.();
+    },
   });
 
   const head = document.createElement("div");
@@ -262,8 +266,19 @@ export function openSnippetsDialog(closed: () => void): void {
     keyword.select();
   });
 
+  let pendingSaveTimer: number | undefined;
+  const flushSnippetSave = (): void => {
+    if (pendingSaveTimer !== undefined) {
+      window.clearTimeout(pendingSaveTimer);
+      pendingSaveTimer = undefined;
+      saveSnippets(items);
+    }
+  };
+  flushOnClose = flushSnippetSave;
+
   /** Puts a saved snippet, or an empty one, in the fields. */
   const show = (index: number): void => {
+    flushSnippetSave();
     editing = index;
     const snippet = items[index] ?? EMPTY;
     keyword.value = snippet.keyword;
@@ -275,7 +290,7 @@ export function openSnippetsDialog(closed: () => void): void {
   };
 
   /** A field changed: save what the fields make, or say why it cannot be saved yet. */
-  const changed = (): void => {
+  const changed = (affectsList: boolean): void => {
     const next = draft();
     const others = items.filter((_, index) => index !== editing);
 
@@ -292,20 +307,29 @@ export function openSnippetsDialog(closed: () => void): void {
       return;
     }
 
-    if (editing < 0) {
+    const wasNew = editing < 0;
+    if (wasNew) {
       items.push(next);
       editing = items.length - 1;
     } else {
       items[editing] = next;
     }
 
-    saveSnippets(items);
-    renderList();
+    if (pendingSaveTimer !== undefined) {
+      window.clearTimeout(pendingSaveTimer);
+    }
+    pendingSaveTimer = window.setTimeout(() => {
+      pendingSaveTimer = undefined;
+      saveSnippets(items);
+    }, 250);
+    if (affectsList || wasNew) {
+      renderList();
+    }
   };
 
-  for (const control of [keyword, description, code]) {
-    control.addEventListener("input", changed);
-  }
+  keyword.addEventListener("input", () => changed(true));
+  description.addEventListener("input", () => changed(true));
+  code.addEventListener("input", () => changed(false));
 
   // Tab in the code box is a tab in the code. The way out by keyboard is Escape, or
   // Shift+Tab back to the fields above.
@@ -314,7 +338,7 @@ export function openSnippetsDialog(closed: () => void): void {
       event.preventDefault();
       event.stopPropagation();
       code.setRangeText("    ", code.selectionStart, code.selectionEnd, "end");
-      changed();
+      changed(false);
     }
   });
 

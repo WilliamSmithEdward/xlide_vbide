@@ -563,9 +563,29 @@ export class ChangesPane {
       fragment.appendChild(more);
     }
 
+    const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    const focusedEntry = active?.closest<HTMLElement>(".changes-entry");
+    const focusedRestore = active?.closest<HTMLElement>(".changes-restore");
+    const focusKey = focusedEntry
+      ? { kind: "entry" as const, round: focusedEntry.closest<HTMLElement>(".changes-round")?.dataset.round ?? "", module: focusedEntry.dataset.module ?? "" }
+      : focusedRestore
+        ? { kind: "restore" as const, round: focusedRestore.dataset.round ?? "" }
+        : null;
+
     this.list.replaceChildren(fragment);
     if (scrollTop !== 0) {
       this.list.scrollTop = scrollTop;
+    }
+    if (focusKey) {
+      const target = focusKey.kind === "entry"
+        ? [...this.list.querySelectorAll<HTMLElement>(".changes-entry")].find(
+            (el) => (el.closest<HTMLElement>(".changes-round")?.dataset.round ?? "") === focusKey.round
+              && (el.dataset.module ?? "") === focusKey.module)
+        : [...this.list.querySelectorAll<HTMLElement>(".changes-restore")].find(
+            (el) => (el.dataset.round ?? "") === focusKey.round);
+      target?.focus({ preventScroll: true });
     }
 
     // The rail is the same list said shorter, so it is rebuilt from the same pass. One list drawn

@@ -96,7 +96,7 @@
         <button id="tests-run" type="button" disabled title="Run every test"><span class="codicon codicon-run-all" aria-hidden="true"></span><span class="tests-label">Run All</span></button>
         <button id="tests-run-failed" type="button" disabled title="Rerun what failed"><span class="codicon codicon-debug-rerun" aria-hidden="true"></span><span class="tests-label">Run Failed</span></button>
         <button id="tests-run-displayed" type="button" disabled title="Run exactly the tests the filters are showing"><span class="codicon codicon-play-circle" aria-hidden="true"></span><span class="tests-label">Run Displayed</span></button>
-        <button id="tests-refresh" type="button" title="Rediscover tests"><span class="codicon codicon-refresh" aria-hidden="true"></span></button>
+        <button id="tests-refresh" type="button" title="Rediscover tests" aria-label="Rediscover tests"><span class="codicon codicon-refresh" aria-hidden="true"></span></button>
         <span id="tests-scope-seat"></span>
         <span id="tests-tags-seat"></span>
         <span id="tests-filters" role="group" aria-label="Filter tests by outcome"></span>
@@ -124,7 +124,7 @@
     </div>
     <div id="scm">
       <div id="scm-actions" role="toolbar" aria-label="Source control">
-        <button id="scm-refresh" type="button" title="Read the repository again"><span class="codicon codicon-refresh" aria-hidden="true"></span></button>
+        <button id="scm-refresh" type="button" title="Read the repository again" aria-label="Read the repository again"><span class="codicon codicon-refresh" aria-hidden="true"></span></button>
         <button id="scm-commit" type="button" disabled title="Save, export, and commit the ticked modules with the message"><span class="codicon codicon-check" aria-hidden="true"></span><span class="scm-label-text">Commit</span></button>
         <button id="scm-export" type="button" disabled title="Write every module to the folder (project to folder)"><span class="codicon codicon-arrow-down" aria-hidden="true"></span><span class="scm-label-text">Export</span></button>
         <button id="scm-import" type="button" disabled title="Read the Folder rows into the project (folder to project)"><span class="codicon codicon-arrow-up" aria-hidden="true"></span><span class="scm-label-text">Import</span></button>
@@ -170,7 +170,7 @@
       <div id="bookmarks-list" role="list" aria-label="Bookmarks"></div>
     </div>
   </div>
-  <div id="status"><span id="status-problems" role="button" tabindex="0" hidden></span><span id="status-vim" hidden></span><span id="status-position">Ln 1, Col 1</span><span id="status-module"></span><span id="status-procedure"></span><span id="status-notice" role="status" aria-live="polite"></span><span id="status-zoom" role="group" aria-label="Code zoom"></span></div>
+  <div id="status"><span id="status-problems" role="button" tabindex="0" hidden></span><span id="status-vim" hidden></span><span id="status-position" role="button" tabindex="0">Ln 1, Col 1</span><span id="status-module" role="button" tabindex="0"></span><span id="status-procedure" role="button" tabindex="0"></span><span id="status-notice" role="status" aria-live="polite"></span><span id="status-zoom" role="group" aria-label="Code zoom"></span></div>
 </div>
 <script src="./editor.js"></script>
 </body>

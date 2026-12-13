@@ -114,11 +114,16 @@ export function openHelpDialog(closed?: () => void): void {
     return;
   }
 
+  let handingOff = false;
   const { card, dismiss } = openModal({
     backdropId: "help-backdrop",
     cardId: "help-card",
     label: "About xlide",
-    closed,
+    closed: () => {
+      if (!handingOff) {
+        closed?.();
+      }
+    },
   });
 
   const head = document.createElement("div");
@@ -193,7 +198,8 @@ export function openHelpDialog(closed?: () => void): void {
   check.textContent = "Check for updates";
   check.addEventListener("click", () => {
     // One card at a time: this one goes, the update card comes, and the focus the About card
-    // would have given back goes to the update card instead.
+    // would have given back goes to the update card instead (without invoking closed twice).
+    handingOff = true;
     dismiss();
     openUpdateDialog({ check: true }, closed);
   });

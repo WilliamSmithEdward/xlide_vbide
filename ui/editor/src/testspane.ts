@@ -358,6 +358,12 @@ export class TestsPane {
   update(state: SetTestsState): void {
     this.state = state;
 
+    if (this.root.hidden) {
+      this.cancelStreamPaint();
+      this.pendingPaintOnShow = true;
+      return;
+    }
+
     if (!state.running) {
       this.cancelStreamPaint();
       this.paint(state);
@@ -746,6 +752,7 @@ export class TestsPane {
     run.type = "button";
     run.className = "tests-act codicon codicon-play";
     run.title = `Run ${row.procedure}`;
+    run.setAttribute("aria-label", `Run ${row.procedure}`);
     run.disabled = this.state.running || !ready;
     run.addEventListener("click", () => this.deps.act("runOne", row.id, row.file));
 
@@ -753,6 +760,7 @@ export class TestsPane {
     debug.type = "button";
     debug.className = "tests-act codicon codicon-debug-alt";
     debug.title = `Debug ${row.procedure}: no trap, so a breakpoint or an error stops in the debugger`;
+    debug.setAttribute("aria-label", `Debug ${row.procedure}`);
     debug.disabled = this.state.running || !ready;
     debug.addEventListener("click", () => this.deps.act("debug", row.id, row.file));
 

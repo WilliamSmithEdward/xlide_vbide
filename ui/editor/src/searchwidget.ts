@@ -574,8 +574,8 @@ export class SearchWidget {
 
       if ((event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End")
         && event.target instanceof HTMLElement && this.results.contains(event.target)) {
-        const rows = [...this.results.querySelectorAll<HTMLElement>(".search-row:not([hidden])")];
-        const hit = event.target.closest<HTMLElement>(".search-row");
+        const rows = [...this.results.querySelectorAll<HTMLElement>(".search-group, .search-row:not([hidden])")];
+        const hit = event.target.closest<HTMLElement>(".search-group, .search-row");
         const idx = hit ? rows.indexOf(hit) : -1;
         if (idx >= 0 && rows.length > 0) {
           event.preventDefault();
@@ -602,7 +602,7 @@ export class SearchWidget {
       }
 
       if (event.key === "ArrowDown" && event.target === this.findInput && !this.findInput.value.includes("\n")) {
-        const first = this.results.querySelector<HTMLElement>(".search-row:not([hidden])");
+        const first = this.results.querySelector<HTMLElement>(".search-group, .search-row:not([hidden])");
         if (first) {
           event.preventDefault();
           first.focus();
@@ -1288,6 +1288,21 @@ export class SearchWidget {
   }
 
   private next(): void {
+    if (this.scope() === "module") {
+      this.flushPendingRefind();
+      if (!this.verdictPending && this.matches.length > 0) {
+        const currentRange = this.matches[this.current]?.range;
+        const sel = this.editor.getSelection();
+        if (currentRange && (!sel
+          || sel.startLineNumber !== currentRange.startLineNumber
+          || sel.startColumn !== currentRange.startColumn
+          || sel.endLineNumber !== currentRange.endLineNumber
+          || sel.endColumn !== currentRange.endColumn)) {
+          this.step(0);
+          return;
+        }
+      }
+    }
     this.step(1);
   }
 

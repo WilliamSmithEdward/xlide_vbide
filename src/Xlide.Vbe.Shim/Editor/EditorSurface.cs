@@ -44,7 +44,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     private sealed class OpenDoc
     {
-        public required string Module { get; init; }
+        public required string Module { get; set; }
         public string? Project { get; init; }
         public required string Text { get; set; }
         public bool Unwritten { get; set; }
@@ -2404,16 +2404,52 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     public void DiscardEdits(string moduleName, string? project)
     {
-        if (_docs.TryGetValue(DocKey(moduleName, project), out var doc))
+        var key = DocKey(moduleName, project);
+        if (_docs.TryGetValue(key, out var doc))
         {
             doc.Unwritten = false;
             doc.WriteRefused = false;
+        }
+
+        if (_activeKey == key)
+        {
+            _heldForLineLeave = false;
         }
 
         // The write timer stays armed if some other document still owes a write.
         if (!_docs.Values.Any(other => other.Unwritten))
         {
             _overlay?.StopWriteTimer();
+        }
+    }
+
+    /// <summary>
+    /// Re-keys the surface's per-document state after a component rename so the immediately
+    /// following Sync(newName, ...) hits the open document instead of missing on the old name.
+    /// </summary>
+    public void AdoptRename(string oldName, string newName, string? project)
+    {
+        var oldKey = DocKey(oldName, project);
+        var newKey = DocKey(newName, project);
+        if (string.Equals(oldKey, newKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (_docs.Remove(oldKey, out var doc))
+        {
+            doc.Module = newName;
+            _docs[newKey] = doc;
+        }
+
+        if (_activeKey == oldKey)
+        {
+            _activeKey = newKey;
+        }
+
+        if (_lastMarkers.Remove(oldKey, out var markers))
+        {
+            _lastMarkers[newKey] = markers;
         }
     }
 

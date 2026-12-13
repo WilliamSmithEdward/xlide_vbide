@@ -636,7 +636,7 @@ export class ScmPane {
 
     if (this.file.value !== chosen) {
       this.forgetProject();
-      if (this.asked) {
+      if (this.asked && !this.root.hidden) {
         void this.run();
       } else {
         this.draw();
@@ -1512,6 +1512,9 @@ export class ScmPane {
       acts.appendChild(button("scm-remote-change", "Change", () => {
         this.remoteEditing = true;
         this.draw();
+        const input = this.root.querySelector<HTMLInputElement>("#scm-remote-url");
+        input?.focus();
+        input?.select();
       }));
       box.append(said, acts);
       return box;
@@ -2002,10 +2005,14 @@ export class ScmPane {
     card.dismiss();
     this.draw();
     if (this.state?.state === "ready") {
-      const commits = await this.readLog(askedProject);
-      if (this.file.value === askedProject) {
-        this.commits = commits;
-        this.draw();
+      try {
+        const commits = await this.readLog(askedProject);
+        if (this.file.value === askedProject) {
+          this.commits = commits;
+          this.draw();
+        }
+      } catch {
+        // Branch switch succeeded; leave history as-is if the follow-up log read fails.
       }
     }
   }
