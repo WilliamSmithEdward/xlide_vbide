@@ -6,7 +6,8 @@ import {
   getMLibraryCatalog,
   type MLibrarySymbol,
 } from "./mCatalog";
-import { diagnoseMDocument, type MDiagnostic } from "./mDiagnostics";
+import { type MDiagnostic } from "./mDiagnostics";
+import { runPqDiagnostics, type PqDiagnosticsSource } from "./pqDiagnosticsProvider";
 import { formatMDocument } from "./mFormat";
 import {
   computeWorkbookLineage,
@@ -20,6 +21,7 @@ export interface PqAnalyzeResult {
   readonly ok: true;
   readonly queryName: string | null;
   readonly queryKind: MQueryKind;
+  readonly diagnosticsSource: PqDiagnosticsSource;
   readonly outline: readonly MOutlineItem[];
   readonly diagnostics: readonly MDiagnostic[];
   readonly externalRefs: readonly string[];
@@ -90,7 +92,7 @@ export function pqAnalyze(
   queryName?: string | null,
 ): PqAnalyzeResult {
   const analysis = parseMDocument(formula);
-  const diagnostics = diagnoseMDocument(analysis, {
+  const { diagnostics, source: diagnosticsSource } = runPqDiagnostics(analysis, {
     ...(workbookQueries ? { workbookQueries } : {}),
     ...(queryName ? { currentQueryName: queryName } : {}),
   });
@@ -104,6 +106,7 @@ export function pqAnalyze(
     ok: true,
     queryName: queryName ?? null,
     queryKind: analysis.queryKind,
+    diagnosticsSource,
     outline: analysis.outline,
     diagnostics,
     externalRefs: [...analysis.externalRefs],
@@ -136,18 +139,20 @@ export function pqLineage(
 
   const keepSet = new Set<string>();
   if (focus) {
-    // Include focus plus transitive upstream and downstream dependencies
+    // Use separate upstream and downstream visited sets so cyclic graphs never drop downstream nodes.
+    const upVisited = new Set<string>();
+    const downVisited = new Set<string>();
     const walkUp = (name: string): void => {
-      if (keepSet.has(name)) return;
+      if (upVisited.has(name)) return;
+      upVisited.add(name);
       keepSet.add(name);
       for (const up of lineage.get(name)?.upstream ?? []) walkUp(up);
     };
     const walkDown = (name: string): void => {
-      for (const down of lineage.get(name)?.downstream ?? []) {
-        if (keepSet.has(down)) continue;
-        keepSet.add(down);
-        walkDown(down);
-      }
+      if (downVisited.has(name)) return;
+      downVisited.add(name);
+      keepSet.add(name);
+      for (const down of lineage.get(name)?.downstream ?? []) walkDown(down);
     };
     walkUp(focus);
     walkDown(focus);
@@ -212,11 +217,11 @@ export function pqRewriteReferences(
   let totalReplacements = 0;
 
   for (const q of queries) {
-    if (q.name.toLowerCase() === canonicalOld.toLowerCase()) continue;
+    // Include the renamed query itself if it uses recursive @Self references!
     const rewritten = rewriteQueryReferences(q.formula, canonicalOld, newName);
     if (rewritten.count > 0) {
       relatedUpdates.push({
-        name: q.name,
+        name: q.name.toLowerCase() === canonicalOld.toLowerCase() ? newName : q.name,
         formula: rewritten.formula,
         replacements: rewritten.count,
       });

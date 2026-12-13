@@ -245,45 +245,7 @@ export function getMLibraryCatalog(): MLibraryCatalog {
   const byNamespace = new Map<string, MLibrarySymbol[]>();
   const enumsByNamespace = new Map<string, MConstantSymbol[]>();
 
-  for (const raw of RAW_M_FUNCTIONS) {
-    const [name, category, returnType, minArgs, rawParams] = raw;
-    const { namespace, member } = splitName(name);
-    const params: MParamInfo[] = rawParams.map((rp) => {
-      const base: MParamInfo = {
-        name: rp[0],
-        type: rp[1],
-        optional: (rp[2] & 1) !== 0,
-        nullable: (rp[2] & 2) !== 0,
-      };
-      return rp[3] ? { ...base, enumNamespace: rp[3] } : base;
-    });
-    const signature = `${name}(${params.map(formatParamText).join(", ")}) as ${returnType}`;
-    const sym: MFunctionSymbol = {
-      kind: "function",
-      name,
-      namespace,
-      member,
-      category,
-      returnType,
-      minArgs,
-      maxArgs: params.length,
-      params,
-      signature,
-      summary: summarizeFunction(name, category, returnType, params),
-    };
-    functions.push(sym);
-    byName.set(name, sym);
-    byLowerName.set(name.toLowerCase(), name);
-    if (namespace) {
-      let list = byNamespace.get(namespace);
-      if (!list) {
-        list = [];
-        byNamespace.set(namespace, list);
-      }
-      list.push(sym);
-    }
-  }
-
+  // Register constants first so enum namespaces are known when inferring missing enumNamespace links on functions.
   for (const raw of RAW_M_CONSTANTS) {
     const [name, kind, value, typeName] = raw;
     const { namespace, member } = splitName(name);
@@ -317,6 +279,52 @@ export function getMLibraryCatalog(): MLibraryCatalog {
     }
   }
 
+  for (const raw of RAW_M_FUNCTIONS) {
+    const [name, category, returnType, minArgs, rawParams] = raw;
+    const { namespace, member } = splitName(name);
+    const params: MParamInfo[] = rawParams.map((rp) => {
+      const base: MParamInfo = {
+        name: rp[0],
+        type: rp[1],
+        optional: (rp[2] & 1) !== 0,
+        nullable: (rp[2] & 2) !== 0,
+      };
+      let enumNs = rp[3];
+      if (!enumNs && rp[1].endsWith(".Type")) {
+        const candidateNs = rp[1].slice(0, -".Type".length);
+        if (enumsByNamespace.has(candidateNs)) {
+          enumNs = candidateNs;
+        }
+      }
+      return enumNs ? { ...base, enumNamespace: enumNs } : base;
+    });
+    const signature = `${name}(${params.map(formatParamText).join(", ")}) as ${returnType}`;
+    const sym: MFunctionSymbol = {
+      kind: "function",
+      name,
+      namespace,
+      member,
+      category,
+      returnType,
+      minArgs,
+      maxArgs: params.length,
+      params,
+      signature,
+      summary: summarizeFunction(name, category, returnType, params),
+    };
+    functions.push(sym);
+    byName.set(name, sym);
+    byLowerName.set(name.toLowerCase(), name);
+    if (namespace) {
+      let list = byNamespace.get(namespace);
+      if (!list) {
+        list = [];
+        byNamespace.set(namespace, list);
+      }
+      list.push(sym);
+    }
+  }
+
   const all: MLibrarySymbol[] = [...functions, ...constants];
   const namespaces = Array.from(byNamespace.keys()).sort();
 
@@ -337,10 +345,20 @@ export function getMLibraryCatalog(): MLibraryCatalog {
 
 /** Formats an identifier for M source, wrapping in #"..." when required. */
 export function formatMIdentifier(name: string): string {
-  if (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) && !M_KEYWORD_SET.has(name) && !name.includes("..")) {
-    return name;
+  if (name.length === 0 || M_KEYWORD_SET.has(name)) {
+    return `#"${name.replace(/"/g, "\"\"")}"`;
   }
-  return `#"${name.replace(/"/g, "\"\"")}"`;
+  const segments = name.split(".");
+  for (const seg of segments) {
+    if (
+      seg.length === 0 ||
+      M_KEYWORD_SET.has(seg) ||
+      !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(seg)
+    ) {
+      return `#"${name.replace(/"/g, "\"\"")}"`;
+    }
+  }
+  return name;
 }
 
 /** Unquotes a #"..." M identifier to its logical name, or returns regular identifiers unchanged. */

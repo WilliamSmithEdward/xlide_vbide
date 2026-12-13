@@ -233,6 +233,7 @@ class EditorGroup {
     this.pqBar = workspace.handlers.pqBar?.(this.editor) ?? null;
     if (this.pqBar) {
       this.root.insertBefore(this.pqBar.root, this.body);
+      this.root.appendChild(this.pqBar.previewDrawer);
     }
 
     // Focus anywhere inside the group makes it the active group; the editor's own focus is
@@ -548,11 +549,16 @@ class EditorGroup {
   renderTabs(): void {
     this.showCloser();
     const counts = this.workspace.openNameCounts;
+    const pqCounts = this.workspace.openPqNameCounts;
+    const isColliding = (id: DocumentId): boolean =>
+      isPowerQueryFace(id)
+        ? (pqCounts.get(id.module.toLowerCase()) ?? 0) > 1
+        : (counts.get(id.module.toLowerCase()) ?? 0) > 1;
     const renderKey = this.tabs
       .map((tab) => this.key(tab.id)
         + "" + this.workspace.problemCountFor(tab.id)
         + (tab.dirty ? "d" : "")
-        + ((counts.get(tab.id.module.toLowerCase()) ?? 0) > 1 ? "+" : ""))
+        + (isColliding(tab.id) ? "+" : ""))
       .join("")
       + "" + (this.active ? this.key(this.active) : "");
 
@@ -564,12 +570,11 @@ class EditorGroup {
 
     // A name two projects share earns its project in the label; a unique name stays bare.
     // Counted across EVERY group: the collision is real wherever the twin tab sits.
-    const nameCounts = this.workspace.openNameCounts;
     const fragment = document.createDocumentFragment();
 
     for (const { id, dirty } of this.tabs) {
       const isActive = this.active !== null && this.key(this.active) === this.key(id);
-      const collides = (nameCounts.get(id.module.toLowerCase()) ?? 0) > 1;
+      const collides = isColliding(id);
       const count = this.workspace.problemCountFor(id);
 
       const tab = document.createElement("button");
@@ -659,6 +664,7 @@ export class Workspace {
 
   /** How many open tabs share each lowercased module name, across every group. */
   openNameCounts = new Map<string, number>();
+  openPqNameCounts = new Map<string, number>();
 
   /** True from a drag until the click it would otherwise become has been swallowed. */
   private dragSuppressesClick = false;
@@ -819,7 +825,9 @@ export class Workspace {
             module: id.module,
             project: id.project,
             ...(id.face ? { face: id.face } : {}),
-            label: (this.openNameCounts.get(id.module.toLowerCase()) ?? 0) > 1 && id.project
+            label: ((isPowerQueryFace(id)
+              ? this.openPqNameCounts.get(id.module.toLowerCase())
+              : this.openNameCounts.get(id.module.toLowerCase())) ?? 0) > 1 && id.project
               ? `${shown} (${id.project})`
               : shown,
             active: group.active !== null && group.key(group.active) === group.key(id),
@@ -842,7 +850,13 @@ export class Workspace {
     const openKeys = new Map(open.map((id, index) => [docKeyOf(id.module, id.project, id.face), index] as const));
 
     this.openNameCounts = new Map();
+    this.openPqNameCounts = new Map();
     for (const id of open) {
+      if (isPowerQueryFace(id)) {
+        const lower = id.module.toLowerCase();
+        this.openPqNameCounts.set(lower, (this.openPqNameCounts.get(lower) ?? 0) + 1);
+        continue;
+      }
       // A designer tab does not make its own module's name ambiguous - [Design] already
       // tells the two faces apart. Only same-named modules across projects collide.
       if (id.face) {
@@ -1062,6 +1076,7 @@ export class Workspace {
   clear(): void {
     this.placement = null;
     this.openNameCounts.clear();
+    this.openPqNameCounts.clear();
     for (const group of [...this.groups]) {
       group.forget();
       group.renderTabs();
@@ -1229,7 +1244,7 @@ export class Workspace {
 
     this.handlers.activate(id);
     this.announceActive();
-    if (!id.face) {
+    if (!id.face || isPowerQueryFace(id)) {
       owner.editor.focus();
     }
   }
@@ -1922,7 +1937,7 @@ export class Workspace {
           },
         },
         {
-          label: "Copy Module Name",
+          label: isPowerQueryFace(id) ? "Copy Query Name" : "Copy Module Name",
           run: () => { void navigator.clipboard?.writeText(id.module).catch(() => {}); },
         },
         // Splitting is not offered here. It is a placement, and every other way of placing a tab

@@ -23,6 +23,18 @@ export interface ModalOptions {
   /** "alertdialog" for a question that interrupts; "dialog" (the default) otherwise. */
   role?: "dialog" | "alertdialog";
 
+  /**
+   * Optional predicate checked before Escape dismisses the modal. Return false to let an
+   * inner widget (such as a Monaco completion popup, hover, find bar, or selection) handle Escape.
+   */
+  shouldDismissOnEscape?: ((event: KeyboardEvent) => boolean) | undefined;
+
+  /**
+   * Optional guard checked before dismissing via Escape, backdrop click, or dismiss().
+   * Return false to veto dismissal (for example to show an unsaved-changes confirmation).
+   */
+  beforeDismiss?: (() => boolean) | undefined;
+
   /** Runs once after the modal is gone and focus is back where it was. */
   closed?: (() => void) | undefined;
 }
@@ -31,8 +43,11 @@ export interface OpenModal {
   backdrop: HTMLDivElement;
   card: HTMLDivElement;
 
-  /** Takes the modal down. Idempotent: Escape, the backdrop, and a Close button can share it. */
+  /** Takes the modal down (respecting beforeDismiss). Idempotent. */
   dismiss: () => void;
+
+  /** Forces the modal down, bypassing beforeDismiss (used after user confirms discard). */
+  forceDismiss: () => void;
 }
 
 /** The cards standing, in the order they opened: the last is the one on top. */
@@ -75,7 +90,7 @@ export function openModal(options: ModalOptions): OpenModal {
   const wasFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   let standing = true;
 
-  const dismiss = (): void => {
+  const forceDismiss = (): void => {
     if (!standing) {
       return;
     }
@@ -95,6 +110,16 @@ export function openModal(options: ModalOptions): OpenModal {
 
     // After the restore, so a closed() that chooses its own focus target wins.
     options.closed?.();
+  };
+
+  const dismiss = (): void => {
+    if (!standing) {
+      return;
+    }
+    if (options.beforeDismiss && !options.beforeDismiss()) {
+      return;
+    }
+    forceDismiss();
   };
 
   const onKey = (event: KeyboardEvent): void => {
@@ -124,6 +149,10 @@ export function openModal(options: ModalOptions): OpenModal {
         && event.target.dataset.escapeClear !== undefined
         && event.target.value.length > 0
         && card.contains(event.target)) {
+        return;
+      }
+
+      if (options.shouldDismissOnEscape && !options.shouldDismissOnEscape(event)) {
         return;
       }
 
@@ -169,5 +198,5 @@ export function openModal(options: ModalOptions): OpenModal {
   backdrop.appendChild(card);
   document.body.appendChild(backdrop);
 
-  return { backdrop, card, dismiss };
+  return { backdrop, card, dismiss, forceDismiss };
 }

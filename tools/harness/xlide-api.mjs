@@ -1557,14 +1557,14 @@ function clientFor(entry) {
      * use POST (passing optional JSON body for create/update/delete).
      */
     /**
-     * Excel Power Query API: list, get, create, update (with rename & rewriteReferences),
-     * delete, open (code tab or modal=1), close, load (worksheet/model/connectionOnly),
-     * refresh, refreshAll, analyze, outline, lineage, references, format, and catalog.
+     * Excel Power Query API: list, get, preview, create, update (with rename & rewriteReferences),
+     * delete, open/close (code tab or modal=1), load (worksheet/dataModel/worksheetAndModel/connectionOnly),
+     * refresh, refreshAll, fastCombine, analyze, outline, lineage, references, format, and catalog.
      * `body` may be a raw M formula string or a JSON object.
      */
     powerQuery: (opts = {}) => {
       const { action = "list", body, timeoutMs = 30000, ...params } = opts;
-      const readOnly = action === "list" || action === "get" || action === "catalog" || action === "lineage" || action === "references";
+      const readOnly = action === "list" || action === "get" || action === "catalog" || action === "lineage" || action === "references" || action === "preview";
       const isPost = !readOnly || body !== undefined;
       const serialized = body === undefined ? "" : (typeof body === "string" ? body : JSON.stringify(body));
       return call(`powerquery${query({ action, ...params })}`, {
@@ -1781,11 +1781,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }
       // powerquery                                       list all workbooks' queries
       // powerquery get name Sales                        read one query + outline/diagnostics/lineage
+      // powerquery preview name Sales maxRows 50         preview real rows (sheet/model or live Mashup)
+      // powerquery preview name Sales step Filtered mode live
       // powerquery catalog name Table.Join               inspect M stdlib signature & enum values
       // powerquery lineage / powerquery references name Base
       // powerquery create name Foo body "let x = 1 in x"
       // powerquery update name Foo newName Bar rewriteReferences 1
       // powerquery load name Foo target worksheet sheet Out cell A1
+      // powerquery fastCombine enabled 1                 toggle Workbook.Queries.FastCombine
       case "powerquery": {
         const pairs = Object.fromEntries(
           rest.slice(1).reduce((all, value, at, list) =>

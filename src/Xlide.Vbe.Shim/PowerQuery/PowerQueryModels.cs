@@ -73,14 +73,23 @@ public sealed record PowerQueryMutationReply(
     int UpdatedReferences,
     string? Detail,
     string? Refusal,
-    PowerQueryListReply? State);
+    PowerQueryListReply? State,
+    int? RemovedTables = null);
 
 /// <summary>Optional formula update applied to a dependent query during a safe rename.</summary>
 public sealed record PowerQueryRelatedUpdate(
     string Name,
     string Formula);
 
-/// <summary>JSON request body for Power Query write actions (create, update, delete, load).</summary>
+/// <summary>One drill-down hop for nested table/record/list live preview.</summary>
+public sealed record PowerQueryDrillStepInput(
+    string Kind,
+    int? Row = null,
+    string? Column = null,
+    string? Field = null,
+    int? Index = null);
+
+/// <summary>JSON request body for Power Query write and preview actions.</summary>
 public sealed record PowerQueryWriteBody(
     string? Name,
     string? NewName,
@@ -92,12 +101,59 @@ public sealed record PowerQueryWriteBody(
     string? Target = null,
     string? Sheet = null,
     string? Cell = null,
-    string? TableName = null);
+    string? TableName = null,
+    string? Step = null,
+    int? MaxRows = null,
+    int? MaxColumns = null,
+    string? Mode = null,
+    PowerQueryDrillStepInput[]? DrillPath = null,
+    bool? FastCombine = null);
 
 /// <summary>Lightweight (name, formula) pair passed into the page-side M lineage and reference engine.</summary>
 public sealed record PowerQueryFormulaInput(
     string Name,
     string Formula);
+
+/// <summary>Column schema entry in a Power Query live data preview.</summary>
+public sealed record PowerQueryPreviewColumn(
+    string Name,
+    string TypeName,
+    string Kind,
+    bool Nullable);
+
+/// <summary>Structured Power Query evaluation error in a live data preview.</summary>
+public sealed record PowerQueryPreviewError(
+    string Reason,
+    string Message,
+    string? Detail);
+
+/// <summary>Reply from action=preview (Tier 1 worksheet/dataModel read or Tier 2 live Mashup evaluation).</summary>
+public sealed record PowerQueryPreviewReply(
+    bool Ok,
+    string? Project,
+    string? ProjectId,
+    string? QueryName,
+    string? Step,
+    string Source,
+    string Kind,
+    long ElapsedMs,
+    bool Draft,
+    bool Truncated,
+    int? TotalRows,
+    int? VisibleColumns,
+    int? TotalColumns,
+    bool? TruncatedColumns,
+    string? SheetRange,
+    PowerQueryPreviewColumn[]? Columns,
+    JsonElement? Rows,
+    JsonElement? Fields,
+    JsonElement? Items,
+    JsonElement? Value,
+    string? ValueTypeName,
+    JsonElement? FunctionInfo,
+    long? ByteLength,
+    PowerQueryPreviewError? EvaluationError,
+    string? Refusal);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -112,8 +168,14 @@ public sealed record PowerQueryFormulaInput(
 [JsonSerializable(typeof(PowerQueryMutationReply))]
 [JsonSerializable(typeof(PowerQueryRelatedUpdate))]
 [JsonSerializable(typeof(PowerQueryRelatedUpdate[]))]
+[JsonSerializable(typeof(PowerQueryDrillStepInput))]
+[JsonSerializable(typeof(PowerQueryDrillStepInput[]))]
 [JsonSerializable(typeof(PowerQueryWriteBody))]
 [JsonSerializable(typeof(PowerQueryFormulaInput))]
 [JsonSerializable(typeof(PowerQueryFormulaInput[]))]
+[JsonSerializable(typeof(PowerQueryPreviewColumn))]
+[JsonSerializable(typeof(PowerQueryPreviewColumn[]))]
+[JsonSerializable(typeof(PowerQueryPreviewError))]
+[JsonSerializable(typeof(PowerQueryPreviewReply))]
 [JsonSerializable(typeof(string[]))]
 internal sealed partial class PowerQueryJsonContext : JsonSerializerContext;

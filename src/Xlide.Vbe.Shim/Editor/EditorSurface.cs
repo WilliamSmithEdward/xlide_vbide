@@ -327,6 +327,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>The Power Query Explorer, Modal Editor, or Code Tab asking the host Excel workbook for Power Query operations.</summary>
     public Action<int, IReadOnlyDictionary<string, string>, string>? PowerQueryRequested { get; set; }
 
+    /// <summary>Notifies the host whether the Power Query modal workbench is currently open so Ctrl+S routes to it.</summary>
+    public Action<bool>? PowerQueryModalStateChanged { get; set; }
+
     /// <summary>The agent card asking about the api door, or asking it to move.</summary>
     public Action<int, IReadOnlyDictionary<string, string>>? ApiRequested { get; set; }
 
@@ -3699,7 +3702,7 @@ internal sealed partial class EditorSurface : IDisposable
                     if (document.RootElement.TryGetProperty("id", out var pqId)
                         && pqId.TryGetInt32(out var pqRequestId))
                     {
-                        var pqArguments = new Dictionary<string, string>(StringComparer.Ordinal);
+                        var pqArguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                         foreach (var pqField in document.RootElement.EnumerateObject())
                         {
                             if (pqField.Name is "type" or "id" or "body")
@@ -3712,12 +3715,25 @@ internal sealed partial class EditorSurface : IDisposable
                             {
                                 pqArguments[pqField.Name] = argument;
                             }
+                            else if (pqField.Value.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+                            {
+                                pqArguments[pqField.Name] = pqField.Value.GetRawText();
+                            }
                         }
 
                         var pqBody = document.RootElement.TryGetProperty("body", out var pqBodyElement)
                             ? pqBodyElement.GetString() ?? string.Empty
                             : string.Empty;
                         PowerQueryRequested?.Invoke(pqRequestId, pqArguments, pqBody);
+                    }
+
+                    break;
+
+                case "pqModalState":
+                    if (document.RootElement.TryGetProperty("open", out var pqModalOpenEl)
+                        && pqModalOpenEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        PowerQueryModalStateChanged?.Invoke(pqModalOpenEl.GetBoolean());
                     }
 
                     break;

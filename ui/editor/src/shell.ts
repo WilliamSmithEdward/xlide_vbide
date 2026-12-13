@@ -39,6 +39,7 @@ function findingsEqual(left: readonly ShellFinding[], right: readonly ShellFindi
     if (
       a.severity !== b.severity
       || (a.project ?? "") !== (b.project ?? "")
+      || (a.face ?? "") !== (b.face ?? "")
       || a.module !== b.module
       || a.line !== b.line
       || a.column !== b.column
@@ -60,6 +61,8 @@ export interface ShellFinding {
   column: number;
   /** The project the module belongs to, when the host could say. */
   project?: string | null;
+  /** Optional document face (e.g. "pq" for Power Query M findings). */
+  face?: string;
 }
 
 export interface ShellProperty {
@@ -93,7 +96,7 @@ export interface ShellHandlers {
   /** The developer asked for a form's designer tab - markup beside the visual form. */
   openDesigner(name: string, project?: string): void;
   /** The developer picked a finding or a procedure, and wants to be taken to it. */
-  navigate(module: string, line: number, column: number, selectLine?: boolean, project?: string): void;
+  navigate(module: string, line: number, column: number, selectLine?: boolean, project?: string, face?: string): void;
   /**
    * A tree row is being dragged toward the editor: a module, or a procedure with its line.
    * The workspace runs the gesture; `became` says the press turned into a real drag.
@@ -692,6 +695,7 @@ export class Shell {
       const line = Number(row.dataset.line ?? "0");
       const column = Number(row.dataset.column ?? "1");
       const project = row.dataset.project || null;
+      const face = row.dataset.face || undefined;
       const at = { x: event.clientX, y: event.clientY };
 
       // The fixes are asked of the host, so the menu opens an answer later. A press or a key in
@@ -727,7 +731,7 @@ export class Shell {
             },
           ];
 
-          if (code.length > 0 && module.length > 0 && line >= 1) {
+          if (code.length > 0 && module.length > 0 && line >= 1 && face !== "pq") {
             items.push({});
 
             // THE FINDING'S OWN FIXES, the ones the lightbulb offers at its squiggle, so the pane is
@@ -2456,6 +2460,19 @@ export class Shell {
     return this.statusProcedure.textContent ?? "";
   }
 
+  /** Updates the status-bar procedure/step slot directly (used by Power Query M tabs). */
+  setStatusProcedureText(text: string): void {
+    this.statusProcedure.textContent = text;
+  }
+
+  /** Shows or hides the Power Query toolbar button based on whether the host is Excel. */
+  setPowerQueryAvailable(available: boolean): void {
+    const btn = this.toolbarRoot.querySelector<HTMLElement>('[data-command="openPowerQuery"]');
+    if (btn) {
+      btn.hidden = !available;
+    }
+  }
+
   /** Attaches the Power Query store to the Explorer tree (Excel host). */
   setPowerQueryStore(store: PowerQueryStore, handlers: ExplorerPowerQueryHandlers): void {
     this.explorer.setPowerQueryStore(store, handlers);
@@ -2498,6 +2515,7 @@ export class Shell {
       Number(row.dataset.column ?? "1"),
       false,
       row.dataset.project || undefined,
+      row.dataset.face || undefined,
     );
   }
 
@@ -2937,6 +2955,7 @@ export class Shell {
       row.dataset.column = String(finding.column);
       row.dataset.project = finding.project ?? "";
       row.dataset.code = finding.code ?? "";
+      row.dataset.face = finding.face ?? "";
 
       // The severity is carried by a glyph and by the text, never by colour alone.
       const mark = document.createElement("span");
@@ -2954,6 +2973,7 @@ export class Shell {
       const where = document.createElement("div");
       where.className = "where";
       where.textContent = `${finding.module}`
+        + (finding.face === "pq" ? " [PQ]" : "")
         + (collides && finding.project ? ` (${finding.project})` : "")
         + ` (${finding.line}, ${finding.column})`
         + (finding.code ? `   ${finding.code}` : "");

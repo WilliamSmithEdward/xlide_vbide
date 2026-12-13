@@ -99,7 +99,7 @@ export function findQueryReferences(
     const lines = q.formula.split(/\r?\n/);
     for (const ref of analysis.identifierRefs) {
       if (ref.token.value !== targetQueryName) continue;
-      if (resolveBindingInScope(analysis.scopes, ref.scopeId, targetQueryName)) continue;
+      if (resolveBindingInScope(analysis.scopes, ref.scopeId, targetQueryName, ref.excludeBindingStart)) continue;
       matches.push({
         queryName: q.name,
         line: ref.token.startLine,
@@ -131,7 +131,7 @@ export function rewriteQueryReferences(
 
   for (const ref of analysis.identifierRefs) {
     if (ref.token.value !== oldName) continue;
-    if (resolveBindingInScope(analysis.scopes, ref.scopeId, oldName)) continue;
+    if (resolveBindingInScope(analysis.scopes, ref.scopeId, oldName, ref.excludeBindingStart)) continue;
     edits.push({ start: ref.token.start, end: ref.token.end });
   }
 
