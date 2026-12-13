@@ -96,10 +96,11 @@ export function findQueryReferences(
   const matches: MReferenceMatch[] = [];
   for (const q of queries) {
     const analysis = parseMDocument(q.formula);
-    const lines = q.formula.split(/\r?\n/);
+    let lines: string[] | null = null;
     for (const ref of analysis.identifierRefs) {
       if (ref.token.value !== targetQueryName) continue;
-      if (resolveBindingInScope(analysis.scopes, ref.scopeId, targetQueryName, ref.excludeBindingStart)) continue;
+      if (resolveBindingInScope(analysis.scopes, ref.scopeId, targetQueryName, ref.excludeBindingStarts ?? ref.excludeBindingStart)) continue;
+      if (!lines) lines = q.formula.split(/\r?\n/);
       matches.push({
         queryName: q.name,
         line: ref.token.startLine,
@@ -131,15 +132,18 @@ export function rewriteQueryReferences(
 
   for (const ref of analysis.identifierRefs) {
     if (ref.token.value !== oldName) continue;
-    if (resolveBindingInScope(analysis.scopes, ref.scopeId, oldName, ref.excludeBindingStart)) continue;
+    if (resolveBindingInScope(analysis.scopes, ref.scopeId, oldName, ref.excludeBindingStarts ?? ref.excludeBindingStart)) continue;
     edits.push({ start: ref.token.start, end: ref.token.end });
   }
 
   if (edits.length === 0) return { formula, count: 0 };
-  edits.sort((a, b) => b.start - a.start);
-  let out = formula;
+  edits.sort((a, b) => a.start - b.start);
+  const chunks: string[] = [];
+  let cursor = 0;
   for (const edit of edits) {
-    out = out.slice(0, edit.start) + replacement + out.slice(edit.end);
+    chunks.push(formula.slice(cursor, edit.start), replacement);
+    cursor = edit.end;
   }
-  return { formula: out, count: edits.length };
+  chunks.push(formula.slice(cursor));
+  return { formula: chunks.join(""), count: edits.length };
 }

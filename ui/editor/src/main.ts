@@ -81,7 +81,15 @@ import { openExtractDialog } from "./extractdialog.js";
 import { DocumentStore, POWER_QUERY_FACE, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDesignFace, isHistoryFace, isPowerQueryFace, namesTheSameProject, type DocumentId } from "./documents.js";
 import { openModal } from "./modal.js";
 import type { ExplorerProcedure } from "./explorer.js";
-import { applyPowerQueryDiagnostics, getModelMAnalysis, registerPowerQueryLanguage, setPowerQueryLanguageCallbacks } from "./powerquery/mLanguage.js";
+import {
+  POWER_QUERY_LANGUAGE_ID,
+  applyPowerQueryDiagnostics,
+  getModelMAnalysis,
+  getModelMParse,
+  registerPowerQueryLanguage,
+  setPowerQueryLanguageCallbacks,
+} from "./powerquery/mLanguage.js";
+import { formatMDocument } from "./powerquery/mFormat.js";
 import { findQueryReferences, rewriteQueryReferences } from "./powerquery/mLineage.js";
 import type { MOutlineItem } from "./powerquery/mParser.js";
 import { unquoteMIdentifier } from "./powerquery/mCatalog.js";
@@ -89,7 +97,13 @@ import { PqCodeBar } from "./powerquery/pqbar.js";
 import { confirmDeletePowerQuery, createPowerQueryModal, type PowerQueryLoadPayload } from "./powerquery/pqmodal.js";
 import { pqAnalyze, pqCatalog, pqFormat, pqLineage, pqOutline, pqReferences, pqRewriteReferences } from "./powerquery/pqApi.js";
 import type { PreviewRequestOptions } from "./powerquery/pqpreview.js";
-import { PowerQueryStore, type PowerQueryListReply, type PowerQueryMutationReply, type PowerQueryPreviewReply } from "./powerquery/pqStore.js";
+import {
+  PowerQueryStore,
+  loadTargetBadge,
+  type PowerQueryListReply,
+  type PowerQueryMutationReply,
+  type PowerQueryPreviewReply,
+} from "./powerquery/pqStore.js";
 import { DesignerView } from "./designerview.js";
 import { SearchWidget } from "./searchwidget.js";
 import { registerFormatting } from "./format.js";
@@ -797,14 +811,119 @@ function boot(): void {
   // markup and a past version's tab keep the plain keys. The developer's switch, read as the
   // host's settings arrive and on every change after.
   const typingOf = new WeakMap<monaco.editor.IStandaloneCodeEditor, TypingAutomationHandle>();
+  const pqContextRefreshers = new Set<() => void>();
   const vimMode = new VimModeController(document.getElementById("status-vim") as HTMLElement, {
-    save: () => bridge.runCommand({ id: "save", target: "host", icon: "", label: "Save" }),
+    save: () => {
+      const activeDoc = workspace?.activeDocument();
+      if (activeDoc && isPowerQueryFace(activeDoc)) {
+        const proj = activeDoc.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "";
+        if (proj && pqStore.isDirty(proj, activeDoc.module)) {
+          void applyPowerQueryTabDraft(proj, activeDoc.module, true);
+        } else {
+          bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
+        }
+        return;
+      }
+      bridge.runCommand({ id: "save", target: "host", icon: "", label: "Save" });
+    },
     closeTab: (save) => workspace.closeActive(save ? "save" : undefined),
     undo: (editor) => bridge.undoOnSurface(editor),
     automated: (editor) => bridge.isApplyingHostEdit || typingOf.get(editor)?.isApplying() === true,
     activeEditor: () => workspace.activeEditor(),
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
+
+  const openQuickOpen = (): void => {
+    if (!shell) {
+      return;
+    }
+    const snap = workspace.snapshot();
+    const activeDoc = workspace.activeDocument();
+    const recent: Array<{ module: string; project?: string | null; active?: boolean }> = [];
+    const pqOpenRank = new Map<string, { rank: number; active: boolean }>();
+    let rankIdx = 0;
+    for (const group of snap.groups) {
+      for (const tab of group.tabs) {
+        const isActive = activeDoc !== null
+          && (activeDoc.face ?? "") === (tab.face ?? "")
+          && activeDoc.module.toLowerCase() === tab.module.toLowerCase()
+          && (activeDoc.project ?? "").toLowerCase() === (tab.project ?? "").toLowerCase();
+        if (isPowerQueryFace(tab)) {
+          const key = `${(tab.project ?? "").toLowerCase()}\0${tab.module.toLowerCase()}`;
+          if (!pqOpenRank.has(key)) {
+            pqOpenRank.set(key, { rank: rankIdx++, active: isActive });
+          }
+          continue;
+        }
+        if (tab.face) {
+          continue;
+        }
+        recent.push({ module: tab.module, project: tab.project ?? null, active: isActive });
+        rankIdx++;
+      }
+    }
+    // Place non-active open tabs first so Ctrl+P + Enter acts as a quick switch, with active right after.
+    recent.sort((a, b) => Number(a.active === true) - Number(b.active === true));
+
+    const powerQueries = (): Array<{
+      project: string;
+      name: string;
+      group?: string;
+      description?: string;
+      loadTarget?: string;
+      isOpen?: boolean;
+      isActive?: boolean;
+      openRank?: number;
+    }> => {
+      if (!pqStore.isSupported()) return [];
+      const list: Array<{
+        project: string;
+        name: string;
+        group?: string;
+        description?: string;
+        loadTarget?: string;
+        isOpen?: boolean;
+        isActive?: boolean;
+        openRank?: number;
+      }> = [];
+      for (const wb of pqStore.getSnapshot().workbooks) {
+        if (!wb.supported) continue;
+        const groupNameById = new Map(wb.groups.map((g) => [g.id, g.name]));
+        for (const q of wb.queries) {
+          const key = `${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`;
+          const match = pqOpenRank.get(key);
+          const group = q.groupId ? groupNameById.get(q.groupId) : undefined;
+          list.push({
+            project: wb.display,
+            name: q.name,
+            ...(group ? { group } : {}),
+            ...(q.description ? { description: q.description } : {}),
+            loadTarget: loadTargetBadge(q.connection),
+            isOpen: match !== undefined,
+            isActive: match?.active === true,
+            openRank: match ? (match.active ? match.rank + 1000 : match.rank) : Number.MAX_SAFE_INTEGER,
+          });
+        }
+      }
+      return list;
+    };
+
+    openQuickOpenDialog({
+      projects: () => shell?.currentProjects() ?? [],
+      recent: () => recent,
+      powerQueries,
+      open: (module, project) => bridge.activateModule(module, project),
+      openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
+      openPowerQuery: (project, queryName, modal) => {
+        if (modal) {
+          pqModal.open({ project, queryName });
+        } else {
+          openPowerQueryCodeTab(project, queryName);
+        }
+      },
+      closed: () => workspace.activeEditor().focus(),
+    });
+  };
 
   /** Everything a new group's editor gets, the moment the workspace creates it. */
   const wireEditor = (editor: monaco.editor.IStandaloneCodeEditor): void => {
@@ -886,6 +1005,61 @@ function boot(): void {
           shell?.notify(reply.ok ? (reply.detail ?? "Refreshed all queries.") : (reply.refusal ?? "RefreshAll failed."));
         });
       },
+      applyCurrentPowerQuery: () => {
+        const active = workspace.activeDocument();
+        if (!active || !isPowerQueryFace(active) || !active.project) return;
+        if (!pqStore.isDirty(active.project, active.module)) {
+          shell?.notify(`No unapplied changes in '${active.module}'.`);
+          return;
+        }
+        void applyPowerQueryTabDraft(active.project, active.module, false);
+      },
+      discardCurrentPowerQuery: () => {
+        const active = workspace.activeDocument();
+        if (!active || !isPowerQueryFace(active) || !active.project) return;
+        discardPowerQueryDraft(active.project, active.module);
+      },
+      refreshCurrentPowerQuery: () => {
+        const active = workspace.activeDocument();
+        if (!active || !isPowerQueryFace(active) || !active.project) return;
+        shell?.notify(`Refreshing Power Query '${active.module}'...`);
+        void pqRefreshQuery(active.project, active.module).then((reply) => {
+          shell?.notify(reply.ok ? (reply.detail ?? `Refreshed '${active.module}'.`) : (reply.refusal ?? "Refresh failed."));
+        });
+      },
+      togglePowerQueryPreview: () => {
+        workspace.activePqBar()?.togglePreview();
+      },
+      formatCurrentPowerQuery: (target) => {
+        const m = target.getModel();
+        if (!m || m.getLanguageId() !== POWER_QUERY_LANGUAGE_ID) return;
+        const formatted = formatMDocument(
+          m.getValue(),
+          " ".repeat(currentSettings().formatIndentSize),
+          m.getEOL(),
+        );
+        if (formatted !== m.getValue()) {
+          m.pushEditOperations([], [{ range: m.getFullModelRange(), text: formatted }], () => null);
+        }
+      },
+      newPowerQuery: () => {
+        if (!pqStore.isSupported()) {
+          shell?.notify("Power Query is only available in Microsoft Excel.");
+          return;
+        }
+        const proj = workspace.activeDocument()?.project ?? pqStore.getSnapshot().workbooks[0]?.display;
+        if (!proj) return;
+        promptNewPowerQuery(proj);
+      },
+      reloadPowerQueryList: () => {
+        if (!pqStore.isSupported()) return;
+        void refreshPowerQueryList().then(() => shell?.notify("Reloaded Power Query list from Excel."));
+      },
+      isPowerQueryHost: () => pqStore.isSupported(),
+      registerHostContextRefresher: (fn) => {
+        pqContextRefreshers.add(fn);
+        return () => pqContextRefreshers.delete(fn);
+      },
     });
     addZoomActions(editor);
     // The setting, flipped from the editor. Posted like the dialog's switch: every group follows
@@ -910,40 +1084,10 @@ function boot(): void {
         workspace.forEachEditor((ed) => ed.updateOptions({ wordWrap: next }));
       },
     });
-    const quickOpenRecent = (): Array<{ module: string; project?: string | null; active?: boolean }> => {
-      const snap = workspace.snapshot();
-      const activeDoc = workspace.activeDocument();
-      const list: Array<{ module: string; project?: string | null; active?: boolean }> = [];
-      for (const group of snap.groups) {
-        for (const tab of group.tabs) {
-          if (tab.face) {
-            continue;
-          }
-          const isActive = activeDoc !== null
-            && activeDoc.module.toLowerCase() === tab.module.toLowerCase()
-            && (activeDoc.project ?? "").toLowerCase() === (tab.project ?? "").toLowerCase();
-          list.push({ module: tab.module, project: tab.project ?? null, active: isActive });
-        }
-      }
-      // Place non-active open tabs first so Ctrl+P + Enter acts as a quick switch, with active right after.
-      list.sort((a, b) => Number(a.active === true) - Number(b.active === true));
-      return list;
-    };
     const quickOpenAction = editor.addAction({
       id: "xlide.quickOpen",
-      label: "Go to Module...",
-      run: () => {
-        if (!shell) {
-          return;
-        }
-        openQuickOpenDialog({
-          projects: () => shell?.currentProjects() ?? [],
-          recent: quickOpenRecent,
-          open: (module, project) => bridge.activateModule(module, project),
-          openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
-          closed: () => workspace.activeEditor().focus(),
-        });
-      },
+      label: "Go to Module or Power Query...",
+      run: () => openQuickOpen(),
     });
     const copyLineRefAction = editor.addAction({
       id: "xlide.copyLineReference",
@@ -959,7 +1103,10 @@ function boot(): void {
           return;
         }
         const multi = (shell?.currentProjects().length ?? 0) > 1;
-        const ref = multi && id.project ? `${id.project}!${id.module}:${pos.lineNumber}` : `${id.module}:${pos.lineNumber}`;
+        const suffix = isPowerQueryFace(id) ? " [PQ]" : "";
+        const ref = multi && id.project
+          ? `${id.project}!${id.module}${suffix}:${pos.lineNumber}`
+          : `${id.module}${suffix}:${pos.lineNumber}`;
         void navigator.clipboard?.writeText(ref).catch(() => {});
       },
     });
@@ -1175,9 +1322,21 @@ function boot(): void {
 
   const pqStore = new PowerQueryStore();
   const pqDiagTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const pqWatchedDispose = new WeakSet<monaco.editor.ITextModel>();
   let pqRefreshSeq = 0;
+  let lastPqBadgeKey = "";
+  let lastPqProjectsKey: string | null = null;
   let suppressPqCodeEcho = false;
   let pendingPqJump: { project: string; queryName: string; line: number; column: number } | null = null;
+
+  const clearPqDiagTimer = (project: string, queryName: string): void => {
+    const timerKey = `${project.toLowerCase()}\0${queryName.toLowerCase()}`;
+    const prev = pqDiagTimers.get(timerKey);
+    if (prev !== undefined) {
+      clearTimeout(prev);
+      pqDiagTimers.delete(timerKey);
+    }
+  };
 
   const toExplorerOutline = (items: readonly MOutlineItem[]): ExplorerProcedure[] =>
     items.map((item) => ({
@@ -1203,7 +1362,16 @@ function boot(): void {
         message: diagnostic.message,
       })),
     );
-    workspace?.redrawTabs();
+    const counts = new Map<string, number>();
+    for (const item of all) {
+      const k = `${item.project.toLowerCase()}\0${item.queryName.toLowerCase()}`;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    const badgeKey = [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => `${k}=${v}`).join("|");
+    if (badgeKey !== lastPqBadgeKey) {
+      lastPqBadgeKey = badgeKey;
+      workspace?.redrawTabs();
+    }
   };
 
   const applyTextMinimal = (model: monaco.editor.ITextModel, nextText: string): void => {
@@ -1220,11 +1388,18 @@ function boot(): void {
     }
   };
 
+  const syncPowerQueryAvailable = (): void => {
+    shell?.setPowerQueryAvailable(pqStore.isSupported());
+    pqContextRefreshers.forEach((refresh) => refresh());
+  };
+
   const syncCleanOpenPqModelsFromSnapshot = (snap: PowerQueryListReply): void => {
     let activePqUpdated = false;
     const activeDoc = workspace?.activeDocument();
+    const existingKeys = new Set<string>();
     for (const wb of snap.workbooks) {
       for (const q of wb.queries) {
+        existingKeys.add(`${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`);
         if (pqStore.isDirty(wb.display, q.name)) continue;
         const m = documents.get(q.name, wb.display, POWER_QUERY_FACE);
         if (m && m.getValue() !== q.formula) {
@@ -1242,6 +1417,32 @@ function boot(): void {
         }
       }
     }
+
+    // Close open Power Query tabs whose query was deleted externally in Excel.
+    if (snap.ok && snap.supported && workspace) {
+      for (const group of workspace.snapshot().groups) {
+        for (const tab of group.tabs) {
+          if (!isPowerQueryFace(tab)) continue;
+          const proj = pqStore.canonicalProject(tab.project ?? "");
+          const key = `${proj.toLowerCase()}\0${tab.module.toLowerCase()}`;
+          if (!existingKeys.has(key)) {
+            if (proj) {
+              clearPqDiagTimer(proj, tab.module);
+              pqStore.clearDraft(proj, tab.module);
+            }
+            if (
+              pendingPqJump
+              && pendingPqJump.queryName.toLowerCase() === tab.module.toLowerCase()
+              && (!tab.project || namesTheSameProject(tab.project, pendingPqJump.project))
+            ) {
+              pendingPqJump = null;
+            }
+            bridge.closeModule(tab.module, tab.project ?? undefined, "discard", POWER_QUERY_FACE);
+          }
+        }
+      }
+    }
+
     pushPowerQueryFindingsToShell();
     if (activePqUpdated) {
       refreshOutlineNow(false);
@@ -1255,7 +1456,7 @@ function boot(): void {
     const reply = raw as unknown as PowerQueryListReply;
     if (reply && typeof reply.ok === "boolean" && Array.isArray(reply.workbooks)) {
       pqStore.setSnapshot(reply);
-      shell?.setPowerQueryAvailable(pqStore.isSupported());
+      syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply);
     }
   };
@@ -1264,7 +1465,7 @@ function boot(): void {
     const reply = raw as unknown as PowerQueryMutationReply;
     if (reply?.state && Array.isArray(reply.state.workbooks)) {
       pqStore.setSnapshot(reply.state);
-      shell?.setPowerQueryAvailable(pqStore.isSupported());
+      syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply.state);
     }
     return reply ?? { ok: false, action: "unknown", refusal: "Unexpected Power Query response." };
@@ -1297,7 +1498,16 @@ function boot(): void {
     );
     const reply = applyMutationReply(raw);
     if (reply.ok) {
-      pqStore.clearDraft(project, queryName);
+      const canonProj = pqStore.canonicalProject(project);
+      clearPqDiagTimer(canonProj, queryName);
+      pqStore.clearDraft(canonProj, queryName);
+      if (
+        pendingPqJump
+        && pendingPqJump.queryName.toLowerCase() === queryName.toLowerCase()
+        && namesTheSameProject(pendingPqJump.project, canonProj)
+      ) {
+        pendingPqJump = null;
+      }
       pushPowerQueryFindingsToShell();
     }
     return reply;
@@ -1354,11 +1564,42 @@ function boot(): void {
   const syncOpenCodeModel = (project: string, queryName: string, formula: string): void => {
     const canonProj = pqStore.canonicalProject(project);
     const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
-    if (existing && existing.getValue() !== formula) {
-      applyTextMinimal(existing, formula);
+    if (existing) {
+      if (existing.getValue() !== formula) {
+        applyTextMinimal(existing, formula);
+      }
+      const diags = applyPowerQueryDiagnostics(existing);
+      pqStore.setDiagnostics(canonProj, queryName, diags);
+      pushPowerQueryFindingsToShell();
+      const activeDoc = workspace?.activeDocument();
+      if (
+        activeDoc
+        && isPowerQueryFace(activeDoc)
+        && activeDoc.module.toLowerCase() === queryName.toLowerCase()
+        && (!activeDoc.project || namesTheSameProject(activeDoc.project, canonProj))
+      ) {
+        refreshOutlineNow(false);
+      }
+    } else {
+      pqStore.diagnoseQuery(canonProj, queryName, formula);
+      pushPowerQueryFindingsToShell();
     }
     const dirty = pqStore.isDirty(canonProj, queryName);
     workspace?.setFaceDirty({ module: queryName, project: canonProj, face: POWER_QUERY_FACE }, dirty);
+  };
+
+  const discardPowerQueryDraft = (project: string, queryName: string): void => {
+    const canonProj = pqStore.canonicalProject(project);
+    const found = pqStore.findQuery(canonProj, queryName);
+    if (!found) return;
+    if (!pqStore.isDirty(canonProj, queryName)) {
+      shell?.notify(`No unapplied changes in '${queryName}'.`);
+      return;
+    }
+    clearPqDiagTimer(canonProj, queryName);
+    pqStore.clearDraft(canonProj, queryName);
+    syncOpenCodeModel(canonProj, queryName, found.query.formula);
+    shell?.notify(`Discarded unapplied changes in '${queryName}'.`);
   };
 
   const ensurePowerQueryModel = (id: DocumentId): monaco.editor.ITextModel | null => {
@@ -1366,6 +1607,14 @@ function boot(): void {
     const project = pqStore.canonicalProject(id.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "");
     const formula = pqStore.getEffectiveFormula(project, id.module);
     const model = documents.openPowerQuery(id.module, id.project, formula);
+    if (!pqWatchedDispose.has(model)) {
+      pqWatchedDispose.add(model);
+      model.onWillDispose(() => {
+        if (project) {
+          clearPqDiagTimer(project, id.module);
+        }
+      });
+    }
     const diags = applyPowerQueryDiagnostics(model);
     if (project) {
       pqStore.setDiagnostics(project, id.module, diags);
@@ -1411,7 +1660,21 @@ function boot(): void {
     }
 
     pendingPqJump = line && line > 0 ? { project: canonProj, queryName, line, column } : null;
-    void bridge.requestPowerQuery({ action: "open", project: canonProj, name: queryName }).then(() => {
+    void bridge.requestPowerQuery({ action: "open", project: canonProj, name: queryName }).then((raw) => {
+      const reply = raw as { ok?: boolean; refusal?: string };
+      if (reply && reply.ok === false) {
+        if (
+          pendingPqJump
+          && pendingPqJump.queryName.toLowerCase() === queryName.toLowerCase()
+          && namesTheSameProject(pendingPqJump.project, canonProj)
+        ) {
+          pendingPqJump = null;
+        }
+        if (reply.refusal) {
+          shell?.notify(reply.refusal);
+        }
+        return;
+      }
       applyPendingPqJumpIfActive(workspace?.activeDocument(), workspace.activeEditor());
     });
   };
@@ -1536,6 +1799,7 @@ function boot(): void {
       }
     },
     getColumnsForQuery: (project, queryName) => pqStore.getSchemaColumns(project, queryName),
+    getEffectiveFormula: (project, queryName) => pqStore.getEffectiveFormula(project, queryName),
   });
 
   workspace = new Workspace(editorArea, emptyView, documents, {
@@ -1552,19 +1816,40 @@ function boot(): void {
     }),
     pqBar: (editor) => new PqCodeBar(editor, pqStore, {
       applyQuery: (project, queryName) => { void applyPowerQueryTabDraft(project, queryName, false); },
+      discardQuery: (project, queryName) => discardPowerQueryDraft(project, queryName),
       refreshQuery: (project, queryName) => {
         shell?.notify(`Refreshing Power Query '${queryName}'...`);
         void pqRefreshQuery(project, queryName).then((reply) => {
           shell?.notify(reply.ok ? (reply.detail ?? `Refreshed '${queryName}'.`) : (reply.refusal ?? "Refresh failed."));
         });
       },
-      openModal: (project, queryName) => pqModal.open({ project, queryName }),
+      openModal: (project, queryName, tab) => pqModal.open({ project, queryName, inspectorTab: tab }),
+      onStatus: (text) => shell?.notify(text),
       previewQuery: pqPreviewQuery,
     }),
     ensurePowerQueryModel,
     powerQueryProblemCount: (id) => {
       if (!id.project) return 0;
-      return pqStore.getDiagnostics(id.project, id.module).filter((d) => d.severity === "error").length;
+      return pqStore.getDiagnostics(id.project, id.module).length;
+    },
+    isFaceDirty: (id) => {
+      if (isPowerQueryFace(id) && id.project) {
+        return pqStore.isDirty(id.project, id.module);
+      }
+      if (isDesignFace(id)) {
+        return designerViews.get(docKeyOf(id.module, id.project, id.face))?.isDirty() ?? false;
+      }
+      return false;
+    },
+    canReopenTab: (id) => {
+      if (isPowerQueryFace(id)) {
+        return pqStore.findQuery(id.project, id.module) !== null;
+      }
+      const projects = shell?.currentProjects() ?? [];
+      if (projects.length === 0) return true;
+      return projects.some((p) =>
+        (!id.project || namesTheSameProject(p.name, id.project))
+        && (p.locked === true || p.components.some((c) => c.name.toLowerCase() === id.module.toLowerCase())));
     },
     /*
      * A DESIGNER TAB'S UNAPPLIED EDITS GET THE SAME QUESTION a module's unsaved text gets.
@@ -1597,30 +1882,41 @@ function boot(): void {
         return;
       }
 
-      if (isPowerQueryFace(id) && id.project && pqStore.isDirty(id.project, id.module)) {
-        if (action === "save") {
-          void applyPowerQueryTabDraft(id.project, id.module, false).then((ok) => {
-            if (ok) {
-              bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-            }
-          });
-          return;
+      if (isPowerQueryFace(id) && id.project) {
+        if (
+          pendingPqJump
+          && pendingPqJump.queryName.toLowerCase() === id.module.toLowerCase()
+          && namesTheSameProject(pendingPqJump.project, id.project)
+        ) {
+          pendingPqJump = null;
         }
-        if (action === "discard") {
-          pqStore.clearDraft(id.project, id.module);
-          bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-          return;
-        }
-        shell?.confirmClose(id.module, id.project, async (chosen) => {
-          if (chosen === "save") {
-            const ok = await applyPowerQueryTabDraft(id.project!, id.module, false);
-            if (!ok) return;
-          } else {
-            pqStore.clearDraft(id.project!, id.module);
+        if (pqStore.isDirty(id.project, id.module)) {
+          if (action === "save") {
+            void applyPowerQueryTabDraft(id.project, id.module, false).then((ok) => {
+              if (ok) {
+                bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
+              }
+            });
+            return;
           }
-          bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-        }, id.face);
-        return;
+          if (action === "discard") {
+            clearPqDiagTimer(id.project, id.module);
+            pqStore.clearDraft(id.project, id.module);
+            bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
+            return;
+          }
+          shell?.confirmClose(id.module, id.project, async (chosen) => {
+            if (chosen === "save") {
+              const ok = await applyPowerQueryTabDraft(id.project!, id.module, false);
+              if (!ok) return;
+            } else {
+              clearPqDiagTimer(id.project!, id.module);
+              pqStore.clearDraft(id.project!, id.module);
+            }
+            bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
+          }, id.face);
+          return;
+        }
       }
 
       bridge.closeModule(id.module, id.project ?? undefined, action, id.face);
@@ -1631,16 +1927,9 @@ function boot(): void {
       searchWidget.onActiveEditorChanged();
       searchWidget.setCovered(id !== null && id !== undefined && (isDesignFace(id) || isHistoryFace(id)));
       const isPq = Boolean(id && isPowerQueryFace(id));
-      shell?.setActivePowerQuery(isPq ? id!.project : null, isPq ? id!.module : null);
+      shell?.setActiveModule(id?.module ?? null, id?.project ?? null, id?.face ?? null);
       if (isPq && id) {
-        // Avoid highlighting/unfolding a same-named VBA module when activating a Power Query tab.
-        outlineModule = id.module;
-        outlineProject = id.project;
-        shell?.setStatusProcedureText("Power Query M");
-        refreshOutlineNow(false);
         applyPendingPqJumpIfActive(id, editor);
-      } else {
-        shell?.setActiveModule(id?.module ?? null, id?.project ?? null);
       }
       // The procedure readout follows the editor that now has the caret, and so does the host.
       bridge.announceCaret(true);
@@ -1731,8 +2020,59 @@ function boot(): void {
    * posts its command; a text fix edits the module's model, the same road the lightbulb's edit
    * takes, so the host hears it as typing. Null for a module the page has no model for.
    */
-  const problemQuickFixes = async (module: string, project: string | null, line: number, column: number)
+  const problemQuickFixes = async (module: string, project: string | null, line: number, column: number, face?: string)
     : Promise<{ title: string; run: () => void }[] | null> => {
+    if (face === POWER_QUERY_FACE) {
+      const canonProj = pqStore.canonicalProject(project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "");
+      if (!canonProj) return [];
+      const diags = pqStore.getDiagnostics(canonProj, module).filter((d) =>
+        d.fixTitle
+        && d.fixReplacement !== undefined
+        && d.startLine <= line
+        && d.endLine >= line
+        && (d.startLine !== d.endLine || (d.startColumn <= column && d.endColumn >= column) || d.startColumn === column));
+      return diags.map((d) => ({
+        title: d.fixTitle!,
+        run: () => {
+          const range = d.fixRange ?? {
+            startLine: d.startLine,
+            startColumn: d.startColumn,
+            endLine: d.endLine,
+            endColumn: d.endColumn,
+          };
+          const existing = documents.get(module, canonProj, POWER_QUERY_FACE);
+          if (existing && !existing.isDisposed()) {
+            existing.pushEditOperations(
+              [],
+              [{
+                range: new monaco.Range(range.startLine, range.startColumn, range.endLine, range.endColumn),
+                text: d.fixReplacement!,
+              }],
+              () => null,
+            );
+            return;
+          }
+          // Apply edit to draft when the query is not open in a code tab.
+          const current = pqStore.getEffectiveFormula(canonProj, module);
+          const eol = current.includes("\r\n") ? "\r\n" : "\n";
+          const lines = current.split(/\r\n|\n/);
+          const offsetOf = (ln: number, col: number): number => {
+            let off = 0;
+            for (let i = 0; i < Math.min(ln - 1, lines.length); i++) {
+              off += lines[i]!.length + eol.length;
+            }
+            return off + Math.max(0, col - 1);
+          };
+          const startOff = offsetOf(range.startLine, range.startColumn);
+          const endOff = offsetOf(range.endLine, range.endColumn);
+          const updated = current.slice(0, startOff) + d.fixReplacement! + current.slice(endOff);
+          pqStore.setDraft(canonProj, module, updated);
+          pqStore.diagnoseQuery(canonProj, module, updated);
+          pushPowerQueryFindingsToShell();
+          shell?.notify(`Applied quick fix in '${module}' (unapplied draft).`);
+        },
+      }));
+    }
     const model = bridge.modelForLocation({ module, project, line, column, length: 0 });
     if (!model) {
       return null;
@@ -1797,17 +2137,26 @@ function boot(): void {
     // The drop ends in the same state the row's own click ends in - the module's activate, or
     // the procedure's navigate with its line - with only the PLACEMENT added: the workspace
     // remembers the group and index the drop chose and the arriving tab lands there.
-    dragFromTree: (payload, start, became) =>
+    dragFromTree: (payload, start, became) => {
+      const isPq = payload.face === POWER_QUERY_FACE;
+      const targetProj = isPq && payload.project ? pqStore.canonicalProject(payload.project) : (payload.project ?? null);
       workspace.beginDocumentDrag(
-        { module: payload.module, project: payload.project ?? null },
-        payload.member ? `${payload.module} - ${payload.member}` : payload.module,
+        { module: payload.module, project: targetProj, ...(isPq ? { face: POWER_QUERY_FACE } : {}) },
+        payload.member ? `${payload.module} - ${payload.member}` : (isPq ? `${payload.module} [PQ]` : payload.module),
         start,
         {
           became,
-          open: payload.line === undefined
-            ? () => bridge.activateModule(payload.module, payload.project)
-            : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
-        }),
+          open: isPq
+            ? () => {
+              if (targetProj) {
+                openPowerQueryCodeTab(targetProj, payload.module, payload.line);
+              }
+            }
+            : payload.line === undefined
+              ? () => bridge.activateModule(payload.module, payload.project)
+              : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+        });
+    },
     layoutChanged: () => workspace.editors().forEach((editor) => editor.layout()),
     suppressFinding: (module, project, line, code) =>
       bridge.suppressFinding(module, project, line, code),
@@ -2362,6 +2711,10 @@ function boot(): void {
     }
     const targetProject = project ?? workspace.activeDocument()?.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "";
     if (!targetProject || !queryName) return;
+    if (!pqStore.isDirty(targetProject, queryName)) {
+      bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
+      return;
+    }
     void applyPowerQueryTabDraft(targetProject, queryName, true);
   };
 
@@ -2450,19 +2803,21 @@ function boot(): void {
     return `${stem}${n}`;
   };
 
+  const promptNewPowerQuery = (project: string): void => {
+    const defName = uniquePqName(project, "Query1");
+    openQuickPqPrompt("New Power Query", "Query name", defName, "Create", async (raw) => {
+      const name = raw.trim();
+      if (!name) return;
+      const reply = await pqCreateQuery(project, name, "let\r\n    Source = \"\"\r\nin\r\n    Source", "");
+      shell?.notify(reply.ok ? (reply.detail ?? `Created '${name}'.`) : (reply.refusal ?? "Create failed."));
+      if (reply.ok) openPowerQueryCodeTab(project, name);
+    });
+  };
+
   shell.setPowerQueryStore(pqStore, {
     openCode: (project, queryName, line) => openPowerQueryCodeTab(project, queryName, line),
     openModal: (project, queryName) => pqModal.open({ project, queryName }),
-    newQuery: (project) => {
-      const defName = uniquePqName(project, "Query1");
-      openQuickPqPrompt("New Power Query", "Query name", defName, "Create", async (raw) => {
-        const name = raw.trim();
-        if (!name) return;
-        const reply = await pqCreateQuery(project, name, "let\r\n    Source = \"\"\r\nin\r\n    Source", "");
-        shell?.notify(reply.ok ? (reply.detail ?? `Created '${name}'.`) : (reply.refusal ?? "Create failed."));
-        if (reply.ok) openPowerQueryCodeTab(project, name);
-      });
-    },
+    newQuery: (project) => promptNewPowerQuery(project),
     sectionContext: (project, x, y) => {
       showContextMenu(x, y, [
         { label: "Open Power Query Explorer & Editor...", run: () => pqModal.open({ project }) },
@@ -2647,40 +3002,36 @@ function boot(): void {
   let outlineRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   let outlineModule: string | null = null;
   let outlineProject: string | null = null;
+  let outlineFace: string | null = null;
 
   function refreshOutlineNow(force = false): void {
     clearTimeout(outlineRefreshTimer);
     const mod = outlineModule;
     const proj = outlineProject;
+    const face = outlineFace;
     if (!mod) {
-      shell?.setOutline(null, null, []);
+      shell?.setOutline(null, null, [], undefined, null);
       return;
     }
     if (!force && !shell?.isOutlineVisible()) {
       return;
     }
-    const activeDoc = workspace.activeDocument();
-    if (
-      activeDoc &&
-      isPowerQueryFace(activeDoc) &&
-      activeDoc.module === mod &&
-      (!proj || !activeDoc.project || namesTheSameProject(activeDoc.project, proj))
-    ) {
-      const model = documents.get(activeDoc.module, activeDoc.project, activeDoc.face);
+    if (face === POWER_QUERY_FACE) {
+      const model = documents.get(mod, proj, POWER_QUERY_FACE);
       if (model) {
-        const { analysis } = getModelMAnalysis(model);
+        const analysis = getModelMParse(model);
         const pos = workspace.activeEditor().getPosition();
-        shell?.setOutline(mod, proj, toExplorerOutline(analysis.outline), pos?.lineNumber);
+        shell?.setOutline(mod, proj, toExplorerOutline(analysis.outline), pos?.lineNumber, POWER_QUERY_FACE);
         return;
       }
     }
     const seq = ++outlineSeq;
     void bridge.requestOutlineSymbols(mod, proj ?? undefined).then((symbols) => {
-      if (seq !== outlineSeq || mod !== outlineModule || proj !== outlineProject || !symbols) {
+      if (seq !== outlineSeq || mod !== outlineModule || proj !== outlineProject || face !== outlineFace || !symbols) {
         return;
       }
       const pos = workspace.activeEditor().getPosition();
-      shell?.setOutline(mod, proj, symbols, pos?.lineNumber);
+      shell?.setOutline(mod, proj, symbols, pos?.lineNumber, null);
     });
   }
 
@@ -2696,12 +3047,15 @@ function boot(): void {
   // to a changed active module already meets - the host's own setActive and the workspace's
   // tab activation both land there. The Blame button follows the tab too, since it says whether
   // blame is on for the module NOW on screen.
-  shell.activeModuleChanged = (module, project) => {
+  shell.activeModuleChanged = (module, project, face) => {
     outlineModule = module;
     outlineProject = project;
+    outlineFace = face ?? null;
     refreshOutlineNow(false);
-    testsPane?.setActiveModule(module, project);
-    tagsPane?.setActiveModule(module, project);
+    const vbaMod = face === POWER_QUERY_FACE ? null : module;
+    const vbaProj = face === POWER_QUERY_FACE ? null : project;
+    testsPane?.setActiveModule(vbaMod, vbaProj);
+    tagsPane?.setActiveModule(vbaMod, vbaProj);
     scmPane?.blameChanged();
   };
   // Single-assignment callbacks: a third subscriber chains rather than replaces.
@@ -2709,9 +3063,13 @@ function boot(): void {
     changesPane?.filesChanged();
     scmPane?.filesChanged();
     tagsPane?.filesChanged();
-    void refreshPowerQueryList();
-    // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
     const open = shell?.currentProjects() ?? [];
+    const pqProjectsKey = open.map((p) => p.name.toLowerCase()).sort().join("\0");
+    if (lastPqProjectsKey === null || (pqStore.isSupported() && pqProjectsKey !== lastPqProjectsKey)) {
+      lastPqProjectsKey = pqProjectsKey;
+      void refreshPowerQueryList();
+    }
+    // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
     bookmarks.prune((projectKey, module) => {
       const project = open.find((one) => namesTheSameProject(one.name, projectKey));
       return project !== undefined
@@ -2831,28 +3189,7 @@ function boot(): void {
       event.preventDefault();
       event.stopPropagation();
       if (shell && (!hasOpenModal() || isQuickOpenOpen())) {
-        const snap = workspace.snapshot();
-        const activeDoc = workspace.activeDocument();
-        const recent: Array<{ module: string; project?: string | null; active?: boolean }> = [];
-        for (const group of snap.groups) {
-          for (const tab of group.tabs) {
-            if (tab.face) {
-              continue;
-            }
-            const isActive = activeDoc !== null
-              && activeDoc.module.toLowerCase() === tab.module.toLowerCase()
-              && (activeDoc.project ?? "").toLowerCase() === (tab.project ?? "").toLowerCase();
-            recent.push({ module: tab.module, project: tab.project ?? null, active: isActive });
-          }
-        }
-        recent.sort((a, b) => Number(a.active === true) - Number(b.active === true));
-        openQuickOpenDialog({
-          projects: () => shell?.currentProjects() ?? [],
-          recent: () => recent,
-          open: (module, project) => bridge.activateModule(module, project),
-          openDesigner: (module, project) => bridge.activateModule(module, project, "design"),
-          closed: () => workspace.activeEditor().focus(),
-        });
+        openQuickOpen();
       }
       return;
     }
@@ -2861,12 +3198,9 @@ function boot(): void {
       return;
     }
 
-    // Ctrl+Shift+T reopens the most recently closed tab (skipping deleted PQ queries).
+    // Ctrl+Shift+T reopens the most recently closed tab (skipping deleted PQ queries and modules).
     if (event.shiftKey && event.code === "KeyT") {
-      let last = workspace.popClosedTab();
-      while (last && isPowerQueryFace(last) && !pqStore.findQuery(last.project, last.module)) {
-        last = workspace.popClosedTab();
-      }
+      const last = workspace.popClosedTab();
       if (last) {
         event.preventDefault();
         workspace.handlers.activate(last);
@@ -4075,12 +4409,36 @@ function registerHostActions(
     findPowerQueryReferences: (target: monaco.editor.ICodeEditor) => boolean;
     openPowerQueryExplorer: () => void;
     refreshAllPowerQueries: () => void;
+    applyCurrentPowerQuery: () => void;
+    discardCurrentPowerQuery: () => void;
+    refreshCurrentPowerQuery: () => void;
+    togglePowerQueryPreview: () => void;
+    formatCurrentPowerQuery: (target: monaco.editor.ICodeEditor) => void;
+    newPowerQuery: () => void;
+    reloadPowerQueryList: () => void;
+    isPowerQueryHost: () => boolean;
+    registerHostContextRefresher: (fn: () => void) => () => void;
   },
 ): void {
   const disposables: monaco.IDisposable[] = [];
   const addAction = (descriptor: monaco.editor.IActionDescriptor): void => {
     disposables.push(editor.addAction(descriptor));
   };
+
+  const hostIsExcelKey = editor.createContextKey<boolean>("xlideHostIsExcel", pqActions.isPowerQueryHost());
+  const isPowerQueryKey = editor.createContextKey<boolean>(
+    "xlideIsPowerQuery",
+    editor.getModel()?.getLanguageId() === POWER_QUERY_LANGUAGE_ID,
+  );
+  const unregisterHostKey = pqActions.registerHostContextRefresher(() => {
+    hostIsExcelKey.set(pqActions.isPowerQueryHost());
+  });
+  disposables.push(
+    { dispose: unregisterHostKey },
+    editor.onDidChangeModel(() => {
+      isPowerQueryKey.set(editor.getModel()?.getLanguageId() === POWER_QUERY_LANGUAGE_ID);
+    }),
+  );
 
   // These three keys never reach the page. The browser's accelerator hook claims F5, F8 and F9
   // before the document is offered them, because the surface covers the pane the editor used to
@@ -4102,6 +4460,7 @@ function registerHostActions(
       label,
       contextMenuGroupId: "1_xlide",
       contextMenuOrder: 1,
+      precondition: "editorLangId == vba",
       keybindings: [key],
       run: () => bridge.runCommand({ id: command, target: "host", icon: "", label }),
     });
@@ -4161,10 +4520,11 @@ function registerHostActions(
   addAction({
     id: "xlide.viewCode",
     label: "View Code",
+    precondition: "editorLangId == vba",
     keybindings: [monaco.KeyCode.F7],
     run: () => {
       const active = bridge.workspace?.activeDocument();
-      if (active) {
+      if (active && !isPowerQueryFace(active)) {
         bridge.activateModule(active.module, active.project ?? undefined);
       }
     },
@@ -4173,10 +4533,11 @@ function registerHostActions(
   addAction({
     id: "xlide.viewObject",
     label: "View Object",
+    precondition: "editorLangId == vba",
     keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F7],
     run: () => {
       const active = bridge.workspace?.activeDocument();
-      if (active) {
+      if (active && !isPowerQueryFace(active)) {
         bridge.activateModule(active.module, active.project ?? undefined, "design");
       }
     },
@@ -4509,13 +4870,64 @@ function registerHostActions(
   addAction({
     id: "xlide.powerQuery.openExplorer",
     label: "Power Query: Open Explorer & Editor",
+    precondition: "xlideHostIsExcel",
     run: () => pqActions.openPowerQueryExplorer(),
+  });
+
+  addAction({
+    id: "xlide.powerQuery.newQuery",
+    label: "Power Query: New Query...",
+    precondition: "xlideHostIsExcel",
+    run: () => pqActions.newPowerQuery(),
   });
 
   addAction({
     id: "xlide.powerQuery.refreshAll",
     label: "Power Query: Refresh All Queries",
+    precondition: "xlideHostIsExcel",
     run: () => pqActions.refreshAllPowerQueries(),
+  });
+
+  addAction({
+    id: "xlide.powerQuery.reload",
+    label: "Power Query: Reload from Excel",
+    precondition: "xlideHostIsExcel",
+    run: () => pqActions.reloadPowerQueryList(),
+  });
+
+  addAction({
+    id: "xlide.powerQuery.apply",
+    label: "Power Query: Apply Current Query",
+    precondition: "xlideIsPowerQuery",
+    run: () => pqActions.applyCurrentPowerQuery(),
+  });
+
+  addAction({
+    id: "xlide.powerQuery.discard",
+    label: "Power Query: Discard Unapplied Changes",
+    precondition: "xlideIsPowerQuery",
+    run: () => pqActions.discardCurrentPowerQuery(),
+  });
+
+  addAction({
+    id: "xlide.powerQuery.refreshCurrent",
+    label: "Power Query: Refresh Current Query",
+    precondition: "xlideIsPowerQuery",
+    run: () => pqActions.refreshCurrentPowerQuery(),
+  });
+
+  addAction({
+    id: "xlide.powerQuery.togglePreview",
+    label: "Power Query: Toggle Live Preview",
+    precondition: "xlideIsPowerQuery",
+    run: () => pqActions.togglePowerQueryPreview(),
+  });
+
+  addAction({
+    id: "xlide.powerQuery.format",
+    label: "Power Query: Format M Formula",
+    precondition: "xlideIsPowerQuery",
+    run: (target) => pqActions.formatCurrentPowerQuery(target),
   });
 }
 

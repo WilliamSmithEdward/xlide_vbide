@@ -71,6 +71,10 @@ export interface WorkspaceHandlers {
   ensurePowerQueryModel?(id: DocumentId): monaco.editor.ITextModel | null;
   /** Problem count badge for a Power Query tab. */
   powerQueryProblemCount?(id: DocumentId): number;
+  /** Initial / current page-owned dirty state for non-code faces (e.g. Power Query drafts). */
+  isFaceDirty?(id: DocumentId): boolean;
+  /** Returns false to skip a closed tab whose underlying query or module no longer exists. */
+  canReopenTab?(id: DocumentId): boolean;
 }
 
 /** What the strip and the api call a tab: the face said the same way in both places. */
@@ -620,7 +624,11 @@ class EditorGroup {
       // decides which one shows.
       const unsaved = document.createElement("span");
       unsaved.className = "tab-dirty codicon codicon-circle-filled";
-      unsaved.title = "Unsaved changes in this project";
+      unsaved.title = isPowerQueryFace(id)
+        ? "Unapplied Power Query edits"
+        : isDesignFace(id)
+          ? "Unapplied form designer edits"
+          : "Unsaved changes in this project";
       tab.appendChild(unsaved);
 
       const close = document.createElement("span");
@@ -767,6 +775,11 @@ export class Workspace {
     return this.activeGroup.codeBar;
   }
 
+  /** The active group's Power Query header bar (and preview drawer), for commands. */
+  activePqBar(): PqCodeBar | null {
+    return this.activeGroup.pqBar;
+  }
+
   /** The active group's active document, or null when the workspace is empty. */
   activeDocument(): DocumentId | null {
     return this.activeGroup.active;
@@ -784,7 +797,7 @@ export class Workspace {
   /** The editor currently showing a model, or null when no group has it up. */
   editorShowing(model: monaco.editor.ITextModel): monaco.editor.IStandaloneCodeEditor | null {
     for (const group of this.groups) {
-      if (group.active?.face) {
+      if (group.active?.face && !isPowerQueryFace(group.active)) {
         continue;
       }
       if (group.editor.getModel() === model) {
@@ -876,6 +889,8 @@ export class Workspace {
           group.remove(tab.id);
         } else if (!tab.id.face) {
           tab.dirty = dirty[index] ?? false;
+        } else if (isPowerQueryFace(tab.id) && this.handlers.isFaceDirty) {
+          tab.dirty = this.handlers.isFaceDirty(tab.id);
         }
       }
     }
@@ -886,6 +901,9 @@ export class Workspace {
     const held = new Set(this.groups.flatMap((group) => group.tabs.map((tab) => docKeyOf(tab.id.module, tab.id.project, tab.id.face))));
     open.forEach((id, index) => {
       if (!held.has(docKeyOf(id.module, id.project, id.face))) {
+        const initialDirty = id.face
+          ? (this.handlers.isFaceDirty?.(id) ?? false)
+          : (dirty[index] ?? false);
         const hint = this.placement !== null
           && this.placement.key === docKeyOf(id.module, id.project, id.face)
           && this.groups.includes(this.placement.group)
@@ -893,10 +911,10 @@ export class Workspace {
           : null;
 
         if (hint) {
-          hint.group.tabs.splice(Math.min(hint.index, hint.group.tabs.length), 0, { id, dirty: dirty[index] ?? false });
+          hint.group.tabs.splice(Math.min(hint.index, hint.group.tabs.length), 0, { id, dirty: initialDirty });
           this.placement = null;
         } else {
-          this.activeGroup.tabs.push({ id, dirty: dirty[index] ?? false });
+          this.activeGroup.tabs.push({ id, dirty: initialDirty });
         }
       }
     });
@@ -1185,20 +1203,26 @@ export class Workspace {
     this.handlers.close(id, action);
   }
 
-  /** Pops the most recently closed tab that is not currently open, or null if none. */
+  /** Pops the most recently closed tab that is not currently open and still exists, or null if none. */
   popClosedTab(): DocumentId | null {
     while (this.closedTabs.length > 0) {
       const candidate = this.closedTabs.pop()!;
-      if (!this.groups.some((g) => g.holds(candidate))) {
-        return candidate;
+      if (this.groups.some((g) => g.holds(candidate))) {
+        continue;
       }
+      if (this.handlers.canReopenTab && !this.handlers.canReopenTab(candidate)) {
+        continue;
+      }
+      return candidate;
     }
     return null;
   }
 
   /** Whether there is at least one closed tab eligible to reopen. */
   hasClosedTab(): boolean {
-    return this.closedTabs.some((candidate) => !this.groups.some((g) => g.holds(candidate)));
+    return this.closedTabs.some((candidate) =>
+      !this.groups.some((g) => g.holds(candidate))
+      && (!this.handlers.canReopenTab || this.handlers.canReopenTab(candidate)));
   }
 
   /**
@@ -1538,7 +1562,7 @@ export class Workspace {
 
     this.handlers.activate(id);
     this.announceActive();
-    if (!id.face) {
+    if (!id.face || isPowerQueryFace(id)) {
       target.editor.focus();
     }
     this.rememberGeometry();

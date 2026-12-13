@@ -149,6 +149,7 @@ export interface PaletteRoles {
   secondaryButton: string;
   secondaryButtonHover: string;
   error: string;
+  dangerButton: string;
   warning: string;
   info: string;
   passed: string;
@@ -215,6 +216,14 @@ export function paletteRoles(palette: Palette): PaletteRoles {
   // The status colours and the code's fixed voices start from the surface's own, light or dark.
   const from = (dark: string, onLight: string): Rgb => parse(light ? onLight : dark);
 
+  const dangerButton = (() => {
+    let shown = parse(light ? "#b3121a" : "#be1100");
+    for (let step = 0; step < 40 && ratio(WHITE, shown) < most(4.6); step++) {
+      shown = mix(shown, BLACK, 0.06);
+    }
+    return shown;
+  })();
+
   return {
     ground: hex(ground),
     panel: hex(panel),
@@ -243,6 +252,7 @@ export function paletteRoles(palette: Palette): PaletteRoles {
     secondaryButtonHover: hex(mix(ground, far, 0.22)),
     // The surface's status colours, each held to the ratio on this ground.
     error: hex(read(from("#f14c4c", "#b3121a"))),
+    dangerButton: hex(dangerButton),
     warning: hex(read(from("#cca700", "#7a4f00"))),
     info: hex(read(from("#3794ff", "#005fb8"))),
     passed: hex(read(from("#73c991", "#1f6b26"))),
@@ -278,6 +288,8 @@ export function paletteVariables(palette: Palette): Record<string, string> {
     "--vscode-editor-background": role.ground,
     "--vscode-descriptionForeground": role.muted,
     "--vscode-errorForeground": role.error,
+    "--vscode-inputValidation-errorBorder": role.dangerButton,
+    "--xl-badge-bg": role.dangerButton,
     "--vscode-textLink-foreground": role.link,
     "--vscode-focusBorder": role.focus,
     "--vscode-editorLineNumber-foreground": role.lineNumber,

@@ -355,7 +355,22 @@ public static class DataMashupMetadata
             span = span[1..];
         }
 
-        return int.TryParse(span, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        if (int.TryParse(span, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+        {
+            return true;
+        }
+
+        if (double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var dbl)
+            && double.IsFinite(dbl)
+            && dbl >= int.MinValue
+            && dbl <= int.MaxValue)
+        {
+            value = (int)Math.Truncate(dbl);
+            return true;
+        }
+
+        value = 0;
+        return false;
     }
 
     private static void ParseQueryGroupsJson(string json, Dictionary<string, QueryGroupInfo> target)
@@ -390,7 +405,9 @@ public static class DataMashupMetadata
                 var description = GetJsonString(elem, "description");
                 var parentId = GetJsonString(elem, "parentId");
                 var order = 0;
-                if (elem.TryGetProperty("order", out var orderEl) && orderEl.TryGetInt32(out var ord))
+                if (elem.TryGetProperty("order", out var orderEl)
+                    && orderEl.ValueKind == JsonValueKind.Number
+                    && orderEl.TryGetInt32(out var ord))
                 {
                     order = ord;
                 }

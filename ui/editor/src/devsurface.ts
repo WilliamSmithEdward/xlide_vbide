@@ -1714,7 +1714,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         }
 
         if (byName.length > 0 && wantedFace !== undefined) {
-          return { did: false, detail: `${module} is open, but no designer tab for it is` };
+          const faceLabel = wantedFace === "pq" ? "Power Query" : wantedFace === "design" ? "designer" : wantedFace;
+          return { did: false, detail: `${module} is open, but no ${faceLabel} tab for it is` };
         }
 
         const strip = open.map((tab) => tab.label).join(", ");
@@ -3913,8 +3914,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     /**
      * Drives the Excel Power Query workbench and code tabs through the UI controls:
-     * `{press: "openModal" | "closeModal" | "openCode" | "apply" | "refreshList"}`,
-     * with optional `{project, name, line}`.
+     * `{press: "openModal" | "closeModal" | "openCode" | "apply" | "refreshList" | "preview" | "load"}`,
+     * with optional `{project, name, line, mode, step, maxRows, target, sheet, cell}`.
      */
     powerQuery: (args) => {
       const press = String(args.press ?? "openModal").toLowerCase();
@@ -3959,7 +3960,66 @@ export function installDevSurface(parts: DevSurfaceParts): void {
           detail: "reloaded Power Query list from Excel",
         }));
       }
-      return { did: false, detail: `press must be openModal, closeModal, openCode, apply or refreshList; got ${press}` };
+      if (press === "preview") {
+        if (!parts.powerQuery.preview) {
+          return { did: false, detail: "Power Query preview is not wired on this surface" };
+        }
+        const snap = parts.powerQuery.state();
+        const targetProject = project ?? snap.activeTab?.project ?? snap.workbooks[0]?.display;
+        const targetName = name ?? snap.activeTab?.queryName;
+        if (!targetProject || !targetName) {
+          return { did: false, detail: "preview requires an active Power Query tab or name" };
+        }
+        const mode = typeof args.mode === "string" && args.mode.trim() ? args.mode.trim() : "auto";
+        const step = typeof args.step === "string" && args.step.length > 0 ? args.step : null;
+        const maxRows = args.maxRows !== undefined && Number.isFinite(Number(args.maxRows)) ? Number(args.maxRows) : 100;
+        const formula = typeof args.formula === "string" ? args.formula : undefined;
+        return parts.powerQuery.preview(targetProject, targetName, {
+          mode,
+          step,
+          maxRows,
+          ...(formula !== undefined ? { formula } : {}),
+        }).then((reply) => {
+          const r = reply as { ok?: boolean; refusal?: string; source?: string; rowCount?: number };
+          return {
+            did: r?.ok === true,
+            detail: r?.ok === true
+              ? `previewed ${targetName} (${r.source ?? mode}, ${r.rowCount ?? 0} row(s))`
+              : (r?.refusal ?? `preview failed for ${targetName}`),
+          };
+        });
+      }
+      if (press === "load") {
+        if (!parts.powerQuery.load) {
+          return { did: false, detail: "Power Query load is not wired on this surface" };
+        }
+        const snap = parts.powerQuery.state();
+        const targetProject = project ?? snap.activeTab?.project ?? snap.workbooks[0]?.display;
+        const targetName = name ?? snap.activeTab?.queryName;
+        const target = String(args.target ?? "connectionOnly") as "connectionOnly" | "worksheet" | "dataModel" | "worksheetAndModel";
+        if (!targetProject || !targetName) {
+          return { did: false, detail: "load requires an active Power Query tab or name" };
+        }
+        if (!["connectionOnly", "worksheet", "dataModel", "worksheetAndModel"].includes(target)) {
+          return { did: false, detail: `invalid load target: ${target}` };
+        }
+        const sheet = typeof args.sheet === "string" && args.sheet.trim() ? args.sheet.trim() : undefined;
+        const cell = typeof args.cell === "string" && args.cell.trim() ? args.cell.trim() : undefined;
+        return parts.powerQuery.load(targetProject, targetName, {
+          target,
+          ...(sheet ? { sheet } : {}),
+          ...(cell ? { cell } : {}),
+        }).then((reply) => {
+          const r = reply as { ok?: boolean; detail?: string; refusal?: string };
+          return {
+            did: r?.ok === true,
+            detail: r?.ok === true
+              ? (r.detail ?? `updated load target for ${targetName}`)
+              : (r?.refusal ?? `load failed for ${targetName}`),
+          };
+        });
+      }
+      return { did: false, detail: `press must be openModal, closeModal, openCode, apply, refreshList, preview or load; got ${press}` };
     },
 
     /**

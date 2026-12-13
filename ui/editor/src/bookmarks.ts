@@ -256,10 +256,11 @@ export class Bookmarks {
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyK],
         contextMenuGroupId: Bookmarks.menuGroup,
         contextMenuOrder: 1,
+        precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
           const at = editor.getPosition()?.lineNumber;
-          if (!target || at === undefined) {
+          if (!target || at === undefined || target.getLanguageId() === "powerquery") {
             return;
           }
 
@@ -273,9 +274,10 @@ export class Bookmarks {
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyN],
         contextMenuGroupId: Bookmarks.menuGroup,
         contextMenuOrder: 2,
+        precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
-          if (!target) {
+          if (!target || target.getLanguageId() === "powerquery") {
             return;
           }
 
@@ -293,9 +295,10 @@ export class Bookmarks {
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyP],
         contextMenuGroupId: Bookmarks.menuGroup,
         contextMenuOrder: 3,
+        precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
-          if (!target) {
+          if (!target || target.getLanguageId() === "powerquery") {
             return;
           }
 
@@ -313,6 +316,7 @@ export class Bookmarks {
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
         contextMenuGroupId: Bookmarks.menuGroup,
         contextMenuOrder: 4,
+        precondition: "editorLangId == vba",
         run: () => this.clearAll(),
       }),
     );

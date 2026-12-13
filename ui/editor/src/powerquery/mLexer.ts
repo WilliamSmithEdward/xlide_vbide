@@ -49,17 +49,27 @@ export interface MLexResult {
   readonly lineStarts: readonly number[];
 }
 
+const UNICODE_IDENT_START_RE = /^[\p{L}\p{Nl}]$/u;
+const UNICODE_IDENT_PART_RE = /^[\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}]$/u;
+
 function isIdentStart(ch: number): boolean {
-  return (
-    (ch >= 65 && ch <= 90) ||
-    (ch >= 97 && ch <= 122) ||
-    ch === 95 ||
-    (ch >= 0x80 && ch !== 0xa0 && ch !== 0xfeff && ch !== 0x2028 && ch !== 0x2029)
-  );
+  if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch === 95) {
+    return true;
+  }
+  if (ch < 0x80 || ch === 0xa0 || ch === 0xfeff || ch === 0x2028 || ch === 0x2029) {
+    return false;
+  }
+  return UNICODE_IDENT_START_RE.test(String.fromCharCode(ch));
 }
 
 function isIdentPart(ch: number): boolean {
-  return isIdentStart(ch) || (ch >= 48 && ch <= 57);
+  if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || (ch >= 48 && ch <= 57) || ch === 95) {
+    return true;
+  }
+  if (ch < 0x80 || ch === 0xa0 || ch === 0xfeff || ch === 0x2028 || ch === 0x2029) {
+    return false;
+  }
+  return UNICODE_IDENT_PART_RE.test(String.fromCharCode(ch));
 }
 
 function isDigit(ch: number): boolean {
@@ -95,7 +105,7 @@ export function lexM(source: string): MLexResult {
       line++;
       col = 1;
       lineStarts.push(pos);
-    } else if (code === 10) {
+    } else if (code === 10 || code === 0x2028 || code === 0x2029) {
       line++;
       col = 1;
       lineStarts.push(pos);
@@ -133,7 +143,7 @@ export function lexM(source: string): MLexResult {
   while (pos < len) {
     const ch = source.charCodeAt(pos);
 
-    // Whitespace (space, tab, LF, VT, FF, CR, NBSP, BOM)
+    // Whitespace (space, tab, LF, VT, FF, CR, NBSP, BOM, Unicode line/paragraph separators)
     if (
       ch === 32 ||
       ch === 9 ||
@@ -142,7 +152,9 @@ export function lexM(source: string): MLexResult {
       ch === 12 ||
       ch === 13 ||
       ch === 0xa0 ||
-      ch === 0xfeff
+      ch === 0xfeff ||
+      ch === 0x2028 ||
+      ch === 0x2029
     ) {
       advance();
       continue;
@@ -158,7 +170,7 @@ export function lexM(source: string): MLexResult {
       advance();
       while (pos < len) {
         const c = source.charCodeAt(pos);
-        if (c === 13 || c === 10) break;
+        if (c === 13 || c === 10 || c === 0x2028 || c === 0x2029) break;
         advance();
       }
       pushTok("comment", start, startLine, startCol);
@@ -285,7 +297,17 @@ export function lexM(source: string): MLexResult {
         continue;
       }
       advance();
-      pushTok("operator", start, startLine, startCol);
+      errors.push({
+        code: "PQ005",
+        message: "Unexpected '#' (expected quoted identifier '#\"...\"' or intrinsic such as '#date').",
+        start,
+        end: pos,
+        startLine,
+        startColumn: startCol,
+        endLine: line,
+        endColumn: col,
+      });
+      pushTok("invalid", start, startLine, startCol);
       continue;
     }
 
@@ -294,10 +316,26 @@ export function lexM(source: string): MLexResult {
       if (ch === 48 && pos + 1 < len && (source.charCodeAt(pos + 1) === 120 || source.charCodeAt(pos + 1) === 88)) {
         advance();
         advance();
+        let hexDigits = 0;
         while (pos < len && isHexDigit(source.charCodeAt(pos))) {
           advance();
+          hexDigits++;
         }
-        pushTok("number", start, startLine, startCol);
+        if (hexDigits === 0) {
+          errors.push({
+            code: "PQ005",
+            message: "Invalid hexadecimal number literal: expected at least one hex digit after '0x'.",
+            start,
+            end: pos,
+            startLine,
+            startColumn: startCol,
+            endLine: line,
+            endColumn: col,
+          });
+          pushTok("invalid", start, startLine, startCol);
+        } else {
+          pushTok("number", start, startLine, startCol);
+        }
         continue;
       }
       while (pos < len && isDigit(source.charCodeAt(pos))) {

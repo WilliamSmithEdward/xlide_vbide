@@ -38,7 +38,7 @@ import { currentSettings, onSettingsApplied, type EditorSettings } from "./setti
 import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
 import { memberGlyphElement, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
-import { loadTargetBadge, type PowerQueryGroup, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
+import { loadTargetBadge, loadTargetLabel, type PowerQueryGroup, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
 
 export interface ExplorerPowerQueryHandlers {
   openCode(project: string, queryName: string, line?: number): void;
@@ -124,6 +124,19 @@ export interface ExplorerSnapshot {
       procedures: ExplorerProcedure[];
     }[];
   }[];
+  /** Power Query tree summary when attached on Excel hosts. */
+  powerQuery?: {
+    supported: boolean;
+    activeQuery: { project: string; name: string } | null;
+    currentStep: { project: string; queryName: string; name: string; line: number } | null;
+    workbooks: {
+      project: string;
+      queries: number;
+      expanded: boolean;
+      dirty: number;
+      problems: number;
+    }[];
+  };
 }
 
 interface KindMeta {
@@ -180,7 +193,7 @@ export interface ExplorerHandlers {
    * flag it sets is reset on the next pointerdown, not on a timer, so a drag ending outside
    * the tree cannot leave a click eaten later.
    */
-  dragRow(payload: { module: string; project?: string; line?: number; member?: string }, start: PointerEvent, became: () => void): void;
+  dragRow(payload: { module: string; project?: string; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
   /**
    * The developer pressed the other layout's tab. The layout is a SETTING, so this asks the host
    * to change it the way the dialog does; the tree redraws when the echo lands, and not before.
@@ -259,6 +272,7 @@ export class Explorer {
   private readonly collapsedPqGroups = new Set<string>();
   private readonly expandedPqQueries = new Set<string>();
   private activePqQuery: { project: string; name: string } | null = null;
+  private currentPqStep: { project: string; queryName: string; name: string; line: number } | null = null;
 
   /** The layout last drawn, so a settings echo that changed something else redraws nothing. */
   private drawnView: ExplorerView = currentSettings().explorerView;
@@ -407,7 +421,39 @@ export class Explorer {
       this.dragConsumedClick = false;
 
       const target = event.target as HTMLElement;
-      if (target.closest("[data-toggle]") || target.closest("[data-add-project]") || target.closest("[data-pq-root]") || target.closest("[data-pq-query]") || target.closest("[data-pq-step]") || target.closest("[data-pq-group]")) {
+      if (target.closest("[data-toggle], [data-add-project], [data-pq-root], [data-pq-group], [data-pq-toggle], [data-pq-modal], [data-pq-add]")) {
+        return;
+      }
+
+      const pqStepRow = target.closest<HTMLElement>("[data-pq-step]");
+      if (pqStepRow?.dataset.pqStep && pqStepRow.dataset.pqProject) {
+        const line = Number(pqStepRow.dataset.pqStepLine ?? "1");
+        const stepName = pqStepRow.querySelector(".tree-proc-name")?.textContent?.trim();
+        this.handlers.dragRow(
+          {
+            module: pqStepRow.dataset.pqStep,
+            project: pqStepRow.dataset.pqProject,
+            line: Number.isFinite(line) ? line : 1,
+            ...(stepName ? { member: stepName } : {}),
+            face: "pq",
+          },
+          event,
+          () => { this.dragConsumedClick = true; },
+        );
+        return;
+      }
+
+      const pqQueryRow = target.closest<HTMLElement>("[data-pq-query]");
+      if (pqQueryRow?.dataset.pqQuery && pqQueryRow.dataset.pqProject) {
+        this.handlers.dragRow(
+          {
+            module: pqQueryRow.dataset.pqQuery,
+            project: pqQueryRow.dataset.pqProject,
+            face: "pq",
+          },
+          event,
+          () => { this.dragConsumedClick = true; },
+        );
         return;
       }
 
@@ -1286,6 +1332,22 @@ export class Explorer {
           procedures: (this.outlines.get(problemCountKey(project.name, component.name)) ?? []).map((one) => ({ ...one })),
         })),
       })),
+      ...(this.pqStore
+        ? {
+          powerQuery: {
+            supported: this.pqStore.isSupported(),
+            activeQuery: this.activePqQuery ? { ...this.activePqQuery } : null,
+            currentStep: this.currentPqStep ? { ...this.currentPqStep } : null,
+            workbooks: this.pqStore.getSnapshot().workbooks.map((wb) => ({
+              project: wb.display,
+              queries: wb.queries.length,
+              expanded: !this.collapsedPqSections.has(wb.display.toLowerCase()),
+              dirty: wb.queries.filter((q) => this.pqStore!.isDirty(wb.display, q.name)).length,
+              problems: wb.queries.reduce((sum, q) => sum + this.pqStore!.getDiagnostics(wb.display, q.name).length, 0),
+            })),
+          },
+        }
+        : {}),
     };
   }
 
@@ -1964,7 +2026,13 @@ export class Explorer {
   setPowerQueryStore(store: PowerQueryStore, handlers: ExplorerPowerQueryHandlers): void {
     this.pqStore = store;
     this.pqHandlers = handlers;
-    store.onChanged(() => this.render());
+    store.onChanged((reason) => {
+      // Live preview updates do not affect tree nodes, dirty markers, or diagnostic badges.
+      if (reason === "preview") {
+        return;
+      }
+      this.render();
+    });
     this.render();
   }
 
@@ -1977,8 +2045,55 @@ export class Explorer {
     this.activePqQuery = next;
     if (next) {
       this.collapsedPqSections.delete(next.project.toLowerCase());
+    } else {
+      this.currentPqStep = null;
     }
     this.render();
+  }
+
+  /** Marks the active M step row under an unfolded Power Query without rebuilding the tree. */
+  setPowerQueryCaret(project: string | null, queryName: string | null, line: number, stepName: string | null): void {
+    const next = project && queryName && stepName ? { project, queryName, name: stepName, line } : null;
+    const same = (this.currentPqStep === null && next === null)
+      || (this.currentPqStep !== null && next !== null
+        && this.currentPqStep.project.toLowerCase() === next.project.toLowerCase()
+        && this.currentPqStep.queryName.toLowerCase() === next.queryName.toLowerCase()
+        && this.currentPqStep.name === next.name
+        && this.currentPqStep.line === next.line);
+    this.currentPqStep = next;
+    if (same) {
+      return;
+    }
+
+    let target: HTMLElement | null = null;
+    if (next) {
+      const candidates = this.root.querySelectorAll<HTMLElement>(
+        `.tree-pq-step[data-pq-step="${CSS.escape(next.queryName)}"][data-pq-project="${CSS.escape(next.project)}"]`,
+      );
+      for (const row of candidates) {
+        const rowLine = Number(row.dataset.pqStepLine ?? "0");
+        const rowName = row.querySelector(".tree-proc-name")?.textContent ?? "";
+        if (rowName === next.name && (rowLine === next.line || target === null)) {
+          target = row;
+          if (rowLine === next.line) break;
+        }
+      }
+    }
+
+    for (const row of this.root.querySelectorAll<HTMLElement>(".tree-proc.current")) {
+      if (row !== target) {
+        row.classList.remove("current");
+        row.removeAttribute("aria-current");
+      }
+    }
+
+    if (target) {
+      target.classList.add("current");
+      target.setAttribute("aria-current", "location");
+      if (currentSettings().treeFollowsEditor && !this.root.matches(":hover")) {
+        scrollRowWithLookahead(this.root, target, null, 2);
+      }
+    }
   }
 
   private renderPowerQuerySection(project: string, needle: string): void {
@@ -1990,11 +2105,43 @@ export class Explorer {
       return;
     }
 
-    const queries = needle.length > 0
-      ? wb.queries.filter((q) =>
-          q.name.toLowerCase().includes(needle)
-          || q.description.toLowerCase().includes(needle))
+    const groupNameById = new Map<string, string>();
+    for (const g of wb.groups) {
+      groupNameById.set(g.id, g.name);
+    }
+
+    const filteredQueries = needle.length > 0
+      ? wb.queries.filter((q) => {
+          const groupName = q.groupId ? (groupNameById.get(q.groupId) ?? "") : "";
+          const loadBadge = loadTargetBadge(q.connection);
+          const loadLabel = loadTargetLabel(q.connection);
+          return q.name.toLowerCase().includes(needle)
+            || q.description.toLowerCase().includes(needle)
+            || groupName.toLowerCase().includes(needle)
+            || loadBadge.toLowerCase().includes(needle)
+            || loadLabel.toLowerCase().includes(needle);
+        })
       : wb.queries;
+
+    const sort = currentSettings().explorerSort;
+    const sortPq = (list: readonly PowerQueryItem[]): PowerQueryItem[] => {
+      if (sort === "name") {
+        return [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      }
+      if (sort === "kind") {
+        const rankOf = (q: PowerQueryItem): number => {
+          if (q.isParameterQuery) return 0;
+          const kind = this.pqStore!.getAnalysis(project, q.name).queryKind;
+          if (kind === "parameter") return 0;
+          if (kind === "function") return 1;
+          if (kind === "value") return 2;
+          return 3;
+        };
+        return [...list].sort((a, b) => rankOf(a) - rankOf(b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      }
+      return [...list];
+    };
+    const queries = sortPq(filteredQueries);
     const isOpen = needle.length > 0 || !this.collapsedPqSections.has(project.toLowerCase());
 
     const row = document.createElement("div");
@@ -2144,6 +2291,8 @@ export class Explorer {
     const hasSteps = steps.length > 0;
     const diags = store.getDiagnostics(project, q.name);
     const errCount = diags.filter((d) => d.severity === "error").length;
+    const warnCount = diags.filter((d) => d.severity === "warning").length;
+    const issueCount = diags.length;
 
     const row = document.createElement("div");
     row.className = "tree-item tree-pq-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "");
@@ -2187,11 +2336,16 @@ export class Explorer {
     loadEl.textContent = loadTargetBadge(q.connection);
 
     row.append(toggle, icon, nameEl);
-    if (errCount > 0) {
+    if (issueCount > 0) {
       const badge = document.createElement("span");
       badge.className = "tree-badge";
-      badge.textContent = String(errCount);
-      badge.title = `${errCount} Power Query error${errCount === 1 ? "" : "s"}`;
+      badge.textContent = String(issueCount);
+      const parts: string[] = [];
+      if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
+      if (warnCount > 0) parts.push(`${warnCount} warning${warnCount === 1 ? "" : "s"}`);
+      const infoCount = issueCount - errCount - warnCount;
+      if (infoCount > 0) parts.push(`${infoCount} info`);
+      badge.title = `Power Query: ${parts.join(", ")}`;
       row.appendChild(badge);
     }
     row.appendChild(loadEl);
@@ -2204,7 +2358,15 @@ export class Explorer {
     for (const step of steps) {
       const sRow = document.createElement("button");
       sRow.type = "button";
-      sRow.className = "tree-item tree-proc tree-pq-step";
+      const isCurrentStep = this.currentPqStep !== null
+        && this.currentPqStep.project.toLowerCase() === project.toLowerCase()
+        && this.currentPqStep.queryName.toLowerCase() === q.name.toLowerCase()
+        && this.currentPqStep.name === step.name
+        && this.currentPqStep.line === step.line;
+      sRow.className = "tree-item tree-proc tree-pq-step" + (isCurrentStep ? " current" : "");
+      if (isCurrentStep) {
+        sRow.setAttribute("aria-current", "location");
+      }
       sRow.dataset.pqStep = q.name;
       sRow.dataset.pqProject = project;
       sRow.dataset.pqStepLine = String(step.line);

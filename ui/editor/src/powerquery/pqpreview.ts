@@ -1,5 +1,5 @@
 import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
-import { formatMIdentifier } from "./mCatalog.js";
+import { formatMFieldSelector, formatMIdentifier } from "./mCatalog.js";
 import { parseMDocument } from "./mParser.js";
 import type {
   PowerQueryDrillStep,
@@ -22,6 +22,9 @@ export interface PqPreviewCallbacks {
   readonly onInsertStep?: (stepName: string, mExpression: string) => void;
   readonly onStatus?: (text: string, isError?: boolean) => void;
   readonly isStale?: () => boolean;
+  readonly onStepCleared?: () => void;
+  readonly onCollapsedChange?: (collapsed: boolean) => void;
+  readonly onToggleMaximize?: () => boolean;
 }
 
 export interface ColumnProfileStats {
@@ -97,7 +100,7 @@ export function formatCellText(val: unknown): string {
       case "list":
         return `List (${tag.count ?? 0}${tag.hasMore ? "+" : ""} items)`;
       case "binary":
-        return `Binary (${(tag.bytes ?? 0).toLocaleString()} B)`;
+        return typeof tag.bytes === "number" ? `Binary (${tag.bytes.toLocaleString()} B)` : "Binary";
       case "function":
         return "Function";
       case "error":
@@ -259,23 +262,95 @@ export function formatPreviewAsCsv(
   return out.join("\r\n");
 }
 
+export function formatPreviewAsTsv(
+  columns: readonly PowerQueryPreviewColumn[],
+  rows: readonly (readonly unknown[])[],
+): string {
+  const esc = (s: string): string => s.replace(/\r?\n/g, " ").replace(/\t/g, " ");
+  const out: string[] = [columns.map((c) => esc(c.name)).join("\t")];
+  for (const row of rows) {
+    out.push(
+      columns
+        .map((_, idx) => {
+          const val = idx < row.length ? row[idx] : null;
+          return val === null || val === undefined ? "" : esc(formatCellText(val));
+        })
+        .join("\t"),
+    );
+  }
+  return out.join("\r\n");
+}
+
+export function formatPreviewAsJson(
+  columns: readonly PowerQueryPreviewColumn[],
+  rows: readonly (readonly unknown[])[],
+): string {
+  const records = rows.map((row) => {
+    const obj: Record<string, unknown> = {};
+    for (let i = 0; i < columns.length; i++) {
+      obj[columns[i]!.name] = i < row.length ? row[i] : null;
+    }
+    return obj;
+  });
+  return JSON.stringify(records, null, 2);
+}
+
+export function formatPreviewAsMarkdown(
+  columns: readonly PowerQueryPreviewColumn[],
+  rows: readonly (readonly unknown[])[],
+): string {
+  const esc = (s: string): string => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  const header = `| ${columns.map((c) => esc(c.name)).join(" | ")} |`;
+  const sep = `| ${columns.map(() => "---").join(" | ")} |`;
+  const body = rows.map(
+    (row) =>
+      `| ${columns
+        .map((_, idx) => {
+          const val = idx < row.length ? row[idx] : null;
+          return val === null || val === undefined ? "" : esc(formatCellText(val));
+        })
+        .join(" | ")} |`,
+  );
+  return [header, sep, ...body].join("\n");
+}
+
 function escapeMQuotedText(text: string): string {
-  return `"${text.replace(/"/g, "\"\"")}"`;
+  const escaped = text
+    .replace(/#\(/g, "#(#)(")
+    .replace(/"/g, "\"\"")
+    .replace(/\r/g, "#(cr)")
+    .replace(/\n/g, "#(lf)")
+    .replace(/\t/g, "#(tab)");
+  return `"${escaped}"`;
+}
+
+export function formatMColumnSelector(columnName: string): string {
+  return `[${formatMFieldSelector(columnName)}]`;
 }
 
 export function buildInsertedStepSnippet(
-  action: "filterNotNull" | "sortAsc" | "sortDesc" | "removeColumn" | "changeType",
+  action: "filterNotNull" | "filterEquals" | "filterNotEquals" | "sortAsc" | "sortDesc" | "removeColumn" | "changeType",
   prevStepIdent: string,
   columnName: string,
-  targetMType = "type text",
+  targetArg = "type text",
 ): { stepName: string; expression: string } {
   const colText = escapeMQuotedText(columnName);
-  const colBracket = `[${columnName}]`;
+  const colBracket = formatMColumnSelector(columnName);
   switch (action) {
     case "filterNotNull":
       return {
         stepName: "Filtered Rows",
         expression: `Table.SelectRows(${prevStepIdent}, each ${colBracket} <> null and ${colBracket} <> "")`,
+      };
+    case "filterEquals":
+      return {
+        stepName: "Filtered Rows",
+        expression: `Table.SelectRows(${prevStepIdent}, each ${colBracket} = ${targetArg})`,
+      };
+    case "filterNotEquals":
+      return {
+        stepName: "Filtered Rows",
+        expression: `Table.SelectRows(${prevStepIdent}, each ${colBracket} <> ${targetArg})`,
       };
     case "sortAsc":
       return {
@@ -295,58 +370,91 @@ export function buildInsertedStepSnippet(
     case "changeType":
       return {
         stepName: "Changed Type",
-        expression: `Table.TransformColumnTypes(${prevStepIdent}, {{${colText}, ${targetMType}}})`,
+        expression: `Table.TransformColumnTypes(${prevStepIdent}, {{${colText}, ${targetArg}}})`,
       };
   }
-}
-
-export function formatMColumnSelector(columnName: string): string {
-  return `[${columnName}]`;
 }
 
 export function formatMLiteralValue(val: unknown): string {
   if (val === null || val === undefined) return "null";
   if (typeof val === "boolean") return val ? "true" : "false";
-  if (typeof val === "number") return Number.isFinite(val) ? String(val) : "null";
+  if (typeof val === "number") {
+    if (Number.isNaN(val)) return "#nan";
+    if (!Number.isFinite(val)) return val > 0 ? "#infinity" : "-#infinity";
+    return String(val);
+  }
   if (typeof val === "string") return escapeMQuotedText(val);
   const tag = asTaggedCell(val);
-  if (tag?.__xlide === "date" && tag.text) {
-    const parts = tag.text.split("-").map(Number);
-    if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
-      return `#date(${parts[0]}, ${parts[1]}, ${parts[2]})`;
+  if (tag && tag.text) {
+    if (tag.__xlide === "specialNumber") {
+      if (tag.text === "Infinity" || tag.text === "#infinity") return "#infinity";
+      if (tag.text === "-Infinity" || tag.text === "-#infinity") return "-#infinity";
+      if (tag.text === "NaN" || tag.text === "#nan") return "#nan";
+    }
+    if (tag.__xlide === "date") {
+      const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(tag.text);
+      if (m) return `#date(${Number(m[1])}, ${Number(m[2])}, ${Number(m[3])})`;
+    }
+    if (tag.__xlide === "time") {
+      const m = /^(\d{1,2}):(\d{1,2}):(\d{1,2}(?:\.\d+)?)/.exec(tag.text);
+      if (m) return `#time(${Number(m[1])}, ${Number(m[2])}, ${Number(m[3])})`;
+    }
+    if (tag.__xlide === "datetime") {
+      const m = /^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{1,2}):(\d{1,2}(?:\.\d+)?)/.exec(tag.text);
+      if (m) {
+        return `#datetime(${Number(m[1])}, ${Number(m[2])}, ${Number(m[3])}, ${Number(m[4])}, ${Number(m[5])}, ${Number(m[6])})`;
+      }
+    }
+    if (tag.__xlide === "datetimezone") {
+      const m = /^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{1,2}):(\d{1,2}(?:\.\d+)?)(Z|[+-]\d{2}:\d{2})$/i.exec(tag.text);
+      if (m) {
+        let offH = 0;
+        let offM = 0;
+        if (m[7]!.toUpperCase() !== "Z") {
+          const sign = m[7]![0] === "-" ? -1 : 1;
+          const [hh, mm] = m[7]!.slice(1).split(":").map(Number);
+          offH = sign * (hh ?? 0);
+          offM = sign * (mm ?? 0);
+        }
+        return `#datetimezone(${Number(m[1])}, ${Number(m[2])}, ${Number(m[3])}, ${Number(m[4])}, ${Number(m[5])}, ${Number(m[6])}, ${offH}, ${offM})`;
+      }
+    }
+    if (tag.__xlide === "duration") {
+      const m = /^(-)?(?:(\d+)\.)?(\d{1,2}):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(tag.text);
+      if (m) {
+        const sign = m[1] ? "-" : "";
+        return `${sign}#duration(${Number(m[2] ?? 0)}, ${Number(m[3])}, ${Number(m[4])}, ${Number(m[5])})`;
+      }
     }
   }
   return escapeMQuotedText(formatCellText(val));
 }
 
-export function insertStepIntoMFormula(
+export function insertStepIntoMFormulaDetailed(
   formula: string,
   baseStepName: string,
   expressionTemplate: string,
   indentUnit = "    ",
-): string | null {
+): { formula: string; stepName: string } | null {
   const analysis = parseMDocument(formula);
-  const letScope = analysis.scopes.find((s) => s.kind === "let" && s.parentId === 0);
+  // Only insert into a top-level `let ... in <Step>` query (never a custom function or nested `let`).
+  const firstTok = analysis.tokens[0];
+  if (!firstTok || firstTok.kind !== "keyword" || firstTok.value !== "let") return null;
+
+  const letScope = analysis.scopes.find((s) => s.kind === "let" && s.parentId === 0 && s.startOffset === firstTok.start);
   if (!letScope || letScope.bindings.length === 0) return null;
 
-  const existingNames = new Set(letScope.bindings.map((b) => b.name.toLowerCase()));
-  let chosen = baseStepName;
-  let suffix = 1;
-  while (existingNames.has(chosen.toLowerCase())) {
-    chosen = `${baseStepName} ${suffix++}`;
-  }
-
-  const resultStep = letScope.bindings.find((b) => b.isResultStep) ?? letScope.bindings[letScope.bindings.length - 1]!;
-  const prevIdent = formatMIdentifier(resultStep.name);
-  const newIdent = formatMIdentifier(chosen);
-  const expr = expressionTemplate.replace(/__PREV__/g, prevIdent);
+  // Require the `in` clause to be a single result step identifier so complex `in` expressions are never lost.
+  const resultStep = letScope.bindings.find((b) => b.isResultStep);
+  if (!resultStep) return null;
 
   let pDepth = 0;
   let bDepth = 0;
   let cDepth = 0;
   let letDepth = 0;
-  let inTokStart = -1;
-  for (const tok of analysis.tokens) {
+  let inTokIdx = -1;
+  for (let idx = 0; idx < analysis.tokens.length; idx++) {
+    const tok = analysis.tokens[idx]!;
     if (tok.kind === "punct") {
       if (tok.value === "(") pDepth++;
       else if (tok.value === ")" && pDepth > 0) pDepth--;
@@ -358,32 +466,109 @@ export function insertStepIntoMFormula(
       if (tok.value === "let") letDepth++;
       else if (tok.value === "in") {
         if (letDepth === 1) {
-          inTokStart = tok.start;
+          inTokIdx = idx;
           break;
         }
         if (letDepth > 1) letDepth--;
       }
     }
   }
-  if (inTokStart < 0) return null;
+  if (inTokIdx < 1 || inTokIdx + 2 !== analysis.tokens.length) return null;
 
+  const existingNames = new Set(letScope.bindings.map((b) => b.name.toLowerCase()));
+  let chosen = baseStepName;
+  let suffix = 1;
+  while (existingNames.has(chosen.toLowerCase())) {
+    chosen = `${baseStepName} ${suffix++}`;
+  }
+
+  const prevIdent = formatMIdentifier(resultStep.name);
+  const newIdent = formatMIdentifier(chosen);
+  // Use a function replacer so `$&` or `$1` inside step names is never interpreted by String.prototype.replace.
+  const expr = expressionTemplate.replace(/__PREV__/g, () => prevIdent);
+
+  const inTok = analysis.tokens[inTokIdx]!;
+  const lastCodeBeforeIn = analysis.tokens[inTokIdx - 1]!;
   const eol = formula.includes("\r\n") ? "\r\n" : "\n";
-  const beforeIn = formula.slice(0, inTokStart).replace(/[ \t\r\n]+$/, "");
-  const needsComma = !beforeIn.endsWith(",");
-  return `${beforeIn}${needsComma ? "," : ""}${eol}${indentUnit}${newIdent} = ${expr}${eol}in${eol}${indentUnit}${newIdent}`;
+  const alreadyHasComma = lastCodeBeforeIn.kind === "punct" && lastCodeBeforeIn.value === ",";
+
+  // Insert the comma right after the last non-comment token before `in` so trailing `//` comments stay intact!
+  const beforeLastCodeEnd = formula.slice(0, lastCodeBeforeIn.end);
+  const trailingBetween = formula.slice(lastCodeBeforeIn.end, inTok.start).replace(/[ \t\r\n]+$/, "");
+  const comma = alreadyHasComma ? "" : ",";
+
+  const nextFormula = `${beforeLastCodeEnd}${comma}${trailingBetween}${eol}${indentUnit}${newIdent} = ${expr}${eol}in${eol}${indentUnit}${newIdent}`;
+  return { formula: nextFormula, stepName: chosen };
 }
+
+export function insertStepIntoMFormula(
+  formula: string,
+  baseStepName: string,
+  expressionTemplate: string,
+  indentUnit = "    ",
+): string | null {
+  return insertStepIntoMFormulaDetailed(formula, baseStepName, expressionTemplate, indentUnit)?.formula ?? null;
+}
+
+interface ColumnQualitySummary {
+  readonly total: number;
+  readonly valid: number;
+  readonly empty: number;
+  readonly errors: number;
+}
+
+function computeColumnQuality(rows: readonly (readonly unknown[])[], colIdx: number): ColumnQualitySummary {
+  let valid = 0;
+  let empty = 0;
+  let errors = 0;
+  for (const row of rows) {
+    const cell = colIdx < row.length ? row[colIdx] : null;
+    if (isCellError(cell)) errors++;
+    else if (isCellEmpty(cell)) empty++;
+    else valid++;
+  }
+  return { total: rows.length, valid, empty, errors };
+}
+
+function comparePreviewCells(a: unknown, b: unknown): number {
+  const aEmpty = isCellEmpty(a);
+  const bEmpty = isCellEmpty(b);
+  if (aEmpty && bEmpty) return 0;
+  if (aEmpty) return 1;
+  if (bEmpty) return -1;
+  if (typeof a === "number" && typeof b === "number" && Number.isFinite(a) && Number.isFinite(b)) {
+    return a - b;
+  }
+  if (typeof a === "boolean" && typeof b === "boolean") {
+    return (a ? 1 : 0) - (b ? 1 : 0);
+  }
+  return formatCellText(a).localeCompare(formatCellText(b), undefined, { numeric: true, sensitivity: "base" });
+}
+
+const CHANGE_TYPE_TARGETS: readonly { label: string; mType: string }[] = [
+  { label: "Text (type text)", mType: "type text" },
+  { label: "Whole Number (Int64.Type)", mType: "Int64.Type" },
+  { label: "Decimal Number (type number)", mType: "type number" },
+  { label: "Currency (Currency.Type)", mType: "Currency.Type" },
+  { label: "Date (type date)", mType: "type date" },
+  { label: "DateTime (type datetime)", mType: "type datetime" },
+  { label: "Logical (type logical)", mType: "type logical" },
+];
 
 export class PqPreviewPane {
   readonly root: HTMLElement;
   private readonly sourceBadge: HTMLElement;
-  private readonly targetBadge: HTMLElement;
+  private readonly targetBadge: HTMLButtonElement;
   private readonly deltaBadge: HTMLElement;
-  private readonly staleBadge: HTMLElement;
+  private readonly staleBadge: HTMLButtonElement;
   private readonly statsBadge: HTMLElement;
   private readonly filterInput: HTMLInputElement;
+  private readonly filterClearBtn: HTMLButtonElement;
   private readonly modeSelect: HTMLSelectElement;
   private readonly rowsSelect: HTMLSelectElement;
+  private readonly exportBtn: HTMLButtonElement;
   private readonly runBtn: HTMLButtonElement;
+  private readonly maxBtn: HTMLButtonElement | null;
   private readonly collapseBtn: HTMLButtonElement;
   private readonly crumbsBar: HTMLElement;
   private readonly profileBar: HTMLElement;
@@ -397,12 +582,18 @@ export class PqPreviewPane {
   private currentReply: PowerQueryPreviewReply | null = null;
   private currentDelta: StepPreviewDelta | null = null;
   private filterQuery = "";
+  private filterTimer: ReturnType<typeof setTimeout> | undefined;
+  private filteredCountLabel: string | null = null;
   private selectedProfileCol: number | null = null;
+  private sortColIdx: number | null = null;
+  private sortDir: "asc" | "desc" | null = null;
   private inspectedError: PowerQueryPreviewError | null = null;
   private collapsed = false;
   private busy = false;
   private requestSeq = 0;
   private queryLabel = "";
+  private readonly qualityCache = new WeakMap<PowerQueryPreviewReply, Map<number, ColumnQualitySummary>>();
+  private readonly profileCache = new WeakMap<PowerQueryPreviewReply, Map<number, ColumnProfileStats>>();
 
   constructor(private readonly callbacks: PqPreviewCallbacks) {
     this.root = document.createElement("div");
@@ -419,6 +610,7 @@ export class PqPreviewPane {
     this.collapseBtn.className = "pq-icon-btn codicon codicon-chevron-down";
     this.collapseBtn.title = "Collapse / expand data preview";
     this.collapseBtn.setAttribute("aria-label", "Toggle data preview");
+    this.collapseBtn.setAttribute("aria-expanded", "true");
     this.collapseBtn.addEventListener("click", () => this.setCollapsed(!this.collapsed));
 
     const title = document.createElement("span");
@@ -429,18 +621,32 @@ export class PqPreviewPane {
     this.sourceBadge.className = "pq-pill";
     this.sourceBadge.hidden = true;
 
-    this.targetBadge = document.createElement("span");
-    this.targetBadge.className = "pq-pill accent";
+    this.targetBadge = document.createElement("button");
+    this.targetBadge.type = "button";
+    this.targetBadge.className = "pq-pill accent pq-step-target-btn";
     this.targetBadge.hidden = true;
+    this.targetBadge.addEventListener("click", () => {
+      if (!this.activeStep) return;
+      this.activeStep = null;
+      this.drillPath = [];
+      this.currentDelta = null;
+      this.callbacks.onStepCleared?.();
+      void this.triggerPreview(this.mode, null);
+    });
 
     this.deltaBadge = document.createElement("span");
     this.deltaBadge.className = "pq-pill pq-delta-pill";
     this.deltaBadge.hidden = true;
 
-    this.staleBadge = document.createElement("span");
+    this.staleBadge = document.createElement("button");
+    this.staleBadge.type = "button";
     this.staleBadge.className = "pq-pill pq-stale-pill";
-    this.staleBadge.textContent = "Stale";
+    this.staleBadge.textContent = "Stale · Re-run";
+    this.staleBadge.title = "Formula changed since this preview ran. Click to re-evaluate.";
     this.staleBadge.hidden = true;
+    this.staleBadge.addEventListener("click", () => {
+      void this.triggerPreview();
+    });
 
     this.statsBadge = document.createElement("span");
     this.statsBadge.className = "pq-preview-stats";
@@ -458,16 +664,43 @@ export class PqPreviewPane {
     const right = document.createElement("div");
     right.className = "pq-preview-head-right";
 
+    const filterWrap = document.createElement("div");
+    filterWrap.className = "pq-filter-wrap";
+
     this.filterInput = document.createElement("input");
-    this.filterInput.type = "search";
+    this.filterInput.type = "text";
     this.filterInput.className = "modal-text-input pq-preview-filter";
     this.filterInput.placeholder = "Filter rows / find column...";
     this.filterInput.setAttribute("aria-label", "Filter preview rows or columns");
     this.filterInput.dataset.escapeClear = "true";
     this.filterInput.addEventListener("input", () => {
-      this.filterQuery = this.filterInput.value;
-      this.renderBody();
+      this.syncFilterClearBtn();
+      if (this.filterTimer !== undefined) clearTimeout(this.filterTimer);
+      this.filterTimer = setTimeout(() => {
+        this.filterTimer = undefined;
+        this.filterQuery = this.filterInput.value;
+        this.renderBody();
+      }, 120);
     });
+    this.filterInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && this.filterInput.value.length > 0) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.setFilterValue("");
+      }
+    });
+
+    this.filterClearBtn = document.createElement("button");
+    this.filterClearBtn.type = "button";
+    this.filterClearBtn.className = "pq-filter-clear codicon codicon-close";
+    this.filterClearBtn.title = "Clear filter";
+    this.filterClearBtn.setAttribute("aria-label", "Clear preview filter");
+    this.filterClearBtn.hidden = true;
+    this.filterClearBtn.addEventListener("click", () => {
+      this.setFilterValue("");
+      this.filterInput.focus();
+    });
+    filterWrap.append(this.filterInput, this.filterClearBtn);
 
     this.modeSelect = document.createElement("select");
     this.modeSelect.className = "pq-preview-select";
@@ -501,6 +734,17 @@ export class PqPreviewPane {
       this.maxRows = Number(this.rowsSelect.value) || 100;
     });
 
+    this.exportBtn = document.createElement("button");
+    this.exportBtn.type = "button";
+    this.exportBtn.className = "modal-button pq-preview-export";
+    this.exportBtn.textContent = "Copy";
+    this.exportBtn.title = "Copy preview data as CSV, TSV, JSON, or Markdown";
+    this.exportBtn.setAttribute("aria-label", "Copy preview data");
+    this.exportBtn.hidden = true;
+    this.exportBtn.addEventListener("click", () => {
+      this.openExportMenu();
+    });
+
     this.runBtn = document.createElement("button");
     this.runBtn.type = "button";
     this.runBtn.className = "modal-button pq-preview-run";
@@ -510,7 +754,24 @@ export class PqPreviewPane {
       void this.triggerPreview();
     });
 
-    right.append(this.filterInput, this.modeSelect, this.rowsSelect, this.runBtn);
+    right.append(filterWrap, this.modeSelect, this.rowsSelect, this.exportBtn, this.runBtn);
+
+    if (this.callbacks.onToggleMaximize) {
+      this.maxBtn = document.createElement("button");
+      this.maxBtn.type = "button";
+      this.maxBtn.className = "pq-icon-btn codicon codicon-screen-full";
+      this.maxBtn.title = "Maximize / restore preview pane";
+      this.maxBtn.setAttribute("aria-label", "Toggle maximize preview pane");
+      this.maxBtn.setAttribute("aria-pressed", "false");
+      this.maxBtn.addEventListener("click", () => {
+        const maximized = this.callbacks.onToggleMaximize?.() ?? false;
+        this.syncMaximizedButton(maximized);
+      });
+      right.appendChild(this.maxBtn);
+    } else {
+      this.maxBtn = null;
+    }
+
     head.append(left, right);
 
     this.crumbsBar = document.createElement("div");
@@ -523,6 +784,7 @@ export class PqPreviewPane {
 
     this.errorInspectBar = document.createElement("div");
     this.errorInspectBar.className = "pq-preview-err-inspect";
+    this.errorInspectBar.setAttribute("role", "alert");
     this.errorInspectBar.hidden = true;
 
     this.bodyEl = document.createElement("div");
@@ -532,14 +794,65 @@ export class PqPreviewPane {
     this.renderBody();
   }
 
+  private copyToClipboard(text: string, successMsg: string): void {
+    const clip = navigator.clipboard;
+    if (!clip?.writeText) {
+      this.callbacks.onStatus?.("Clipboard is unavailable in this host.", true);
+      return;
+    }
+    void clip.writeText(text).then(
+      () => this.callbacks.onStatus?.(successMsg),
+      () => this.callbacks.onStatus?.("Could not write to clipboard.", true),
+    );
+  }
+
+  private syncFilterClearBtn(): void {
+    this.filterClearBtn.hidden = this.filterInput.value.length === 0;
+  }
+
+  private setFilterValue(val: string): void {
+    if (this.filterTimer !== undefined) {
+      clearTimeout(this.filterTimer);
+      this.filterTimer = undefined;
+    }
+    this.filterInput.value = val;
+    this.filterQuery = val;
+    this.syncFilterClearBtn();
+    this.renderBody();
+  }
+
+  syncMaximizedButton(maximized: boolean): void {
+    if (!this.maxBtn) return;
+    this.maxBtn.className = `pq-icon-btn codicon ${maximized ? "codicon-screen-normal" : "codicon-screen-full"}`;
+    this.maxBtn.setAttribute("aria-pressed", String(maximized));
+    this.maxBtn.title = maximized ? "Restore preview height" : "Maximize preview pane";
+  }
+
+  cancelInFlight(): void {
+    this.requestSeq++;
+    if (this.busy) {
+      this.busy = false;
+      this.runBtn.disabled = false;
+      this.runBtn.textContent = "Preview";
+      this.bodyEl.removeAttribute("aria-busy");
+    }
+  }
+
   setCollapsed(next: boolean): void {
     this.collapsed = next;
     this.root.classList.toggle("collapsed", next);
     this.collapseBtn.className = `pq-icon-btn codicon codicon-chevron-${next ? "right" : "down"}`;
+    this.collapseBtn.setAttribute("aria-expanded", String(!next));
     this.crumbsBar.hidden = next || this.drillPath.length === 0;
     this.profileBar.hidden = next || this.selectedProfileCol === null;
     this.errorInspectBar.hidden = next || this.inspectedError === null;
     this.bodyEl.hidden = next;
+    if (!next) {
+      this.renderHeader();
+      this.renderCrumbs();
+      this.renderBody();
+    }
+    this.callbacks.onCollapsedChange?.(next);
   }
 
   isCollapsed(): boolean {
@@ -551,11 +864,15 @@ export class PqPreviewPane {
   }
 
   setTargetQuery(queryName: string, cached?: PowerQueryPreviewReply | null, delta?: StepPreviewDelta | null): void {
+    this.cancelInFlight();
     this.queryLabel = queryName;
     this.activeStep = null;
     this.drillPath = [];
     this.selectedProfileCol = null;
+    this.sortColIdx = null;
+    this.sortDir = null;
     this.inspectedError = null;
+    this.filteredCountLabel = null;
     this.currentReply = cached ?? null;
     this.currentDelta = delta ?? null;
     this.renderHeader();
@@ -564,10 +881,14 @@ export class PqPreviewPane {
   }
 
   setStepTarget(step: string | null): void {
+    this.cancelInFlight();
     this.activeStep = step;
     this.drillPath = [];
     this.selectedProfileCol = null;
+    this.sortColIdx = null;
+    this.sortDir = null;
     this.inspectedError = null;
+    this.filteredCountLabel = null;
     this.renderHeader();
     this.renderCrumbs();
   }
@@ -593,6 +914,7 @@ export class PqPreviewPane {
     this.busy = true;
     this.runBtn.disabled = true;
     this.runBtn.textContent = "Running...";
+    this.bodyEl.setAttribute("aria-busy", "true");
     if (this.collapsed) this.setCollapsed(false);
     this.renderLoading();
 
@@ -606,7 +928,10 @@ export class PqPreviewPane {
       if (seq !== this.requestSeq) return null;
       this.currentReply = reply;
       this.selectedProfileCol = null;
+      this.sortColIdx = null;
+      this.sortDir = null;
       this.inspectedError = null;
+      this.filteredCountLabel = null;
       this.renderHeader();
       this.renderCrumbs();
       this.renderBody();
@@ -631,6 +956,7 @@ export class PqPreviewPane {
         this.busy = false;
         this.runBtn.disabled = false;
         this.runBtn.textContent = "Preview";
+        this.bodyEl.removeAttribute("aria-busy");
       }
     }
   }
@@ -648,13 +974,72 @@ export class PqPreviewPane {
     this.bodyEl.replaceChildren(note);
   }
 
+  private getCachedQuality(r: PowerQueryPreviewReply, rows: readonly (readonly unknown[])[], cIdx: number): ColumnQualitySummary {
+    let map = this.qualityCache.get(r);
+    if (!map) {
+      map = new Map();
+      this.qualityCache.set(r, map);
+    }
+    let q = map.get(cIdx);
+    if (!q) {
+      q = computeColumnQuality(rows, cIdx);
+      map.set(cIdx, q);
+    }
+    return q;
+  }
+
+  private getCachedProfile(r: PowerQueryPreviewReply, col: PowerQueryPreviewColumn, rows: readonly (readonly unknown[])[], cIdx: number): ColumnProfileStats {
+    let map = this.profileCache.get(r);
+    if (!map) {
+      map = new Map();
+      this.profileCache.set(r, map);
+    }
+    let p = map.get(cIdx);
+    if (!p) {
+      p = computeColumnProfile(col, rows, cIdx);
+      map.set(cIdx, p);
+    }
+    return p;
+  }
+
+  private openExportMenu(): void {
+    const r = this.currentReply;
+    if (!r || !r.ok) return;
+    const rect = this.exportBtn.getBoundingClientRect();
+    const items: ContextMenuItem[] = [];
+    if (r.kind === "table") {
+      const cols = (r.columns ?? []).slice(0, r.visibleColumns ?? (r.columns?.length ?? 0));
+      const rows = r.rows ?? [];
+      items.push(
+        { label: "Copy as CSV", run: () => this.copyToClipboard(formatPreviewAsCsv(cols, rows), "Copied preview as CSV.") },
+        { label: "Copy as TSV (Excel)", run: () => this.copyToClipboard(formatPreviewAsTsv(cols, rows), "Copied preview as TSV.") },
+        { label: "Copy as JSON", run: () => this.copyToClipboard(formatPreviewAsJson(cols, rows), "Copied preview as JSON.") },
+        { label: "Copy as Markdown Table", run: () => this.copyToClipboard(formatPreviewAsMarkdown(cols, rows), "Copied preview as Markdown.") },
+      );
+    } else if (r.kind === "record") {
+      const obj: Record<string, unknown> = {};
+      for (const f of r.fields ?? []) obj[f.name] = f.value;
+      items.push({ label: "Copy Record as JSON", run: () => this.copyToClipboard(JSON.stringify(obj, null, 2), "Copied record as JSON.") });
+    } else if (r.kind === "list") {
+      const vals = (r.items ?? []).map((it) => it.value);
+      items.push({ label: "Copy List as JSON", run: () => this.copyToClipboard(JSON.stringify(vals, null, 2), "Copied list as JSON.") });
+    }
+    if (items.length > 0) {
+      showContextMenu(rect.left, rect.bottom + 2, items);
+    }
+  }
+
   private renderHeader(): void {
     const r = this.currentReply;
     if (!r || !r.ok) {
       this.sourceBadge.hidden = true;
+      this.sourceBadge.removeAttribute("title");
+      this.exportBtn.hidden = true;
       this.targetBadge.hidden = !this.activeStep;
       if (this.activeStep) {
-        this.targetBadge.textContent = `Step: ${this.activeStep}`;
+        this.targetBadge.textContent = `Step: ${this.activeStep} ×`;
+        this.targetBadge.title = "Return to final query output";
+        this.targetBadge.disabled = false;
       }
       this.deltaBadge.hidden = true;
       this.staleBadge.hidden = true;
@@ -662,6 +1047,7 @@ export class PqPreviewPane {
       return;
     }
 
+    this.exportBtn.hidden = !(r.kind === "table" || r.kind === "record" || r.kind === "list");
     this.sourceBadge.hidden = false;
     this.sourceBadge.textContent =
       r.source === "worksheet"
@@ -669,12 +1055,24 @@ export class PqPreviewPane {
         : r.source === "dataModel"
           ? "Loaded (Model)"
           : "Live Mashup";
+    if (r.sheetRange) {
+      this.sourceBadge.title = `Source range: ${r.sheetRange}`;
+    } else {
+      this.sourceBadge.removeAttribute("title");
+    }
 
+    const stepName = this.activeStep ?? r.step ?? null;
     const targetParts: string[] = [];
-    if (r.step) targetParts.push(`Step: ${r.step}`);
+    if (stepName) targetParts.push(`Step: ${stepName}`);
     if (r.draft) targetParts.push("Draft");
     this.targetBadge.hidden = targetParts.length === 0;
-    this.targetBadge.textContent = targetParts.join(" · ");
+    this.targetBadge.textContent = stepName ? `${targetParts.join(" · ")} ×` : targetParts.join(" · ");
+    this.targetBadge.disabled = !stepName;
+    if (stepName) {
+      this.targetBadge.title = "Click to clear step preview and show final output";
+    } else {
+      this.targetBadge.removeAttribute("title");
+    }
 
     if (this.currentDelta && this.currentDelta.badges.length > 0) {
       this.deltaBadge.hidden = false;
@@ -687,7 +1085,9 @@ export class PqPreviewPane {
     this.refreshStaleIndicator();
 
     const stats: string[] = [];
-    if (r.kind === "table") {
+    if (this.filteredCountLabel) {
+      stats.push(this.filteredCountLabel);
+    } else if (r.kind === "table") {
       const shownRows = r.rows?.length ?? 0;
       const shownCols = r.visibleColumns ?? r.columns?.length ?? 0;
       const totalCols = r.totalColumns ?? shownCols;
@@ -767,7 +1167,11 @@ export class PqPreviewPane {
     this.crumbsBar.replaceChildren(frag);
   }
 
-  private renderProfileBar(cols: readonly PowerQueryPreviewColumn[], rows: readonly (readonly unknown[])[]): void {
+  private renderProfileBar(
+    r: PowerQueryPreviewReply,
+    cols: readonly PowerQueryPreviewColumn[],
+    rows: readonly (readonly unknown[])[],
+  ): void {
     if (this.collapsed || this.selectedProfileCol === null || this.selectedProfileCol >= cols.length) {
       this.profileBar.hidden = true;
       this.profileBar.replaceChildren();
@@ -775,7 +1179,7 @@ export class PqPreviewPane {
     }
 
     const col = cols[this.selectedProfileCol]!;
-    const stats = computeColumnProfile(col, rows, this.selectedProfileCol);
+    const stats = this.getCachedProfile(r, col, rows, this.selectedProfileCol);
     this.profileBar.hidden = false;
 
     const frag = document.createDocumentFragment();
@@ -808,6 +1212,7 @@ export class PqPreviewPane {
     close.setAttribute("aria-label", "Close column profile");
     close.addEventListener("click", () => {
       this.selectedProfileCol = null;
+      this.syncHeaderSelectionInPlace();
       this.profileBar.hidden = true;
     });
 
@@ -819,8 +1224,11 @@ export class PqPreviewPane {
       dist.className = "pq-profile-dist";
       const maxCount = stats.topValues[0]!.count;
       for (const item of stats.topValues) {
-        const chip = document.createElement("div");
-        chip.className = "pq-profile-chip";
+        const chip = document.createElement("button");
+        chip.type = "button";
+        const activeFilter = this.filterQuery.trim().toLowerCase() === item.label.toLowerCase();
+        chip.className = "pq-profile-chip" + (activeFilter ? " active" : "");
+        chip.title = activeFilter ? `Clear filter for "${item.label}"` : `Filter rows by "${item.label}"`;
         const bar = document.createElement("span");
         bar.className = "pq-profile-bar-fill";
         bar.style.width = `${Math.max(8, Math.round((item.count / maxCount) * 100))}%`;
@@ -828,12 +1236,25 @@ export class PqPreviewPane {
         lbl.className = "pq-profile-chip-label";
         lbl.textContent = `${item.label} (${item.count})`;
         chip.append(bar, lbl);
+        chip.addEventListener("click", () => {
+          this.setFilterValue(activeFilter ? "" : item.label);
+        });
         dist.appendChild(chip);
       }
       frag.appendChild(dist);
     }
 
     this.profileBar.replaceChildren(frag);
+  }
+
+  private syncHeaderSelectionInPlace(): void {
+    const headers = this.bodyEl.querySelectorAll<HTMLElement>("th.pq-grid-colhead[data-col]");
+    for (const th of headers) {
+      const cIdx = Number(th.dataset.col);
+      const selected = this.selectedProfileCol === cIdx;
+      th.classList.toggle("selected", selected);
+      th.setAttribute("aria-pressed", String(selected));
+    }
   }
 
   private renderErrorInspectBar(): void {
@@ -972,8 +1393,7 @@ export class PqPreviewPane {
     copyBtn.className = "pq-mini-btn";
     copyBtn.textContent = "Copy";
     copyBtn.addEventListener("click", () => {
-      void navigator.clipboard?.writeText(formatCellText(r.value)).catch(() => {});
-      this.callbacks.onStatus?.("Copied scalar preview value.");
+      this.copyToClipboard(formatCellText(r.value), "Copied scalar preview value.");
     });
     card.append(pill, val, copyBtn);
     this.bodyEl.replaceChildren(card);
@@ -1007,16 +1427,30 @@ export class PqPreviewPane {
     }
 
     // If filter matched column names but zero row cells, show all rows narrowed to matching columns!
-    const displayColIndices =
-      needle && matchingColIndices.length > 0 && filteredRows.length === 0
-        ? matchingColIndices
-        : cols.map((_, i) => i);
-    const displayRows =
-      needle && matchingColIndices.length > 0 && filteredRows.length === 0
-        ? allRows.map((cells, origRowIdx) => ({ origRowIdx, cells }))
-        : filteredRows;
+    const colOnlyFilter = Boolean(needle && matchingColIndices.length > 0 && filteredRows.length === 0);
+    const displayColIndices = colOnlyFilter ? matchingColIndices : cols.map((_, i) => i);
+    const displayRows = colOnlyFilter
+      ? allRows.map((cells, origRowIdx) => ({ origRowIdx, cells }))
+      : filteredRows;
 
-    this.renderProfileBar(cols, allRows);
+    // Optional client-side sort (preserving origRowIdx so cell drill-down targets the real row!)
+    if (this.sortColIdx !== null && this.sortDir !== null && this.sortColIdx < cols.length) {
+      const sCol = this.sortColIdx;
+      const mult = this.sortDir === "asc" ? 1 : -1;
+      displayRows.sort((a, b) => {
+        const av = sCol < a.cells.length ? a.cells[sCol] : null;
+        const bv = sCol < b.cells.length ? b.cells[sCol] : null;
+        return comparePreviewCells(av, bv) * mult || (a.origRowIdx - b.origRowIdx);
+      });
+    }
+
+    this.filteredCountLabel = needle
+      ? colOnlyFilter
+        ? `${displayColIndices.length} of ${cols.length} cols · ${allRows.length} rows`
+        : `${displayRows.length} of ${allRows.length} rows`
+      : null;
+    this.renderHeader();
+    this.renderProfileBar(r, cols, allRows);
 
     if (cols.length === 0) {
       const empty = document.createElement("div");
@@ -1032,6 +1466,31 @@ export class PqPreviewPane {
     const table = document.createElement("table");
     table.className = "pq-grid";
 
+    // Single delegated contextmenu handler on the table (avoids attaching up to 50,000 per-cell listeners!)
+    table.addEventListener("contextmenu", (ev) => {
+      const target = ev.target as HTMLElement | null;
+      const th = target?.closest<HTMLTableCellElement>("th.pq-grid-colhead[data-col]");
+      if (th) {
+        ev.preventDefault();
+        const cIdx = Number(th.dataset.col);
+        const col = cols[cIdx];
+        if (col) this.openColumnContextMenu(ev.clientX, ev.clientY, col, cIdx, cols, allRows);
+        return;
+      }
+      const td = target?.closest<HTMLTableCellElement>("td[data-row][data-col]");
+      if (td) {
+        ev.preventDefault();
+        const rIdx = Number(td.dataset.row);
+        const cIdx = Number(td.dataset.col);
+        const col = cols[cIdx];
+        const row = allRows[rIdx];
+        if (col && row) {
+          const cell = cIdx < row.length ? row[cIdx] : null;
+          this.openCellContextMenu(ev.clientX, ev.clientY, col, cell, row, cols, allRows);
+        }
+      }
+    });
+
     const thead = document.createElement("thead");
     const trHead = document.createElement("tr");
 
@@ -1043,8 +1502,16 @@ export class PqPreviewPane {
     for (const cIdx of displayColIndices) {
       const col = cols[cIdx]!;
       const th = document.createElement("th");
-      th.className = "pq-grid-colhead" + (this.selectedProfileCol === cIdx ? " selected" : "");
-      const profile = computeColumnProfile(col, allRows, cIdx);
+      const isSelected = this.selectedProfileCol === cIdx;
+      th.className = "pq-grid-colhead" + (isSelected ? " selected" : "");
+      th.dataset.col = String(cIdx);
+      th.tabIndex = 0;
+      th.setAttribute("aria-pressed", String(isSelected));
+      if (this.sortColIdx === cIdx && this.sortDir) {
+        th.setAttribute("aria-sort", this.sortDir === "asc" ? "ascending" : "descending");
+      }
+
+      const quality = this.getCachedQuality(r, allRows, cIdx);
       const glyph = mTypeGlyph(col.typeName, col.kind);
 
       const topRow = document.createElement("div");
@@ -1061,42 +1528,64 @@ export class PqPreviewPane {
 
       topRow.append(typeBadge, nameEl);
 
-      // 3px Column Quality bar (Valid / Error / Empty)
+      if (this.sortColIdx === cIdx && this.sortDir) {
+        const sortIcon = document.createElement("span");
+        sortIcon.className = "pq-col-sort";
+        sortIcon.setAttribute("aria-hidden", "true");
+        sortIcon.textContent = this.sortDir === "asc" ? "▲" : "▼";
+        topRow.appendChild(sortIcon);
+      }
+
+      // 3px Column Quality bar (Valid / Error / Empty: handles 0 rows and guarantees >=2% sliver for any error!)
       const qBar = document.createElement("div");
       qBar.className = "pq-col-quality";
-      const total = Math.max(1, profile.total);
-      const validPct = Math.round((profile.valid / total) * 100);
-      const errPct = Math.round((profile.errors / total) * 100);
-      const emptyPct = Math.max(0, 100 - validPct - errPct);
+      if (quality.total > 0) {
+        let validPct = Math.round((quality.valid / quality.total) * 100);
+        let errPct = quality.errors > 0 ? Math.max(2, Math.round((quality.errors / quality.total) * 100)) : 0;
+        if (validPct + errPct > 100) {
+          validPct = Math.max(0, 100 - errPct);
+        }
+        const emptyPct = Math.max(0, 100 - validPct - errPct);
 
-      if (validPct > 0) {
-        const seg = document.createElement("span");
-        seg.className = "pq-qual-valid";
-        seg.style.width = `${validPct}%`;
-        qBar.appendChild(seg);
+        if (validPct > 0) {
+          const seg = document.createElement("span");
+          seg.className = "pq-qual-valid";
+          seg.style.width = `${validPct}%`;
+          qBar.appendChild(seg);
+        }
+        if (errPct > 0) {
+          const seg = document.createElement("span");
+          seg.className = "pq-qual-error";
+          seg.style.width = `${errPct}%`;
+          qBar.appendChild(seg);
+        }
+        if (emptyPct > 0) {
+          const seg = document.createElement("span");
+          seg.className = "pq-qual-empty";
+          seg.style.width = `${emptyPct}%`;
+          qBar.appendChild(seg);
+        }
       }
-      if (errPct > 0) {
-        const seg = document.createElement("span");
-        seg.className = "pq-qual-error";
-        seg.style.width = `${errPct}%`;
-        qBar.appendChild(seg);
-      }
-      if (emptyPct > 0) {
-        const seg = document.createElement("span");
-        seg.className = "pq-qual-empty";
-        seg.style.width = `${emptyPct}%`;
-        qBar.appendChild(seg);
-      }
-      th.title = `${col.name} (${col.typeName}): ${profile.valid} valid, ${profile.empty} empty, ${profile.errors} errors, ${profile.distinct} distinct (click for profile)`;
+      th.title = `${col.name} (${col.typeName}): ${quality.valid} valid, ${quality.empty} empty, ${quality.errors} errors (click for profile, Shift+click to sort)`;
+
+      const toggleProfile = (shiftKey: boolean): void => {
+        if (shiftKey) {
+          this.cycleColumnSort(cIdx);
+          return;
+        }
+        this.selectedProfileCol = this.selectedProfileCol === cIdx ? null : cIdx;
+        // Toggle selection in place without rebuilding the table DOM or resetting scroll position!
+        this.syncHeaderSelectionInPlace();
+        this.renderProfileBar(r, cols, allRows);
+      };
 
       th.append(topRow, qBar);
-      th.addEventListener("click", () => {
-        this.selectedProfileCol = this.selectedProfileCol === cIdx ? null : cIdx;
-        this.renderTable(r);
-      });
-      th.addEventListener("contextmenu", (ev) => {
-        ev.preventDefault();
-        this.openColumnContextMenu(ev.clientX, ev.clientY, col, cols, allRows);
+      th.addEventListener("click", (ev) => toggleProfile(ev.shiftKey));
+      th.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          toggleProfile(ev.shiftKey);
+        }
       });
 
       trHead.appendChild(th);
@@ -1126,11 +1615,9 @@ export class PqPreviewPane {
           const col = cols[cIdx]!;
           const cell = cIdx < cells.length ? cells[cIdx] : null;
           const td = document.createElement("td");
+          td.dataset.row = String(origRowIdx);
+          td.dataset.col = String(cIdx);
           this.populateCell(td, cell, { kind: "cell", row: origRowIdx, column: col.name });
-          td.addEventListener("contextmenu", (ev) => {
-            ev.preventDefault();
-            this.openCellContextMenu(ev.clientX, ev.clientY, col, cell, cells, cols, allRows);
-          });
           tr.appendChild(td);
         }
         tbody.appendChild(tr);
@@ -1142,8 +1629,32 @@ export class PqPreviewPane {
     this.bodyEl.replaceChildren(wrap);
   }
 
+  private cycleColumnSort(cIdx: number): void {
+    if (this.sortColIdx !== cIdx) {
+      this.sortColIdx = cIdx;
+      this.sortDir = "asc";
+    } else if (this.sortDir === "asc") {
+      this.sortDir = "desc";
+    } else {
+      this.sortColIdx = null;
+      this.sortDir = null;
+    }
+    this.renderBody();
+  }
+
   private renderRecord(r: PowerQueryPreviewReply): void {
-    const fields = r.fields ?? [];
+    const allFields = r.fields ?? [];
+    const needle = this.filterQuery.trim().toLowerCase();
+    const fields = needle
+      ? allFields.filter(
+          (f) =>
+            f.name.toLowerCase().includes(needle) ||
+            formatCellText(f.value).toLowerCase().includes(needle),
+        )
+      : allFields;
+    this.filteredCountLabel = needle ? `${fields.length} of ${allFields.length} fields` : null;
+    this.renderHeader();
+
     const wrap = document.createElement("div");
     wrap.className = "pq-grid-wrap";
     const table = document.createElement("table");
@@ -1154,18 +1665,28 @@ export class PqPreviewPane {
     table.appendChild(thead);
 
     const tbody = document.createElement("tbody");
-    for (const f of fields) {
+    if (fields.length === 0) {
       const tr = document.createElement("tr");
-      const nameTd = document.createElement("td");
-      nameTd.className = "pq-kv-key";
-      nameTd.textContent = f.name;
-      const typeTd = document.createElement("td");
-      typeTd.className = "pq-kv-type";
-      typeTd.textContent = f.typeName;
-      const valTd = document.createElement("td");
-      this.populateCell(valTd, f.value, { kind: "field", field: f.name });
-      tr.append(nameTd, typeTd, valTd);
+      const td = document.createElement("td");
+      td.colSpan = 3;
+      td.className = "pq-grid-empty-row";
+      td.textContent = needle ? `No fields matching "${this.filterQuery}".` : "Empty record (0 fields).";
+      tr.appendChild(td);
       tbody.appendChild(tr);
+    } else {
+      for (const f of fields) {
+        const tr = document.createElement("tr");
+        const nameTd = document.createElement("td");
+        nameTd.className = "pq-kv-key";
+        nameTd.textContent = f.name;
+        const typeTd = document.createElement("td");
+        typeTd.className = "pq-kv-type";
+        typeTd.textContent = f.typeName;
+        const valTd = document.createElement("td");
+        this.populateCell(valTd, f.value, { kind: "field", field: f.name });
+        tr.append(nameTd, typeTd, valTd);
+        tbody.appendChild(tr);
+      }
     }
     table.appendChild(tbody);
     wrap.appendChild(table);
@@ -1173,7 +1694,18 @@ export class PqPreviewPane {
   }
 
   private renderList(r: PowerQueryPreviewReply): void {
-    const items = r.items ?? [];
+    const allItems = r.items ?? [];
+    const needle = this.filterQuery.trim().toLowerCase();
+    const items = needle
+      ? allItems.filter(
+          (it) =>
+            String(it.index).includes(needle) ||
+            formatCellText(it.value).toLowerCase().includes(needle),
+        )
+      : allItems;
+    this.filteredCountLabel = needle ? `${items.length} of ${allItems.length} items` : null;
+    this.renderHeader();
+
     const wrap = document.createElement("div");
     wrap.className = "pq-grid-wrap";
     const table = document.createElement("table");
@@ -1184,18 +1716,28 @@ export class PqPreviewPane {
     table.appendChild(thead);
 
     const tbody = document.createElement("tbody");
-    for (const item of items) {
+    if (items.length === 0) {
       const tr = document.createElement("tr");
-      const idxTd = document.createElement("td");
-      idxTd.className = "pq-grid-rownum";
-      idxTd.textContent = String(item.index);
-      const typeTd = document.createElement("td");
-      typeTd.className = "pq-kv-type";
-      typeTd.textContent = item.typeName;
-      const valTd = document.createElement("td");
-      this.populateCell(valTd, item.value, { kind: "item", index: item.index });
-      tr.append(idxTd, typeTd, valTd);
+      const td = document.createElement("td");
+      td.colSpan = 3;
+      td.className = "pq-grid-empty-row";
+      td.textContent = needle ? `No items matching "${this.filterQuery}".` : "Empty list (0 items).";
+      tr.appendChild(td);
       tbody.appendChild(tr);
+    } else {
+      for (const item of items) {
+        const tr = document.createElement("tr");
+        const idxTd = document.createElement("td");
+        idxTd.className = "pq-grid-rownum";
+        idxTd.textContent = String(item.index);
+        const typeTd = document.createElement("td");
+        typeTd.className = "pq-kv-type";
+        typeTd.textContent = item.typeName;
+        const valTd = document.createElement("td");
+        this.populateCell(valTd, item.value, { kind: "item", index: item.index });
+        tr.append(idxTd, typeTd, valTd);
+        tbody.appendChild(tr);
+      }
     }
     table.appendChild(tbody);
     wrap.appendChild(table);
@@ -1305,38 +1847,67 @@ export class PqPreviewPane {
     x: number,
     y: number,
     col: PowerQueryPreviewColumn,
+    cIdx: number,
     allCols: readonly PowerQueryPreviewColumn[],
     allRows: readonly (readonly unknown[])[],
   ): void {
+    const selector = formatMColumnSelector(col.name);
     const items: ContextMenuItem[] = [
       {
-        label: `Copy selector [${col.name}]`,
+        label: `Sort Preview Ascending`,
+        checked: this.sortColIdx === cIdx && this.sortDir === "asc",
         run: () => {
-          void navigator.clipboard?.writeText(formatMColumnSelector(col.name)).catch(() => {});
-          this.callbacks.onStatus?.(`Copied [${col.name}].`);
+          this.sortColIdx = cIdx;
+          this.sortDir = "asc";
+          this.renderBody();
         },
+      },
+      {
+        label: `Sort Preview Descending`,
+        checked: this.sortColIdx === cIdx && this.sortDir === "desc",
+        run: () => {
+          this.sortColIdx = cIdx;
+          this.sortDir = "desc";
+          this.renderBody();
+        },
+      },
+      ...(this.sortColIdx !== null
+        ? [
+            {
+              label: "Clear Preview Sort",
+              run: () => {
+                this.sortColIdx = null;
+                this.sortDir = null;
+                this.renderBody();
+              },
+            },
+          ]
+        : []),
+      {},
+      {
+        label: `Copy selector ${selector}`,
+        run: () => this.copyToClipboard(selector, `Copied ${selector}.`),
       },
       {
         label: `Copy name "${col.name}"`,
-        run: () => {
-          void navigator.clipboard?.writeText(escapeMQuotedText(col.name)).catch(() => {});
-          this.callbacks.onStatus?.(`Copied "${col.name}".`);
-        },
+        run: () => this.copyToClipboard(escapeMQuotedText(col.name), `Copied "${col.name}".`),
       },
       {
         label: "Copy Preview as CSV",
-        run: () => {
-          void navigator.clipboard?.writeText(formatPreviewAsCsv(allCols, allRows)).catch(() => {});
-          this.callbacks.onStatus?.("Copied preview rows as CSV.");
-        },
+        run: () => this.copyToClipboard(formatPreviewAsCsv(allCols, allRows), "Copied preview rows as CSV."),
+      },
+      {
+        label: "Copy Preview as TSV (Excel)",
+        run: () => this.copyToClipboard(formatPreviewAsTsv(allCols, allRows), "Copied preview rows as TSV."),
       },
     ];
 
-    if (this.callbacks.onInsertStep) {
+    // Only offer top-level M step insertion when viewing the root table (never when drilled into a nested value).
+    if (this.callbacks.onInsertStep && this.drillPath.length === 0) {
       items.push(
         {},
         {
-          label: `Insert Step: Filter Non-Empty [${col.name}]`,
+          label: `Insert Step: Filter Non-Empty ${selector}`,
           run: () => {
             const snip = buildInsertedStepSnippet("filterNotNull", "__PREV__", col.name);
             this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
@@ -1363,13 +1934,14 @@ export class PqPreviewPane {
             this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
           },
         },
-        {
-          label: `Insert Step: Change Type of "${col.name}"`,
+        {},
+        ...CHANGE_TYPE_TARGETS.map((target) => ({
+          label: `Insert Step: Change Type -> ${target.label}`,
           run: () => {
-            const snip = buildInsertedStepSnippet("changeType", "__PREV__", col.name, "type text");
+            const snip = buildInsertedStepSnippet("changeType", "__PREV__", col.name, target.mType);
             this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
           },
-        },
+        })),
       );
     }
 
@@ -1385,20 +1957,19 @@ export class PqPreviewPane {
     allCols: readonly PowerQueryPreviewColumn[],
     allRows: readonly (readonly unknown[])[],
   ): void {
+    const selector = formatMColumnSelector(col.name);
+    const literal = formatMLiteralValue(cell);
+    const tag = asTaggedCell(cell);
+    const isScalarLike = !tag || (tag.__xlide !== "table" && tag.__xlide !== "record" && tag.__xlide !== "list" && tag.__xlide !== "error" && tag.__xlide !== "binary" && tag.__xlide !== "function");
+
     const items: ContextMenuItem[] = [
       {
         label: "Copy Cell Value",
-        run: () => {
-          void navigator.clipboard?.writeText(formatCellText(cell)).catch(() => {});
-          this.callbacks.onStatus?.("Copied cell value.");
-        },
+        run: () => this.copyToClipboard(formatCellText(cell), "Copied cell value."),
       },
       {
         label: "Copy Cell as M Literal",
-        run: () => {
-          void navigator.clipboard?.writeText(formatMLiteralValue(cell)).catch(() => {});
-          this.callbacks.onStatus?.("Copied M literal.");
-        },
+        run: () => this.copyToClipboard(literal, "Copied M literal."),
       },
       {
         label: "Copy Row as JSON",
@@ -1407,31 +1978,50 @@ export class PqPreviewPane {
           for (let i = 0; i < allCols.length; i++) {
             obj[allCols[i]!.name] = i < row.length ? row[i] : null;
           }
-          void navigator.clipboard?.writeText(JSON.stringify(obj, null, 2)).catch(() => {});
-          this.callbacks.onStatus?.("Copied row as JSON.");
+          this.copyToClipboard(JSON.stringify(obj, null, 2), "Copied row as JSON.");
         },
       },
       {
         label: "Copy Preview as CSV",
-        run: () => {
-          void navigator.clipboard?.writeText(formatPreviewAsCsv(allCols, allRows)).catch(() => {});
-          this.callbacks.onStatus?.("Copied preview rows as CSV.");
-        },
+        run: () => this.copyToClipboard(formatPreviewAsCsv(allCols, allRows), "Copied preview rows as CSV."),
       },
       {},
       {
-        label: `Copy selector [${col.name}]`,
-        run: () => {
-          void navigator.clipboard?.writeText(formatMColumnSelector(col.name)).catch(() => {});
-          this.callbacks.onStatus?.(`Copied [${col.name}].`);
-        },
+        label: `Copy selector ${selector}`,
+        run: () => this.copyToClipboard(selector, `Copied ${selector}.`),
       },
     ];
+
+    if (this.callbacks.onInsertStep && this.drillPath.length === 0 && isScalarLike) {
+      const shortVal = literal.length > 28 ? `${literal.slice(0, 25)}...` : literal;
+      items.push(
+        {},
+        {
+          label: `Insert Step: Filter ${selector} = ${shortVal}`,
+          run: () => {
+            const snip = buildInsertedStepSnippet("filterEquals", "__PREV__", col.name, literal);
+            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+          },
+        },
+        {
+          label: `Insert Step: Exclude ${selector} = ${shortVal}`,
+          run: () => {
+            const snip = buildInsertedStepSnippet("filterNotEquals", "__PREV__", col.name, literal);
+            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+          },
+        },
+      );
+    }
+
     showContextMenu(x, y, items);
   }
 
   dispose(): void {
-    this.requestSeq++;
+    if (this.filterTimer !== undefined) {
+      clearTimeout(this.filterTimer);
+      this.filterTimer = undefined;
+    }
+    this.cancelInFlight();
     this.root.remove();
   }
 }

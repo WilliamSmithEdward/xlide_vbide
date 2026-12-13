@@ -27,6 +27,7 @@ const lineageMod = await loadModule('src/powerquery/mLineage.ts');
 const pqApiMod = await loadModule('src/powerquery/pqApi.ts');
 const providerMod = await loadModule('src/powerquery/pqDiagnosticsProvider.ts');
 const previewMod = await loadModule('src/powerquery/pqpreview.ts');
+const storeMod = await loadModule('src/powerquery/pqStore.ts');
 const agentDialogMod = await loadModule('src/agentdialog.ts');
 
 let passed = 0;
@@ -437,6 +438,210 @@ test('pqpreview helpers compute column profiles, step deltas, CSV, M literals, a
   const updated = previewMod.insertStepIntoMFormula('let\r\n    Source = #table({"Amount"}, {{1}})\r\nin\r\n    Source', snip.stepName, snip.expression);
   assert.ok(updated.includes('#"Filtered Rows" = Table.SelectRows(Source, each [Amount] <> null and [Amount] <> "")'));
   assert.ok(updated.endsWith('in\r\n    #"Filtered Rows"'));
+});
+
+test('lexer rejects smart quotes/punctuation as ident, handles LS/PS line breaks, and flags lone # / 0x', () => {
+  const smart = lexerMod.lexM('“hello”');
+  assert.ok(!smart.tokens.some((t) => t.kind === 'ident'), 'smart quotes must not lex as identifier');
+
+  const ls = lexerMod.lexM('let\u2028x = 1\u2029in x');
+  assert.equal(ls.errors.length, 0);
+  const xTok = ls.tokens.find((t) => t.value === 'x');
+  assert.equal(xTok.startLine, 2);
+
+  const loneHash = lexerMod.lexM('let x = # in x');
+  assert.ok(loneHash.errors.some((e) => e.code === 'PQ005'));
+
+  const bareHex = lexerMod.lexM('let x = 0x in x');
+  assert.ok(bareHex.errors.some((e) => e.code === 'PQ005'));
+});
+
+test('parser handles try/otherwise/catch, bare try, typed function headers, custom type refs, nested let, and syntax checks', () => {
+  const withTry = `let
+    A = try 1 / 0 otherwise 0,
+    B = try 1 / 0 catch (e) => e[Message],
+    C = try 1 / 0,
+    D = [if = 1, Order Date = #date(2026, 1, 1)],
+    E = D[if]
+in
+    E`;
+  const p1 = parserMod.parseMDocument(withTry);
+  assert.equal(p1.parseErrors.length, 0, JSON.stringify(p1.parseErrors));
+  assert.deepEqual(p1.outline.map((o) => o.name), ['A', 'B', 'C', 'D', 'E']);
+
+  const fnExpr = `let
+    MyType = type number,
+    Fn = (x as MyType) as nullable logical => x > 0
+in
+    Fn(1)`;
+  const p2 = parserMod.parseMDocument(fnExpr);
+  assert.equal(p2.parseErrors.length, 0, JSON.stringify(p2.parseErrors));
+  const d2 = diagMod.diagnoseMDocument(p2);
+  assert.equal(d2.length, 0, `expected zero diagnostics for custom type ref & nullable return, got ${JSON.stringify(d2)}`);
+
+  const nestedSelf = `let
+    X = 1,
+    Y = let X = X + 1 in X
+in
+    Y`;
+  const d3 = diagMod.diagnoseMDocument(parserMod.parseMDocument(nestedSelf));
+  assert.equal(d3.length, 0, `expected zero diagnostics for nested let self-shadowing, got ${JSON.stringify(d3)}`);
+
+  const badIf = parserMod.parseMDocument('if true 1 else 2');
+  assert.ok(badIf.parseErrors.some((e) => e.code === 'PQ110'), JSON.stringify(badIf.parseErrors));
+  const missingElse = parserMod.parseMDocument('if true then 1');
+  assert.ok(missingElse.parseErrors.some((e) => e.code === 'PQ111' && e.insertLine === 1), JSON.stringify(missingElse.parseErrors));
+  const missingComma = parserMod.parseMDocument('let\n    A = 1\n    B = 2\nin\n    B');
+  assert.ok(missingComma.parseErrors.some((e) => e.code === 'PQ108' && e.insertLine === 2), JSON.stringify(missingComma.parseErrors));
+  const emptyLet = parserMod.parseMDocument('let in 1');
+  assert.ok(emptyLet.parseErrors.some((e) => e.code === 'PQ112'));
+  const missingRhs = parserMod.parseMDocument('let A = in A');
+  assert.ok(missingRhs.parseErrors.some((e) => e.code === 'PQ113'));
+  const trailingCommaIn = parserMod.parseMDocument('let A = 1, in A');
+  assert.ok(trailingCommaIn.parseErrors.some((e) => e.code === 'PQ104'));
+  const trailingCommaList = parserMod.parseMDocument('{1, 2,}');
+  assert.ok(trailingCommaList.parseErrors.some((e) => e.code === 'PQ114'));
+});
+
+test('diagnostics prioritize local scope, validate intrinsic calls, and provide range-accurate quick fixes', () => {
+  // Exact-case workbook query resolves cleanly even when a different-case local exists
+  const exactWb = parserMod.parseMDocument('let\n    sales = 1,\n    Out = Sales\nin\n    Out');
+  const dExactWb = diagMod.diagnoseMDocument(exactWb, { workbookQueries: ['Sales'] });
+  assert.ok(!dExactWb.some((d) => d.code === 'PQ203'), JSON.stringify(dExactWb));
+
+  // Unresolved identifier matching both local and workbook query case-insensitively prefers local scope (PQ203 over PQ202)
+  const shadow = parserMod.parseMDocument('let\n    sales = 1,\n    Out = SaLeS\nin\n    Out');
+  const dShadow = diagMod.diagnoseMDocument(shadow, { workbookQueries: ['SALES'] });
+  assert.ok(dShadow.some((d) => d.code === 'PQ203' && d.fixReplacement === 'sales'), JSON.stringify(dShadow));
+
+  // Non-callable #sections() -> PQ304 and wrong-arity #date(2026) -> PQ301
+  const badIntr = parserMod.parseMDocument('let a = #sections(), b = #date(2026) in a');
+  const dIntr = diagMod.diagnoseMDocument(badIntr);
+  assert.ok(dIntr.some((d) => d.code === 'PQ304'), JSON.stringify(dIntr));
+  assert.ok(dIntr.some((d) => d.code === 'PQ301'), JSON.stringify(dIntr));
+
+  // PQ108, PQ111, PQ114, and safe PQ401 quick fixes carry fixTitle, fixReplacement, and fixRange
+  const d108 = diagMod.diagnoseMDocument(parserMod.parseMDocument('let\n    A = 1\n    B = A\nin\n    B'));
+  assert.ok(d108.some((d) => d.code === 'PQ108' && d.fixTitle && d.fixReplacement === ',' && d.fixRange), JSON.stringify(d108));
+
+  const d111 = diagMod.diagnoseMDocument(parserMod.parseMDocument('if true then 1'));
+  assert.ok(d111.some((d) => d.code === 'PQ111' && d.fixTitle && d.fixRange), JSON.stringify(d111));
+
+  const d114 = diagMod.diagnoseMDocument(parserMod.parseMDocument('{1, 2,}'));
+  assert.ok(d114.some((d) => d.code === 'PQ114' && d.fixTitle && d.fixReplacement === ''), JSON.stringify(d114));
+
+  const d401 = diagMod.diagnoseMDocument(parserMod.parseMDocument('let\n    Unused = 1,\n    Used = 2\nin\n    Used'));
+  const unusedFix = d401.find((d) => d.code === 'PQ401');
+  assert.ok(unusedFix && unusedFix.fixTitle && unusedFix.fixRange && unusedFix.fixReplacement === '', JSON.stringify(d401));
+
+  // Intrinsic caseMismatch in pqCatalog API
+  const catDate = pqApiMod.pqCatalog({ name: '#Date' });
+  assert.equal(catDate.caseMismatch, true);
+  assert.equal(catDate.symbol.name, '#date');
+});
+
+test('formatter handles EOL, spread ..., non-unary null/true/false, postfix ?, else let, /* */, and contextual keywords', () => {
+  assert.equal(formatMod.formatMDocument('let a = 1 in a', '  ', '\n'), 'let\n  a = 1\nin\n  a');
+
+  const src = `let
+    A = null - 1,
+    B = {1..10},
+    C = r[X]?[Y],
+    D = if true then let x = 1 in x else let y = 2 in y,
+    E = try 1 / 0 catch (e) => e,
+    F = type table [Col = number],
+    G = /* inline */ 42
+in
+    G`;
+  const formatted = formatMod.formatMDocument(src, '    ', '\n');
+  assert.ok(formatted.includes('A = null - 1,'), formatted);
+  assert.ok(formatted.includes('B = {1..10},'), formatted);
+  assert.ok(formatted.includes('C = r[X]?[Y],'), formatted);
+  assert.ok(formatted.includes('catch (e) => e,'), formatted);
+  assert.ok(formatted.includes('type table [Col = number],'), formatted);
+  assert.ok(formatted.includes('/* inline */ 42'), formatted);
+  assert.equal(formatMod.formatMDocument(formatted, '    ', '\n'), formatted, 'formatter must remain idempotent');
+});
+
+test('formatMFieldSelector, formatMLiteralValue, insertStepIntoMFormulaDetailed, and PowerQueryStore cache invariants', () => {
+  assert.equal(catalogMod.formatMFieldSelector('Total Sales'), 'Total Sales');
+  assert.equal(catalogMod.formatMFieldSelector('Total (USD)'), '#"Total (USD)"');
+  assert.equal(catalogMod.formatMFieldSelector('if'), '#"if"');
+  assert.equal(catalogMod.formatMIdentifier('A#(lf)B'), '#"A#(#)(lf)B"');
+
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'time', text: '14:30:05' }), '#time(14, 30, 5)');
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'datetime', text: '2026-12-12T08:15:30' }), '#datetime(2026, 12, 12, 8, 15, 30)');
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'datetimezone', text: '2026-12-12T08:15:30-08:00' }), '#datetimezone(2026, 12, 12, 8, 15, 30, -8, 0)');
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'duration', text: '2.03:04:05' }), '#duration(2, 3, 4, 5)');
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'specialNumber', text: 'NaN' }), '#nan');
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'specialNumber', text: 'Infinity' }), '#infinity');
+  assert.equal(previewMod.formatMLiteralValue({ __xlide: 'specialNumber', text: '-Infinity' }), '-#infinity');
+
+  // Trailing comment before `in` + special replacement token `$&` in step name
+  const withComment = 'let\r\n    Source = #table({"Total (USD)"}, {{1}}) // keep comment\r\nin\r\n    Source';
+  const snip = previewMod.buildInsertedStepSnippet('sortAsc', '__PREV__', 'Total (USD)');
+  assert.ok(snip.expression.includes('{"Total (USD)", Order.Ascending}'), snip.expression);
+  const res = previewMod.insertStepIntoMFormulaDetailed(withComment, 'Step $& 1', 'Table.Buffer(__PREV__)');
+  assert.ok(res && res.formula.includes('Source = #table({"Total (USD)"}, {{1}}), // keep comment'), res?.formula);
+  assert.ok(res && res.formula.includes('#"Step $& 1" = Table.Buffer(Source)'), res?.formula);
+  assert.equal(res?.stepName, 'Step $& 1');
+
+  // Non-let root and complex `in` expressions return null cleanly rather than corrupting M code
+  assert.equal(previewMod.insertStepIntoMFormulaDetailed('#table({"A"}, {{1}})', 'Filtered', 'Table.FirstN(__PREV__, 5)'), null);
+  assert.equal(previewMod.insertStepIntoMFormulaDetailed('let\r\n    Source = #table({"A"}, {{1}})\r\nin\r\n    Table.RowCount(Source)', 'Filtered', 'Table.FirstN(__PREV__, 5)'), null);
+
+  // PowerQueryStore emits change reasons, bounds preview LRU cache, and prefers final schema over step schema
+  const store = new storeMod.PowerQueryStore();
+  const reasons = [];
+  let previewEvents = 0;
+  store.onChanged((reason) => reasons.push(reason));
+  store.onPreviewChanged(() => previewEvents++);
+  store.setSnapshot({
+    ok: true,
+    supported: true,
+    stamp: 1,
+    workbooks: [{
+      display: 'Book1.xlsx',
+      projectId: 'p1',
+      supported: true,
+      fastCombine: false,
+      groups: [],
+      queries: [{
+        name: 'Sales',
+        formula: 'let Source = 1 in Source',
+        description: '',
+        order: 0,
+        isParameterQuery: false,
+        connection: { loadTarget: 'connectionOnly', ranges: [], inModel: false, refreshWithRefreshAll: true, backgroundQuery: false },
+      }],
+    }],
+  });
+  store.setDraft('Book1.xlsx', 'Sales', 'let Source = 2 in Source');
+  store.diagnoseQuery('Book1.xlsx', 'Sales', 'let Source = 2 in Source');
+  store.setPreview('Book1.xlsx', 'Sales', 'Source', 'let Source = 2 in Source', {
+    ok: true, source: 'live', kind: 'table', elapsedMs: 5, draft: true, truncated: false,
+    columns: [{ name: 'StepCol', typeName: 'Int64.Type', kind: 'number', nullable: false }],
+    rows: [[1]],
+  });
+  assert.equal(store.getSchemaColumns('Book1.xlsx', 'Sales')[0].name, 'StepCol');
+  assert.equal(store.isPreviewStale('Book1.xlsx', 'Sales', 'Source'), false);
+  store.setPreview('Book1.xlsx', 'Sales', null, 'let Source = 2 in Source', {
+    ok: true, source: 'live', kind: 'table', elapsedMs: 5, draft: true, truncated: false,
+    columns: [{ name: 'FinalCol', typeName: 'Int64.Type', kind: 'number', nullable: false }],
+    rows: [[1]],
+  });
+  assert.equal(store.getSchemaColumns('Book1.xlsx', 'Sales')[0].name, 'FinalCol');
+  // Subsequent step preview must NOT clobber final schema
+  store.setPreview('Book1.xlsx', 'Sales', 'Source', 'let Source = 2 in Source', {
+    ok: true, source: 'live', kind: 'table', elapsedMs: 5, draft: true, truncated: false,
+    columns: [{ name: 'OtherStepCol', typeName: 'Int64.Type', kind: 'number', nullable: false }],
+    rows: [[1]],
+  });
+  assert.equal(store.getSchemaColumns('Book1.xlsx', 'Sales')[0].name, 'FinalCol');
+  store.setDraft('Book1.xlsx', 'Sales', 'let Source = 3 in Source');
+  assert.equal(store.isPreviewStale('Book1.xlsx', 'Sales', null), true);
+  assert.ok(reasons.includes('snapshot') && reasons.includes('draft'));
+  assert.equal(previewEvents, 3);
 });
 
 console.log(`powerquery: ${passed}/${passed} passed`);

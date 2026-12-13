@@ -12,6 +12,8 @@ public sealed class PowerQueryPreviewWrapperTests
     [InlineData("let", "#\"let\"")]
     [InlineData("A.in", "#\"A.in\"")]
     [InlineData("A \"B\"", "#\"A \"\"B\"\"\"")]
+    [InlineData("A#(lf)B", "#\"A#(#)(lf)B\"")]
+    [InlineData("Line1\r\nLine2\t!", "#\"Line1#(cr)#(lf)Line2#(tab)!\"")]
     public void FormatMIdentifierQuotesReservedAndSpecialNames(string raw, string expected)
     {
         Assert.Equal(expected, PowerQueryPreviewWrapper.FormatMIdentifier(raw));
@@ -77,12 +79,37 @@ public sealed class PowerQueryPreviewWrapperTests
         Assert.Null(error);
         Assert.Contains("__xlide_maxRows = 50,", wrapped);
         Assert.Contains("__xlide_maxCols = 20,", wrapped);
-        Assert.Contains("Table.Buffer(Table.FirstN(__v, __xlide_maxRows + 1))", wrapped);
-        Assert.Contains("Table.Schema(__buffered)", wrapped);
+        Assert.Contains("Table.SelectColumns(__v, __visibleColNames)", wrapped);
+        Assert.Contains("Table.Buffer(Table.FirstN(__projected, __xlide_maxRows + 1))", wrapped);
+        Assert.Contains("Table.Schema(Table.FirstN(__v, 0))", wrapped);
         Assert.Contains("Splitter.SplitTextByRepeatedLengths(28000)", wrapped);
+        Assert.Contains("__xlide_fmtSafe(", wrapped);
+        Assert.Contains("List.FirstN(v, 101)", wrapped);
+        Assert.Contains("bytes = null", wrapped);
+        Assert.Contains("__xlide_fmtDetail(", wrapped);
         Assert.Contains("Record.Field(Table.FirstN(__xlide_d0[Value], 0 + 1){0}, \"Nested\")", wrapped);
         Assert.Contains("Record.Field(__xlide_d1[Value], \"X\")", wrapped);
         Assert.Contains("in\r\n    Source", wrapped);
+    }
+
+    [Fact]
+    public void TryRewriteForStepHandlesUntrimmedAndQuotedNamesAndRejectsSectionDocuments()
+    {
+        const string formula = "let\r\n    #\"  Padded  \" = 1,\r\n    Out = #\"  Padded  \"\r\nin\r\n    Out";
+        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "  Padded  ", out var rewritten1, out var err1));
+        Assert.Null(err1);
+        Assert.EndsWith("in\r\n    #\"  Padded  \"", rewritten1);
+
+        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "#\"  Padded  \"", out var rewritten2, out var err2));
+        Assert.Null(err2);
+        Assert.EndsWith("in\r\n    #\"  Padded  \"", rewritten2);
+
+        const string sectionDoc = "section Section1;\r\nshared Q = let Source = 1 in Source;";
+        Assert.False(PowerQueryPreviewWrapper.TryRewriteForStep(sectionDoc, "Source", out _, out var secErr));
+        Assert.Contains("section", secErr, StringComparison.OrdinalIgnoreCase);
+
+        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(sectionDoc, null, 50, 20, null, out _, out var wrapSecErr));
+        Assert.Contains("section", wrapSecErr, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -97,6 +124,26 @@ public sealed class PowerQueryPreviewWrapperTests
             out _,
             out var err1));
         Assert.NotNull(err1);
+
+        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(
+            "1",
+            null,
+            50,
+            20,
+            [new PreviewDrillStep("cell", Row: PowerQueryPreviewWrapper.MaxDrillIndex + 1, Column: "A")],
+            out _,
+            out var errCap));
+        Assert.NotNull(errCap);
+
+        Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(
+            "1",
+            null,
+            50,
+            20,
+            [new PreviewDrillStep("item", Index: PowerQueryPreviewWrapper.MaxDrillIndex + 1)],
+            out _,
+            out var errItemCap));
+        Assert.NotNull(errItemCap);
 
         Assert.False(PowerQueryPreviewWrapper.TryBuildWrappedFormula(
             "1",

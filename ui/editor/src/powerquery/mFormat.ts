@@ -29,13 +29,15 @@ function isFieldSelectorBracket(all: readonly MToken[], openIdx: number): boolea
   return true;
 }
 
+const VALUE_KEYWORDS = new Set(["null", "true", "false"]);
+
 /**
  * Deterministic Power Query M code formatter.
  * Formats `let ... in ...` blocks cleanly with consistent indentation, preserves all comments,
  * string literals, and field selectors (`[2026Q1]`, `[Q1.2026]`, `[let]`) verbatim, and handles
  * nested `let ... in` expressions and `section` documents without runaway indentation.
  */
-export function formatMDocument(source: string, indentUnit = "    "): string {
+export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n"): string {
   const lex = lexM(source);
   // Bail out cleanly if the source has unclosed strings/comments so formatting never corrupts text.
   if (lex.errors.length > 0) return source;
@@ -75,6 +77,8 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
   const bracketIsSelectorStack: boolean[] = [];
   let lastCodeTok: MToken | undefined;
   let lastWasUnarySign = false;
+  let lastWasInlineComment = false;
+  let pendingFlushAfterComment = false;
 
   const topLet = (): LetFrame | undefined => letStack[letStack.length - 1];
 
@@ -89,7 +93,8 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
     );
   };
 
-  const closeFinishedInBodiesAtCurrentDepth = (): void => {
+  const closeFinishedInBodiesAtCurrentDepth = (): boolean => {
+    let popped = false;
     while (letStack.length > 0) {
       const top = letStack[letStack.length - 1]!;
       if (
@@ -100,10 +105,12 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
       ) {
         letStack.pop();
         indent = top.baseIndent;
+        popped = true;
       } else {
         break;
       }
     }
+    return popped;
   };
 
   const insideFieldSelector = (): boolean =>
@@ -116,18 +123,42 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
 
     if (tok.kind === "comment") {
       if (prev && prev.endLine === tok.startLine && currentLine.trim().length > 0) {
-        currentLine += " " + tok.text;
-        // Only force a newline for single-line // comments or when followed by a newline in source
-        if (tok.text.startsWith("//") || !next || next.startLine > tok.endLine) {
+        if (
+          !currentLine.endsWith(" ") &&
+          !currentLine.endsWith("(") &&
+          !currentLine.endsWith("[") &&
+          !currentLine.endsWith("{")
+        ) {
+          currentLine += " ";
+        }
+        currentLine += tok.text;
+        const nextIsSameLineComment =
+          next !== undefined && next.kind === "comment" && next.startLine === tok.endLine;
+        const mustFlush =
+          tok.text.startsWith("//") ||
+          !next ||
+          next.startLine > tok.endLine ||
+          (pendingFlushAfterComment && !nextIsSameLineComment);
+        if (mustFlush) {
           flushLine();
+          lastWasInlineComment = false;
+          pendingFlushAfterComment = false;
+        } else {
+          lastWasInlineComment = true;
         }
       } else {
         ensureNewLine();
         append(tok.text);
         flushLine();
+        lastWasInlineComment = false;
+        pendingFlushAfterComment = false;
       }
       continue;
     }
+
+    const hadInlineComment = lastWasInlineComment;
+    lastWasInlineComment = false;
+    pendingFlushAfterComment = false;
 
     // Inside a field selector `[2026Q1]`, `[Q1.2026]`, `[let]`, preserve exact token adjacency!
     if (insideFieldSelector()) {
@@ -213,16 +244,37 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
       }
     }
 
+    // Close finished nested `let ... in` bodies when outer `else`, `otherwise`, or `catch (...)` begins.
+    const isOuterClauseBoundary =
+      (tok.kind === "keyword" && (tok.value === "else" || tok.value === "otherwise")) ||
+      (tok.kind === "identifier" &&
+        tok.value === "catch" &&
+        next !== undefined &&
+        next.kind === "punct" &&
+        next.value === "(");
+    if (isOuterClauseBoundary) {
+      if (closeFinishedInBodiesAtCurrentDepth()) {
+        ensureNewLine();
+      }
+    }
+
     if (tok.kind === "punct") {
       if (tok.value === "(") {
         parenDepth++;
         const needsSpaceBefore =
           currentLine.trim().length > 0 &&
-          !lastWasUnarySign &&
-          lastCodeTok !== undefined &&
-          (lastCodeTok.kind === "keyword" ||
-            (lastCodeTok.kind === "operator" && lastCodeTok.value !== "@" && lastCodeTok.value !== "!") ||
-            lastCodeTok.value === ",");
+          (hadInlineComment ||
+            (!lastWasUnarySign &&
+              lastCodeTok !== undefined &&
+              (lastCodeTok.kind === "keyword" ||
+                (lastCodeTok.kind === "identifier" &&
+                  (lastCodeTok.value === "catch" || lastCodeTok.value === "function")) ||
+                (lastCodeTok.kind === "operator" &&
+                  lastCodeTok.value !== "@" &&
+                  lastCodeTok.value !== "!" &&
+                  lastCodeTok.value !== "?" &&
+                  lastCodeTok.value !== "..") ||
+                lastCodeTok.value === ",")));
         if (needsSpaceBefore && !currentLine.endsWith(" ")) {
           currentLine += " ";
         }
@@ -238,11 +290,17 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
         bracketIsSelectorStack.push(selector);
         const needsSpaceBefore =
           currentLine.trim().length > 0 &&
-          !lastWasUnarySign &&
-          lastCodeTok !== undefined &&
-          (lastCodeTok.kind === "keyword" ||
-            (lastCodeTok.kind === "operator" && lastCodeTok.value !== "@" && lastCodeTok.value !== "!") ||
-            lastCodeTok.value === ",");
+          (hadInlineComment ||
+            (!lastWasUnarySign &&
+              lastCodeTok !== undefined &&
+              (lastCodeTok.kind === "keyword" ||
+                (!selector && lastCodeTok.kind === "identifier" && lastCodeTok.value === "table") ||
+                (lastCodeTok.kind === "operator" &&
+                  lastCodeTok.value !== "@" &&
+                  lastCodeTok.value !== "!" &&
+                  lastCodeTok.value !== "?" &&
+                  lastCodeTok.value !== "..") ||
+                lastCodeTok.value === ",")));
         if (needsSpaceBefore && !currentLine.endsWith(" ")) {
           currentLine += " ";
         }
@@ -256,11 +314,16 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
         braceDepth++;
         const needsSpaceBefore =
           currentLine.trim().length > 0 &&
-          !lastWasUnarySign &&
-          lastCodeTok !== undefined &&
-          (lastCodeTok.kind === "keyword" ||
-            (lastCodeTok.kind === "operator" && lastCodeTok.value !== "@" && lastCodeTok.value !== "!") ||
-            lastCodeTok.value === ",");
+          (hadInlineComment ||
+            (!lastWasUnarySign &&
+              lastCodeTok !== undefined &&
+              (lastCodeTok.kind === "keyword" ||
+                (lastCodeTok.kind === "operator" &&
+                  lastCodeTok.value !== "@" &&
+                  lastCodeTok.value !== "!" &&
+                  lastCodeTok.value !== "?" &&
+                  lastCodeTok.value !== "..") ||
+                lastCodeTok.value === ",")));
         if (needsSpaceBefore && !currentLine.endsWith(" ")) {
           currentLine += " ";
         }
@@ -274,9 +337,11 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
         closeFinishedInBodiesAtCurrentDepth();
         append(",");
         if (isInActiveLetHeader()) {
-          // Keep same-line trailing comment attached to the step's comma instead of detaching onto next line
+          // Keep same-line trailing comment attached to the step's comma, then flush right after it.
           const hasSameLineComment = next !== undefined && next.kind === "comment" && next.startLine === tok.endLine;
-          if (!hasSameLineComment) {
+          if (hasSameLineComment) {
+            pendingFlushAfterComment = true;
+          } else {
             flushLine();
           }
         } else {
@@ -291,9 +356,22 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
         closeFinishedInBodiesAtCurrentDepth();
         append(";");
         const hasSameLineComment = next !== undefined && next.kind === "comment" && next.startLine === tok.endLine;
-        if (!hasSameLineComment) {
+        if (hasSameLineComment) {
+          pendingFlushAfterComment = true;
+        } else {
           flushLine();
         }
+        lastCodeTok = tok;
+        lastWasUnarySign = false;
+        continue;
+      }
+
+      // Open-record ellipsis `...` or standalone `.` punctuation (NOT a closing delimiter).
+      if (tok.value === "..." || tok.value === ".") {
+        if (hadInlineComment && currentLine.trim().length > 0 && !currentLine.endsWith(" ")) {
+          currentLine += " ";
+        }
+        append(tok.text);
         lastCodeTok = tok;
         lastWasUnarySign = false;
         continue;
@@ -340,13 +418,13 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
         continue;
       }
 
-      // Unary +/- after open delimiter, comma, keyword, or non-postfix operator (NOT after postfix `?` or `!`)
+      // Unary +/- after open delimiter, comma, non-value keyword, or non-postfix operator (NOT after `?`, `!`, `null`, `true`, `false`)
       const prevIsPostfix = lastCodeTok?.kind === "operator" && (lastCodeTok.value === "?" || lastCodeTok.value === "!");
       const isUnary =
         (tok.value === "+" || tok.value === "-") &&
         (!lastCodeTok ||
           (lastCodeTok.kind === "operator" && !prevIsPostfix) ||
-          lastCodeTok.kind === "keyword" ||
+          (lastCodeTok.kind === "keyword" && !VALUE_KEYWORDS.has(lastCodeTok.value)) ||
           (lastCodeTok.kind === "punct" &&
             (lastCodeTok.value === "(" || lastCodeTok.value === "[" || lastCodeTok.value === "{" || lastCodeTok.value === ",")));
       if (isUnary) {
@@ -379,6 +457,7 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
 
     // Keywords, intrinsics, identifiers, strings, numbers
     const noSpaceAfterPrev =
+      !hadInlineComment &&
       lastCodeTok !== undefined &&
       ((lastCodeTok.kind === "punct" && (lastCodeTok.value === "(" || lastCodeTok.value === "[" || lastCodeTok.value === "{")) ||
         (lastCodeTok.kind === "operator" && (lastCodeTok.value === "@" || lastCodeTok.value === "!" || lastCodeTok.value === "..")) ||
@@ -396,5 +475,5 @@ export function formatMDocument(source: string, indentUnit = "    "): string {
     flushLine();
   }
 
-  return lines.join("\r\n");
+  return lines.join(eol);
 }

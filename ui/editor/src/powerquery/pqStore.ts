@@ -156,6 +156,25 @@ function normalizeEol(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
+/** Fast deterministic dual-lane FNV-1a digest so preview caches never retain duplicate formula copies. */
+function hashFormula(text: string): string {
+  const norm = normalizeEol(text);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < norm.length; i++) {
+    const c = norm.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${norm.length.toString(16)}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+}
+
+const MAX_PREVIEW_CACHE = 24;
+
+export type PqStoreChangeReason = "snapshot" | "draft" | "diagnostics" | "preview";
+
 export function pqItemKey(project: string, queryName: string): string {
   return `${project.toLowerCase()}\0${queryName.toLowerCase()}`;
 }
@@ -214,7 +233,8 @@ export class PowerQueryStore {
   private readonly diagnosticsByKey = new Map<string, readonly MDiagnostic[]>();
   private readonly previewsByStepKey = new Map<string, CachedPreviewEntry>();
   private readonly schemaByKey = new Map<string, readonly PowerQueryPreviewColumn[]>();
-  private readonly listeners = new Set<() => void>();
+  private readonly schemaIsFinalByKey = new Map<string, boolean>();
+  private readonly listeners = new Set<(reason: PqStoreChangeReason) => void>();
   private readonly previewListeners = new Set<() => void>();
   private lastKnownStamp = 0;
 
@@ -230,7 +250,7 @@ export class PowerQueryStore {
     return this.snapshot.supported && this.snapshot.host.toLowerCase() === "excel";
   }
 
-  public onChanged(listener: () => void): () => void {
+  public onChanged(listener: (reason: PqStoreChangeReason) => void): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -244,9 +264,9 @@ export class PowerQueryStore {
     };
   }
 
-  private emit(): void {
+  private emit(reason: PqStoreChangeReason): void {
     for (const fn of this.listeners) {
-      fn();
+      fn(reason);
     }
   }
 
@@ -268,6 +288,15 @@ export class PowerQueryStore {
   }
 
   public setSnapshot(next: PowerQueryListReply): void {
+    const prevByWorkbook = new Map<string, Map<string, string>>();
+    for (const wb of this.snapshot.workbooks) {
+      const m = new Map<string, string>();
+      for (const q of wb.queries) {
+        m.set(q.name, q.formula);
+      }
+      prevByWorkbook.set(wb.display.toLowerCase(), m);
+    }
+
     if (next.stamp > this.lastKnownStamp) {
       this.lastKnownStamp = next.stamp;
     }
@@ -275,6 +304,12 @@ export class PowerQueryStore {
 
     const liveKeys = new Set<string>();
     for (const wb of next.workbooks) {
+      const prevQueries = prevByWorkbook.get(wb.display.toLowerCase());
+      const nameSetChanged =
+        !prevQueries ||
+        prevQueries.size !== wb.queries.length ||
+        wb.queries.some((q) => !prevQueries.has(q.name));
+
       for (const q of wb.queries) {
         const key = pqItemKey(wb.display, q.name);
         liveKeys.add(key);
@@ -283,6 +318,14 @@ export class PowerQueryStore {
           draft.formula = q.formula;
           draft.description = q.description;
           draft.name = q.name;
+        }
+        const prevFormula = prevQueries?.get(q.name);
+        const formulaChanged = prevFormula !== undefined && prevFormula !== q.formula && !draft?.dirty;
+        if (nameSetChanged || formulaChanged) {
+          this.diagnosticsByKey.delete(key);
+          if (formulaChanged) {
+            this.analysisCache.delete(key);
+          }
         }
       }
     }
@@ -305,6 +348,7 @@ export class PowerQueryStore {
     for (const key of Array.from(this.schemaByKey.keys())) {
       if (!liveKeys.has(key)) {
         this.schemaByKey.delete(key);
+        this.schemaIsFinalByKey.delete(key);
       }
     }
     for (const stepKey of Array.from(this.previewsByStepKey.keys())) {
@@ -316,7 +360,7 @@ export class PowerQueryStore {
       }
     }
 
-    this.emit();
+    this.emit("snapshot");
   }
 
   public findWorkbook(project: string | null | undefined): PowerQueryWorkbook | undefined {
@@ -379,16 +423,16 @@ export class PowerQueryStore {
       dirty,
     });
 
-    // Only trigger full Explorer/modal list re-renders when dirty state or pending rename actually changed!
+    // Only trigger Explorer/modal listeners when dirty state or pending rename actually changed!
     if (prevDirty !== dirty || prevName !== effectiveName) {
-      this.emit();
+      this.emit("draft");
     }
     return dirty;
   }
 
   public clearDraft(project: string, queryName: string): void {
     if (this.drafts.delete(this.itemKey(project, queryName))) {
-      this.emit();
+      this.emit("draft");
     }
   }
 
@@ -445,7 +489,7 @@ export class PowerQueryStore {
       return;
     }
     this.diagnosticsByKey.set(key, diags);
-    this.emit();
+    this.emit("diagnostics");
   }
 
   public getDiagnostics(project: string, queryName: string): readonly MDiagnostic[] {
@@ -474,7 +518,7 @@ export class PowerQueryStore {
       workbookQueries,
       currentQueryName: queryName,
     });
-    this.diagnosticsByKey.set(this.itemKey(project, queryName), diagnostics);
+    this.setDiagnostics(project, queryName, diagnostics);
     return diagnostics;
   }
 
@@ -488,18 +532,25 @@ export class PowerQueryStore {
   ): void {
     const canonProject = this.canonicalProject(project);
     const stepKey = pqStepPreviewKey(canonProject, queryName, step);
+    // True LRU insert with bounded capacity so preview tables do not grow memory unboundedly.
+    this.previewsByStepKey.delete(stepKey);
+    if (this.previewsByStepKey.size >= MAX_PREVIEW_CACHE) {
+      const oldest = this.previewsByStepKey.keys().next().value;
+      if (oldest !== undefined) this.previewsByStepKey.delete(oldest);
+    }
     this.previewsByStepKey.set(stepKey, {
       reply,
-      formulaHash: normalizeEol(formula),
+      formulaHash: hashFormula(formula),
       step,
       capturedAt: Date.now(),
     });
 
     if (reply.ok && reply.kind === "table" && reply.columns && reply.columns.length > 0) {
-      // Cache schema for completions (always update for final output, or if no schema cached yet)
+      // Final-output previews always refresh schema; step previews refresh schema when no final schema is cached.
       const baseKey = pqItemKey(canonProject, queryName);
-      if (step === null || !this.schemaByKey.has(baseKey)) {
+      if (step === null || !this.schemaIsFinalByKey.get(baseKey)) {
         this.schemaByKey.set(baseKey, reply.columns);
+        this.schemaIsFinalByKey.set(baseKey, step === null);
       }
     }
     this.emitPreview();
@@ -507,7 +558,13 @@ export class PowerQueryStore {
 
   public getPreview(project: string, queryName: string, step: string | null = null): CachedPreviewEntry | undefined {
     const canonProject = this.canonicalProject(project);
-    return this.previewsByStepKey.get(pqStepPreviewKey(canonProject, queryName, step));
+    const key = pqStepPreviewKey(canonProject, queryName, step);
+    const entry = this.previewsByStepKey.get(key);
+    if (entry) {
+      this.previewsByStepKey.delete(key);
+      this.previewsByStepKey.set(key, entry);
+    }
+    return entry;
   }
 
   public getSchemaColumns(project: string, queryName: string): readonly PowerQueryPreviewColumn[] {
@@ -517,6 +574,6 @@ export class PowerQueryStore {
   public isPreviewStale(project: string, queryName: string, step: string | null = null): boolean {
     const entry = this.getPreview(project, queryName, step);
     if (!entry) return false;
-    return entry.formulaHash !== normalizeEol(this.getEffectiveFormula(project, queryName));
+    return entry.formulaHash !== hashFormula(this.getEffectiveFormula(project, queryName));
   }
 }

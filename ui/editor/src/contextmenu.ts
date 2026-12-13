@@ -27,6 +27,11 @@ let closeListeners: (() => void) | null = null;
 /** What to run when the menu goes, whichever way it goes. See showContextMenu. */
 let dismissed: (() => void) | null = null;
 
+/** True while a shell context menu dropdown is open on top of the page. */
+export function hasOpenContextMenu(): boolean {
+  return openMenu !== null;
+}
+
 /** Closes the open context menu, if any. */
 export function closeContextMenu(): void {
   openMenu?.remove();
@@ -166,6 +171,7 @@ export function showContextMenu(
 
     event.preventDefault();
     event.stopPropagation();
+    event.stopImmediatePropagation();
   };
 
   document.addEventListener("pointerdown", onPointerDown, true);

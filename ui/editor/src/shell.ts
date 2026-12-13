@@ -101,7 +101,7 @@ export interface ShellHandlers {
    * A tree row is being dragged toward the editor: a module, or a procedure with its line.
    * The workspace runs the gesture; `became` says the press turned into a real drag.
    */
-  dragFromTree(payload: { module: string; project?: string; line?: number; member?: string }, start: PointerEvent, became: () => void): void;
+  dragFromTree(payload: { module: string; project?: string; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
   /** The panel was shown or hidden, so the editor has to re-measure. */
   layoutChanged(): void;
   /** A toolbar command was chosen. */
@@ -115,9 +115,9 @@ export interface ShellHandlers {
    * at the squiggle, for the Problems pane's menu. Null when the page holds no text for the module,
    * which is when there is nothing to compute offsets against.
    */
-  quickFixesFor(module: string, project: string | null, line: number, column: number): Promise<{ title: string; run: () => void }[] | null>;
+  quickFixesFor(module: string, project: string | null, line: number, column: number, face?: string): Promise<{ title: string; run: () => void }[] | null>;
   /** Goes to the finding and opens the editor's own quick-fix menu there. */
-  quickFixAt(module: string, project: string | null, line: number, column: number): void;
+  quickFixAt(module: string, project: string | null, line: number, column: number, face?: string): void;
   /** The developer asked to turn one analyzer rule off machine-wide, from the same menu. */
   turnOffRule(code: string): void;
   /** Whether the analyzer permits turning this rule off - the menu leaves the item out otherwise. */
@@ -258,16 +258,18 @@ export class Shell {
   private readonly problemsScope: ScopeSelect;
   private problemsFilterText = "";
 
-  /** The active tab's module and project, for the Current Module scope. */
+  /** The active tab's module, project, and face, for the Current Module scope and status bar. */
   private activeModuleName: string | null = null;
   private activeModuleProject: string | null = null;
+  private activeModuleFace: string | null = null;
+  private workspaceEmpty: boolean | null = null;
 
   /**
    * Told whenever the active module changes, however it changed. The Tests pane's own scope
    * follows the same tab, and this is the one place both roads through - the host's setActive
    * and the workspace's own tab activation - already meet.
    */
-  activeModuleChanged: ((module: string | null, project: string | null) => void) | null = null;
+  activeModuleChanged: ((module: string | null, project: string | null, face?: string | null) => void) | null = null;
 
   /** The four sections around the editor, and everything docked in them. */
   private readonly docks: PanelDocks;
@@ -384,6 +386,15 @@ export class Shell {
         return;
       }
       event.preventDefault();
+      if (this.activeModuleFace === "pq") {
+        showContextMenu(event.clientX, event.clientY, [
+          {
+            label: "Copy Query Name",
+            run: () => { void navigator.clipboard?.writeText(mod).catch(() => {}); },
+          },
+        ]);
+        return;
+      }
       const proj = this.activeModuleProject;
       showContextMenu(event.clientX, event.clientY, [
         {
@@ -421,7 +432,7 @@ export class Shell {
       root.querySelector("#outline-actions") as HTMLElement,
       root.querySelector("#outline-list") as HTMLElement,
       {
-        navigate: (module, line, project) => handlers.navigate(module, line, 1, true, project),
+        navigate: (module, line, project, face) => handlers.navigate(module, line, 1, true, project, face),
         focusEditor: () => handlers.focusEditor?.(),
       },
     );
@@ -731,7 +742,19 @@ export class Shell {
             },
           ];
 
-          if (code.length > 0 && module.length > 0 && line >= 1 && face !== "pq") {
+          if (code.length > 0 && module.length > 0 && line >= 1 && face === "pq") {
+            try {
+              const fixes = await this.handlers.quickFixesFor(module, project, line, column, face);
+              if (fixes && fixes.length > 0) {
+                items.push({});
+                for (const fix of fixes) {
+                  items.push({ label: fix.title, run: fix.run });
+                }
+              }
+            } catch {
+              // Omit quick fixes if lookup failed, and still show the rest of the menu.
+            }
+          } else if (code.length > 0 && module.length > 0 && line >= 1 && face !== "pq") {
             items.push({});
 
             // THE FINDING'S OWN FIXES, the ones the lightbulb offers at its squiggle, so the pane is
@@ -740,9 +763,9 @@ export class Shell {
             // be the shown one. A module the page holds no text for gets the one item that goes
             // there and opens the editor's own menu, since there is nothing here to place a fix on.
             try {
-              const fixes = await this.handlers.quickFixesFor(module, project, line, column);
+              const fixes = await this.handlers.quickFixesFor(module, project, line, column, face);
               if (fixes === null) {
-                items.push({ label: "Quick Fix...", run: () => this.handlers.quickFixAt(module, project, line, column) });
+                items.push({ label: "Quick Fix...", run: () => this.handlers.quickFixAt(module, project, line, column, face) });
                 items.push({});
               } else if (fixes.length > 0) {
                 for (const fix of fixes) {
@@ -1071,18 +1094,29 @@ export class Shell {
    * The active module changed, however it changed. The tabs themselves are the workspace's;
    * the shell keeps the status line and the explorer highlight honest.
    */
-  setActiveModule(active: string | null, activeProject: string | null): void {
-    this.statusModule.textContent = active ?? "";
-    this.explorer.setActive(active, activeProject ?? undefined);
+  setActiveModule(active: string | null, activeProject: string | null, face: string | null = null): void {
+    const nextFace = face ?? null;
+    const isPq = nextFace === "pq";
+    this.statusModule.textContent = active ? (isPq ? `${active} [PQ]` : active) : "";
+    if (isPq) {
+      this.explorer.setActive(null);
+      this.explorer.setActivePowerQuery(activeProject, active);
+    } else {
+      this.explorer.setActivePowerQuery(null, null);
+      this.explorer.setActive(active, activeProject ?? undefined);
+    }
 
     // A Current Module scope follows the tab, so the panel is rebuilt behind it - and the
     // Tests pane, whose scope follows the same tab, hears it here.
-    const moved = active !== this.activeModuleName || activeProject !== this.activeModuleProject;
+    const moved = active !== this.activeModuleName
+      || activeProject !== this.activeModuleProject
+      || nextFace !== this.activeModuleFace;
     this.activeModuleName = active;
     this.activeModuleProject = activeProject;
+    this.activeModuleFace = nextFace;
     if (moved) {
       this.renderPanel();
-      this.activeModuleChanged?.(active, activeProject);
+      this.activeModuleChanged?.(active, activeProject, nextFace);
     }
   }
 
@@ -1144,10 +1178,16 @@ export class Shell {
    * closed. The rest of the shell stays: the explorer is how a module gets opened again.
    */
   setWorkspaceEmpty(empty: boolean): void {
+    if (this.workspaceEmpty === empty) {
+      return;
+    }
+    this.workspaceEmpty = empty;
     this.shell.classList.toggle("empty", empty);
     this.statusModule.textContent = empty ? "" : this.statusModule.textContent;
     if (empty) {
       this.setCaret(null, null, 1, null);
+      this.explorer.setActivePowerQuery(null, null);
+      this.explorer.setPowerQueryCaret(null, null, 1, null);
     }
 
     // Nothing open means nothing is being worked on, so the tree stops claiming otherwise and
@@ -2164,11 +2204,15 @@ export class Shell {
     const buttons = [...this.toolbarRoot.querySelectorAll<HTMLButtonElement>("button[data-command]")];
     const button = buttons.find((one) => (one.dataset.command ?? "").toLowerCase() === wanted);
 
-    if (!button) {
+    if (!button || button.hidden) {
       // A grouped command has no button of its own: its group is opened and its row clicked.
       const grouped = pressGroupedCommand(this.toolbarRoot, id);
       if (grouped) {
         return grouped;
+      }
+
+      if (button?.hidden) {
+        return { did: false, detail: `${id} is not available in this host` };
       }
 
       const drawn = toolbarEntries(this.toolbarRoot).map((one) => one.id).filter(Boolean);
@@ -2377,13 +2421,21 @@ export class Shell {
     const title = document.createElement("div");
     title.id = "close-confirm-title";
     title.className = "modal-title";
-    const shownName = asked.face === "design" ? `${asked.name} [Design]` : asked.name;
-    title.textContent = `Do you want to save the changes you made to ${shownName}?`;
+    const shownName = asked.face === "design"
+      ? `${asked.name} [Design]`
+      : asked.face === "pq"
+        ? `${asked.name} [PQ]`
+        : asked.name;
+    title.textContent = asked.face === "pq"
+      ? `Do you want to apply the changes you made to ${shownName}?`
+      : `Do you want to save the changes you made to ${shownName}?`;
 
     const detail = document.createElement("div");
     detail.id = "close-confirm-detail";
     detail.className = "modal-detail";
-    detail.textContent = "Your changes will be lost if you don't save them.";
+    detail.textContent = asked.face === "pq"
+      ? "Your unapplied Power Query edits will be lost if you don't save them."
+      : "Your changes will be lost if you don't save them.";
 
     const buttons = document.createElement("div");
     buttons.id = "close-confirm-buttons";
@@ -2431,8 +2483,27 @@ export class Shell {
    */
   setCaret(module: string | null, project: string | null, line: number, procedure: ProcedureRange | null): void {
     this.statusProcedure.textContent = module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
+    this.explorer.setPowerQueryCaret(null, null, 1, null);
     this.explorer.setCaret(module, project, line, procedure?.name ?? null);
-    this.outline.setCaretLine(module, project, line);
+    this.outline.setCaretLine(module, project, line, null);
+  }
+
+  /** Updates status bar, Explorer step highlight, and Outline caret for a Power Query M tab. */
+  setPowerQueryCaret(
+    project: string | null,
+    queryName: string | null,
+    stepLine: number,
+    stepName: string | null,
+    caretLine: number = stepLine,
+  ): void {
+    this.statusProcedure.textContent = queryName === null
+      ? ""
+      : stepName
+        ? `Step: ${stepName}`
+        : "Power Query M";
+    this.explorer.setCaret(null, null, 1, null);
+    this.explorer.setPowerQueryCaret(project, queryName, stepLine, stepName);
+    this.outline.setCaretLine(queryName, project, caretLine, "pq");
   }
 
   /** Exposes the Outline pane for refresh and inspection. */
@@ -2446,13 +2517,19 @@ export class Shell {
   }
 
   /** Updates the Outline pane's module and symbol hierarchy. */
-  setOutline(moduleName: string | null, projectName: string | null, symbols: ExplorerProcedure[], caretLine?: number): void {
-    this.outline.setOutline(moduleName, projectName, symbols, caretLine);
+  setOutline(
+    moduleName: string | null,
+    projectName: string | null,
+    symbols: ExplorerProcedure[],
+    caretLine?: number,
+    face?: string | null,
+  ): void {
+    this.outline.setOutline(moduleName, projectName, symbols, caretLine, face);
   }
 
   /** Updates the Outline pane's cursor-follow position. */
-  setOutlineCaret(moduleName: string | null, projectName: string | null, line: number): void {
-    this.outline.setCaretLine(moduleName, projectName, line);
+  setOutlineCaret(moduleName: string | null, projectName: string | null, line: number, face?: string | null): void {
+    this.outline.setCaretLine(moduleName, projectName, line, face);
   }
 
   /** The procedure readout as it stands, for the xlide api's `ui` route. */
@@ -2787,7 +2864,9 @@ export class Shell {
     // Two tiers: the FILE a finding is in - the option list groups modules under theirs - and
     // the module itself. A module name is only unique inside its file, so the key carries both
     // and two same-named modules in two files are two entries rather than one wrong one.
-    const homeOf = (finding: ShellFinding) => problemCountKey(finding.project ?? null, finding.module);
+    const scopeKeyOf = (project: string | null | undefined, module: string, face?: string | null): string =>
+      face === "pq" ? `pq\0${problemCountKey(project, module)}` : problemCountKey(project, module);
+    const homeOf = (finding: ShellFinding) => scopeKeyOf(finding.project ?? null, finding.module, finding.face);
     const scopes = new Map<string, ScopeEntry>();
     const fileCounts = new Map<string, { name: string; count: number }>();
     for (const finding of this.findings) {
@@ -2797,7 +2876,8 @@ export class Shell {
       if (already) {
         already.count++;
       } else {
-        scopes.set(home, { key: home, name: finding.module, file, count: 1 });
+        const displayName = finding.face === "pq" ? `${finding.module} [PQ]` : finding.module;
+        scopes.set(home, { key: home, name: displayName, file, count: 1 });
       }
 
       const holding = fileCounts.get(file.toLowerCase());
@@ -2832,12 +2912,15 @@ export class Shell {
     }
 
     const activeKey = this.activeModuleName
-      ? problemCountKey(this.activeModuleProject, this.activeModuleName)
+      ? scopeKeyOf(this.activeModuleProject, this.activeModuleName, this.activeModuleFace)
+      : null;
+    const activeDisplayName = this.activeModuleName
+      ? (this.activeModuleFace === "pq" ? `${this.activeModuleName} [PQ]` : this.activeModuleName)
       : null;
     this.problemsScope.setEntries(
       [...scopes.values()].sort((a, b) => NAME_COLLATOR.compare(a.file, b.file) || NAME_COLLATOR.compare(a.name, b.name)),
-      activeKey && this.activeModuleName
-        ? { key: activeKey, name: this.activeModuleName, file: this.activeModuleProject ?? "" }
+      activeKey && activeDisplayName
+        ? { key: activeKey, name: activeDisplayName, file: this.activeModuleProject ?? "" }
         : null,
       [...fileCounts.values()].sort((a, b) => NAME_COLLATOR.compare(a.name, b.name)));
 
@@ -3070,6 +3153,11 @@ export class Shell {
   private publishProblemCounts(): void {
     const counts = new Map<string, number>();
     for (const finding of this.findings) {
+      // Power Query diagnostics are rendered directly from PowerQueryStore on PQ rows;
+      // excluding them here prevents polluting a same-named VBA module in Explorer.
+      if (finding.face === "pq") {
+        continue;
+      }
       const key = problemCountKey(finding.project ?? null, finding.module);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }

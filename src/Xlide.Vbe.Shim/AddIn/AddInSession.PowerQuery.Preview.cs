@@ -27,6 +27,8 @@ namespace Xlide.Vbe.Shim.AddIn;
  */
 internal sealed partial class AddInSession
 {
+    private bool _pqLivePreviewInFlight;
+
     private string HandlePowerQueryPreview(
         string? projectArg,
         string? nameArg,
@@ -34,10 +36,22 @@ internal sealed partial class AddInSession
         string body)
     {
         var sw = Stopwatch.StartNew();
-        var payload = ParseWritePayload(args, body);
+        var (payload, parseError) = ParseWritePayloadStrict(args, body);
         var queryName = (!string.IsNullOrWhiteSpace(nameArg) ? nameArg : payload.Name)?.Trim();
-        var stepName = string.IsNullOrWhiteSpace(payload.Step) ? null : payload.Step.Trim();
+        var stepName = string.IsNullOrWhiteSpace(payload.Step) ? null : payload.Step;
         var mode = (payload.Mode ?? "auto").Trim().ToLowerInvariant();
+        if (parseError is not null)
+        {
+            return SerializePreviewRefusal(
+                projectArg,
+                null,
+                queryName,
+                stepName,
+                mode,
+                sw.ElapsedMilliseconds,
+                false,
+                parseError);
+        }
         if (mode is not ("auto" or "loaded" or "live"))
         {
             return SerializePreviewRefusal(
@@ -91,7 +105,22 @@ internal sealed partial class AddInSession
                 $"Workbook '{display}' could not be reached in Excel.");
         }
 
-        if (book.GetDispId("Queries") == DispId.Unknown)
+        try
+        {
+            if (book.GetDispId("Queries") == DispId.Unknown)
+            {
+                return SerializePreviewRefusal(
+                    display,
+                    projectId,
+                    queryName,
+                    stepName,
+                    mode,
+                    sw.ElapsedMilliseconds,
+                    !string.IsNullOrWhiteSpace(payload.Formula),
+                    "This version of Excel does not expose Workbook.Queries.");
+            }
+        }
+        catch (Exception ex)
         {
             return SerializePreviewRefusal(
                 display,
@@ -101,7 +130,7 @@ internal sealed partial class AddInSession
                 mode,
                 sw.ElapsedMilliseconds,
                 !string.IsNullOrWhiteSpace(payload.Formula),
-                "This version of Excel does not expose Workbook.Queries.");
+                $"Could not inspect Workbook.Queries: {ex.Message}");
         }
 
         string? canonicalName = null;
@@ -109,14 +138,29 @@ internal sealed partial class AddInSession
 
         if (!string.IsNullOrWhiteSpace(queryName))
         {
-            using var queries = book.GetObject("Queries");
-            using var existing = queries is not null ? FindQueryByName(queries, queryName) : null;
-            if (existing is not null)
+            try
             {
-                canonicalName = existing.GetString("Name") ?? queryName;
-                savedFormula = existing.GetString("Formula") ?? string.Empty;
+                using var queries = book.GetObject("Queries");
+                using var existing = queries is not null ? FindQueryByName(queries, queryName) : null;
+                if (existing is not null)
+                {
+                    canonicalName = existing.GetString("Name") ?? queryName;
+                    savedFormula = existing.GetString("Formula") ?? string.Empty;
+                }
+                else if (string.IsNullOrWhiteSpace(payload.Formula))
+                {
+                    return SerializePreviewRefusal(
+                        display,
+                        projectId,
+                        queryName,
+                        stepName,
+                        mode,
+                        sw.ElapsedMilliseconds,
+                        false,
+                        $"Query '{queryName}' was not found in '{display}'.");
+                }
             }
-            else if (string.IsNullOrWhiteSpace(payload.Formula))
+            catch (Exception ex)
             {
                 return SerializePreviewRefusal(
                     display,
@@ -125,8 +169,8 @@ internal sealed partial class AddInSession
                     stepName,
                     mode,
                     sw.ElapsedMilliseconds,
-                    false,
-                    $"Query '{queryName}' was not found in '{display}'.");
+                    !string.IsNullOrWhiteSpace(payload.Formula),
+                    $"Could not read query '{queryName}': {ex.Message}");
             }
         }
 
@@ -276,7 +320,7 @@ internal sealed partial class AddInSession
                         continue;
                     }
 
-                    var matched = TryExtractQueryNameFromQueryTable(qt, out _, out _, out _);
+                    var matched = TryExtractQueryNameFromQueryTable(qt, out _, out _, out _, readDetails: false);
                     if (!string.Equals(matched, queryName, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
@@ -289,7 +333,7 @@ internal sealed partial class AddInSession
                         var addr = loRange?.GetString("Address");
                         if (!string.IsNullOrWhiteSpace(addr))
                         {
-                            sheetRange = string.IsNullOrWhiteSpace(sheetName) ? addr : $"{sheetName}!{addr}";
+                            sheetRange = FormatExcelSheetRef(sheetName, addr);
                         }
                     }
                     catch
@@ -367,7 +411,46 @@ internal sealed partial class AddInSession
 
     private static string[] ReadListObjectHeaders(DispatchObject lo)
     {
-        var names = new List<string>();
+        var listColCount = 0;
+        try
+        {
+            using var listCols = lo.GetObject("ListColumns");
+            listColCount = listCols?.GetInt32("Count") ?? 0;
+        }
+        catch
+        {
+            listColCount = 0;
+        }
+
+        // Fast path: 1 COM call via HeaderRowRange.Value2 (avoids N+1 IDispatch calls on wide tables).
+        try
+        {
+            using var headerRange = lo.GetObject("HeaderRowRange");
+            if (headerRange is not null)
+            {
+                var readCap = listColCount > 0 ? listColCount : PowerQueryPreviewWrapper.MaxMaxColumns;
+                var row = headerRange.ReadRangeMatrix("Value2", 1, readCap);
+                if (row.Length > 0 && row[0].Length > 0)
+                {
+                    var fastNames = new string[row[0].Length];
+                    for (var c = 0; c < row[0].Length; c++)
+                    {
+                        var cell = row[0][c];
+                        fastNames[c] = cell.Kind == ComCellKind.String && !string.IsNullOrEmpty(cell.Text)
+                            ? cell.Text
+                            : $"Column{c + 1}";
+                    }
+
+                    return fastNames;
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to ListColumns when ShowHeaders = False.
+        }
+
+        var names = new List<string>(listColCount);
         try
         {
             using var listCols = lo.GetObject("ListColumns");
@@ -381,29 +464,6 @@ internal sealed partial class AddInSession
                 }
 
                 return [.. names];
-            }
-        }
-        catch
-        {
-            // Fall back to HeaderRowRange.
-        }
-
-        try
-        {
-            using var headerRange = lo.GetObject("HeaderRowRange");
-            if (headerRange is not null)
-            {
-                var row = headerRange.ReadRangeMatrix("Value2", 1, PowerQueryPreviewWrapper.MaxMaxColumns);
-                if (row.Length > 0)
-                {
-                    for (var c = 0; c < row[0].Length; c++)
-                    {
-                        var cell = row[0][c];
-                        names.Add(cell.Kind == ComCellKind.String && !string.IsNullOrEmpty(cell.Text)
-                            ? cell.Text
-                            : $"Column{c + 1}");
-                    }
-                }
             }
         }
         catch
@@ -425,9 +485,9 @@ internal sealed partial class AddInSession
     {
         try
         {
-            // First check if a Mashup connection actually has InModel == true so we never cold-start Analysis Services unnecessarily.
-            using var conn = FindMatchingConnection(book, queryName);
-            if (conn is null || !conn.TryGetBool("InModel", out var inModel) || !inModel)
+            // Check ALL matching connections for InModel == true (handles worksheetAndModel loads where
+            // connection #1 is the worksheet connection and connection #2 is the Data Model connection).
+            if (!TryFindMatchingModelConnectionName(book, queryName, out var modelConnName))
             {
                 return null;
             }
@@ -446,7 +506,7 @@ internal sealed partial class AddInSession
 
             string? matchedTableName = null;
             int? totalRows = null;
-            var modelCols = new List<PowerQueryPreviewColumn>();
+            var modelColsByName = new Dictionary<string, PowerQueryPreviewColumn>(StringComparer.OrdinalIgnoreCase);
 
             var tCount = tables.GetInt32("Count");
             for (var i = 1; i <= tCount; i++)
@@ -458,7 +518,22 @@ internal sealed partial class AddInSession
                     continue;
                 }
 
-                if (string.Equals(tName, queryName, StringComparison.OrdinalIgnoreCase))
+                var isMatch = string.Equals(tName, queryName, StringComparison.OrdinalIgnoreCase);
+                if (!isMatch && !string.IsNullOrWhiteSpace(modelConnName))
+                {
+                    try
+                    {
+                        using var srcConn = tbl.GetObject("SourceWorkbookConnection");
+                        var srcName = srcConn?.GetString("Name");
+                        isMatch = string.Equals(srcName, modelConnName, StringComparison.OrdinalIgnoreCase);
+                    }
+                    catch
+                    {
+                        // SourceWorkbookConnection optional.
+                    }
+                }
+
+                if (isMatch)
                 {
                     matchedTableName = tName;
                     if (tbl.TryGetInt32("RecordCount", out var rc))
@@ -480,7 +555,7 @@ internal sealed partial class AddInSession
                             }
 
                             var (typeName, kind) = MapModelDataType(col!);
-                            modelCols.Add(new PowerQueryPreviewColumn(cName, typeName, kind, true));
+                            modelColsByName[cName] = new PowerQueryPreviewColumn(cName, typeName, kind, true);
                         }
                     }
                     catch
@@ -516,8 +591,10 @@ internal sealed partial class AddInSession
                 return null;
             }
 
+            // Request maxRows + 1 so exact maxRows tables aren't falsely marked truncated when RecordCount is absent.
+            var fetchRows = maxRows + 1;
             var escapedTable = matchedTableName.Replace("'", "''", StringComparison.Ordinal);
-            var dax = $"EVALUATE TOPN({maxRows.ToString(CultureInfo.InvariantCulture)}, '{escapedTable}')";
+            var dax = $"EVALUATE TOPN({fetchRows.ToString(CultureInfo.InvariantCulture)}, '{escapedTable}')";
             using var rs = adoConn.CallObject("Execute", dax);
             if (rs is null)
             {
@@ -535,29 +612,68 @@ internal sealed partial class AddInSession
                 {
                     using var f = fields!.GetItem(c);
                     var rawField = f?.GetString("Name") ?? $"Column{c + 1}";
-                    fieldNames[c] = StripDaxFieldPrefix(rawField);
+                    fieldNames[c] = StripDaxFieldPrefix(rawField, matchedTableName);
                 }
 
-                var rows = new List<ComCellValue[]>();
-                while (rows.Count < maxRows && (!rs.TryGetBool("EOF", out var eof) || !eof))
+                ComCellValue[][] rawMatrix = [];
+                if (visibleCols > 0 && (!rs.TryGetBool("EOF", out var eofInit) || !eofInit))
                 {
-                    var row = new ComCellValue[visibleCols];
-                    for (var c = 0; c < visibleCols; c++)
+                    try
                     {
-                        using var f = fields!.GetItem(c);
-                        row[c] = f is not null ? f.ReadVariantCell("Value") : ComCellValue.Null;
+                        // Single COM call via ADODB Recordset.GetRows(fetchRows) instead of N*M IDispatch calls.
+                        rawMatrix = rs.ReadAdoGetRowsMatrix(fetchRows, visibleCols);
                     }
+                    catch
+                    {
+                        // Fallback: cache visible Field wrappers once before iterating rows.
+                        var cachedFields = new DispatchObject?[visibleCols];
+                        var rowsFallback = new List<ComCellValue[]>();
+                        try
+                        {
+                            for (var c = 0; c < visibleCols; c++)
+                            {
+                                cachedFields[c] = fields!.GetItem(c);
+                            }
 
-                    rows.Add(row);
-                    rs.Invoke("MoveNext");
+                            while (rowsFallback.Count < fetchRows && (!rs.TryGetBool("EOF", out var eof) || !eof))
+                            {
+                                var row = new ComCellValue[visibleCols];
+                                for (var c = 0; c < visibleCols; c++)
+                                {
+                                    row[c] = cachedFields[c] is { } cf ? cf.ReadVariantCell("Value") : ComCellValue.Null;
+                                }
+
+                                rowsFallback.Add(row);
+                                rs.Invoke("MoveNext");
+                            }
+                        }
+                        finally
+                        {
+                            foreach (var cf in cachedFields)
+                            {
+                                cf?.Dispose();
+                            }
+                        }
+
+                        rawMatrix = rowsFallback.ToArray();
+                    }
                 }
 
-                var matrix = rows.ToArray();
-                var columns = modelCols.Count >= fieldCount
-                    ? modelCols.ToArray()
-                    : BuildInferredColumns(fieldNames, matrix);
-                var totalCols = Math.Max(fieldCount, columns.Length);
-                var truncated = totalRows is int tr ? tr > rows.Count : rows.Count >= maxRows;
+                var hasMoreRows = rawMatrix.Length > maxRows;
+                var matrix = hasMoreRows ? rawMatrix[..maxRows] : rawMatrix;
+
+                // Always preserve rs.Fields exact column order, enriching types from ModelTableColumns by name.
+                var inferred = BuildInferredColumns(fieldNames, matrix);
+                var columns = new PowerQueryPreviewColumn[fieldCount];
+                for (var c = 0; c < fieldCount; c++)
+                {
+                    columns[c] = modelColsByName.TryGetValue(fieldNames[c], out var mc)
+                        ? mc with { Name = fieldNames[c] }
+                        : inferred[c];
+                }
+
+                var totalCols = fieldCount;
+                var truncated = totalRows is int tr ? tr > matrix.Length : hasMoreRows;
 
                 return new PowerQueryPreviewReply(
                     Ok: true,
@@ -605,6 +721,47 @@ internal sealed partial class AddInSession
         }
     }
 
+    private static bool TryFindMatchingModelConnectionName(DispatchObject book, string queryName, out string? connName)
+    {
+        connName = null;
+        try
+        {
+            using var connections = book.GetObject("Connections");
+            if (connections is null)
+            {
+                return false;
+            }
+
+            var count = connections.GetInt32("Count");
+            for (var i = 1; i <= count; i++)
+            {
+                using var conn = connections.GetItem(i);
+                if (conn is null)
+                {
+                    continue;
+                }
+
+                if (!conn.TryGetBool("InModel", out var inModel) || !inModel)
+                {
+                    continue;
+                }
+
+                var matched = TryExtractQueryNameFromConnection(conn, out _, out _, out _, readDetails: false);
+                if (string.Equals(matched, queryName, StringComparison.OrdinalIgnoreCase))
+                {
+                    connName = conn.GetString("Name");
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore.
+        }
+
+        return false;
+    }
+
     private static DispatchObject? FindDataModelConnection(DispatchObject connections)
     {
         try
@@ -650,16 +807,32 @@ internal sealed partial class AddInSession
         return null;
     }
 
-    private static string StripDaxFieldPrefix(string fieldName)
+    private static string StripDaxFieldPrefix(string fieldName, string? tableName = null)
     {
-        var open = fieldName.IndexOf('[');
-        var close = fieldName.LastIndexOf(']');
-        if (open >= 0 && close > open)
+        var s = fieldName;
+        if (!string.IsNullOrEmpty(tableName))
         {
-            return fieldName[(open + 1)..close];
+            var quotedPrefix = $"'{tableName.Replace("'", "''", StringComparison.Ordinal)}'[";
+            if (s.StartsWith(quotedPrefix, StringComparison.OrdinalIgnoreCase) && s.EndsWith(']'))
+            {
+                return s[quotedPrefix.Length..^1].Replace("]]", "]", StringComparison.Ordinal);
+            }
+
+            var plainPrefix = $"{tableName}[";
+            if (s.StartsWith(plainPrefix, StringComparison.OrdinalIgnoreCase) && s.EndsWith(']'))
+            {
+                return s[plainPrefix.Length..^1].Replace("]]", "]", StringComparison.Ordinal);
+            }
         }
 
-        return fieldName;
+        var open = s.IndexOf('[');
+        var close = s.LastIndexOf(']');
+        if (open >= 0 && close > open)
+        {
+            return s[(open + 1)..close].Replace("]]", "]", StringComparison.Ordinal);
+        }
+
+        return s;
     }
 
     private static (string TypeName, string Kind) MapModelDataType(DispatchObject col)
@@ -675,9 +848,12 @@ internal sealed partial class AddInSession
             2 or 3 or 16 or 17 or 18 or 19 or 20 or 21 => ("Int64.Type", "number"),
             4 or 5 or 14 or 131 => ("Number.Type", "number"),
             6 => ("Currency.Type", "number"),
-            7 or 133 or 135 => ("DateTime.Type", "datetime"),
+            133 => ("Date.Type", "date"),
+            134 => ("Time.Type", "time"),
+            7 or 135 => ("DateTime.Type", "datetime"),
             11 => ("Logical.Type", "logical"),
-            8 or 129 or 130 or 200 or 202 or 203 => ("Text.Type", "text"),
+            128 or 204 or 205 => ("Binary.Type", "binary"),
+            8 or 72 or 129 or 130 or 200 or 202 or 203 => ("Text.Type", "text"),
             _ => ("Any.Type", "any"),
         };
     }
@@ -695,7 +871,30 @@ internal sealed partial class AddInSession
         bool isDraft,
         Stopwatch sw)
     {
-        if (book.TryGetBool("ProtectStructure", out var protectedStruct) && protectedStruct)
+        if (_pqLivePreviewInFlight)
+        {
+            return SerializePreviewRefusal(
+                display,
+                projectId,
+                queryName,
+                stepName,
+                "mashup",
+                sw.ElapsedMilliseconds,
+                isDraft,
+                "Another live Power Query preview is already running; wait for it to finish and try again.");
+        }
+
+        var protectedStruct = false;
+        try
+        {
+            _ = book.TryGetBool("ProtectStructure", out protectedStruct);
+        }
+        catch
+        {
+            // Ignore; proceed and let Worksheets.Add report if protected.
+        }
+
+        if (protectedStruct)
         {
             return SerializePreviewRefusal(
                 display,
@@ -740,20 +939,31 @@ internal sealed partial class AddInSession
 
         var tempName = $"__xlide_prev_{Guid.NewGuid():N}"[..22];
         var wasSaved = false;
-        _ = book.TryGetBool("Saved", out wasSaved);
+        try
+        {
+            _ = book.TryGetBool("Saved", out wasSaved);
+        }
+        catch
+        {
+            wasSaved = false;
+        }
 
         var prevScreenUpdating = true;
         var prevDisplayAlerts = true;
         var prevEnableEvents = true;
+        var prevCalculation = -4105; // xlCalculationAutomatic
         var changedScreen = false;
         var changedAlerts = false;
         var changedEvents = false;
+        var changedCalc = false;
 
         DispatchObject? prevActiveSheet = null;
         DispatchObject? tempQuery = null;
         DispatchObject? tempSheet = null;
         DispatchObject? tempListObj = null;
+        DispatchObject? tempConn = null;
 
+        _pqLivePreviewInFlight = true;
         try
         {
             try
@@ -783,6 +993,20 @@ internal sealed partial class AddInSession
                 {
                     _hostApp.SetBool("EnableEvents", false);
                     changedEvents = true;
+                }
+
+                // Pause volatile formula recalculation while adding/removing the hidden scratch sheet.
+                try
+                {
+                    if (_hostApp.TryGetInt32("Calculation", out prevCalculation) && prevCalculation != -4135)
+                    {
+                        _hostApp.SetInt32("Calculation", -4135); // xlCalculationManual
+                        changedCalc = true;
+                    }
+                }
+                catch
+                {
+                    // Calculation mode may not be writable when no window is open.
                 }
             }
 
@@ -842,10 +1066,23 @@ internal sealed partial class AddInSession
                     return SerializePreviewRefusal(display, projectId, queryName, stepName, "mashup", sw.ElapsedMilliseconds, isDraft, "Preview QueryTable was null.");
                 }
 
+                try
+                {
+                    tempConn = qt.GetObject("WorkbookConnection");
+                }
+                catch
+                {
+                    // Fallback handled by TryDeleteMatchingConnections.
+                }
+
                 qt.SetInt32("CommandType", 2); // xlCmdSql
                 qt.SetString("CommandText", cmdSql);
                 qt.SetBool("BackgroundQuery", false);
                 qt.Invoke("Refresh", false);
+                if (tempConn is null)
+                {
+                    try { tempConn = qt.GetObject("WorkbookConnection"); } catch { }
+                }
             }
 
             var chunkBuilder = new StringBuilder(4096);
@@ -935,6 +1172,20 @@ internal sealed partial class AddInSession
                 tempListObj.Dispose();
             }
 
+            if (tempConn is not null)
+            {
+                try
+                {
+                    tempConn.Invoke("Delete");
+                }
+                catch
+                {
+                    // Fallback sweep below.
+                }
+
+                tempConn.Dispose();
+            }
+
             TryDeleteMatchingConnections(book, tempName);
 
             if (tempQuery is not null)
@@ -953,6 +1204,12 @@ internal sealed partial class AddInSession
 
             if (tempSheet is not null)
             {
+                // Re-assert DisplayAlerts = false before sheet deletion in case Mashup reset it on error.
+                if (_hostApp is not null)
+                {
+                    try { _hostApp.SetBool("DisplayAlerts", false); } catch { }
+                }
+
                 try
                 {
                     try
@@ -989,6 +1246,11 @@ internal sealed partial class AddInSession
 
             if (_hostApp is not null)
             {
+                if (changedCalc)
+                {
+                    try { _hostApp.SetInt32("Calculation", prevCalculation); } catch { }
+                }
+
                 if (changedEvents)
                 {
                     try { _hostApp.SetBool("EnableEvents", prevEnableEvents); } catch { }
@@ -1016,6 +1278,8 @@ internal sealed partial class AddInSession
                     // Ignore if workbook cannot restore Saved flag.
                 }
             }
+
+            _pqLivePreviewInFlight = false;
         }
     }
 
@@ -1037,9 +1301,9 @@ internal sealed partial class AddInSession
                 : "scalar";
 
             var truncated = root.TryGetProperty("truncated", out var trEl) && trEl.ValueKind == JsonValueKind.True;
-            int? totalRows = root.TryGetProperty("totalRows", out var totREl) && totREl.TryGetInt32(out var trVal) ? trVal : null;
-            int? visibleCols = root.TryGetProperty("visibleColumns", out var visEl) && visEl.TryGetInt32(out var vcVal) ? vcVal : null;
-            int? totalCols = root.TryGetProperty("totalColumns", out var totCEl) && totCEl.TryGetInt32(out var tcVal) ? tcVal : null;
+            int? totalRows = root.TryGetProperty("totalRows", out var totREl) && totREl.ValueKind == JsonValueKind.Number && totREl.TryGetInt32(out var trVal) ? trVal : null;
+            int? visibleCols = root.TryGetProperty("visibleColumns", out var visEl) && visEl.ValueKind == JsonValueKind.Number && visEl.TryGetInt32(out var vcVal) ? vcVal : null;
+            int? totalCols = root.TryGetProperty("totalColumns", out var totCEl) && totCEl.ValueKind == JsonValueKind.Number && totCEl.TryGetInt32(out var tcVal) ? tcVal : null;
             bool? truncatedCols = root.TryGetProperty("truncatedColumns", out var trCEl) && trCEl.ValueKind is JsonValueKind.True or JsonValueKind.False
                 ? trCEl.GetBoolean()
                 : null;
@@ -1050,9 +1314,10 @@ internal sealed partial class AddInSession
                 var colList = new List<PowerQueryPreviewColumn>();
                 foreach (var c in colsEl.EnumerateArray())
                 {
-                    var name = c.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
-                    var typeName = c.TryGetProperty("typeName", out var tn) ? tn.GetString() ?? "Any.Type" : "Any.Type";
-                    var cKind = c.TryGetProperty("kind", out var ck) ? ck.GetString() ?? "any" : "any";
+                    if (c.ValueKind != JsonValueKind.Object) continue;
+                    var name = c.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? string.Empty : string.Empty;
+                    var typeName = c.TryGetProperty("typeName", out var tn) && tn.ValueKind == JsonValueKind.String ? tn.GetString() ?? "Any.Type" : "Any.Type";
+                    var cKind = c.TryGetProperty("kind", out var ck) && ck.ValueKind == JsonValueKind.String ? ck.GetString() ?? "any" : "any";
                     var nullable = !c.TryGetProperty("nullable", out var nb) || nb.ValueKind != JsonValueKind.False;
                     colList.Add(new PowerQueryPreviewColumn(name, typeName, cKind, nullable));
                 }
@@ -1067,7 +1332,7 @@ internal sealed partial class AddInSession
             string? valTypeName = root.TryGetProperty("typeName", out var vtEl) && vtEl.ValueKind == JsonValueKind.String
                 ? vtEl.GetString()
                 : null;
-            long? byteLength = root.TryGetProperty("byteLength", out var blEl) && blEl.TryGetInt64(out var blVal) ? blVal : null;
+            long? byteLength = root.TryGetProperty("byteLength", out var blEl) && blEl.ValueKind == JsonValueKind.Number && blEl.TryGetInt64(out var blVal) ? blVal : null;
 
             JsonElement? fnInfo = null;
             if (kind == "function")
@@ -1078,8 +1343,8 @@ internal sealed partial class AddInSession
             PowerQueryPreviewError? err = null;
             if (root.TryGetProperty("error", out var errEl) && errEl.ValueKind == JsonValueKind.Object)
             {
-                var reason = errEl.TryGetProperty("reason", out var r) ? r.GetString() ?? "Error" : "Error";
-                var msg = errEl.TryGetProperty("message", out var m) ? m.GetString() ?? "Evaluation error" : "Evaluation error";
+                var reason = errEl.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "Error" : "Error";
+                var msg = errEl.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? "Evaluation error" : "Evaluation error";
                 var detail = errEl.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
                 err = new PowerQueryPreviewError(reason, msg, detail);
             }
@@ -1169,7 +1434,8 @@ internal sealed partial class AddInSession
                 ? ("Any.Type", "any")
                 : seen.Value switch
                 {
-                    ComCellKind.Number or ComCellKind.SpecialNumber => ("Number.Type", "number"),
+                    ComCellKind.Int64 => ("Int64.Type", "number"),
+                    ComCellKind.Number or ComCellKind.Decimal or ComCellKind.SpecialNumber => ("Number.Type", "number"),
                     ComCellKind.String => ("Text.Type", "text"),
                     ComCellKind.Boolean => ("Logical.Type", "logical"),
                     ComCellKind.Date => ("Date.Type", "date"),
@@ -1218,6 +1484,12 @@ internal sealed partial class AddInSession
                 break;
             case ComCellKind.Number:
                 writer.WriteNumberValue(cell.Number);
+                break;
+            case ComCellKind.Int64:
+                writer.WriteNumberValue(cell.Int64);
+                break;
+            case ComCellKind.Decimal:
+                writer.WriteNumberValue(cell.Decimal);
                 break;
             case ComCellKind.Boolean:
                 writer.WriteBooleanValue(cell.Bool);

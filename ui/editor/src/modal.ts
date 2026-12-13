@@ -10,6 +10,8 @@
  * on the elements so its width, padding and probes keep working.
  */
 
+import { hasOpenContextMenu } from "./contextmenu.js";
+
 export interface ModalOptions {
   /** The backdrop element's id, kept per dialog so its CSS overrides and probes still bind. */
   backdropId: string;
@@ -66,7 +68,12 @@ export function hasOpenModal(): boolean {
 function focusRing(card: HTMLElement): HTMLElement[] {
   return [...card.querySelectorAll<HTMLElement>(
     'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-  )].filter((one) => !one.hasAttribute("disabled") && one.offsetParent !== null);
+  )].filter(
+    (one) =>
+      !one.hasAttribute("disabled") &&
+      one.offsetParent !== null &&
+      getComputedStyle(one).visibility !== "hidden",
+  );
 }
 
 /**
@@ -132,6 +139,11 @@ export function openModal(options: ModalOptions): OpenModal {
 
     // Captured, because Monaco answers Escape too and would otherwise swallow it first.
     if (event.key === "Escape") {
+      // A context menu opened on top of the modal consumes Escape first.
+      if (hasOpenContextMenu()) {
+        return;
+      }
+
       // A control inside the card that has something of its own open, and says so, takes
       // Escape first: a tooltip closes before the dialog behind it does. This listener is
       // captured on the document, so it runs BEFORE the control's own, and without standing
@@ -188,7 +200,7 @@ export function openModal(options: ModalOptions): OpenModal {
   // Mousedown, not click: a drag that starts on the card and releases over the backdrop is a
   // missed text selection, not a request to close.
   backdrop.addEventListener("mousedown", (event) => {
-    if (event.target === backdrop) {
+    if (event.target === backdrop && !hasOpenContextMenu()) {
       dismiss();
     }
   });

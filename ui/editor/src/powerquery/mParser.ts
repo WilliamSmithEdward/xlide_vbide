@@ -53,6 +53,8 @@ export interface MIdentifierRef {
   readonly isCallTarget: boolean;
   /** When set, this unqualified ref sits inside that binding's own RHS (M requires `@` for self-recursion). */
   readonly excludeBindingStart?: number;
+  /** Full set of enclosing binding start offsets whose RHS contains this ref (handles nested `let` blocks). */
+  readonly excludeBindingStarts?: ReadonlySet<number>;
   readonly isRecursiveSelf?: boolean;
 }
 
@@ -65,6 +67,9 @@ export interface MParseError {
   readonly startColumn: number;
   readonly endLine: number;
   readonly endColumn: number;
+  /** Optional zero-width quick-fix insertion position (e.g. missing `,` or `else null`). */
+  readonly insertLine?: number;
+  readonly insertColumn?: number;
 }
 
 export interface MOutlineItem {
@@ -99,7 +104,7 @@ export interface MDocumentAnalysis {
   readonly externalRefs: ReadonlySet<string>;
 }
 
-const MAX_PARSE_CACHE = 64;
+const MAX_PARSE_CACHE = 256;
 const parseCache = new Map<string, MDocumentAnalysis>();
 
 const CONTINUATION_KEYWORDS = new Set([
@@ -152,18 +157,9 @@ function detectOperationAndKind(
           // Optional return type `(...) as nullable table =>`
           let scan = i + 1;
           if (scan <= endIdx && tokens[scan]?.kind === "keyword" && tokens[scan]?.value === "as") {
-            let td = 0;
-            scan++;
-            while (scan <= endIdx) {
-              const tj = tokens[scan]!;
-              if (tj.kind === "punct" && (tj.value === "(" || tj.value === "[" || tj.value === "{")) td++;
-              else if (tj.kind === "punct" && (tj.value === ")" || tj.value === "]" || tj.value === "}")) {
-                if (td > 0) td--;
-                else break;
-              } else if (td === 0 && tj.kind === "operator" && tj.value === "=>") {
-                return { operation: "function", typeHint: "function", outlineKind: "Function" };
-              }
-              scan++;
+            const afterType = skipTypeExpression(tokens, scan + 1, endIdx + 1);
+            if (afterType > scan + 1 && afterType <= endIdx && tokens[afterType]?.kind === "operator" && tokens[afterType]?.value === "=>") {
+              return { operation: "function", typeHint: "function", outlineKind: "Function" };
             }
           } else if (scan <= endIdx && tokens[scan]?.kind === "operator" && tokens[scan]?.value === "=>") {
             return { operation: "function", typeHint: "function", outlineKind: "Function" };
@@ -255,7 +251,13 @@ function tryParseFunctionHeader(
   endIdx: number,
   source: string,
   scopeId: number,
-): { closeParenIdx: number; arrowIdx: number; params: MBinding[]; returnType: string } | null {
+): {
+  closeParenIdx: number;
+  arrowIdx: number;
+  params: MBinding[];
+  returnType: string;
+  typeRanges: { start: number; end: number }[];
+} | null {
   const open = tokens[idx];
   if (!open || open.kind !== "punct" || open.value !== "(") return null;
 
@@ -274,30 +276,28 @@ function tryParseFunctionHeader(
   }
   if (closeIdx < 0) return null;
 
+  const typeRanges: { start: number; end: number }[] = [];
   let scan = closeIdx + 1;
   let returnType = "";
   if (scan < endIdx && tokens[scan]?.kind === "keyword" && tokens[scan]?.value === "as") {
-    scan++;
-    const rtStart = scan;
-    let tDepth = 0;
-    while (scan < endIdx) {
-      const t = tokens[scan]!;
-      if (t.kind === "punct" && (t.value === "(" || t.value === "[" || t.value === "{")) tDepth++;
-      else if (t.kind === "punct" && (t.value === ")" || t.value === "]" || t.value === "}")) {
-        if (tDepth > 0) tDepth--;
-        else break;
-      } else if (tDepth === 0 && t.kind === "operator" && t.value === "=>") {
-        break;
-      } else if (tDepth === 0 && t.kind === "punct" && (t.value === "," || t.value === ";")) {
-        return null;
+    const rtStart = scan + 1;
+    let afterType = skipTypeExpression(tokens, rtStart, endIdx);
+    if (afterType <= rtStart) {
+      // Allow `as nullable CustomType =>` or `as CustomType =>`
+      let probe = rtStart;
+      if (probe < endIdx && tokens[probe]?.kind === "identifier" && tokens[probe]?.value === "nullable") {
+        probe++;
       }
-      scan++;
+      if (probe < endIdx && isIdentToken(tokens[probe])) {
+        afterType = probe + 1;
+      }
     }
-    if (scan > rtStart) {
-      const firstRt = tokens[rtStart]!;
-      const lastRt = tokens[scan - 1]!;
-      returnType = source.slice(firstRt.start, lastRt.end).replace(/\s+/g, " ").trim();
-    }
+    if (afterType <= rtStart) return null;
+    const firstRt = tokens[rtStart]!;
+    const lastRt = tokens[afterType - 1]!;
+    returnType = source.slice(firstRt.start, lastRt.end).replace(/\s+/g, " ").trim();
+    typeRanges.push({ start: rtStart, end: afterType });
+    scan = afterType;
   }
   const arrow = scan < endIdx ? tokens[scan] : undefined;
   if (!arrow || arrow.kind !== "operator" || arrow.value !== "=>") return null;
@@ -349,6 +349,7 @@ function tryParseFunctionHeader(
       if (p > tStart) {
         paramEndTok = tokens[p - 1]!;
         typeHint = source.slice(tokens[tStart]!.start, paramEndTok.end).replace(/\s+/g, " ").trim();
+        typeRanges.push({ start: tStart, end: p });
       }
     }
     const detail = `${isOptional ? "optional " : ""}as ${typeHint}`;
@@ -374,7 +375,7 @@ function tryParseFunctionHeader(
     }
   }
 
-  return { closeParenIdx: closeIdx, arrowIdx: scan, params, returnType };
+  return { closeParenIdx: closeIdx, arrowIdx: scan, params, returnType, typeRanges };
 }
 
 /**
@@ -384,12 +385,12 @@ function tryParseFunctionHeader(
  */
 function skipTypeExpression(tokens: readonly MToken[], startIdx: number, endIdx: number): number {
   let i = startIdx;
-  if (i >= endIdx) return i;
+  if (i >= endIdx) return startIdx;
 
-  // Optional `nullable`
+  // Optional `nullable` (only consumed when followed by a valid type)
   if (tokens[i]?.kind === "identifier" && tokens[i]?.value === "nullable") {
-    i++;
-    if (i >= endIdx) return i;
+    const afterInner = skipTypeExpression(tokens, i + 1, endIdx);
+    return afterInner > i + 1 ? afterInner : startIdx;
   }
 
   const tok = tokens[i]!;
@@ -452,7 +453,8 @@ function skipTypeExpression(tokens: readonly MToken[], startIdx: number, endIdx:
       }
     }
     if (i < endIdx && tokens[i]?.kind === "keyword" && tokens[i]?.value === "as") {
-      return skipTypeExpression(tokens, i + 1, endIdx);
+      const afterRet = skipTypeExpression(tokens, i + 1, endIdx);
+      return afterRet > i + 1 ? afterRet : i;
     }
     return i;
   }
@@ -498,6 +500,9 @@ function hasParameterMetadataTokens(tokens: readonly MToken[]): boolean {
 export function parseMDocument(source: string): MDocumentAnalysis {
   const cached = parseCache.get(source);
   if (cached) {
+    // True LRU promotion
+    parseCache.delete(source);
+    parseCache.set(source, cached);
     return cached;
   }
 
@@ -532,15 +537,85 @@ export function parseMDocument(source: string): MDocumentAnalysis {
 
   createScope(null, "root", 0, source.length);
 
-  // 1. Validate bracket/delimiter balance across the whole document
-  const bracketStack: MToken[] = [];
+  // 1. Single-pass validation for bracket balance, trailing commas in ()/[]/{}, and if/then/else structure
+  const bracketStack: { tok: MToken; isFieldSelector: boolean; inRecordKey: boolean }[] = [];
   const matchOpen: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
   const expectedClose: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 
-  for (const tok of tokens) {
+  const isFieldSelectorAt = (openIdx: number): boolean => {
+    let d = 0;
+    for (let j = openIdx; j < tokens.length; j++) {
+      const tj = tokens[j]!;
+      if (tj.kind === "punct" && tj.value === "[") d++;
+      else if (tj.kind === "punct" && tj.value === "]") {
+        d--;
+        if (d === 0) return true;
+      } else if (d === 1 && tj.kind === "operator" && tj.value === "=") {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  interface PendingIf {
+    readonly tok: MToken;
+    readonly delimDepth: number;
+    readonly letDepth: number;
+    hasThen: boolean;
+  }
+  const ifStack: PendingIf[] = [];
+  const letDepthByDelim: number[] = [0];
+  let fieldSelectorDepth = 0;
+
+  const currentLetDepth = (): number => letDepthByDelim[letDepthByDelim.length - 1] ?? 0;
+
+  const flushIfsAt = (minDelimDepth: number, targetLetDepth: number | null, prevTok: MToken | undefined): void => {
+    while (ifStack.length > 0) {
+      const top = ifStack[ifStack.length - 1]!;
+      if (top.delimDepth < minDelimDepth) break;
+      if (targetLetDepth !== null && top.delimDepth === minDelimDepth && top.letDepth !== targetLetDepth) break;
+      ifStack.pop();
+      if (!top.hasThen) {
+        parseErrors.push({
+          code: "PQ110",
+          message: "Missing 'then' in 'if' expression.",
+          start: top.tok.start,
+          end: top.tok.end,
+          startLine: top.tok.startLine,
+          startColumn: top.tok.startColumn,
+          endLine: top.tok.endLine,
+          endColumn: top.tok.endColumn,
+        });
+      } else {
+        const insTok = prevTok ?? top.tok;
+        parseErrors.push({
+          code: "PQ111",
+          message: "Missing mandatory 'else' branch in 'if' expression.",
+          start: top.tok.start,
+          end: top.tok.end,
+          startLine: top.tok.startLine,
+          startColumn: top.tok.startColumn,
+          endLine: top.tok.endLine,
+          endColumn: top.tok.endColumn,
+          insertLine: insTok.endLine,
+          insertColumn: insTok.endColumn,
+        });
+      }
+    }
+  };
+
+  for (let ti = 0; ti < tokens.length; ti++) {
+    const tok = tokens[ti]!;
+    const prevTok = ti > 0 ? tokens[ti - 1] : undefined;
+    const nextTok = ti + 1 < tokens.length ? tokens[ti + 1] : undefined;
+
     if (tok.kind === "punct" && (tok.value === "(" || tok.value === "[" || tok.value === "{")) {
-      bracketStack.push(tok);
+      const sel = tok.value === "[" && isFieldSelectorAt(ti);
+      bracketStack.push({ tok, isFieldSelector: sel, inRecordKey: tok.value === "[" && !sel });
+      if (sel) fieldSelectorDepth++;
+      letDepthByDelim.push(0);
     } else if (tok.kind === "punct" && (tok.value === ")" || tok.value === "]" || tok.value === "}")) {
+      flushIfsAt(bracketStack.length, null, prevTok);
       const top = bracketStack[bracketStack.length - 1];
       if (!top) {
         parseErrors.push({
@@ -553,10 +628,10 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           endLine: tok.endLine,
           endColumn: tok.endColumn,
         });
-      } else if (top.value !== matchOpen[tok.value]) {
+      } else if (top.tok.value !== matchOpen[tok.value]) {
         parseErrors.push({
           code: "PQ102",
-          message: `Mismatched delimiter: expected '${expectedClose[top.value]}' to close '${top.value}' from line ${top.startLine}, found '${tok.value}'.`,
+          message: `Mismatched delimiter: expected '${expectedClose[top.tok.value]}' to close '${top.tok.value}' from line ${top.tok.startLine}, found '${tok.value}'.`,
           start: tok.start,
           end: tok.end,
           startLine: tok.startLine,
@@ -564,22 +639,91 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           endLine: tok.endLine,
           endColumn: tok.endColumn,
         });
+        if (top.isFieldSelector && fieldSelectorDepth > 0) fieldSelectorDepth--;
         bracketStack.pop();
+        if (letDepthByDelim.length > 1) letDepthByDelim.pop();
       } else {
+        if (top.isFieldSelector && fieldSelectorDepth > 0) fieldSelectorDepth--;
         bracketStack.pop();
+        if (letDepthByDelim.length > 1) letDepthByDelim.pop();
+      }
+    } else if (fieldSelectorDepth === 0) {
+      const topBracket = bracketStack[bracketStack.length - 1];
+      if (tok.kind === "punct" && tok.value === ",") {
+        flushIfsAt(bracketStack.length, currentLetDepth(), prevTok);
+        if (topBracket && topBracket.tok.value === "[" && !topBracket.isFieldSelector && currentLetDepth() === 0) {
+          topBracket.inRecordKey = true;
+        }
+        if (nextTok && nextTok.kind === "punct" && (nextTok.value === ")" || nextTok.value === "]" || nextTok.value === "}")) {
+          parseErrors.push({
+            code: "PQ114",
+            message: `Trailing comma before '${nextTok.value}' is not allowed in Power Query M.`,
+            start: tok.start,
+            end: tok.end,
+            startLine: tok.startLine,
+            startColumn: tok.startColumn,
+            endLine: tok.endLine,
+            endColumn: tok.endColumn,
+          });
+        }
+      } else if (tok.kind === "operator" && tok.value === "=") {
+        if (topBracket && topBracket.inRecordKey && currentLetDepth() === 0) {
+          topBracket.inRecordKey = false;
+        }
+      } else if (tok.kind === "punct" && tok.value === ";") {
+        flushIfsAt(bracketStack.length, currentLetDepth(), prevTok);
+      } else if (tok.kind === "keyword" && !(topBracket?.inRecordKey && currentLetDepth() === 0)) {
+        if (tok.value === "let") {
+          letDepthByDelim[letDepthByDelim.length - 1] = currentLetDepth() + 1;
+        } else if (tok.value === "in") {
+          const ld = currentLetDepth();
+          flushIfsAt(bracketStack.length, ld, prevTok);
+          if (ld > 0) {
+            letDepthByDelim[letDepthByDelim.length - 1] = ld - 1;
+          }
+        } else if (tok.value === "if") {
+          ifStack.push({ tok, delimDepth: bracketStack.length, letDepth: currentLetDepth(), hasThen: false });
+        } else if (tok.value === "then") {
+          const top = ifStack[ifStack.length - 1];
+          if (top && top.delimDepth === bracketStack.length && top.letDepth === currentLetDepth() && !top.hasThen) {
+            top.hasThen = true;
+          }
+        } else if (tok.value === "else") {
+          const d = bracketStack.length;
+          const ld = currentLetDepth();
+          while (ifStack.length > 0) {
+            const top = ifStack[ifStack.length - 1]!;
+            if (top.delimDepth !== d || top.letDepth !== ld) break;
+            ifStack.pop();
+            if (top.hasThen) {
+              break;
+            }
+            parseErrors.push({
+              code: "PQ110",
+              message: "Missing 'then' in 'if' expression.",
+              start: top.tok.start,
+              end: top.tok.end,
+              startLine: top.tok.startLine,
+              startColumn: top.tok.startColumn,
+              endLine: top.tok.endLine,
+              endColumn: top.tok.endColumn,
+            });
+          }
+        }
       }
     }
   }
+  flushIfsAt(0, null, tokens[tokens.length - 1]);
   for (const unclosed of bracketStack) {
     parseErrors.push({
       code: "PQ103",
-      message: `Unclosed '${unclosed.value}' (expected '${expectedClose[unclosed.value]}').`,
-      start: unclosed.start,
-      end: unclosed.end,
-      startLine: unclosed.startLine,
-      startColumn: unclosed.startColumn,
-      endLine: unclosed.endLine,
-      endColumn: unclosed.endColumn,
+      message: `Unclosed '${unclosed.tok.value}' (expected '${expectedClose[unclosed.tok.value]}').`,
+      start: unclosed.tok.start,
+      end: unclosed.tok.end,
+      startLine: unclosed.tok.startLine,
+      startColumn: unclosed.tok.startColumn,
+      endLine: unclosed.tok.endLine,
+      endColumn: unclosed.tok.endColumn,
     });
   }
 
@@ -597,11 +741,33 @@ export function parseMDocument(source: string): MDocumentAnalysis {
     let cDepth = 0;
     let letDepth = 0;
     let ifDepth = 0;
+    let tryDepth = 0;
 
     while (i < maxIdx) {
       const t = tokens[i]!;
-      if (pDepth === 0 && bDepth === 0 && cDepth === 0 && letDepth === 0 && ifDepth === 0 && stopPredicate(t, i)) {
-        return i;
+      const atTop = pDepth === 0 && bDepth === 0 && cDepth === 0 && letDepth === 0 && ifDepth === 0;
+      if (atTop) {
+        // An inner `try` consumes matching `otherwise` or `catch (...)`, but bare `try expr` still ends at `,`, `;`, `in`, `)`, etc.
+        if (tryDepth > 0 && t.kind === "keyword" && t.value === "otherwise") {
+          tryDepth--;
+          i++;
+          continue;
+        }
+        if (
+          tryDepth > 0 &&
+          t.kind === "identifier" &&
+          t.value === "catch" &&
+          i + 1 < maxIdx &&
+          tokens[i + 1]?.kind === "punct" &&
+          tokens[i + 1]?.value === "("
+        ) {
+          tryDepth--;
+          i++;
+          continue;
+        }
+        if (stopPredicate(t, i)) {
+          return i;
+        }
       }
       if (t.kind === "punct") {
         if (t.value === "(") pDepth++;
@@ -622,6 +788,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         else if (t.value === "in" && letDepth > 0) letDepth--;
         else if (t.value === "if") ifDepth++;
         else if (t.value === "else" && ifDepth > 0) ifDepth--;
+        else if (t.value === "try" && letDepth === 0 && ifDepth === 0) tryDepth++;
       }
       i++;
     }
@@ -661,12 +828,190 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       return false;
     });
 
+  const extendExcludeSet = (
+    existing: ReadonlySet<number> | undefined,
+    addedStart: number,
+  ): ReadonlySet<number> => {
+    const next = new Set<number>(existing);
+    next.add(addedStart);
+    return next;
+  };
+
+  /**
+   * Scans an M type expression after `type`, `as`, or `is`, consuming built-in type syntax while
+   * still recording identifier references to custom/named types embedded inside `{ ... }`, `[ ... ]`,
+   * `table [ ... ]`, and `function (...) as ...`.
+   */
+  const scanTypeExpression = (
+    startIdx: number,
+    endIdx: number,
+    scopeId: number,
+    excludeSelfStarts?: ReadonlySet<number>,
+  ): number => {
+    let i = startIdx;
+    if (i >= endIdx) return startIdx;
+
+    if (tokens[i]?.kind === "identifier" && tokens[i]?.value === "nullable") {
+      const afterInner = scanTypeExpression(i + 1, endIdx, scopeId, excludeSelfStarts);
+      if (afterInner > i + 1) return afterInner;
+      // Handle `type nullable CustomType` without dropping `CustomType` or treating `nullable` as a ref.
+      if (i + 1 < endIdx && isIdentToken(tokens[i + 1])) {
+        return i + 1;
+      }
+      return startIdx;
+    }
+
+    const tok = tokens[i]!;
+
+    // `type { T }` (list type)
+    if (tok.kind === "punct" && tok.value === "{") {
+      let depth = 0;
+      let closeIdx = -1;
+      for (let k = i; k < endIdx; k++) {
+        const tk = tokens[k]!;
+        if (tk.kind === "punct" && tk.value === "{") depth++;
+        else if (tk.kind === "punct" && tk.value === "}") {
+          depth--;
+          if (depth === 0) {
+            closeIdx = k;
+            break;
+          }
+        }
+      }
+      const innerEnd = closeIdx >= 0 ? closeIdx : endIdx;
+      const innerAfter = scanTypeExpression(i + 1, innerEnd, scopeId, excludeSelfStarts);
+      if (innerAfter < innerEnd) {
+        scanExpressionRange(innerAfter, innerEnd, scopeId, [], excludeSelfStarts, false);
+      }
+      return closeIdx >= 0 ? closeIdx + 1 : endIdx;
+    }
+
+    // `type [optional a = number, b = CustomType, ...]` (record type)
+    if (tok.kind === "punct" && tok.value === "[") {
+      let depth = 0;
+      let closeIdx = -1;
+      for (let k = i; k < endIdx; k++) {
+        const tk = tokens[k]!;
+        if (tk.kind === "punct" && tk.value === "[") depth++;
+        else if (tk.kind === "punct" && tk.value === "]") {
+          depth--;
+          if (depth === 0) {
+            closeIdx = k;
+            break;
+          }
+        }
+      }
+      const innerEnd = closeIdx >= 0 ? closeIdx : endIdx;
+      let k = i + 1;
+      while (k < innerEnd) {
+        if (tokens[k]?.kind === "punct" && tokens[k]?.value === "...") {
+          k++;
+          continue;
+        }
+        let eqIdx = -1;
+        let nd = 0;
+        for (let s = k; s < innerEnd; s++) {
+          const ts = tokens[s]!;
+          if (ts.kind === "punct" && (ts.value === "(" || ts.value === "[" || ts.value === "{")) nd++;
+          else if (ts.kind === "punct" && (ts.value === ")" || ts.value === "]" || ts.value === "}")) nd--;
+          else if (nd === 0 && ts.kind === "operator" && ts.value === "=") {
+            eqIdx = s;
+            break;
+          } else if (nd === 0 && ts.kind === "punct" && ts.value === ",") {
+            break;
+          }
+        }
+        let valEnd = eqIdx >= 0 ? eqIdx + 1 : k;
+        let vd = 0;
+        while (valEnd < innerEnd) {
+          const tv = tokens[valEnd]!;
+          if (tv.kind === "punct" && (tv.value === "(" || tv.value === "[" || tv.value === "{")) vd++;
+          else if (tv.kind === "punct" && (tv.value === ")" || tv.value === "]" || tv.value === "}")) vd--;
+          else if (vd === 0 && tv.kind === "punct" && tv.value === ",") break;
+          valEnd++;
+        }
+        if (eqIdx >= 0) {
+          const afterFieldType = scanTypeExpression(eqIdx + 1, valEnd, scopeId, excludeSelfStarts);
+          if (afterFieldType < valEnd) {
+            scanExpressionRange(afterFieldType, valEnd, scopeId, [], excludeSelfStarts, false);
+          }
+        }
+        k = valEnd + 1;
+      }
+      return closeIdx >= 0 ? closeIdx + 1 : endIdx;
+    }
+
+    // `type table [a = number, ...]` or `type table`
+    if (tok.kind === "identifier" && tok.value === "table") {
+      i++;
+      if (i < endIdx && tokens[i]?.kind === "punct" && tokens[i]?.value === "[") {
+        return scanTypeExpression(i, endIdx, scopeId, excludeSelfStarts);
+      }
+      return i;
+    }
+
+    // `type function (x as number, optional y as CustomType) as logical`
+    if (tok.kind === "identifier" && tok.value === "function") {
+      i++;
+      if (i < endIdx && tokens[i]?.kind === "punct" && tokens[i]?.value === "(") {
+        let depth = 0;
+        let closeIdx = -1;
+        for (let k = i; k < endIdx; k++) {
+          const tk = tokens[k]!;
+          if (tk.kind === "punct" && tk.value === "(") depth++;
+          else if (tk.kind === "punct" && tk.value === ")") {
+            depth--;
+            if (depth === 0) {
+              closeIdx = k;
+              break;
+            }
+          }
+        }
+        const innerEnd = closeIdx >= 0 ? closeIdx : endIdx;
+        let p = i + 1;
+        while (p < innerEnd) {
+          if (tokens[p]?.kind === "keyword" && tokens[p]?.value === "as") {
+            let pEnd = p + 1;
+            let pd = 0;
+            while (pEnd < innerEnd) {
+              const tp = tokens[pEnd]!;
+              if (tp.kind === "punct" && (tp.value === "(" || tp.value === "[" || tp.value === "{")) pd++;
+              else if (tp.kind === "punct" && (tp.value === ")" || tp.value === "]" || tp.value === "}")) pd--;
+              else if (pd === 0 && tp.kind === "punct" && tp.value === ",") break;
+              pEnd++;
+            }
+            const afterP = scanTypeExpression(p + 1, pEnd, scopeId, excludeSelfStarts);
+            if (afterP < pEnd) {
+              scanExpressionRange(afterP, pEnd, scopeId, [], excludeSelfStarts, false);
+            }
+            p = pEnd + 1;
+          } else {
+            p++;
+          }
+        }
+        i = closeIdx >= 0 ? closeIdx + 1 : endIdx;
+      }
+      if (i < endIdx && tokens[i]?.kind === "keyword" && tokens[i]?.value === "as") {
+        const afterRet = scanTypeExpression(i + 1, endIdx, scopeId, excludeSelfStarts);
+        return afterRet > i + 1 ? afterRet : i + 1;
+      }
+      return i;
+    }
+
+    // Primitive type (`number`, `text`, `any`, `logical`, etc.) or `null`
+    if ((tok.kind === "identifier" || tok.kind === "keyword") && M_PRIMITIVE_TYPE_SET.has(tok.value)) {
+      return i + 1;
+    }
+
+    return startIdx;
+  };
+
   const scanExpressionRange = (
     startIdx: number,
     endIdx: number,
     parentScopeId: number,
     collectInto: MBinding[],
-    excludeSelfBindingStart?: number,
+    excludeSelfStarts?: ReadonlySet<number>,
     collectFnParams = true,
   ): void => {
     let i = startIdx;
@@ -727,10 +1072,18 @@ export function parseMDocument(source: string): MDocumentAnalysis {
               valEnd++;
             }
             const fieldTok = tokens[k]!;
-            const fieldName = fieldTok.value;
+            const lastNameTok = tokens[Math.max(k, eqIdx - 1)]!;
+            const fieldName =
+              eqIdx - k > 1
+                ? source.slice(fieldTok.start, lastNameTok.end).trim()
+                : fieldTok.value;
+            const fieldRawName =
+              eqIdx - k > 1
+                ? source.slice(fieldTok.start, lastNameTok.end).trim()
+                : fieldTok.text;
             const fieldBinding: MBinding = {
               name: fieldName,
-              rawName: fieldTok.text,
+              rawName: fieldRawName,
               kind: "field",
               token: fieldTok,
               startOffset: fieldTok.start,
@@ -755,7 +1108,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
               spec.valEnd,
               recScope.id,
               [],
-              spec.binding.token.start,
+              extendExcludeSet(excludeSelfStarts, spec.binding.token.start),
               false,
             );
           }
@@ -774,6 +1127,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
 
         let cur = i + 1;
         let foundIn = false;
+        let hadStepError = false;
         const seenNames = new Map<string, MToken>();
         let lastComma: MToken | null = null;
         const stepBodies: { binding: MBinding; startIdx: number; endIdx: number }[] = [];
@@ -792,6 +1146,17 @@ export function parseMDocument(source: string): MDocumentAnalysis {
                 endLine: lastComma.endLine,
                 endColumn: lastComma.endColumn,
               });
+            } else if (stepBodies.length === 0 && !hadStepError) {
+              parseErrors.push({
+                code: "PQ112",
+                message: "Empty 'let' expression: expected at least one step binding before 'in'.",
+                start: tok.start,
+                end: ct.end,
+                startLine: tok.startLine,
+                startColumn: tok.startColumn,
+                endLine: ct.endLine,
+                endColumn: ct.endColumn,
+              });
             }
             foundIn = true;
             cur++;
@@ -799,6 +1164,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           }
 
           if (!isIdentToken(ct)) {
+            hadStepError = true;
             parseErrors.push({
               code: "PQ105",
               message: `Expected step name in 'let' block, found '${ct.text}'.`,
@@ -832,6 +1198,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
 
           const eqTok = tokens[cur + 1];
           if (!eqTok || eqTok.kind !== "operator" || eqTok.value !== "=") {
+            hadStepError = true;
             parseErrors.push({
               code: "PQ107",
               message: `Expected '=' after step name '${nameTok.text}'.`,
@@ -854,6 +1221,19 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             return false;
           });
           const clampedEndIdx = Math.min(exprEndIdx, endIdx);
+          if (clampedEndIdx === exprStartIdx) {
+            hadStepError = true;
+            parseErrors.push({
+              code: "PQ113",
+              message: `Expected expression after '=' for step '${nameTok.value}'.`,
+              start: eqTok.start,
+              end: eqTok.end,
+              startLine: eqTok.startLine,
+              startColumn: eqTok.startColumn,
+              endLine: eqTok.endLine,
+              endColumn: eqTok.endColumn,
+            });
+          }
           const lastExprTok = clampedEndIdx > exprStartIdx ? tokens[clampedEndIdx - 1]! : eqTok;
           const exprStartOffset = tokens[exprStartIdx]?.start ?? eqTok.end;
           const exprEndOffset = lastExprTok.end;
@@ -899,6 +1279,8 @@ export function parseMDocument(source: string): MDocumentAnalysis {
               startColumn: Math.max(1, lastExprTok.endColumn - 1),
               endLine: lastExprTok.endLine,
               endColumn: lastExprTok.endColumn,
+              insertLine: lastExprTok.endLine,
+              insertColumn: lastExprTok.endColumn,
             });
             lastComma = null;
             cur = clampedEndIdx;
@@ -909,14 +1291,14 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         }
 
         // Scan step bodies AFTER all sibling step names are added to letScope (M lets steps reference later steps too),
-        // while excluding each step's own binding on unqualified refs (M requires `@Step` for self-recursion).
+        // while excluding each step's own binding (plus any outer step whose RHS encloses this `let`) on unqualified refs.
         for (const sb of stepBodies) {
           scanExpressionRange(
             sb.startIdx,
             sb.endIdx,
             letScope.id,
             sb.binding.children,
-            sb.binding.token.start,
+            extendExcludeSet(excludeSelfStarts, sb.binding.token.start),
             true,
           );
         }
@@ -943,7 +1325,8 @@ export function parseMDocument(source: string): MDocumentAnalysis {
               (outBinding as { isResultStep?: boolean }).isResultStep = true;
             }
           }
-          scanExpressionRange(cur, bodyEnd, letScope.id, isOuterDocumentLet ? collectInto : [], undefined, false);
+          // Preserve outer self-exclusions in the `in` expression of a nested `let`.
+          scanExpressionRange(cur, bodyEnd, letScope.id, isOuterDocumentLet ? collectInto : [], excludeSelfStarts, false);
           afterLet = bodyEnd;
         }
 
@@ -976,7 +1359,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           children: [],
         };
         addBindingToScope(eachScope, implicitParam);
-        scanExpressionRange(bodyStart, bodyEnd, eachScope.id, [], excludeSelfBindingStart, false);
+        scanExpressionRange(bodyStart, bodyEnd, eachScope.id, [], excludeSelfStarts, false);
         i = bodyEnd;
         continue;
       }
@@ -998,12 +1381,18 @@ export function parseMDocument(source: string): MDocumentAnalysis {
               collectInto.push(p);
             }
           }
+          for (const tr of header.typeRanges) {
+            const after = scanTypeExpression(tr.start, tr.end, parentScopeId, excludeSelfStarts);
+            if (after < tr.end) {
+              scanExpressionRange(after, tr.end, parentScopeId, [], excludeSelfStarts, false);
+            }
+          }
           scanExpressionRange(
             bodyStart,
             bodyEnd,
             fnScope.id,
             isDirectBindingFn ? collectInto : [],
-            excludeSelfBindingStart,
+            excludeSelfStarts,
             false,
           );
           i = bodyEnd;
@@ -1030,71 +1419,20 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             addBindingToScope(catchScope, p);
             allBindings.push(p);
           }
-          scanExpressionRange(bodyStart, bodyEnd, catchScope.id, [], excludeSelfBindingStart, false);
+          scanExpressionRange(bodyStart, bodyEnd, catchScope.id, [], excludeSelfStarts, false);
           i = bodyEnd;
           continue;
         }
       }
 
-      // `if ... then ... else ...` basic syntax check
-      if (tok.kind === "keyword" && tok.value === "if") {
-        let depth = 0;
-        let nestedIf = 0;
-        let hasThen = false;
-        let hasElse = false;
-        for (let k = i + 1; k < endIdx; k++) {
-          const tk = tokens[k]!;
-          if (tk.kind === "punct" && (tk.value === "(" || tk.value === "[" || tk.value === "{")) depth++;
-          else if (tk.kind === "punct" && (tk.value === ")" || tk.value === "]" || tk.value === "}")) {
-            if (depth > 0) depth--;
-            else break;
-          } else if (depth === 0 && tk.kind === "keyword") {
-            if (tk.value === "if") nestedIf++;
-            else if (tk.value === "then" && nestedIf === 0) hasThen = true;
-            else if (tk.value === "else") {
-              if (nestedIf === 0) {
-                hasElse = true;
-                break;
-              }
-              nestedIf--;
-            }
-          }
-        }
-        if (!hasThen) {
-          parseErrors.push({
-            code: "PQ110",
-            message: "Missing 'then' in 'if' expression.",
-            start: tok.start,
-            end: tok.end,
-            startLine: tok.startLine,
-            startColumn: tok.startColumn,
-            endLine: tok.endLine,
-            endColumn: tok.endColumn,
-          });
-        } else if (!hasElse) {
-          parseErrors.push({
-            code: "PQ111",
-            message: "Missing mandatory 'else' branch in 'if' expression.",
-            start: tok.start,
-            end: tok.end,
-            startLine: tok.startLine,
-            startColumn: tok.startColumn,
-            endLine: tok.endLine,
-            endColumn: tok.endColumn,
-          });
-        }
-        i++;
-        continue;
-      }
-
-      // Skip full type expressions after `type`, `as`, and `is`
+      // Scan type expressions after `type`, `as`, and `is` (preserving embedded custom type references)
       if (tok.kind === "keyword" && (tok.value === "as" || tok.value === "is" || tok.value === "type")) {
-        const afterType = skipTypeExpression(tokens, i + 1, endIdx);
+        const afterType = scanTypeExpression(i + 1, endIdx, parentScopeId, excludeSelfStarts);
         i = afterType > i + 1 ? afterType : i + 1;
         continue;
       }
 
-      // Intrinsic call `#date(...)`, `#table(...)`, etc. (for signature help)
+      // Intrinsic call `#date(...)`, `#table(...)`, etc. (for signature help & arity checks)
       if (tok.kind === "intrinsic") {
         const nextTok = i + 1 < endIdx ? tokens[i + 1] : undefined;
         if (nextTok && nextTok.kind === "punct" && nextTok.value === "(") {
@@ -1111,14 +1449,19 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         const isCall = nextTok !== undefined && nextTok.kind === "punct" && nextTok.value === "(";
         const isRecursiveSelf = prevTok?.kind === "operator" && prevTok.value === "@";
 
+        let lastExcluded: number | undefined;
+        if (!isRecursiveSelf && excludeSelfStarts && excludeSelfStarts.size > 0) {
+          for (const s of excludeSelfStarts) lastExcluded = s;
+        }
+
         identifierRefs.push({
           token: tok,
           scopeId: parentScopeId,
           isCallTarget: isCall,
           ...(isRecursiveSelf
             ? { isRecursiveSelf: true }
-            : excludeSelfBindingStart !== undefined
-              ? { excludeBindingStart: excludeSelfBindingStart }
+            : excludeSelfStarts && excludeSelfStarts.size > 0
+              ? { excludeBindingStarts: excludeSelfStarts, ...(lastExcluded !== undefined ? { excludeBindingStart: lastExcluded } : {}) }
               : {}),
         });
 
@@ -1270,7 +1613,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         addBindingToScope(secScope, binding);
         allBindings.push(binding);
         topBindings.push(binding);
-        scanExpressionRange(exprStart, exprEnd, secScope.id, children, binding.token.start, true);
+        scanExpressionRange(exprStart, exprEnd, secScope.id, children, extendExcludeSet(undefined, binding.token.start), true);
         cur = exprEnd + 1;
       } else {
         cur++;
@@ -1303,7 +1646,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
   for (const ref of identifierRefs) {
     const name = ref.token.value;
     if (M_KEYWORD_SET.has(name) || catalog.byName.has(name)) continue;
-    if (resolveBindingInScope(scopes, ref.scopeId, name, ref.excludeBindingStart)) continue;
+    if (resolveBindingInScope(scopes, ref.scopeId, name, ref.excludeBindingStarts ?? ref.excludeBindingStart)) continue;
     externalRefs.add(name);
   }
 
@@ -1335,18 +1678,27 @@ export function parseMDocument(source: string): MDocumentAnalysis {
   return analysis;
 }
 
+function isBindingExcluded(
+  tokenStart: number,
+  exclude?: number | ReadonlySet<number>,
+): boolean {
+  if (exclude === undefined) return false;
+  if (typeof exclude === "number") return tokenStart === exclude;
+  return exclude.has(tokenStart);
+}
+
 export function resolveBindingInScope(
   scopes: readonly MScope[],
   scopeId: number,
   name: string,
-  excludeBindingStart?: number,
+  excludeBinding?: number | ReadonlySet<number>,
 ): MBinding | null {
   let curId: number | null = scopeId;
   while (curId !== null) {
     const scope: MScope | undefined = scopes[curId];
     if (!scope) break;
     const hit = scope.bindingsByName.get(name);
-    if (hit && hit.token.start !== excludeBindingStart) {
+    if (hit && !isBindingExcluded(hit.token.start, excludeBinding)) {
       return hit;
     }
     curId = scope.parentId;
@@ -1358,7 +1710,7 @@ export function resolveBindingCaseInsensitive(
   scopes: readonly MScope[],
   scopeId: number,
   name: string,
-  excludeBindingStart?: number,
+  excludeBinding?: number | ReadonlySet<number>,
 ): MBinding | null {
   const lower = name.toLowerCase();
   let curId: number | null = scopeId;
@@ -1366,7 +1718,7 @@ export function resolveBindingCaseInsensitive(
     const scope: MScope | undefined = scopes[curId];
     if (!scope) break;
     const hit = scope.bindingsByLowerName.get(lower);
-    if (hit && hit.token.start !== excludeBindingStart) {
+    if (hit && !isBindingExcluded(hit.token.start, excludeBinding)) {
       return hit;
     }
     curId = scope.parentId;

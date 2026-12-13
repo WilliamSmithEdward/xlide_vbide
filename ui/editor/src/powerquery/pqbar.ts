@@ -3,15 +3,17 @@ import type { DocumentId } from "../documents.js";
 import { isPowerQueryFace } from "../documents.js";
 import { currentSettings } from "../settings.js";
 import { formatMDocument } from "./mFormat.js";
-import { getModelMAnalysis } from "./mLanguage.js";
-import { insertStepIntoMFormula } from "./pqmodal.js";
+import { getModelMParse } from "./mLanguage.js";
+import { insertStepIntoMFormulaDetailed } from "./pqmodal.js";
 import { PqPreviewPane, type PreviewRequestOptions } from "./pqpreview.js";
 import { loadTargetLabel, type PowerQueryPreviewReply, type PowerQueryStore } from "./pqStore.js";
 
 export interface PqCodeBarActions {
-  readonly applyQuery: (project: string, queryName: string) => void;
-  readonly refreshQuery: (project: string, queryName: string) => void;
-  readonly openModal: (project: string, queryName: string) => void;
+  readonly applyQuery: (project: string, queryName: string) => void | Promise<void>;
+  readonly discardQuery?: (project: string, queryName: string) => void;
+  readonly refreshQuery: (project: string, queryName: string) => void | Promise<void>;
+  readonly openModal: (project: string, queryName: string, tab?: "steps" | "lineage") => void;
+  readonly onStatus?: (text: string, isError?: boolean) => void;
   readonly previewQuery?: (
     project: string,
     queryName: string,
@@ -20,7 +22,7 @@ export interface PqCodeBarActions {
 }
 
 /**
- * Compact header bar (+ collapsible Live Data Preview drawer) shown above a Power Query M
+ * Compact header bar (+ resizable Live Data Preview drawer) shown above a Power Query M
  * Code View tab inside an EditorGroup.
  */
 export class PqCodeBar {
@@ -28,16 +30,21 @@ export class PqCodeBar {
   readonly previewDrawer: HTMLElement;
   private readonly titleEl: HTMLElement;
   private readonly stepSelect: HTMLSelectElement;
-  private readonly loadBadge: HTMLElement;
+  private readonly loadBadge: HTMLButtonElement;
   private readonly applyBtn: HTMLButtonElement;
+  private readonly discardBtn: HTMLButtonElement;
   private readonly formatBtn: HTMLButtonElement;
   private readonly previewBtn: HTMLButtonElement;
   private readonly refreshBtn: HTMLButtonElement;
   private readonly modalBtn: HTMLButtonElement;
   private readonly previewPane: PqPreviewPane | null;
+  private readonly drawerSplitter: HTMLElement | null;
 
   private activeId: DocumentId | null = null;
   private stepLines: { key: string; name: string; line: number; endLine: number }[] = [];
+  private lastStepsSig: string | null = null;
+  private busy = false;
+  private previewMaximized = false;
   private parseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly disposables: monaco.IDisposable[] = [];
   private readonly unsubscribeStore: () => void;
@@ -85,26 +92,54 @@ export class PqCodeBar {
     });
     left.appendChild(this.stepSelect);
 
-    this.loadBadge = document.createElement("span");
+    this.loadBadge = document.createElement("button");
+    this.loadBadge.type = "button";
     this.loadBadge.className = "pq-codebar-badge";
+    this.loadBadge.title = "Open Load Destination and Lineage in Power Query Workbench";
+    this.loadBadge.addEventListener("click", () => {
+      if (this.activeId?.project) {
+        this.actions.openModal(this.activeId.project, this.activeId.module, "lineage");
+      }
+    });
     left.appendChild(this.loadBadge);
 
     const right = document.createElement("div");
     right.className = "pq-codebar-actions";
 
+    const runAction = (fn: () => void | Promise<void>): void => {
+      if (this.busy) return;
+      this.busy = true;
+      this.syncDirtyState();
+      Promise.resolve()
+        .then(fn)
+        .finally(() => {
+          this.busy = false;
+          this.syncDirtyState();
+        });
+    };
+
     this.applyBtn = this.makeBtn("Apply", "codicon-save", "Apply M formula to workbook (Ctrl+S)", () => {
-      if (this.activeId?.project) {
-        this.actions.applyQuery(this.activeId.project, this.activeId.module);
+      if (this.activeId?.project && this.store.isDirty(this.activeId.project, this.activeId.module)) {
+        const proj = this.activeId.project;
+        const mod = this.activeId.module;
+        runAction(() => this.actions.applyQuery(proj, mod));
       }
     });
     this.applyBtn.classList.add("primary");
+
+    this.discardBtn = this.makeBtn("Discard", "codicon-discard", "Discard unsaved Power Query edits", () => {
+      if (this.activeId?.project && this.store.isDirty(this.activeId.project, this.activeId.module)) {
+        this.actions.discardQuery?.(this.activeId.project, this.activeId.module);
+      }
+    });
+    this.discardBtn.hidden = true;
 
     this.formatBtn = this.makeBtn("Format", "codicon-list-flat", "Format Power Query M formula", () => {
       const model = this.editor.getModel();
       if (!model) return;
       const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
       const original = model.getValue();
-      const formatted = formatMDocument(original, indent);
+      const formatted = formatMDocument(original, indent, model.getEOL());
       if (formatted !== original) {
         this.editor.pushUndoStop();
         this.editor.executeEdits("pq-format", [{ range: model.getFullModelRange(), text: formatted }]);
@@ -113,13 +148,15 @@ export class PqCodeBar {
       this.editor.focus();
     });
 
-    this.previewBtn = this.makeBtn("Preview", "codicon-preview", "Toggle live Power Query data preview", () => {
+    this.previewBtn = this.makeBtn("Preview", "codicon-preview", "Toggle live Power Query data preview (Ctrl+Enter)", () => {
       this.togglePreviewDrawer();
     });
 
     this.refreshBtn = this.makeBtn("Refresh", "codicon-refresh", "Refresh this query in Excel", () => {
       if (this.activeId?.project) {
-        this.actions.refreshQuery(this.activeId.project, this.activeId.module);
+        const proj = this.activeId.project;
+        const mod = this.activeId.module;
+        runAction(() => this.actions.refreshQuery(proj, mod));
       }
     });
 
@@ -129,10 +166,18 @@ export class PqCodeBar {
       }
     });
 
-    right.append(this.applyBtn, this.formatBtn, this.previewBtn, this.refreshBtn, this.modalBtn);
+    right.append(this.applyBtn, this.discardBtn, this.formatBtn, this.previewBtn, this.refreshBtn, this.modalBtn);
     this.root.append(left, right);
 
     if (this.actions.previewQuery) {
+      const splitter = document.createElement("div");
+      splitter.className = "pq-preview-splitter";
+      splitter.setAttribute("role", "separator");
+      splitter.setAttribute("aria-orientation", "horizontal");
+      splitter.setAttribute("aria-label", "Resize preview drawer");
+      splitter.title = "Drag to resize preview drawer (double-click to reset)";
+      this.drawerSplitter = splitter;
+
       this.previewPane = new PqPreviewPane({
         runPreview: async (reqOpts) => {
           if (!this.activeId?.project || !this.actions.previewQuery) {
@@ -163,27 +208,87 @@ export class PqCodeBar {
           const model = this.editor.getModel();
           if (!model) return;
           const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
-          const nextText = insertStepIntoMFormula(model.getValue(), stepName, mExprTemplate, indent);
-          if (!nextText) return;
+          const inserted = insertStepIntoMFormulaDetailed(model.getValue(), stepName, mExprTemplate, indent);
+          if (!inserted) {
+            this.actions.onStatus?.("Step insertion requires a top-level 'let ... in <Step>' M query.", true);
+            return;
+          }
           this.editor.pushUndoStop();
-          this.editor.executeEdits("pq-preview-insert-step", [{ range: model.getFullModelRange(), text: nextText }]);
+          this.editor.executeEdits("pq-preview-insert-step", [{ range: model.getFullModelRange(), text: inserted.formula }]);
           this.editor.pushUndoStop();
           this.editor.focus();
+          this.actions.onStatus?.(`Inserted step '${inserted.stepName}'.`);
         },
+        onStatus: (text, isErr) => this.actions.onStatus?.(text, isErr),
         isStale: () =>
           Boolean(
             this.activeId?.project &&
               this.store.isPreviewStale(this.activeId.project, this.activeId.module, this.previewPane?.getActiveStep() ?? null),
           ),
+        onCollapsedChange: (collapsed) => {
+          if (collapsed && this.previewMaximized) {
+            this.previewMaximized = false;
+            this.previewDrawer.classList.remove("maximized");
+            this.previewPane?.syncMaximizedButton(false);
+          }
+          splitter.hidden = collapsed || this.previewMaximized;
+          this.editor.layout();
+        },
+        onToggleMaximize: () => {
+          this.previewMaximized = !this.previewMaximized;
+          this.previewDrawer.classList.toggle("maximized", this.previewMaximized);
+          splitter.hidden = this.previewMaximized;
+          this.editor.layout();
+          return this.previewMaximized;
+        },
       });
-      this.previewDrawer.appendChild(this.previewPane.root);
+
+      splitter.addEventListener("dblclick", () => {
+        this.previewDrawer.style.flexBasis = "";
+        this.previewDrawer.style.maxHeight = "";
+        this.editor.layout();
+      });
+      splitter.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || !this.previewPane || this.previewPane.isCollapsed()) return;
+        ev.preventDefault();
+        splitter.setPointerCapture(ev.pointerId);
+        const startY = ev.clientY;
+        const startH = this.previewDrawer.getBoundingClientRect().height;
+        const parentH = this.previewDrawer.parentElement?.getBoundingClientRect().height ?? 600;
+        const maxH = Math.max(180, Math.round(parentH * 0.72));
+        const onMove = (moveEv: PointerEvent): void => {
+          const nextH = Math.max(110, Math.min(maxH, Math.round(startH - (moveEv.clientY - startY))));
+          this.previewDrawer.style.flexBasis = `${nextH}px`;
+          this.previewDrawer.style.maxHeight = "none";
+          this.editor.layout();
+        };
+        const onUp = (): void => {
+          splitter.removeEventListener("pointermove", onMove);
+          splitter.removeEventListener("pointerup", onUp);
+          splitter.removeEventListener("pointercancel", onUp);
+        };
+        splitter.addEventListener("pointermove", onMove);
+        splitter.addEventListener("pointerup", onUp);
+        splitter.addEventListener("pointercancel", onUp);
+      });
+
+      this.previewDrawer.append(splitter, this.previewPane.root);
     } else {
       this.previewPane = null;
+      this.drawerSplitter = null;
       this.previewBtn.hidden = true;
     }
 
     this.disposables.push(
       this.editor.onDidChangeCursorPosition(() => this.syncCaretStep()),
+      this.editor.onKeyDown((ev) => {
+        if (this.root.hidden || !this.previewPane) return;
+        if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.keyCode === monaco.KeyCode.Enter) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this.runOrOpenPreview();
+        }
+      }),
       this.editor.onDidChangeModelContent(() => {
         if (this.root.hidden) return;
         this.syncDirtyState();
@@ -199,11 +304,25 @@ export class PqCodeBar {
     this.unsubscribeStore = this.store.onChanged(() => {
       if (!this.root.hidden) {
         this.renderMeta();
+        this.previewPane?.refreshStaleIndicator();
       }
     });
   }
 
-  private togglePreviewDrawer(): void {
+  runOrOpenPreview(): void {
+    if (!this.previewPane || !this.activeId?.project) return;
+    if (this.previewDrawer.hidden) {
+      this.previewDrawer.hidden = false;
+      this.previewBtn.classList.add("active");
+      const cached = this.store.getPreview(this.activeId.project, this.activeId.module, null)?.reply ?? null;
+      this.previewPane.setTargetQuery(this.activeId.module, cached, null);
+      this.previewPane.setCollapsed(false);
+      this.editor.layout();
+    }
+    void this.previewPane.triggerPreview("auto", null);
+  }
+
+  togglePreviewDrawer(): void {
     if (!this.previewPane || !this.activeId?.project) return;
     const nextVisible = Boolean(this.previewDrawer.hidden);
     this.previewDrawer.hidden = !nextVisible;
@@ -214,6 +333,14 @@ export class PqCodeBar {
       this.previewPane.setCollapsed(false);
       if (!cached) {
         void this.previewPane.triggerPreview("auto", null);
+      }
+    } else {
+      this.previewPane.cancelInFlight();
+      if (this.previewMaximized) {
+        this.previewMaximized = false;
+        this.previewDrawer.classList.remove("maximized");
+        this.previewPane.syncMaximizedButton(false);
+        if (this.drawerSplitter) this.drawerSplitter.hidden = false;
       }
     }
     this.editor.layout();
@@ -240,6 +367,13 @@ export class PqCodeBar {
       this.root.hidden = true;
       this.previewDrawer.hidden = true;
       this.previewBtn.classList.remove("active");
+      this.previewPane?.cancelInFlight();
+      if (this.previewMaximized) {
+        this.previewMaximized = false;
+        this.previewDrawer.classList.remove("maximized");
+        this.previewPane?.syncMaximizedButton(false);
+        if (this.drawerSplitter) this.drawerSplitter.hidden = false;
+      }
       return;
     }
     const changedQuery =
@@ -274,6 +408,10 @@ export class PqCodeBar {
     if (!id?.project) return;
     const dirty = this.store.isDirty(id.project, id.module);
     this.applyBtn.classList.toggle("dirty", dirty);
+    this.applyBtn.disabled = this.busy || !dirty;
+    this.discardBtn.hidden = !dirty || !this.actions.discardQuery;
+    this.discardBtn.disabled = this.busy || !dirty;
+    this.refreshBtn.disabled = this.busy;
     const label = this.applyBtn.querySelector(".pq-codebar-btn-label");
     if (label) {
       label.textContent = dirty ? "Apply *" : "Apply";
@@ -284,21 +422,22 @@ export class PqCodeBar {
     const model = this.editor.getModel();
     if (!model) {
       this.stepLines = [];
+      this.lastStepsSig = null;
       this.stepSelect.replaceChildren();
       return;
     }
-    const { analysis } = getModelMAnalysis(model);
+    const analysis = getModelMParse(model);
     const nextSteps = analysis.outline.map((item, idx) => ({
       key: `${idx}:${item.line}:${item.name}`,
       name: item.name,
       line: item.line,
       endLine: item.endLine,
     }));
-    const sig = nextSteps.map((s) => s.key).join("|");
-    const prevSig = this.stepLines.map((s) => s.key).join("|");
+    const sig = nextSteps.length === 0 ? "__EMPTY__" : nextSteps.map((s) => s.key).join("|");
     this.stepLines = nextSteps;
 
-    if (sig !== prevSig) {
+    if (sig !== this.lastStepsSig) {
+      this.lastStepsSig = sig;
       const frag = document.createDocumentFragment();
       if (nextSteps.length === 0) {
         const opt = document.createElement("option");
@@ -332,6 +471,13 @@ export class PqCodeBar {
       }
     }
     this.stepSelect.value = active.key;
+  }
+
+  /** Toggles the live data preview drawer open/collapsed (used by Command Palette). */
+  togglePreview(): void {
+    if (!this.root.hidden && !this.previewBtn.hidden) {
+      this.previewBtn.click();
+    }
   }
 
   dispose(): void {

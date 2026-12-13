@@ -6,11 +6,24 @@
 import { ComponentKind, type ExplorerProject } from "./explorer.js";
 import { openModal } from "./modal.js";
 
+export interface QuickOpenPowerQueryEntry {
+  project: string;
+  name: string;
+  group?: string;
+  description?: string;
+  loadTarget?: string;
+  isOpen?: boolean;
+  isActive?: boolean;
+  openRank?: number;
+}
+
 export interface QuickOpenHandlers {
   projects(): ExplorerProject[];
   recent?(): Array<{ module: string; project?: string | null; active?: boolean }>;
+  powerQueries?(): QuickOpenPowerQueryEntry[];
   open(module: string, project?: string): void;
   openDesigner(module: string, project?: string): void;
+  openPowerQuery?(project: string, queryName: string, modal: boolean): void;
   closed?(): void;
 }
 
@@ -18,8 +31,10 @@ interface QuickOpenEntry {
   project: string;
   name: string;
   kind: number;
+  isPowerQuery?: boolean;
   sheetName?: string;
   folder?: string;
+  loadTarget?: string;
   openRank: number;
   isOpen: boolean;
   isActive: boolean;
@@ -87,6 +102,28 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     }
   }
 
+  const pqItems = handlers.powerQueries?.() ?? [];
+  for (const pq of pqItems) {
+    const group = pq.group?.trim() || undefined;
+    const loadTarget = pq.loadTarget?.trim() || undefined;
+    const haystack = [pq.name, "pq", "power query", group ?? "", pq.description ?? "", loadTarget ?? "", pq.project]
+      .join(" ")
+      .toLowerCase();
+    entries.push({
+      project: pq.project,
+      name: pq.name,
+      kind: -1,
+      isPowerQuery: true,
+      ...(group ? { folder: group } : {}),
+      ...(loadTarget ? { loadTarget } : {}),
+      openRank: pq.openRank ?? Number.MAX_SAFE_INTEGER,
+      isOpen: pq.isOpen === true,
+      isActive: pq.isActive === true,
+      haystack,
+    });
+  }
+  const hasPq = pqItems.length > 0;
+
   const { card, dismiss } = openModal({
     backdropId: "quickopen-backdrop",
     cardId: "quickopen-card",
@@ -102,27 +139,33 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   input.id = "quickopen-input";
   input.type = "search";
   input.className = "modal-text-input";
-  input.placeholder = "Go to module by name, sheet caption, or folder...";
-  input.setAttribute("aria-label", "Go to module");
+  input.placeholder = hasPq
+    ? "Go to module or Power Query by name, sheet caption, or folder..."
+    : "Go to module by name, sheet caption, or folder...";
+  input.setAttribute("aria-label", hasPq ? "Go to module or Power Query" : "Go to module");
   input.dataset.escapeClear = "true";
 
   const list = document.createElement("div");
   list.id = "quickopen-list";
   list.setAttribute("role", "listbox");
-  list.setAttribute("aria-label", "Modules");
+  list.setAttribute("aria-label", hasPq ? "Modules and Power Queries" : "Modules");
 
   const hint = document.createElement("div");
   hint.id = "quickopen-hint";
-  hint.textContent = "Enter to open code · Ctrl+Enter to open Form Designer · Esc to close";
+  hint.textContent = hasPq
+    ? "Enter to open code · Ctrl+Enter for Designer or PQ Workbench · Esc to close"
+    : "Enter to open code · Ctrl+Enter to open Form Designer · Esc to close";
 
   card.append(input, list, hint);
 
   let shown: QuickOpenEntry[] = [];
   let selectedIndex = 0;
 
-  const activate = (entry: QuickOpenEntry, designer: boolean): void => {
+  const activate = (entry: QuickOpenEntry, alternate: boolean): void => {
     dismiss();
-    if (designer && entry.kind === ComponentKind.Form) {
+    if (entry.isPowerQuery) {
+      handlers.openPowerQuery?.(entry.project, entry.name, alternate);
+    } else if (alternate && entry.kind === ComponentKind.Form) {
       handlers.openDesigner(entry.name, entry.project);
     } else {
       handlers.open(entry.name, entry.project);
@@ -202,7 +245,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       row.setAttribute("aria-selected", String(idx === 0));
 
       const icon = document.createElement("span");
-      icon.className = `quickopen-icon codicon codicon-${iconForKind(entry.kind)}`;
+      icon.className = `quickopen-icon codicon codicon-${entry.isPowerQuery ? "database" : iconForKind(entry.kind)}`;
       icon.setAttribute("aria-hidden", "true");
 
       const name = document.createElement("span");
@@ -210,10 +253,16 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       name.textContent = entry.sheetName ? `${entry.name} (${entry.sheetName})` : entry.name;
 
       const metaParts: string[] = [];
+      if (entry.isPowerQuery) {
+        metaParts.push("PQ");
+      }
       if (entry.isActive) {
         metaParts.push("Active");
       } else if (entry.isOpen) {
         metaParts.push("Open");
+      }
+      if (entry.loadTarget) {
+        metaParts.push(entry.loadTarget);
       }
       if (entry.folder) {
         metaParts.push(entry.folder);

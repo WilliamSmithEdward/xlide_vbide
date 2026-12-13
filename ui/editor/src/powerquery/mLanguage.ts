@@ -4,7 +4,9 @@ import {
   M_INTRINSICS,
   M_INTRINSIC_MAP,
   M_KEYWORDS,
+  M_KEYWORD_SET,
   M_PRIMITIVE_TYPES,
+  formatMFieldSelector,
   formatMIdentifier,
   getMLibraryCatalog,
   unquoteMIdentifier,
@@ -20,6 +22,8 @@ import {
   parseMDocument,
   resolveBindingInScope,
   type MDocumentAnalysis,
+  type MOutlineItem,
+  type MScope,
 } from "./mParser";
 import { getPqDiagnosticsProviderVersion, runPqDiagnostics } from "./pqDiagnosticsProvider";
 import { loadTargetLabel, type PowerQueryItem, type PowerQueryPreviewColumn } from "./pqStore";
@@ -38,53 +42,69 @@ export interface PowerQueryLanguageCallbacks {
   readonly resolveContext: (model: monaco.editor.ITextModel) => PowerQueryModelContext | null;
   readonly navigateToQuery?: (project: string, queryName: string) => void;
   readonly getColumnsForQuery?: (project: string, queryName: string) => readonly PowerQueryPreviewColumn[];
+  readonly getEffectiveFormula?: (project: string, queryName: string) => string;
 }
 
-/** Table functions whose string-literal arguments frequently name columns of the input table. */
-const TABLE_COLUMN_ARG_FUNCTIONS = new Set([
-  "Table.SelectColumns",
-  "Table.RemoveColumns",
-  "Table.RenameColumns",
-  "Table.TransformColumnTypes",
-  "Table.TransformColumns",
-  "Table.Group",
-  "Table.Sort",
-  "Table.DuplicateColumn",
-  "Table.Pivot",
-  "Table.Unpivot",
-  "Table.UnpivotOtherColumns",
-  "Table.ReorderColumns",
-  "Table.SplitColumn",
-  "Table.ExpandTableColumn",
-  "Table.ExpandRecordColumn",
-  "Table.Join",
-  "Table.NestedJoin",
-  "Table.Distinct",
-  "Table.Column",
-  "Table.ReplaceValue",
-  "Table.FillDown",
-  "Table.FillUp",
-  "Table.AddColumn",
-  "Table.AddRankColumn",
-  "Table.CombineColumns",
-  "Table.CombineColumnsToRecord",
-  "Table.DemoteHeaders",
-  "Table.HasColumns",
-  "Table.PrefixColumns",
-  "Table.AggregateTableColumn",
-  "Table.AddKey",
-  "Table.Partition",
-]);
+/**
+ * Maps Table.* and Record.* functions to the exact 0-based argument indices that accept
+ * existing column or field names (avoiding false suggestions in new-column or replace-value slots).
+ */
+const COLUMN_ARG_POSITIONS: Readonly<Record<string, readonly number[]>> = {
+  "Table.SelectColumns": [1],
+  "Table.RemoveColumns": [1],
+  "Table.RenameColumns": [1],
+  "Table.TransformColumnTypes": [1],
+  "Table.TransformColumns": [1],
+  "Table.Group": [1],
+  "Table.Sort": [1],
+  "Table.DuplicateColumn": [1],
+  "Table.Pivot": [2, 3],
+  "Table.Unpivot": [1],
+  "Table.UnpivotOtherColumns": [1],
+  "Table.ReorderColumns": [1],
+  "Table.SplitColumn": [1],
+  "Table.ExpandTableColumn": [1],
+  "Table.ExpandRecordColumn": [1],
+  "Table.Join": [1, 3],
+  "Table.NestedJoin": [1, 3],
+  "Table.Distinct": [1],
+  "Table.Column": [1],
+  "Table.ReplaceValue": [4],
+  "Table.FillDown": [1],
+  "Table.FillUp": [1],
+  "Table.AddRankColumn": [2],
+  "Table.CombineColumns": [1],
+  "Table.CombineColumnsToRecord": [1],
+  "Table.HasColumns": [1],
+  "Table.AggregateTableColumn": [1],
+  "Table.AddKey": [1],
+  "Table.Partition": [1],
+  "Record.Field": [1],
+  "Record.FieldOrDefault": [1],
+  "Record.HasFields": [1],
+  "Record.RemoveFields": [1],
+  "Record.RenameFields": [1],
+  "Record.SelectFields": [1],
+  "Record.TransformFields": [1],
+  "Record.ReorderFields": [1],
+};
 
-interface CachedModelData {
+export { formatMFieldSelector };
+
+interface CachedParseData {
+  readonly versionId: number;
+  readonly analysis: MDocumentAnalysis;
+}
+
+interface CachedDiagData {
   readonly versionId: number;
   readonly contextSignature: string;
   readonly providerVersion: number;
-  readonly analysis: MDocumentAnalysis;
   readonly diagnostics: MDiagnostic[];
 }
 
-const cachedByModel = new WeakMap<monaco.editor.ITextModel, CachedModelData>();
+const cachedParseByModel = new WeakMap<monaco.editor.ITextModel, CachedParseData>();
+const cachedDiagByModel = new WeakMap<monaco.editor.ITextModel, CachedDiagData>();
 
 let registered = false;
 let languageCallbacks: PowerQueryLanguageCallbacks = {
@@ -100,28 +120,39 @@ function buildContextSignature(ctx: PowerQueryModelContext | null): string {
   return `${ctx.project}\0${ctx.queryName}\0${ctx.workbookQueries.map((q) => q.name).join("\x1f")}`;
 }
 
+/** Fast parse-only cache keyed strictly by model versionId (zero diagnostics or Levenshtein work). */
+export function getModelMParse(model: monaco.editor.ITextModel): MDocumentAnalysis {
+  const versionId = model.getVersionId();
+  const cached = cachedParseByModel.get(model);
+  if (cached && cached.versionId === versionId) {
+    return cached.analysis;
+  }
+  const analysis = parseMDocument(model.getValue());
+  cachedParseByModel.set(model, { versionId, analysis });
+  return analysis;
+}
+
 export function getModelMAnalysis(
   model: monaco.editor.ITextModel,
 ): { analysis: MDocumentAnalysis; diagnostics: MDiagnostic[] } {
+  const analysis = getModelMParse(model);
   const versionId = model.getVersionId();
   const ctx = languageCallbacks.resolveContext(model);
   const contextSignature = buildContextSignature(ctx);
   const providerVersion = getPqDiagnosticsProviderVersion();
-  const cached = cachedByModel.get(model);
+  const cached = cachedDiagByModel.get(model);
   if (
     cached &&
     cached.versionId === versionId &&
     cached.contextSignature === contextSignature &&
     cached.providerVersion === providerVersion
   ) {
-    return { analysis: cached.analysis, diagnostics: cached.diagnostics };
+    return { analysis, diagnostics: cached.diagnostics };
   }
-  const source = model.getValue();
-  const analysis = parseMDocument(source);
   const { diagnostics } = runPqDiagnostics(analysis, {
     ...(ctx ? { workbookQueries: ctx.workbookQueries.map((q) => q.name), currentQueryName: ctx.queryName } : {}),
   });
-  cachedByModel.set(model, { versionId, contextSignature, providerVersion, analysis, diagnostics });
+  cachedDiagByModel.set(model, { versionId, contextSignature, providerVersion, diagnostics });
   return { analysis, diagnostics };
 }
 
@@ -170,13 +201,7 @@ const M_LANGUAGE_CONFIGURATION: monaco.languages.LanguageConfiguration = {
     { open: "{", close: "}" },
     { open: "\"", close: "\"" },
   ],
-  wordPattern: /#"(?:[^"]|"")*"|#[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*(?:\.[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*)*/,
-  folding: {
-    markers: {
-      start: /^\s*(?:let|\/\/\s*#?region)\b/i,
-      end: /^\s*(?:in|\/\/\s*#?endregion)\b/i,
-    },
-  },
+  wordPattern: /#"(?:[^"]|"")*"|#[A-Za-z_][A-Za-z0-9_]*|[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*/u,
 };
 
 function buildPowerQueryMonarch(): monaco.languages.IMonarchLanguage {
@@ -272,16 +297,21 @@ function constantHoverMarkdown(c: MConstantSymbol): string {
   return `\`\`\`powerquery\n${c.name} = ${c.value} /* ${c.typeName} */\n\`\`\`\n\n${c.summary}`;
 }
 
+const UNICODE_IDENT_CHAR_RE = /^[\p{L}\p{N}_]$/u;
+
 function isIdentChar(ch: string | undefined): boolean {
   if (!ch) return false;
   const code = ch.charCodeAt(0);
-  return (
+  if (
     (code >= 65 && code <= 90) ||
     (code >= 97 && code <= 122) ||
     (code >= 48 && code <= 57) ||
-    code === 95 ||
-    (code >= 0x80 && code !== 0xa0 && code !== 0xfeff)
-  );
+    code === 95
+  ) {
+    return true;
+  }
+  if (code < 0x80 || code === 0xa0 || code === 0xfeff) return false;
+  return UNICODE_IDENT_CHAR_RE.test(ch);
 }
 
 function tokenSpanAtPosition(
@@ -389,13 +419,32 @@ function tokenSpanAtPosition(
   };
 }
 
+function isTerminatedMString(text: string): boolean {
+  if (text.length < 2 || !text.startsWith("\"") || !text.endsWith("\"")) return false;
+  let trailingQuotes = 0;
+  for (let i = text.length - 1; i >= 1; i--) {
+    if (text[i] === "\"") trailingQuotes++;
+    else break;
+  }
+  return trailingQuotes % 2 === 1;
+}
+
 function getEnclosingTokenKind(analysis: MDocumentAnalysis, offset: number): "string" | "comment" | null {
   for (const tok of analysis.allTokens) {
-    if (offset > tok.start && offset < tok.end) {
-      if (tok.kind === "string" || tok.kind === "comment") return tok.kind;
+    if (tok.start > offset) break;
+    if (tok.kind === "comment") {
+      if (tok.text.startsWith("//")) {
+        if (offset > tok.start && offset <= tok.end) return "comment";
+      } else {
+        const closed = tok.text.length >= 4 && tok.text.endsWith("*/");
+        if (offset > tok.start && (closed ? offset < tok.end : offset <= tok.end)) return "comment";
+      }
+    } else if (tok.kind === "string") {
+      const closed = isTerminatedMString(tok.text);
+      if (offset > tok.start && (closed ? offset < tok.end : offset <= tok.end)) return "string";
+    } else if (offset > tok.start && offset < tok.end) {
       return null;
     }
-    if (tok.start > offset) break;
   }
   return null;
 }
@@ -409,53 +458,240 @@ function isInsideFieldSelector(analysis: MDocumentAnalysis, offset: number): boo
   return false;
 }
 
+function unquoteMString(raw: string): string {
+  if (raw.length >= 2 && raw.startsWith("\"") && raw.endsWith("\"")) {
+    return raw.slice(1, -1).replace(/""/g, "\"");
+  }
+  return raw;
+}
+
+/** Statically infers column names (and types when declared) from M calls even before live preview runs. */
+function inferStaticColumnsFromAnalysis(analysis: MDocumentAnalysis): PowerQueryPreviewColumn[] {
+  const byLower = new Map<string, PowerQueryPreviewColumn>();
+  const add = (name: string, typeName = "any"): void => {
+    const clean = name.trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    const existing = byLower.get(key);
+    if (!existing || (existing.typeName === "any" && typeName !== "any")) {
+      byLower.set(key, { name: existing?.name ?? clean, typeName, kind: typeName, nullable: true });
+    }
+  };
+
+  const tokens = analysis.tokens;
+  const tokIndexByStart = new Map<number, number>();
+  for (let i = 0; i < tokens.length; i++) {
+    tokIndexByStart.set(tokens[i]!.start, i);
+  }
+
+  for (const call of analysis.calls) {
+    const fn = call.callee;
+    if (fn === "#table") {
+      const arg0 = call.argRanges[0];
+      if (!arg0?.firstToken) continue;
+      const startIdx = tokIndexByStart.get(arg0.firstToken.start);
+      if (startIdx === undefined) continue;
+      if (arg0.firstToken.kind === "punct" && arg0.firstToken.value === "{") {
+        for (let i = startIdx + 1; i < tokens.length && tokens[i]!.start < arg0.end; i++) {
+          const t = tokens[i]!;
+          if (t.kind === "string") add(unquoteMString(t.text));
+        }
+      } else if (arg0.firstToken.kind === "keyword" && arg0.firstToken.value === "type") {
+        for (let i = startIdx + 1; i + 2 < tokens.length && tokens[i]!.start < arg0.end; i++) {
+          if (tokens[i + 1]?.kind === "operator" && tokens[i + 1]?.value === "=") {
+            const colTok = tokens[i]!;
+            const typeTok = tokens[i + 2];
+            if (colTok.kind === "identifier" || colTok.kind === "quotedIdentifier") {
+              add(colTok.value, typeTok?.value ?? "any");
+            }
+          }
+        }
+      }
+    } else if (fn === "Table.AddColumn") {
+      const nameTok = call.argRanges[1]?.firstToken;
+      if (nameTok?.kind === "string") {
+        const typeArg = call.argRanges[3]?.firstToken;
+        add(unquoteMString(nameTok.text), typeArg?.value ?? "any");
+      }
+    } else if (fn === "Table.DuplicateColumn") {
+      const srcTok = call.argRanges[1]?.firstToken;
+      const dstTok = call.argRanges[2]?.firstToken;
+      if (srcTok?.kind === "string") add(unquoteMString(srcTok.text));
+      if (dstTok?.kind === "string") add(unquoteMString(dstTok.text));
+    } else if (fn === "Table.TransformColumnTypes") {
+      const arg1 = call.argRanges[1];
+      if (!arg1?.firstToken) continue;
+      const startIdx = tokIndexByStart.get(arg1.firstToken.start);
+      if (startIdx === undefined) continue;
+      for (let i = startIdx; i + 2 < tokens.length && tokens[i]!.start < arg1.end; i++) {
+        if (tokens[i]!.kind === "string" && tokens[i + 1]?.kind === "punct" && tokens[i + 1]?.value === ",") {
+          const colName = unquoteMString(tokens[i]!.text);
+          let typeLabel = tokens[i + 2]?.value ?? "any";
+          if (typeLabel === "type" && tokens[i + 3]) {
+            typeLabel = tokens[i + 3]!.value;
+          }
+          add(colName, typeLabel);
+        }
+      }
+    } else if (fn === "Table.RenameColumns") {
+      const arg1 = call.argRanges[1];
+      if (!arg1?.firstToken) continue;
+      const startIdx = tokIndexByStart.get(arg1.firstToken.start);
+      if (startIdx === undefined) continue;
+      for (let i = startIdx; i < tokens.length && tokens[i]!.start < arg1.end; i++) {
+        if (tokens[i]!.kind === "string") add(unquoteMString(tokens[i]!.text));
+      }
+    } else if (fn === "Table.SelectColumns" || fn === "Table.ReorderColumns") {
+      const arg1 = call.argRanges[1];
+      if (!arg1?.firstToken) continue;
+      const startIdx = tokIndexByStart.get(arg1.firstToken.start);
+      if (startIdx === undefined) continue;
+      for (let i = startIdx; i < tokens.length && tokens[i]!.start < arg1.end; i++) {
+        if (tokens[i]!.kind === "string") add(unquoteMString(tokens[i]!.text));
+      }
+    } else if (fn === "Table.FromRecords") {
+      const arg0 = call.argRanges[0];
+      if (!arg0?.firstToken) continue;
+      const startIdx = tokIndexByStart.get(arg0.firstToken.start);
+      if (startIdx === undefined) continue;
+      for (let i = startIdx; i + 1 < tokens.length && tokens[i]!.start < arg0.end; i++) {
+        if (
+          (tokens[i]!.kind === "identifier" || tokens[i]!.kind === "quotedIdentifier") &&
+          tokens[i + 1]?.kind === "operator" &&
+          tokens[i + 1]?.value === "="
+        ) {
+          add(tokens[i]!.value);
+        }
+      }
+    }
+  }
+
+  return Array.from(byLower.values());
+}
+
 function collectSchemaColumnsForModel(
   ctx: PowerQueryModelContext | null,
   analysis: MDocumentAnalysis,
 ): { col: PowerQueryPreviewColumn; fromQuery: string }[] {
-  if (!ctx || !languageCallbacks.getColumnsForQuery) return [];
   const seen = new Set<string>();
   const out: { col: PowerQueryPreviewColumn; fromQuery: string }[] = [];
 
-  const addFrom = (queryName: string): void => {
-    const cols = languageCallbacks.getColumnsForQuery?.(ctx.project, queryName) ?? [];
-    for (const col of cols) {
-      const k = col.name.toLowerCase();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push({ col, fromQuery: queryName });
-    }
-  };
+  if (ctx && languageCallbacks.getColumnsForQuery) {
+    const addFrom = (queryName: string): void => {
+      const cols = languageCallbacks.getColumnsForQuery?.(ctx.project, queryName) ?? [];
+      for (const col of cols) {
+        const k = col.name.toLowerCase();
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push({ col, fromQuery: queryName });
+      }
+    };
 
-  // Current query's previewed/loaded columns first
-  addFrom(ctx.queryName);
+    // Current query's previewed/loaded columns first
+    addFrom(ctx.queryName);
 
-  // Then columns from any referenced upstream workbook queries
-  const workbookNames = new Set(ctx.workbookQueries.map((q) => q.name));
-  for (const ext of analysis.externalRefs) {
-    if (workbookNames.has(ext) && ext !== ctx.queryName) {
-      addFrom(ext);
+    // Then columns from any referenced upstream workbook queries
+    const workbookNames = new Set(ctx.workbookQueries.map((q) => q.name));
+    for (const ext of analysis.externalRefs) {
+      if (workbookNames.has(ext) && ext !== ctx.queryName) {
+        addFrom(ext);
+      }
     }
   }
+
+  // Merge statically inferred columns from the formula itself so new queries get completions immediately.
+  const queryLabel = ctx?.queryName ?? "formula";
+  for (const col of inferStaticColumnsFromAnalysis(analysis)) {
+    const k = col.name.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ col, fromQuery: queryLabel });
+  }
+
   return out;
+}
+
+function isInEachScope(analysis: MDocumentAnalysis, offset: number): boolean {
+  let cur: number | null = findInnermostScopeAtOffset(analysis.scopes, offset).id;
+  while (cur !== null) {
+    const s: MScope | undefined = analysis.scopes[cur];
+    if (!s) break;
+    if (s.kind === "each") return true;
+    cur = s.parentId;
+  }
+  return false;
 }
 
 /**
  * Checks whether the caret is currently typing a bracket field selector `[Col|]`
- * (not after `=` in a record literal).
+ * (and NOT a record literal `[A = 1, |]` or `Rec = [|]` or `type table [|]`).
  */
 function matchFieldSelectorCompletion(
+  analysis: MDocumentAnalysis,
+  offset: number,
   linePrefix: string,
   lineSuffix: string,
 ): { partial: string; consumeCloseBracket: boolean } | null {
   const m = /\[([^[\]=,"]*)$/.exec(linePrefix);
   if (!m) return null;
-  // Make sure `[` isn't a record literal with `=` earlier on this bracket level
+  const openBracketIdx = m.index;
+  const beforeBracket = linePrefix.slice(0, openBracketIdx).trimEnd();
+
+  // Never hijack `meta [`, `type [`, `type table [`
+  if (/(?:^|\W)(?:meta|type|table)$/.test(beforeBracket)) {
+    if (/(?:^|\W)(?:meta|type)$/.test(beforeBracket) || /\btype\s+table$/.test(beforeBracket)) {
+      return null;
+    }
+  }
+
+  // Outside an `each` scope, `[` is a field selector only when following a value-ending token (`x[`, `)[`, `][`, `}[`, `?[`).
+  if (!isInEachScope(analysis, offset)) {
+    if (beforeBracket.length === 0) return null;
+    const lastCh = beforeBracket[beforeBracket.length - 1]!;
+    if (lastCh !== ")" && lastCh !== "]" && lastCh !== "}" && lastCh !== "?" && !isIdentChar(lastCh)) {
+      return null;
+    }
+    const trailingWord = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(beforeBracket)?.[1];
+    if (trailingWord && M_KEYWORD_SET.has(trailingWord) && trailingWord !== "each") {
+      return null;
+    }
+  }
+
   const partial = m[1] ?? "";
   return {
     partial,
     consumeCloseBracket: lineSuffix.startsWith("]"),
   };
+}
+
+function isTypeContext(linePrefix: string, activeCall: ReturnType<typeof findActiveCallAtOffset>): boolean {
+  if (/(?:^|\W)(?:as|is|type|nullable)\s+[A-Za-z0-9_.]*$/.test(linePrefix)) {
+    return true;
+  }
+  if (activeCall && activeCall.call.callee === "Table.TransformColumnTypes" && activeCall.activeParam === 1) {
+    // Inside `{"Col", |}` type slot
+    if (/,\s*[A-Za-z0-9_.]*$/.test(linePrefix)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Returns true when a `#"..."` prefix before the caret still has an unclosed quote. */
+function isUnclosedQuotedIdentPrefix(prefix: string): boolean {
+  if (!prefix.startsWith("#\"")) return false;
+  let i = 2;
+  while (i < prefix.length) {
+    if (prefix[i] === "\"") {
+      if (prefix[i + 1] === "\"") {
+        i += 2;
+        continue;
+      }
+      return false;
+    }
+    i++;
+  }
+  return true;
 }
 
 const M_SNIPPETS: readonly { label: string; detail: string; insertText: string }[] = [
@@ -522,10 +758,11 @@ export function registerPowerQueryLanguage(): void {
   monaco.editor.registerEditorOpener({
     openCodeEditor(_source, resource) {
       if (resource.scheme !== PQ_QUERY_URI_SCHEME) return false;
-      const parts = resource.path.replace(/^\/+/, "").split("/");
-      if (parts.length >= 2 && languageCallbacks.navigateToQuery) {
-        const project = decodeURIComponent(parts[0]!);
-        const queryName = decodeURIComponent(parts.slice(1).join("/"));
+      if (!languageCallbacks.navigateToQuery) return false;
+      const params = new URLSearchParams(resource.query);
+      const project = params.get("project");
+      const queryName = params.get("query");
+      if (project !== null && queryName !== null && queryName.length > 0) {
         languageCallbacks.navigateToQuery(project, queryName);
         return true;
       }
@@ -535,12 +772,109 @@ export function registerPowerQueryLanguage(): void {
 
   const catalog = getMLibraryCatalog();
 
-  // 1. Completion Provider (with lazy documentation resolution + Schema-Aware Column Completions!)
+  // Prebuild static completion templates once so provideCompletionItems avoids recreating 1,000+ objects from scratch.
+  interface StaticCompletionTemplate {
+    readonly label: string | monaco.languages.CompletionItemLabel;
+    readonly kind: monaco.languages.CompletionItemKind;
+    readonly insertText: string;
+    readonly insertTextNoParen?: string;
+    readonly insertTextRules?: monaco.languages.CompletionItemInsertTextRule;
+    readonly detail?: string;
+    readonly documentation?: string;
+    readonly sortText: string;
+    readonly isType?: boolean;
+    readonly _xlideSymName?: string;
+  }
+
+  const staticTemplates: StaticCompletionTemplate[] = [];
+  for (const ns of catalog.namespaces) {
+    const count = catalog.byNamespace.get(ns)?.length ?? 0;
+    staticTemplates.push({
+      label: { label: ns, description: `${count} members` },
+      kind: catalog.enumsByNamespace.has(ns)
+        ? monaco.languages.CompletionItemKind.Enum
+        : monaco.languages.CompletionItemKind.Class,
+      insertText: ns,
+      detail: `${ns} namespace`,
+      documentation: catalog.namespaceDescription(ns),
+      sortText: `03_${ns}`,
+    });
+  }
+  for (const fn of catalog.functions) {
+    staticTemplates.push({
+      label: { label: fn.name, description: fn.returnType },
+      kind: monaco.languages.CompletionItemKind.Function,
+      insertText: fn.params.length === 0 ? `${fn.name}()` : `${fn.name}($0)`,
+      insertTextNoParen: fn.name,
+      insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+      detail: fn.signature,
+      sortText: `04_${fn.name}`,
+      _xlideSymName: fn.name,
+    });
+  }
+  for (const c of catalog.constants) {
+    staticTemplates.push({
+      label: { label: c.name, description: c.kind === "enum" ? `${c.value}` : c.typeName },
+      kind:
+        c.kind === "enum"
+          ? monaco.languages.CompletionItemKind.EnumMember
+          : c.kind === "type"
+            ? monaco.languages.CompletionItemKind.TypeParameter
+            : monaco.languages.CompletionItemKind.Constant,
+      insertText: c.name,
+      detail: `${c.name} = ${c.value}`,
+      sortText: `05_${c.name}`,
+      isType: c.kind === "type",
+      _xlideSymName: c.name,
+    });
+  }
+  for (const kw of M_KEYWORDS) {
+    staticTemplates.push({
+      label: kw,
+      kind: monaco.languages.CompletionItemKind.Keyword,
+      insertText: kw,
+      sortText: `06_${kw}`,
+    });
+  }
+  for (const t of M_PRIMITIVE_TYPES) {
+    staticTemplates.push({
+      label: t,
+      kind: monaco.languages.CompletionItemKind.TypeParameter,
+      insertText: t,
+      detail: "M primitive type",
+      sortText: `07_${t}`,
+      isType: true,
+    });
+  }
+  for (const intr of M_INTRINSICS) {
+    staticTemplates.push({
+      label: intr.name,
+      kind: monaco.languages.CompletionItemKind.Keyword,
+      insertText: intr.insertText,
+      insertTextNoParen: intr.name,
+      insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+      detail: intr.signature,
+      documentation: intr.summary,
+      sortText: `07_${intr.name}`,
+    });
+  }
+  for (const snip of M_SNIPPETS) {
+    staticTemplates.push({
+      label: snip.label,
+      kind: monaco.languages.CompletionItemKind.Snippet,
+      insertText: snip.insertText,
+      insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+      detail: snip.detail,
+      sortText: `08_${snip.label}`,
+    });
+  }
+
+  // 1. Completion Provider (parse-only fast path, filtered triggers, schema-aware & type-context completions)
   monaco.languages.registerCompletionItemProvider(POWER_QUERY_LANGUAGE_ID, {
     triggerCharacters: [".", "#", "(", ",", "[", "\""],
-    provideCompletionItems(model, position) {
+    provideCompletionItems(model, position, context) {
       const offset = model.getOffsetAt(position);
-      const { analysis } = getModelMAnalysis(model);
+      const analysis = getModelMParse(model);
       const enclosing = getEnclosingTokenKind(analysis, offset);
       if (enclosing === "comment") {
         return { suggestions: [] };
@@ -550,14 +884,17 @@ export function registerPowerQueryLanguage(): void {
       const linePrefix = fullLine.slice(0, position.column - 1);
       const lineSuffix = fullLine.slice(position.column - 1);
       const ctx = languageCallbacks.resolveContext(model);
+      const isTriggerChar = context.triggerKind === monaco.languages.CompletionTriggerKind.TriggerCharacter;
+      const trig = isTriggerChar ? context.triggerCharacter : undefined;
+      const hasFollowingParen = /^\s*\(/.test(lineSuffix);
 
-      // Inside a string literal: offer Schema-Aware Column Completions when inside Table.* column arguments!
+      // Inside a string literal: offer Schema-Aware Column Completions ONLY in column-name parameter slots!
       if (enclosing === "string") {
         const activeCall = findActiveCallAtOffset(analysis, offset);
-        if (activeCall && TABLE_COLUMN_ARG_FUNCTIONS.has(activeCall.call.callee)) {
+        const colSlots = activeCall ? COLUMN_ARG_POSITIONS[activeCall.call.callee] : undefined;
+        if (activeCall && colSlots && colSlots.includes(activeCall.activeParam)) {
           const schemaCols = collectSchemaColumnsForModel(ctx, analysis);
           if (schemaCols.length > 0) {
-            // Find the partial text typed after the opening `"` on this line
             const strPrefixMatch = /"([^"]*)$/.exec(linePrefix);
             const partial = strPrefixMatch ? strPrefixMatch[1]! : "";
             const strSuffixMatch = /^([^"]*)/.exec(lineSuffix);
@@ -582,10 +919,14 @@ export function registerPowerQueryLanguage(): void {
         return { suggestions: [] };
       }
 
+      if (trig === "\"") {
+        return { suggestions: [] };
+      }
+
       const suggestions: LazyCompletionItem[] = [];
 
-      // Case 0: Bracket field selector `[Col|]` -> Schema-Aware Column Completions!
-      const fieldSel = matchFieldSelectorCompletion(linePrefix, lineSuffix);
+      // Case 0: Bracket field selector `[Col|]` -> Schema-Aware Column Completions with safe M quoting!
+      const fieldSel = matchFieldSelectorCompletion(analysis, offset, linePrefix, lineSuffix);
       if (fieldSel) {
         const schemaCols = collectSchemaColumnsForModel(ctx, analysis);
         if (schemaCols.length > 0) {
@@ -599,10 +940,12 @@ export function registerPowerQueryLanguage(): void {
           };
           for (let idx = 0; idx < schemaCols.length; idx++) {
             const { col, fromQuery } = schemaCols[idx]!;
+            const formatted = formatMFieldSelector(col.name);
             suggestions.push({
               label: { label: col.name, description: col.typeName },
               kind: monaco.languages.CompletionItemKind.Field,
-              insertText: col.name,
+              insertText: formatted,
+              filterText: `${col.name} ${formatted}`,
               range: replaceRange,
               detail: `Column of '${fromQuery}' (${col.typeName}${col.nullable ? ", nullable" : ""})`,
               sortText: `00_${String(idx).padStart(4, "0")}_${col.name}`,
@@ -611,9 +954,12 @@ export function registerPowerQueryLanguage(): void {
           return { suggestions };
         }
       }
+      if (trig === "[") {
+        return { suggestions: [] };
+      }
 
-      // Compute trailing word tail so mid-word completions replace cleanly without leaving tail characters.
-      const tailWordMatch = /^[A-Za-z0-9_\u00C0-\u024F]*/.exec(lineSuffix);
+      // Compute trailing word tail (Unicode-aware) so mid-word completions replace cleanly without leaving tail characters.
+      const tailWordMatch = /^[\p{L}\p{N}_]*/u.exec(lineSuffix);
       const tailWordLen = tailWordMatch ? tailWordMatch[0]!.length : 0;
 
       // Case A: After `Namespace.` (anchored so `Foo.Table.` does not trigger `Table.*`)
@@ -634,8 +980,12 @@ export function registerPowerQueryLanguage(): void {
               suggestions.push({
                 label: { label: sym.member, detail: `(${sym.params.map((p) => p.name).join(", ")})`, description: sym.returnType },
                 kind: monaco.languages.CompletionItemKind.Function,
-                insertText: sym.params.length === 0 ? `${sym.member}()` : `${sym.member}($0)`,
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertText: hasFollowingParen
+                  ? sym.member
+                  : sym.params.length === 0
+                    ? `${sym.member}()`
+                    : `${sym.member}($0)`,
+                ...(hasFollowingParen ? {} : { insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet }),
                 range: replaceRange,
                 detail: sym.signature,
                 sortText: `1_${sym.member}`,
@@ -661,14 +1011,20 @@ export function registerPowerQueryLanguage(): void {
           return { suggestions };
         }
       }
+      if (trig === ".") {
+        return { suggestions: [] };
+      }
 
-      // Compute default word replacement range (supports arbitrary chars in #"Sales (2026)" and auto-closed quote!)
+      // Compute default word replacement range (supports arbitrary chars in #"Sales (2026)" without eating unrelated suffix!)
       const quotedMatch = /(#"(?:[^"]|"")*)$/.exec(linePrefix);
-      const wordMatch = quotedMatch ?? /(#[A-Za-z_]*|[A-Za-z_\u00C0-\u024F][A-Za-z0-9_\u00C0-\u024F]*(?:\.[A-Za-z0-9_\u00C0-\u024F]*)*)$/.exec(linePrefix);
+      const unclosedQuoted = quotedMatch ? isUnclosedQuotedIdentPrefix(quotedMatch[1]!) : false;
+      const wordMatch =
+        (unclosedQuoted ? quotedMatch : null) ??
+        /(#[A-Za-z_]*|[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}\p{N}_]*)*)$/u.exec(linePrefix);
       const typed = wordMatch ? wordMatch[1]! : "";
 
       let endCol = position.column + tailWordLen;
-      if (quotedMatch) {
+      if (unclosedQuoted) {
         // Consume any trailing characters up to and including Monaco's auto-closed `"`
         const qTail = /^[^"]*"?/.exec(lineSuffix);
         endCol = position.column + (qTail ? qTail[0]!.length : 0);
@@ -687,8 +1043,8 @@ export function registerPowerQueryLanguage(): void {
           suggestions.push({
             label: intr.name,
             kind: monaco.languages.CompletionItemKind.Keyword,
-            insertText: intr.insertText,
-            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            insertText: hasFollowingParen ? intr.name : intr.insertText,
+            ...(hasFollowingParen ? {} : { insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet }),
             range: defaultRange,
             detail: intr.signature,
             documentation: intr.summary,
@@ -697,9 +1053,14 @@ export function registerPowerQueryLanguage(): void {
         }
         return { suggestions };
       }
+      if (trig === "#") {
+        return { suggestions: [] };
+      }
 
-      // Case C: Context-aware Enum parameter completion
+      // Case C: Context-aware Enum parameter completion (also gates `,` and `(` triggers!)
       const activeCall = findActiveCallAtOffset(analysis, offset);
+      const inTypeCtx = isTypeContext(linePrefix, activeCall);
+      let addedEnumSuggestions = false;
       if (activeCall) {
         const libFn = catalog.byName.get(activeCall.call.callee);
         if (libFn?.kind === "function") {
@@ -719,9 +1080,33 @@ export function registerPowerQueryLanguage(): void {
                   _xlideSymName: em.name,
                 });
               }
+              addedEnumSuggestions = enumMembers.length > 0;
             }
           }
         }
+      }
+
+      // Typing `,` or `(` should NEVER dump 1,000+ general completions (only enum params or type-slot types).
+      if (trig === "," || trig === "(") {
+        if (addedEnumSuggestions) {
+          return { suggestions };
+        }
+        if (inTypeCtx) {
+          for (const tmpl of staticTemplates) {
+            if (!tmpl.isType) continue;
+            suggestions.push({
+              label: tmpl.label,
+              kind: tmpl.kind,
+              insertText: tmpl.insertText,
+              range: defaultRange,
+              ...(tmpl.detail ? { detail: tmpl.detail } : {}),
+              sortText: `00_${typeof tmpl.label === "string" ? tmpl.label : tmpl.label.label}`,
+              ...(tmpl._xlideSymName ? { _xlideSymName: tmpl._xlideSymName } : {}),
+            });
+          }
+          return { suggestions };
+        }
+        return { suggestions: [] };
       }
 
       // Case D: In-scope `let` steps and function parameters
@@ -762,94 +1147,20 @@ export function registerPowerQueryLanguage(): void {
         }
       }
 
-      // Case F: Namespaces (`Table`, `List`, `Record`, `Text`, `Excel`, `JoinKind`, ...)
-      for (const ns of catalog.namespaces) {
-        const count = catalog.byNamespace.get(ns)?.length ?? 0;
+      // Cases F-H: Prebuilt namespaces, functions, constants, keywords, primitive types, intrinsics, snippets
+      for (const tmpl of staticTemplates) {
+        const useNoParen = hasFollowingParen && tmpl.insertTextNoParen !== undefined;
+        const sortText = inTypeCtx && tmpl.isType ? `00_${tmpl.sortText}` : tmpl.sortText;
         suggestions.push({
-          label: { label: ns, description: `${count} members` },
-          kind: catalog.enumsByNamespace.has(ns)
-            ? monaco.languages.CompletionItemKind.Enum
-            : monaco.languages.CompletionItemKind.Class,
-          insertText: ns,
+          label: tmpl.label,
+          kind: tmpl.kind,
+          insertText: useNoParen ? tmpl.insertTextNoParen! : tmpl.insertText,
+          ...(!useNoParen && tmpl.insertTextRules !== undefined ? { insertTextRules: tmpl.insertTextRules } : {}),
           range: defaultRange,
-          detail: `${ns} namespace`,
-          documentation: catalog.namespaceDescription(ns),
-          sortText: `03_${ns}`,
-        });
-      }
-
-      // Case G: Standard library functions & constants (docs lazily built in resolveCompletionItem!)
-      for (const fn of catalog.functions) {
-        suggestions.push({
-          label: { label: fn.name, description: fn.returnType },
-          kind: monaco.languages.CompletionItemKind.Function,
-          insertText: fn.params.length === 0 ? `${fn.name}()` : `${fn.name}($0)`,
-          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          range: defaultRange,
-          detail: fn.signature,
-          sortText: `04_${fn.name}`,
-          _xlideSymName: fn.name,
-        });
-      }
-
-      for (const c of catalog.constants) {
-        suggestions.push({
-          label: { label: c.name, description: c.kind === "enum" ? `${c.value}` : c.typeName },
-          kind:
-            c.kind === "enum"
-              ? monaco.languages.CompletionItemKind.EnumMember
-              : c.kind === "type"
-                ? monaco.languages.CompletionItemKind.TypeParameter
-                : monaco.languages.CompletionItemKind.Constant,
-          insertText: c.name,
-          range: defaultRange,
-          detail: `${c.name} = ${c.value}`,
-          sortText: `05_${c.name}`,
-          _xlideSymName: c.name,
-        });
-      }
-
-      // Case H: Keywords, primitive types, intrinsics, and snippets
-      for (const kw of M_KEYWORDS) {
-        suggestions.push({
-          label: kw,
-          kind: monaco.languages.CompletionItemKind.Keyword,
-          insertText: kw,
-          range: defaultRange,
-          sortText: `06_${kw}`,
-        });
-      }
-      for (const t of M_PRIMITIVE_TYPES) {
-        suggestions.push({
-          label: t,
-          kind: monaco.languages.CompletionItemKind.TypeParameter,
-          insertText: t,
-          range: defaultRange,
-          detail: "M primitive type",
-          sortText: `07_${t}`,
-        });
-      }
-      for (const intr of M_INTRINSICS) {
-        suggestions.push({
-          label: intr.name,
-          kind: monaco.languages.CompletionItemKind.Keyword,
-          insertText: intr.insertText,
-          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          range: defaultRange,
-          detail: intr.signature,
-          documentation: intr.summary,
-          sortText: `07_${intr.name}`,
-        });
-      }
-      for (const snip of M_SNIPPETS) {
-        suggestions.push({
-          label: snip.label,
-          kind: monaco.languages.CompletionItemKind.Snippet,
-          insertText: snip.insertText,
-          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          range: defaultRange,
-          detail: snip.detail,
-          sortText: `08_${snip.label}`,
+          ...(tmpl.detail ? { detail: tmpl.detail } : {}),
+          ...(tmpl.documentation ? { documentation: tmpl.documentation } : {}),
+          sortText,
+          ...(tmpl._xlideSymName ? { _xlideSymName: tmpl._xlideSymName } : {}),
         });
       }
 
@@ -875,7 +1186,7 @@ export function registerPowerQueryLanguage(): void {
     signatureHelpRetriggerCharacters: [","],
     provideSignatureHelp(model, position) {
       const offset = model.getOffsetAt(position);
-      const { analysis } = getModelMAnalysis(model);
+      const analysis = getModelMParse(model);
       const active = findActiveCallAtOffset(analysis, offset);
       if (!active) return null;
 
@@ -951,8 +1262,9 @@ export function registerPowerQueryLanguage(): void {
 
       const ctx = languageCallbacks.resolveContext(model);
       const targetQuery = ctx?.workbookQueries.find((q) => q.name === callee);
-      if (targetQuery) {
-        const qAnalysis = parseMDocument(targetQuery.formula);
+      if (ctx && targetQuery) {
+        const effectiveFormula = languageCallbacks.getEffectiveFormula?.(ctx.project, targetQuery.name) || targetQuery.formula;
+        const qAnalysis = parseMDocument(effectiveFormula);
         const paramBindings = qAnalysis.topBindings.filter((b) => b.kind === "param");
         if (paramBindings.length > 0) {
           const sig = `${formatMIdentifier(targetQuery.name)}(${paramBindings.map((p) => p.preview).join(", ")})`;
@@ -961,7 +1273,7 @@ export function registerPowerQueryLanguage(): void {
               signatures: [
                 {
                   label: sig,
-                  documentation: targetQuery.description || `Workbook function query in ${ctx?.project ?? ""}`,
+                  documentation: targetQuery.description || `Workbook function query in ${ctx.project}`,
                   parameters: paramBindings.map((p) => ({ label: p.preview })),
                 },
               ],
@@ -981,19 +1293,20 @@ export function registerPowerQueryLanguage(): void {
   monaco.languages.registerHoverProvider(POWER_QUERY_LANGUAGE_ID, {
     provideHover(model, position) {
       const offset = model.getOffsetAt(position);
-      const { analysis } = getModelMAnalysis(model);
+      const analysis = getModelMParse(model);
       if (getEnclosingTokenKind(analysis, offset) !== null) return null;
 
       const ctx = languageCallbacks.resolveContext(model);
 
-      // Inside a `[Column]` field selector: show cached preview schema info if available, otherwise return null.
+      // Inside a `[Column]` or `[#"Total (USD)"]` field selector: show cached/inferred column schema info
       if (isInsideFieldSelector(analysis, offset)) {
         const line = model.getLineContent(position.lineNumber);
         const col0 = position.column - 1;
         const leftOpen = line.lastIndexOf("[", col0);
         const rightClose = line.indexOf("]", col0);
         if (leftOpen >= 0 && rightClose > leftOpen) {
-          const colName = line.slice(leftOpen + 1, rightClose).trim();
+          const rawInside = line.slice(leftOpen + 1, rightClose).trim();
+          const colName = unquoteMIdentifier(rawInside);
           const schemaCols = collectSchemaColumnsForModel(ctx, analysis);
           const hit = schemaCols.find((c) => c.col.name === colName);
           if (hit) {
@@ -1006,7 +1319,7 @@ export function registerPowerQueryLanguage(): void {
               },
               contents: [
                 {
-                  value: `**Column** \`[${hit.col.name}]\` : \`${hit.col.typeName}\`${hit.col.nullable ? " *(nullable)*" : ""}\n\nDiscovered from preview of \`${hit.fromQuery}\`.`,
+                  value: `**Column** \`[${formatMFieldSelector(hit.col.name)}]\` : \`${hit.col.typeName}\`${hit.col.nullable ? " *(nullable)*" : ""}\n\nDiscovered from \`${hit.fromQuery}\`.`,
                 },
               ],
             };
@@ -1027,12 +1340,19 @@ export function registerPowerQueryLanguage(): void {
         };
       }
 
-      // Check in-scope local `let` step / parameter BEFORE namespace hover so a local step named `Table` or `Date` wins!
+      // Check in-scope local `let` step / parameter / record field BEFORE namespace hover!
       const logicalName = unquoteMIdentifier(text);
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, refAtPos?.excludeBindingStart);
-      if (binding && binding.kind !== "field") {
+      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
+      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      if (binding) {
+        if (binding.kind === "field") {
+          return {
+            range,
+            contents: [{ value: `**Record field** \`${binding.rawName}\` *(line ${binding.startLine})*` }],
+          };
+        }
         const roleLabel = binding.kind === "param" ? "Parameter" : binding.kind === "shared" ? "Shared member" : "Applied step";
         const typeNote = binding.detail ? `: \`${binding.detail}\`` : "";
         return {
@@ -1067,16 +1387,17 @@ export function registerPowerQueryLanguage(): void {
         };
       }
 
-      // Workbook query reference
+      // Workbook query reference (reflects live draft formula if edited)
       const targetQuery = ctx?.workbookQueries.find((q) => q.name === logicalName);
-      if (targetQuery) {
+      if (ctx && targetQuery) {
+        const effectiveFormula = languageCallbacks.getEffectiveFormula?.(ctx.project, targetQuery.name) || targetQuery.formula;
         const load = loadTargetLabel(targetQuery.connection);
         const lines: string[] = [
-          `**Workbook Query** \`${targetQuery.name}\` *(${ctx!.project})*`,
+          `**Workbook Query** \`${targetQuery.name}\` *(${ctx.project})*`,
           `**Load target:** ${load}`,
         ];
         if (targetQuery.description) lines.push(targetQuery.description);
-        lines.push(`\`\`\`powerquery\n${targetQuery.formula.slice(0, 320)}\n\`\`\``);
+        lines.push(`\`\`\`powerquery\n${effectiveFormula.slice(0, 320)}\n\`\`\``);
         return {
           range,
           contents: [{ value: lines.join("\n\n") }],
@@ -1091,7 +1412,7 @@ export function registerPowerQueryLanguage(): void {
   monaco.languages.registerDefinitionProvider(POWER_QUERY_LANGUAGE_ID, {
     provideDefinition(model, position) {
       const offset = model.getOffsetAt(position);
-      const { analysis } = getModelMAnalysis(model);
+      const analysis = getModelMParse(model);
       if (getEnclosingTokenKind(analysis, offset) !== null || isInsideFieldSelector(analysis, offset)) {
         return null;
       }
@@ -1102,8 +1423,9 @@ export function registerPowerQueryLanguage(): void {
       const logicalName = unquoteMIdentifier(text);
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, refAtPos?.excludeBindingStart);
-      if (binding && binding.kind !== "field") {
+      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
+      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      if (binding) {
         return {
           uri: model.uri,
           range: {
@@ -1119,9 +1441,12 @@ export function registerPowerQueryLanguage(): void {
       const targetQuery = ctx?.workbookQueries.find((q) => q.name === logicalName);
       if (ctx && targetQuery) {
         return {
-          uri: monaco.Uri.parse(
-            `${PQ_QUERY_URI_SCHEME}://query/${encodeURIComponent(ctx.project)}/${encodeURIComponent(targetQuery.name)}`,
-          ),
+          uri: monaco.Uri.from({
+            scheme: PQ_QUERY_URI_SCHEME,
+            authority: "query",
+            path: "/open",
+            query: new URLSearchParams({ project: ctx.project, query: targetQuery.name }).toString(),
+          }),
           range: {
             startLineNumber: 1,
             startColumn: 1,
@@ -1135,11 +1460,11 @@ export function registerPowerQueryLanguage(): void {
     },
   });
 
-  // 5. Rename Provider (safely renames `let` steps and function parameters)
+  // 5. Rename Provider (safely renames `let` steps and function parameters, rejecting duplicate sibling collisions)
   monaco.languages.registerRenameProvider(POWER_QUERY_LANGUAGE_ID, {
     resolveRenameLocation(model, position) {
       const offset = model.getOffsetAt(position);
-      const { analysis } = getModelMAnalysis(model);
+      const analysis = getModelMParse(model);
       const { text, range } = tokenSpanAtPosition(model, position);
       if (getEnclosingTokenKind(analysis, offset) !== null || isInsideFieldSelector(analysis, offset)) {
         return {
@@ -1152,7 +1477,8 @@ export function registerPowerQueryLanguage(): void {
       const logicalName = unquoteMIdentifier(text);
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, refAtPos?.excludeBindingStart);
+      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
+      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
       if (!binding || binding.kind === "field" || binding.name === "_") {
         return {
           range,
@@ -1164,9 +1490,11 @@ export function registerPowerQueryLanguage(): void {
     },
     provideRenameEdits(model, position, newName) {
       const trimmed = unquoteMIdentifier(newName.trim()).trim();
-      if (!trimmed) return null;
+      if (!trimmed) {
+        return { edits: [], rejectReason: "New name cannot be empty." };
+      }
       const offset = model.getOffsetAt(position);
-      const { analysis } = getModelMAnalysis(model);
+      const analysis = getModelMParse(model);
       if (getEnclosingTokenKind(analysis, offset) !== null || isInsideFieldSelector(analysis, offset)) {
         return null;
       }
@@ -1175,8 +1503,18 @@ export function registerPowerQueryLanguage(): void {
       const logicalName = unquoteMIdentifier(text);
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, refAtPos?.excludeBindingStart);
+      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
+      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
       if (!binding || binding.kind === "field" || binding.name === "_") return null;
+
+      // Prevent silent duplicate step/parameter collisions in the same scope.
+      const declScope = analysis.scopes[binding.scopeId];
+      if (trimmed !== binding.name && declScope?.bindingsByName.has(trimmed)) {
+        return {
+          edits: [],
+          rejectReason: `A ${binding.kind === "param" ? "parameter" : "step"} named '${trimmed}' already exists in this scope.`,
+        };
+      }
 
       const formatted = formatMIdentifier(trimmed);
       const edits: monaco.languages.IWorkspaceTextEdit[] = [
@@ -1197,7 +1535,12 @@ export function registerPowerQueryLanguage(): void {
 
       for (const ref of analysis.identifierRefs) {
         if (ref.token.value !== binding.name) continue;
-        const resolved = resolveBindingInScope(analysis.scopes, ref.scopeId, ref.token.value, ref.excludeBindingStart);
+        const resolved = resolveBindingInScope(
+          analysis.scopes,
+          ref.scopeId,
+          ref.token.value,
+          ref.excludeBindingStarts ?? ref.excludeBindingStart,
+        );
         if (resolved?.token.start === binding.token.start) {
           edits.push({
             resource: model.uri,
@@ -1219,12 +1562,12 @@ export function registerPowerQueryLanguage(): void {
     },
   });
 
-  // 6. Document Formatting Provider
+  // 6. Document Formatting Provider (preserves the model's line endings)
   monaco.languages.registerDocumentFormattingEditProvider(POWER_QUERY_LANGUAGE_ID, {
     provideDocumentFormattingEdits(model, options) {
       const indent = options.insertSpaces ? " ".repeat(options.tabSize) : "\t";
       const original = model.getValue();
-      const formatted = formatMDocument(original, indent);
+      const formatted = formatMDocument(original, indent, model.getEOL());
       if (formatted === original) return [];
       return [
         {
@@ -1235,22 +1578,38 @@ export function registerPowerQueryLanguage(): void {
     },
   });
 
-  // 7. Quick-Fix Code Actions Provider (case mismatches, misspelled stdlib members, trailing comma before `in`)
+  // 7. Quick-Fix Code Actions Provider (column-scoped overlap, exact fixRange, linked diagnostics)
   monaco.languages.registerCodeActionProvider(POWER_QUERY_LANGUAGE_ID, {
-    provideCodeActions(model, range) {
+    provideCodeActions(model, range, context) {
       const { diagnostics } = getModelMAnalysis(model);
       const actions: monaco.languages.CodeAction[] = [];
 
       for (const d of diagnostics) {
         if (d.fixTitle === undefined || d.fixReplacement === undefined) continue;
         const overlaps =
-          d.endLine >= range.startLineNumber &&
-          d.startLine <= range.endLineNumber;
+          (d.endLine > range.startLineNumber ||
+            (d.endLine === range.startLineNumber && d.endColumn >= range.startColumn)) &&
+          (d.startLine < range.endLineNumber ||
+            (d.startLine === range.endLineNumber && d.startColumn <= range.endColumn));
         if (!overlaps) continue;
+        const target = d.fixRange ?? {
+          startLine: d.startLine,
+          startColumn: d.startColumn,
+          endLine: d.endLine,
+          endColumn: d.endColumn,
+        };
+        const matchingMarkers = context.markers.filter(
+          (m) =>
+            m.source === "Power Query M" &&
+            m.code === d.code &&
+            m.startLineNumber === d.startLine &&
+            m.startColumn === d.startColumn,
+        );
         actions.push({
           title: d.fixTitle,
           kind: "quickfix",
           isPreferred: true,
+          ...(matchingMarkers.length > 0 ? { diagnostics: matchingMarkers } : {}),
           edit: {
             edits: [
               {
@@ -1258,10 +1617,10 @@ export function registerPowerQueryLanguage(): void {
                 versionId: model.getVersionId(),
                 textEdit: {
                   range: {
-                    startLineNumber: d.startLine,
-                    startColumn: d.startColumn,
-                    endLineNumber: d.endLine,
-                    endColumn: d.endColumn,
+                    startLineNumber: target.startLine,
+                    startColumn: target.startColumn,
+                    endLineNumber: target.endLine,
+                    endColumn: target.endColumn,
                   },
                   text: d.fixReplacement,
                 },
@@ -1272,6 +1631,239 @@ export function registerPowerQueryLanguage(): void {
       }
 
       return { actions, dispose() {} };
+    },
+  });
+
+  // 8. Document Symbol Provider (enables Ctrl+Shift+O Go to Symbol in PQ editors)
+  const outlineKindToSymbolKind = (kind: MOutlineItem["kind"]): monaco.languages.SymbolKind => {
+    switch (kind) {
+      case "Function":
+        return monaco.languages.SymbolKind.Function;
+      case "Parameter":
+        return monaco.languages.SymbolKind.Variable;
+      case "Table":
+        return monaco.languages.SymbolKind.Struct;
+      case "Record":
+        return monaco.languages.SymbolKind.Object;
+      case "List":
+        return monaco.languages.SymbolKind.Array;
+      case "Query":
+        return monaco.languages.SymbolKind.Module;
+      case "Value":
+        return monaco.languages.SymbolKind.Constant;
+      default:
+        return monaco.languages.SymbolKind.Field;
+    }
+  };
+
+  monaco.languages.registerDocumentSymbolProvider(POWER_QUERY_LANGUAGE_ID, {
+    provideDocumentSymbols(model) {
+      const analysis = getModelMParse(model);
+      const maxLine = model.getLineCount();
+      const mapItem = (item: MOutlineItem): monaco.languages.DocumentSymbol => {
+        const sLine = Math.max(1, Math.min(item.line, maxLine));
+        const eLine = Math.max(sLine, Math.min(item.endLine, maxLine));
+        const endCol = model.getLineMaxColumn(eLine);
+        const selEndCol = model.getLineMaxColumn(sLine);
+        return {
+          name: item.name,
+          detail: item.detail || item.operation || "",
+          kind: outlineKindToSymbolKind(item.kind),
+          tags: [],
+          range: { startLineNumber: sLine, startColumn: 1, endLineNumber: eLine, endColumn: endCol },
+          selectionRange: { startLineNumber: sLine, startColumn: 1, endLineNumber: sLine, endColumn: selEndCol },
+          children: item.children.map(mapItem),
+        };
+      };
+      return analysis.outline.map(mapItem);
+    },
+  });
+
+  // 9. Token-based Folding Range Provider (let/in, multi-line ()/[]/{}, block comments, // region markers)
+  monaco.languages.registerFoldingRangeProvider(POWER_QUERY_LANGUAGE_ID, {
+    provideFoldingRanges(model) {
+      const analysis = getModelMParse(model);
+      const ranges: monaco.languages.FoldingRange[] = [];
+      const openDelims: { ch: string; line: number }[] = [];
+      const openLets: number[] = [];
+      const openRegions: number[] = [];
+      const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+
+      for (const tok of analysis.allTokens) {
+        if (tok.kind === "comment") {
+          if (tok.text.startsWith("/*") && tok.endLine > tok.startLine) {
+            ranges.push({ start: tok.startLine, end: tok.endLine, kind: monaco.languages.FoldingRangeKind.Comment });
+          } else if (/^\/\/\s*#?region\b/i.test(tok.text)) {
+            openRegions.push(tok.startLine);
+          } else if (/^\/\/\s*#?endregion\b/i.test(tok.text)) {
+            const start = openRegions.pop();
+            if (start !== undefined && tok.startLine > start) {
+              ranges.push({ start, end: tok.startLine, kind: monaco.languages.FoldingRangeKind.Region });
+            }
+          }
+          continue;
+        }
+        if (tok.kind === "keyword") {
+          if (tok.value === "let") {
+            openLets.push(tok.startLine);
+          } else if (tok.value === "in") {
+            const start = openLets.pop();
+            if (start !== undefined && tok.startLine - 1 > start) {
+              ranges.push({ start, end: tok.startLine - 1 });
+            }
+          }
+          continue;
+        }
+        if (tok.kind === "punct") {
+          if (tok.value === "(" || tok.value === "[" || tok.value === "{") {
+            openDelims.push({ ch: tok.value, line: tok.startLine });
+          } else if (tok.value === ")" || tok.value === "]" || tok.value === "}") {
+            const expected = pairs[tok.value];
+            for (let k = openDelims.length - 1; k >= 0; k--) {
+              if (openDelims[k]!.ch === expected) {
+                const popped = openDelims.splice(k, 1)[0]!;
+                if (tok.startLine - 1 > popped.line) {
+                  ranges.push({ start: popped.line, end: tok.startLine - 1 });
+                }
+                break;
+              }
+            }
+          }
+        }
+      }
+      return ranges;
+    },
+  });
+
+  // 10. Document Highlight Provider (highlights declaration + in-scope references of step/param/query under cursor)
+  monaco.languages.registerDocumentHighlightProvider(POWER_QUERY_LANGUAGE_ID, {
+    provideDocumentHighlights(model, position) {
+      const offset = model.getOffsetAt(position);
+      const analysis = getModelMParse(model);
+      if (getEnclosingTokenKind(analysis, offset) !== null || isInsideFieldSelector(analysis, offset)) {
+        return null;
+      }
+
+      const { text } = tokenSpanAtPosition(model, position);
+      if (!text) return null;
+      const logicalName = unquoteMIdentifier(text);
+      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
+      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
+      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
+      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+
+      const highlights: monaco.languages.DocumentHighlight[] = [];
+      if (binding && binding.name !== "_") {
+        highlights.push({
+          kind: monaco.languages.DocumentHighlightKind.Write,
+          range: {
+            startLineNumber: binding.token.startLine,
+            startColumn: binding.token.startColumn,
+            endLineNumber: binding.token.endLine,
+            endColumn: binding.token.endColumn,
+          },
+        });
+        for (const ref of analysis.identifierRefs) {
+          if (ref.token.value !== binding.name) continue;
+          const resolved = resolveBindingInScope(
+            analysis.scopes,
+            ref.scopeId,
+            ref.token.value,
+            ref.excludeBindingStarts ?? ref.excludeBindingStart,
+          );
+          if (resolved?.token.start === binding.token.start) {
+            highlights.push({
+              kind: monaco.languages.DocumentHighlightKind.Read,
+              range: {
+                startLineNumber: ref.token.startLine,
+                startColumn: ref.token.startColumn,
+                endLineNumber: ref.token.endLine,
+                endColumn: ref.token.endColumn,
+              },
+            });
+          }
+        }
+        return highlights;
+      }
+
+      // Highlight repeated unshadowed references to the same stdlib symbol or workbook query
+      if (!M_KEYWORD_SET.has(logicalName)) {
+        for (const ref of analysis.identifierRefs) {
+          if (ref.token.value !== logicalName) continue;
+          const resolved = resolveBindingInScope(
+            analysis.scopes,
+            ref.scopeId,
+            ref.token.value,
+            ref.excludeBindingStarts ?? ref.excludeBindingStart,
+          );
+          if (!resolved) {
+            highlights.push({
+              kind: monaco.languages.DocumentHighlightKind.Text,
+              range: {
+                startLineNumber: ref.token.startLine,
+                startColumn: ref.token.startColumn,
+                endLineNumber: ref.token.endLine,
+                endColumn: ref.token.endColumn,
+              },
+            });
+          }
+        }
+      }
+      return highlights.length > 0 ? highlights : null;
+    },
+  });
+
+  // 11. Reference Provider (enables Shift+F12 Find All References for local steps/parameters)
+  monaco.languages.registerReferenceProvider(POWER_QUERY_LANGUAGE_ID, {
+    provideReferences(model, position, context) {
+      const offset = model.getOffsetAt(position);
+      const analysis = getModelMParse(model);
+      if (getEnclosingTokenKind(analysis, offset) !== null || isInsideFieldSelector(analysis, offset)) {
+        return null;
+      }
+
+      const { text } = tokenSpanAtPosition(model, position);
+      if (!text) return null;
+      const logicalName = unquoteMIdentifier(text);
+      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
+      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
+      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
+      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      if (!binding || binding.name === "_") return null;
+
+      const locations: monaco.languages.Location[] = [];
+      if (context.includeDeclaration) {
+        locations.push({
+          uri: model.uri,
+          range: {
+            startLineNumber: binding.token.startLine,
+            startColumn: binding.token.startColumn,
+            endLineNumber: binding.token.endLine,
+            endColumn: binding.token.endColumn,
+          },
+        });
+      }
+      for (const ref of analysis.identifierRefs) {
+        if (ref.token.value !== binding.name) continue;
+        const resolved = resolveBindingInScope(
+          analysis.scopes,
+          ref.scopeId,
+          ref.token.value,
+          ref.excludeBindingStarts ?? ref.excludeBindingStart,
+        );
+        if (resolved?.token.start === binding.token.start) {
+          locations.push({
+            uri: model.uri,
+            range: {
+              startLineNumber: ref.token.startLine,
+              startColumn: ref.token.startColumn,
+              endLineNumber: ref.token.endLine,
+              endColumn: ref.token.endColumn,
+            },
+          });
+        }
+      }
+      return locations;
     },
   });
 }

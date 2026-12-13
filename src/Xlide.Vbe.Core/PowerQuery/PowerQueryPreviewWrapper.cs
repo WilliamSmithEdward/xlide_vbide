@@ -25,6 +25,7 @@ public static class PowerQueryPreviewWrapper
     public const int DefaultMaxColumns = 100;
     public const int MaxMaxColumns = 200;
     public const int ChunkChars = 28000;
+    public const int MaxDrillIndex = 100_000;
 
     private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
@@ -55,7 +56,7 @@ public static class PowerQueryPreviewWrapper
             return name;
         }
 
-        return "#\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+        return "#" + EscapeMString(name);
     }
 
     /// <summary>
@@ -77,11 +78,26 @@ public static class PowerQueryPreviewWrapper
             return false;
         }
 
-        var target = stepName.Trim();
-        if (target.Length == 0)
+        var headTokens = Tokenize(formula);
+        var headIdx = 0;
+        if (headTokens.Count > 0 && headTokens[0].Kind == TokKind.Symbol && headTokens[0].Text == "[")
+        {
+            headIdx = SkipBalanced(headTokens, 0, "[", "]");
+        }
+
+        if (headIdx < headTokens.Count && headTokens[headIdx].Kind == TokKind.Word && headTokens[headIdx].Text == "section")
+        {
+            error = "Power Query 'section' documents cannot be evaluated as a single expression.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(stepName))
         {
             return true;
         }
+
+        var target = stepName;
+        var targetTrimmed = stepName.Trim();
 
         var tokens = Tokenize(formula);
         if (tokens.Count == 0)
@@ -97,9 +113,15 @@ public static class PowerQueryPreviewWrapper
             i = SkipBalanced(tokens, i, "[", "]");
         }
 
+        if (i < tokens.Count && tokens[i].Kind == TokKind.Word && tokens[i].Text == "section")
+        {
+            error = "Power Query 'section' documents cannot be evaluated as a single expression.";
+            return false;
+        }
+
         if (i >= tokens.Count || tokens[i].Kind != TokKind.Word || tokens[i].Text != "let")
         {
-            error = $"Formula does not begin with a top-level 'let' block, so step '{target}' cannot be isolated.";
+            error = $"Formula does not begin with a top-level 'let' block, so step '{targetTrimmed}' cannot be isolated.";
             return false;
         }
 
@@ -177,10 +199,23 @@ public static class PowerQueryPreviewWrapper
         string? matchedIdent = null;
         foreach (var step in steps)
         {
-            if (string.Equals(step.Name, target, StringComparison.Ordinal))
+            if (string.Equals(step.Name, target, StringComparison.Ordinal)
+                || string.Equals(step.RawIdent, targetTrimmed, StringComparison.Ordinal))
             {
                 matchedIdent = step.RawIdent;
                 break;
+            }
+        }
+
+        if (matchedIdent is null && !string.Equals(target, targetTrimmed, StringComparison.Ordinal))
+        {
+            foreach (var step in steps)
+            {
+                if (string.Equals(step.Name, targetTrimmed, StringComparison.Ordinal))
+                {
+                    matchedIdent = step.RawIdent;
+                    break;
+                }
             }
         }
 
@@ -188,7 +223,9 @@ public static class PowerQueryPreviewWrapper
         {
             foreach (var step in steps)
             {
-                if (string.Equals(step.Name, target, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(step.Name, target, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(step.Name, targetTrimmed, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(step.RawIdent, targetTrimmed, StringComparison.OrdinalIgnoreCase))
                 {
                     matchedIdent = step.RawIdent;
                     break;
@@ -199,7 +236,7 @@ public static class PowerQueryPreviewWrapper
         if (matchedIdent is null)
         {
             var available = steps.Count == 0 ? "(none)" : string.Join(", ", steps.Select(s => s.Name));
-            error = $"Step '{target}' was not found in the top-level 'let' block. Available steps: {available}.";
+            error = $"Step '{targetTrimmed}' was not found in the top-level 'let' block. Available steps: {available}.";
             return false;
         }
 
@@ -230,6 +267,19 @@ public static class PowerQueryPreviewWrapper
         if (string.IsNullOrWhiteSpace(formula))
         {
             error = "Formula is empty.";
+            return false;
+        }
+
+        var headTokens = Tokenize(formula);
+        var headIdx = 0;
+        if (headTokens.Count > 0 && headTokens[0].Kind == TokKind.Symbol && headTokens[0].Text == "[")
+        {
+            headIdx = SkipBalanced(headTokens, 0, "[", "]");
+        }
+
+        if (headIdx < headTokens.Count && headTokens[headIdx].Kind == TokKind.Word && headTokens[headIdx].Text == "section")
+        {
+            error = "Power Query 'section' documents cannot be evaluated as a single expression.";
             return false;
         }
 
@@ -313,7 +363,7 @@ public static class PowerQueryPreviewWrapper
         else if v is datetimezone then [ __xlide = "datetimezone", text = try DateTimeZone.ToText(v, "yyyy-MM-ddTHH:mm:ss.fffzzz", "en-US") otherwise Text.From(v) ]
         else if v is time then [ __xlide = "time", text = try Time.ToText(v, "HH:mm:ss.fff", "en-US") otherwise Text.From(v) ]
         else if v is duration then [ __xlide = "duration", text = try Duration.ToText(v) otherwise Text.From(v) ]
-        else if v is binary then [ __xlide = "binary", bytes = try Binary.Length(v) otherwise 0 ]
+        else if v is binary then [ __xlide = "binary", bytes = null ]
         else if v is table then
             let
                 __cols = try Table.ColumnNames(v) otherwise {}
@@ -326,20 +376,29 @@ public static class PowerQueryPreviewWrapper
                 [ __xlide = "record", fields = List.Count(__f) ]
         else if v is list then
             let
-                __p = try List.FirstN(v, 101) otherwise {},
-                __c = List.Count(__p)
+                __c = try List.Count(List.FirstN(v, 101)) otherwise -1
             in
-                [ __xlide = "list", count = if __c > 100 then 100 else __c, hasMore = __c > 100 ]
+                if __c < 0 then [ __xlide = "list", count = 0, hasMore = false ]
+                else [ __xlide = "list", count = if __c > 100 then 100 else __c, hasMore = __c > 100 ]
         else if v is function then [ __xlide = "function" ]
         else if v is type then [ __xlide = "type", text = __xlide_typeLabel(v) ]
         else try Text.From(v) otherwise "(value)",
+    __xlide_fmtDetail = (d as any) as nullable text =>
+        if d = null then null
+        else try Text.From(d) otherwise (try Text.FromBinary(Json.FromValue(d)) otherwise null),
     __xlide_fmtErr = (e as record) as record =>
         [
             __xlide = "error",
             reason = try Text.From(e[Reason]) otherwise "Error",
             message = try Text.From(e[Message]) otherwise "Evaluation error",
-            detail = try Text.From(e[Detail]) otherwise null
+            detail = __xlide_fmtDetail(try e[Detail] otherwise null)
         ],
+    __xlide_fmtSafe = (v as any) as any =>
+        let
+            __ft = try __xlide_fmtVal(v)
+        in
+            if __ft[HasError] then __xlide_fmtErr(__ft[Error])
+            else __ft[Value],
     __xlide_eval = try (
 """);
         sb.AppendLine(effectiveFormula);
@@ -353,7 +412,7 @@ public static class PowerQueryPreviewWrapper
                 error = [
                     reason = try Text.From(__xlide_drilled[Error][Reason]) otherwise "Error",
                     message = try Text.From(__xlide_drilled[Error][Message]) otherwise "Evaluation error",
-                    detail = try Text.From(__xlide_drilled[Error][Detail]) otherwise null
+                    detail = __xlide_fmtDetail(try __xlide_drilled[Error][Detail] otherwise null)
                 ]
             ]
         else
@@ -362,16 +421,16 @@ public static class PowerQueryPreviewWrapper
             in
                 if __v is table then
                     let
-                        __buffered = Table.Buffer(Table.FirstN(__v, __xlide_maxRows + 1)),
-                        __allColNames = Table.ColumnNames(__buffered),
+                        __allColNames = Table.ColumnNames(__v),
                         __totalCols = List.Count(__allColNames),
                         __truncatedCols = __totalCols > __xlide_maxCols,
                         __visibleColNames = if __truncatedCols then List.FirstN(__allColNames, __xlide_maxCols) else __allColNames,
-                        __visibleTable = if __truncatedCols then Table.SelectColumns(__buffered, __visibleColNames) else __buffered,
-                        __allRows = Table.ToRows(__visibleTable),
+                        __projected = if __truncatedCols then Table.SelectColumns(__v, __visibleColNames) else __v,
+                        __buffered = Table.Buffer(Table.FirstN(__projected, __xlide_maxRows + 1)),
+                        __allRows = Table.ToRows(__buffered),
                         __truncated = List.Count(__allRows) > __xlide_maxRows,
                         __rowsRaw = if __truncated then List.FirstN(__allRows, __xlide_maxRows) else __allRows,
-                        __schemaTbl = try Table.Schema(__buffered) otherwise null,
+                        __schemaTbl = try Table.Schema(Table.FirstN(__v, 0)) otherwise (try Table.Schema(__buffered) otherwise null),
                         __schemaCols =
                             if __schemaTbl <> null then
                                 List.Transform(
@@ -400,7 +459,7 @@ public static class PowerQueryPreviewWrapper
                                             __cellTry = try rowList{ci}
                                         in
                                             if __cellTry[HasError] then __xlide_fmtErr(__cellTry[Error])
-                                            else __xlide_fmtVal(__cellTry[Value])
+                                            else __xlide_fmtSafe(__cellTry[Value])
                                 )
                         )
                     in
@@ -428,7 +487,7 @@ public static class PowerQueryPreviewWrapper
                                     if __r[HasError] then
                                         [ name = fn, typeName = "error", value = __xlide_fmtErr(__r[Error]) ]
                                     else
-                                        [ name = fn, typeName = __xlide_valType(__r[Value]), value = __xlide_fmtVal(__r[Value]) ]
+                                        [ name = fn, typeName = __xlide_valType(__r[Value]), value = __xlide_fmtSafe(__r[Value]) ]
                         )
                     in
                         [
@@ -454,7 +513,7 @@ public static class PowerQueryPreviewWrapper
                                         if __r[HasError] then
                                             [ index = idx, typeName = "error", value = __xlide_fmtErr(__r[Error]) ]
                                         else
-                                            [ index = idx, typeName = __xlide_valType(__r[Value]), value = __xlide_fmtVal(__r[Value]) ]
+                                            [ index = idx, typeName = __xlide_valType(__r[Value]), value = __xlide_fmtSafe(__r[Value]) ]
                             )
                     in
                         [
@@ -515,13 +574,17 @@ public static class PowerQueryPreviewWrapper
                 error = [
                     reason = try Text.From(__xlide_payloadTry[Error][Reason]) otherwise "Error",
                     message = try Text.From(__xlide_payloadTry[Error][Message]) otherwise "Evaluation error",
-                    detail = try Text.From(__xlide_payloadTry[Error][Detail]) otherwise null
+                    detail = __xlide_fmtDetail(try __xlide_payloadTry[Error][Detail] otherwise null)
                 ]
             ]
         else
             __xlide_payloadTry[Value],
     __xlide_json = Text.FromBinary(Json.FromValue(__xlide_payload)),
-    __xlide_chunks = Splitter.SplitTextByRepeatedLengths(28000)(__xlide_json),
+""");
+        sb.Append("    __xlide_chunks = Splitter.SplitTextByRepeatedLengths(");
+        sb.Append(ChunkChars.ToString(CultureInfo.InvariantCulture));
+        sb.AppendLine(")(__xlide_json),");
+        sb.AppendLine("""
     __xlide_out = #table(type table [Chunk = text], List.Transform(__xlide_chunks, each {_}))
 in
     __xlide_out
@@ -559,9 +622,9 @@ in
             {
                 case "cell":
                 {
-                    if (hop.Row is null || hop.Row < 0 || string.IsNullOrEmpty(hop.Column))
+                    if (hop.Row is null || hop.Row < 0 || hop.Row > MaxDrillIndex || string.IsNullOrEmpty(hop.Column))
                     {
-                        error = $"Drill hop {i} ('cell') requires non-negative row and column name.";
+                        error = $"Drill hop {i} ('cell') requires row in [0, {MaxDrillIndex}] and a column name.";
                         return string.Empty;
                     }
 
@@ -585,9 +648,9 @@ in
 
                 case "item":
                 {
-                    if (hop.Index is null || hop.Index < 0)
+                    if (hop.Index is null || hop.Index < 0 || hop.Index > MaxDrillIndex)
                     {
-                        error = $"Drill hop {i} ('item') requires non-negative index.";
+                        error = $"Drill hop {i} ('item') requires index in [0, {MaxDrillIndex}].";
                         return string.Empty;
                     }
 
@@ -636,6 +699,18 @@ in
                     break;
                 case '\t':
                     sb.Append("#(tab)");
+                    break;
+                case '\0':
+                    sb.Append("#(0000)");
+                    break;
+                case '\u0085':
+                    sb.Append("#(0085)");
+                    break;
+                case '\u2028':
+                    sb.Append("#(2028)");
+                    break;
+                case '\u2029':
+                    sb.Append("#(2029)");
                     break;
                 case '#' when i + 1 < text.Length && text[i + 1] == '(':
                     sb.Append("#(#)");

@@ -167,6 +167,58 @@ public sealed class DataMashupMetadataTests
         Assert.Empty(DataMashupMetadata.ParseCustomXml(badMetaOuter).Entries);
     }
 
+    [Fact]
+    public void ParseCustomXmlHandlesNullGroupOrderAndDecimalOrderLiterals()
+    {
+        const string metadataXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <LocalPackageMetadataFile xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+              <Items>
+                <Item>
+                  <ItemLocation>
+                    <ItemType>AllFormulas</ItemType>
+                    <ItemPath></ItemPath>
+                  </ItemLocation>
+                  <StableEntries>
+                    <Entry Type="QueryGroups" Value="s[{&quot;id&quot;:&quot;g-null&quot;,&quot;name&quot;:&quot;NullOrder&quot;,&quot;parentId&quot;:null,&quot;order&quot;:null},{&quot;id&quot;:&quot;g-str&quot;,&quot;name&quot;:&quot;StrOrder&quot;,&quot;parentId&quot;:null,&quot;order&quot;:&quot;2&quot;}]" />
+                  </StableEntries>
+                </Item>
+                <Item>
+                  <ItemLocation>
+                    <ItemType>Formula</ItemType>
+                    <ItemPath>Section1/DecOrder</ItemPath>
+                  </ItemLocation>
+                  <StableEntries>
+                    <Entry Type="Order" Value="d3.0" />
+                  </StableEntries>
+                </Item>
+                <Item>
+                  <ItemLocation>
+                    <ItemType>Formula</ItemType>
+                    <ItemPath>Section1/RealOrder</ItemPath>
+                  </ItemLocation>
+                  <StableEntries>
+                    <Entry Type="Order" Value="r4.0" />
+                  </StableEntries>
+                </Item>
+              </Items>
+            </LocalPackageMetadataFile>
+            """;
+
+        var binary = BuildMashupPayload(metadataXml);
+        var customXml = $"<DataMashup xmlns=\"{DataMashupMetadata.MashupNamespace}\">{Convert.ToBase64String(binary)}</DataMashup>";
+        var snapshot = DataMashupMetadata.ParseCustomXml(customXml);
+
+        Assert.Equal(2, snapshot.Groups.Count);
+        Assert.Equal(0, Assert.Single(snapshot.Groups, g => g.Id == "g-null").Order);
+        Assert.Equal(0, Assert.Single(snapshot.Groups, g => g.Id == "g-str").Order);
+
+        Assert.True(snapshot.Entries.TryGetValue("DecOrder", out var decEntry));
+        Assert.Equal(3, decEntry.Order);
+        Assert.True(snapshot.Entries.TryGetValue("RealOrder", out var realEntry));
+        Assert.Equal(4, realEntry.Order);
+    }
+
     private static byte[] BuildMashupPayload(string metadataXml, uint metaVersion = 0)
     {
         var packageBytes = "PK"u8.ToArray();
