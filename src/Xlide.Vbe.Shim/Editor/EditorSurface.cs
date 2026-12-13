@@ -324,6 +324,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     public Action<int, IReadOnlyDictionary<string, string>, string>? ScmRequested { get; set; }
 
+    /// <summary>The Power Query Explorer, Modal Editor, or Code Tab asking the host Excel workbook for Power Query operations.</summary>
+    public Action<int, IReadOnlyDictionary<string, string>, string>? PowerQueryRequested { get; set; }
+
     /// <summary>The agent card asking about the api door, or asking it to move.</summary>
     public Action<int, IReadOnlyDictionary<string, string>>? ApiRequested { get; set; }
 
@@ -913,6 +916,47 @@ internal sealed partial class EditorSurface : IDisposable
         Post(JsonSerializer.Serialize(
             new ScmStampMessage("scmStamp", stamp),
             EditorMessageContext.Default.ScmStampMessage));
+    }
+
+    /// <summary>Answers a Power Query UI request with JSON from HandlePowerQueryOnHost.</summary>
+    public void SendPowerQueryResult(int requestId, string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post(JsonSerializer.Serialize(
+            new PowerQueryResultMessage("powerQueryResult", requestId, json),
+            EditorMessageContext.Default.PowerQueryResultMessage));
+    }
+
+    /// <summary>Notifies the page that workbook Power Queries changed.</summary>
+    public void SendPowerQueryStamp(int stamp)
+    {
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post(JsonSerializer.Serialize(
+            new PowerQueryStampMessage("powerQueryStamp", stamp),
+            EditorMessageContext.Default.PowerQueryStampMessage));
+    }
+
+    /// <summary>Asks an active Power Query code tab to flush its buffered formula to Excel before workbook save.</summary>
+    public void RequestPowerQueryApplySave(string queryName, string? project)
+    {
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post(JsonSerializer.Serialize(
+            new PowerQueryApplySaveMessage("powerQueryApplySave", queryName, project),
+            EditorMessageContext.Default.PowerQueryApplySaveMessage));
     }
 
     /// <summary>The api door's state, back to the card that asked.</summary>
@@ -3647,6 +3691,33 @@ internal sealed partial class EditorSurface : IDisposable
                             ? scmBodyElement.GetString() ?? string.Empty
                             : string.Empty;
                         ScmRequested?.Invoke(scmRequestId, scmArguments, scmBody);
+                    }
+
+                    break;
+
+                case "powerQuery":
+                    if (document.RootElement.TryGetProperty("id", out var pqId)
+                        && pqId.TryGetInt32(out var pqRequestId))
+                    {
+                        var pqArguments = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var pqField in document.RootElement.EnumerateObject())
+                        {
+                            if (pqField.Name is "type" or "id" or "body")
+                            {
+                                continue;
+                            }
+
+                            if (pqField.Value.ValueKind == JsonValueKind.String
+                                && pqField.Value.GetString() is { Length: > 0 } argument)
+                            {
+                                pqArguments[pqField.Name] = argument;
+                            }
+                        }
+
+                        var pqBody = document.RootElement.TryGetProperty("body", out var pqBodyElement)
+                            ? pqBodyElement.GetString() ?? string.Empty
+                            : string.Empty;
+                        PowerQueryRequested?.Invoke(pqRequestId, pqArguments, pqBody);
                     }
 
                     break;

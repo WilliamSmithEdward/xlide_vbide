@@ -26,6 +26,7 @@ import { lexerStrippedLine, lexerStrippedLines } from "xlide-spec/analyzer/lexer
 import { smartTabShouldIndentLine } from "xlide-spec/vbaSmartTab";
 import type { EditorBridge, HostTextEdit } from "./bridge.js";
 import { currentSettings } from "./settings.js";
+import { VBA_LANGUAGE_ID } from "./vba.js";
 
 /** How long a touched line rests before its recase pass, the extension's own figure. */
 const CANONICAL_LINE_IDLE_DELAY_MS = 200;
@@ -258,14 +259,14 @@ class TypingAutomation {
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyCode.Tab,
         command: tabCommand,
-        when: `${scope} && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`
+        when: `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`
           + " && !editorTabMovesFocus && !inlineSuggestionVisible",
       }),
       monaco.editor.registerCommand(backspaceCommand, () => this.smartBackspace()),
       monaco.editor.addKeybindingRule({
         keybinding: monaco.KeyCode.Backspace,
         command: backspaceCommand,
-        when: `${scope} && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`,
+        when: `${scope} && editorLangId == vba && editorTextFocus && !editorReadonly && !suggestWidgetVisible && !inSnippetMode`,
       }),
     ];
 
@@ -283,7 +284,7 @@ class TypingAutomation {
 
   private onContentChanged(event: monaco.editor.IModelContentChangedEvent): void {
     const model = this.editor.getModel();
-    if (!model) {
+    if (!model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
       return;
     }
 
@@ -658,7 +659,8 @@ class TypingAutomation {
    */
   private smartTab(): void {
     const model = this.editor.getModel();
-    if (!model) {
+    if (!model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
+      this.editor.trigger("xlide", "tab", null);
       return;
     }
 
@@ -691,7 +693,7 @@ class TypingAutomation {
    */
   private smartBackspace(): void {
     const model = this.editor.getModel();
-    if (!model) {
+    if (!model || model.getLanguageId() !== VBA_LANGUAGE_ID) {
       this.editor.trigger("xlide", "deleteLeft", null);
       return;
     }

@@ -38,6 +38,15 @@ import { currentSettings, onSettingsApplied, type EditorSettings } from "./setti
 import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
 import { memberGlyphElement, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
+import { loadTargetBadge, type PowerQueryGroup, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
+
+export interface ExplorerPowerQueryHandlers {
+  openCode(project: string, queryName: string, line?: number): void;
+  openModal(project: string, queryName?: string): void;
+  newQuery(project: string): void;
+  queryContext(project: string, queryName: string, x: number, y: number): void;
+  sectionContext(project: string, x: number, y: number): void;
+}
 
 /** Component kinds, as the host numbers them. */
 export const enum ComponentKind {
@@ -243,6 +252,14 @@ export class Explorer {
   /** The tab strip above the tree, when the shell gave it one. */
   private readonly views: HTMLElement | null;
 
+  /** Power Query workbook store & handlers (active when host is Excel). */
+  private pqStore: PowerQueryStore | null = null;
+  private pqHandlers: ExplorerPowerQueryHandlers | null = null;
+  private readonly collapsedPqSections = new Set<string>();
+  private readonly collapsedPqGroups = new Set<string>();
+  private readonly expandedPqQueries = new Set<string>();
+  private activePqQuery: { project: string; name: string } | null = null;
+
   /** The layout last drawn, so a settings echo that changed something else redraws nothing. */
   private drawnView: ExplorerView = currentSettings().explorerView;
 
@@ -390,7 +407,7 @@ export class Explorer {
       this.dragConsumedClick = false;
 
       const target = event.target as HTMLElement;
-      if (target.closest("[data-toggle]") || target.closest("[data-add-project]")) {
+      if (target.closest("[data-toggle]") || target.closest("[data-add-project]") || target.closest("[data-pq-root]") || target.closest("[data-pq-query]") || target.closest("[data-pq-step]") || target.closest("[data-pq-group]")) {
         return;
       }
 
@@ -440,6 +457,59 @@ export class Explorer {
         // opened it however it was opened - including from the keyboard, where there is no pointer
         // and a click reports 0,0.
         this.handlers.projectAdd(add.dataset.addProject, Math.round(box.left), Math.round(box.bottom));
+        return;
+      }
+
+      // Power Query tree interactions (add button, modal button, step chevron, step row, query row, group, section).
+      const pqAdd = (event.target as HTMLElement).closest("[data-pq-add]") as HTMLElement | null;
+      if (pqAdd?.dataset.pqAdd) {
+        this.pqHandlers?.newQuery(pqAdd.dataset.pqAdd);
+        return;
+      }
+      const pqModal = (event.target as HTMLElement).closest("[data-pq-modal]") as HTMLElement | null;
+      if (pqModal?.dataset.pqModal) {
+        this.pqHandlers?.openModal(pqModal.dataset.pqModal, pqModal.dataset.pqModalQuery || undefined);
+        return;
+      }
+      const pqToggle = (event.target as HTMLElement).closest("[data-pq-toggle]") as HTMLElement | null;
+      if (pqToggle?.dataset.pqToggle && pqToggle.dataset.pqProject) {
+        const key = `${pqToggle.dataset.pqProject.toLowerCase()}\0${pqToggle.dataset.pqToggle.toLowerCase()}`;
+        if (this.expandedPqQueries.has(key)) this.expandedPqQueries.delete(key);
+        else this.expandedPqQueries.add(key);
+        this.render();
+        return;
+      }
+      const pqStep = (event.target as HTMLElement).closest("[data-pq-step]") as HTMLElement | null;
+      if (pqStep?.dataset.pqStep && pqStep.dataset.pqProject) {
+        const line = Number(pqStep.dataset.pqStepLine ?? "1");
+        this.pqHandlers?.openCode(pqStep.dataset.pqProject, pqStep.dataset.pqStep, Number.isFinite(line) ? line : 1);
+        return;
+      }
+      const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
+      if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
+        const proj = pqQuery.dataset.pqProject;
+        const name = pqQuery.dataset.pqQuery;
+        const key = `${proj.toLowerCase()}\0${name.toLowerCase()}`;
+        this.expandedPqQueries.add(key);
+        this.activePqQuery = { project: proj, name };
+        this.render();
+        this.pqHandlers?.openCode(proj, name);
+        return;
+      }
+      const pqGroup = (event.target as HTMLElement).closest("[data-pq-group]") as HTMLElement | null;
+      if (pqGroup?.dataset.pqGroup && pqGroup.dataset.pqProject) {
+        const key = `${pqGroup.dataset.pqProject.toLowerCase()}\0${pqGroup.dataset.pqGroup}`;
+        if (this.collapsedPqGroups.has(key)) this.collapsedPqGroups.delete(key);
+        else this.collapsedPqGroups.add(key);
+        this.render();
+        return;
+      }
+      const pqRoot = (event.target as HTMLElement).closest("[data-pq-root]") as HTMLElement | null;
+      if (pqRoot?.dataset.pqRoot) {
+        const key = pqRoot.dataset.pqRoot.toLowerCase();
+        if (this.collapsedPqSections.has(key)) this.collapsedPqSections.delete(key);
+        else this.collapsedPqSections.add(key);
+        this.render();
         return;
       }
 
@@ -664,6 +734,19 @@ export class Explorer {
     });
 
     this.root.addEventListener("contextmenu", (event) => {
+      const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
+      if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
+        event.preventDefault();
+        this.pqHandlers?.queryContext(pqQuery.dataset.pqProject, pqQuery.dataset.pqQuery, event.clientX, event.clientY);
+        return;
+      }
+      const pqRoot = (event.target as HTMLElement).closest("[data-pq-root]") as HTMLElement | null;
+      if (pqRoot?.dataset.pqRoot) {
+        event.preventDefault();
+        this.pqHandlers?.sectionContext(pqRoot.dataset.pqRoot, event.clientX, event.clientY);
+        return;
+      }
+
       const item = (event.target as HTMLElement).closest("[data-component]") as HTMLElement | null;
       if (item?.dataset.component) {
         event.preventDefault();
@@ -1379,13 +1462,22 @@ export class Explorer {
           c.name.toLowerCase().includes(needle)
           || (c.caption ?? "").toLowerCase().includes(needle)
           || (c.folder ?? "").toLowerCase().includes(needle));
-        if (matching.length === 0) {
+        const pqWb = this.pqStore?.isSupported() ? this.pqStore.findWorkbook(project.name) : undefined;
+        const matchingPq = pqWb
+          ? pqWb.queries.filter((q) =>
+              q.name.toLowerCase().includes(needle)
+              || q.description.toLowerCase().includes(needle))
+          : [];
+        if (matching.length === 0 && matchingPq.length === 0) {
           continue;
         }
         matchedAny = true;
         this.rows.appendChild(this.projectRow(project, true));
         for (const component of matching.sort(moduleOrder(currentSettings().explorerSort))) {
           this.renderModule(component, project.name, 0);
+        }
+        if (matchingPq.length > 0) {
+          this.renderPowerQuerySection(project.name, needle);
         }
         continue;
       }
@@ -1399,12 +1491,14 @@ export class Explorer {
 
       if (view === "folders") {
         this.renderFolder(this.folderTreeOf(project), project.name, 0, !this.hasExplicitFolders(project));
+        this.renderPowerQuerySection(project.name, "");
         continue;
       }
 
       for (const component of [...project.components].sort(moduleOrder(currentSettings().explorerSort))) {
         this.renderModule(component, project.name, 0);
       }
+      this.renderPowerQuerySection(project.name, "");
     }
 
     if (needle.length > 0 && !matchedAny) {
@@ -1712,6 +1806,253 @@ export class Explorer {
 
     button.append(glyph, nameEl, metaEl);
     return button;
+  }
+
+  /** Attaches the Power Query workbook store and action handlers (Excel host). */
+  setPowerQueryStore(store: PowerQueryStore, handlers: ExplorerPowerQueryHandlers): void {
+    this.pqStore = store;
+    this.pqHandlers = handlers;
+    store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Highlights the active Power Query tab row in the Explorer tree. */
+  setActivePowerQuery(project: string | null, queryName: string | null): void {
+    const next = project && queryName ? { project, name: queryName } : null;
+    if (this.activePqQuery?.project === next?.project && this.activePqQuery?.name === next?.name) {
+      return;
+    }
+    this.activePqQuery = next;
+    if (next) {
+      this.collapsedPqSections.delete(next.project.toLowerCase());
+    }
+    this.render();
+  }
+
+  private renderPowerQuerySection(project: string, needle: string): void {
+    if (!this.pqStore?.isSupported()) {
+      return;
+    }
+    const wb = this.pqStore.findWorkbook(project);
+    if (!wb || !wb.supported) {
+      return;
+    }
+
+    const queries = needle.length > 0
+      ? wb.queries.filter((q) =>
+          q.name.toLowerCase().includes(needle)
+          || q.description.toLowerCase().includes(needle))
+      : wb.queries;
+    const isOpen = needle.length > 0 || !this.collapsedPqSections.has(project.toLowerCase());
+
+    const row = document.createElement("div");
+    row.className = "tree-folder tree-pq-root";
+    row.dataset.pqRoot = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-expanded", String(isOpen));
+    row.title = `Power Query (${wb.queries.length} quer${wb.queries.length === 1 ? "y" : "ies"} in ${project})`;
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-database tree-pq-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = "Power Query";
+
+    const count = document.createElement("span");
+    count.className = "tree-folder-count";
+    count.textContent = String(wb.queries.length);
+
+    const actions = document.createElement("span");
+    actions.className = "tree-pq-actions";
+
+    const modalBtn = document.createElement("button");
+    modalBtn.type = "button";
+    modalBtn.className = "tree-pq-action-btn codicon codicon-window";
+    modalBtn.dataset.pqModal = project;
+    modalBtn.title = "Open Power Query Explorer & Editor";
+    modalBtn.setAttribute("aria-label", `Open Power Query Explorer for ${project}`);
+
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "tree-pq-action-btn codicon codicon-add";
+    addBtn.dataset.pqAdd = project;
+    addBtn.title = "New Power Query";
+    addBtn.setAttribute("aria-label", `New Power Query in ${project}`);
+
+    actions.append(modalBtn, addBtn);
+    row.append(chevron, glyph, label, count, actions);
+    this.rows.appendChild(row);
+
+    if (!isOpen) {
+      return;
+    }
+
+    if (queries.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "tree-pq-empty";
+      indent(empty, 1);
+      empty.textContent = "No queries yet (click + to create)";
+      this.rows.appendChild(empty);
+      return;
+    }
+
+    if (needle.length > 0 || wb.groups.length === 0) {
+      for (const q of queries) {
+        this.renderPqQueryRow(project, q, 1);
+      }
+      return;
+    }
+
+    // Build parent -> child group hierarchy from DataMashup QueryGroups
+    const groupById = new Map<string, PowerQueryGroup>();
+    const childrenByParent = new Map<string, PowerQueryGroup[]>();
+    for (const g of wb.groups) {
+      groupById.set(g.id, g);
+    }
+    for (const g of wb.groups) {
+      const parentKey = g.parentId && groupById.has(g.parentId) ? g.parentId : "";
+      let list = childrenByParent.get(parentKey);
+      if (!list) {
+        list = [];
+        childrenByParent.set(parentKey, list);
+      }
+      list.push(g);
+    }
+
+    const queriesByGroup = new Map<string, PowerQueryItem[]>();
+    for (const q of queries) {
+      const gid = q.groupId && groupById.has(q.groupId) ? q.groupId : "";
+      let list = queriesByGroup.get(gid);
+      if (!list) {
+        list = [];
+        queriesByGroup.set(gid, list);
+      }
+      list.push(q);
+    }
+
+    const walkGroup = (parentId: string, depth: number): void => {
+      for (const g of childrenByParent.get(parentId) ?? []) {
+        const gKey = `${project.toLowerCase()}\0${g.id}`;
+        const gOpen = !this.collapsedPqGroups.has(gKey);
+        const gRow = document.createElement("div");
+        gRow.className = "tree-folder tree-pq-group";
+        gRow.dataset.pqGroup = g.id;
+        gRow.dataset.pqProject = project;
+        gRow.tabIndex = 0;
+        gRow.setAttribute("role", "treeitem");
+        gRow.setAttribute("aria-expanded", String(gOpen));
+        indent(gRow, depth);
+
+        const gChev = document.createElement("span");
+        gChev.className = `codicon codicon-chevron-${gOpen ? "down" : "right"} tree-twisty`;
+        gChev.setAttribute("aria-hidden", "true");
+        const gIcon = document.createElement("span");
+        gIcon.className = `codicon codicon-folder${gOpen ? "-opened" : ""} tree-folder-glyph`;
+        gIcon.setAttribute("aria-hidden", "true");
+        const gName = document.createElement("span");
+        gName.className = "tree-folder-name";
+        gName.textContent = g.name;
+        gRow.append(gChev, gIcon, gName);
+        this.rows.appendChild(gRow);
+
+        if (gOpen) {
+          walkGroup(g.id, depth + 1);
+          for (const q of queriesByGroup.get(g.id) ?? []) {
+            this.renderPqQueryRow(project, q, depth + 1);
+          }
+        }
+      }
+    };
+
+    walkGroup("", 1);
+    for (const q of queriesByGroup.get("") ?? []) {
+      this.renderPqQueryRow(project, q, 1);
+    }
+  }
+
+  private renderPqQueryRow(project: string, q: PowerQueryItem, depth: number): void {
+    const store = this.pqStore!;
+    const analysis = store.getAnalysis(project, q.name);
+    const steps = analysis.outline;
+    const expandKey = `${project.toLowerCase()}\0${q.name.toLowerCase()}`;
+    const isExpanded = this.expandedPqQueries.has(expandKey);
+    const isActive =
+      this.activePqQuery !== null &&
+      this.activePqQuery.project.toLowerCase() === project.toLowerCase() &&
+      this.activePqQuery.name.toLowerCase() === q.name.toLowerCase();
+    const isDirty = store.isDirty(project, q.name);
+
+    const row = document.createElement("div");
+    row.className = "tree-item tree-pq-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "");
+    row.dataset.pqQuery = q.name;
+    row.dataset.pqProject = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-expanded", String(isExpanded));
+    indent(row, depth);
+
+    const toggle = document.createElement("span");
+    toggle.className = `codicon codicon-chevron-${isExpanded ? "down" : "right"} tree-twisty`;
+    toggle.dataset.pqToggle = q.name;
+    toggle.dataset.pqProject = project;
+    toggle.setAttribute("aria-hidden", "true");
+
+    const icon = document.createElement("span");
+    const kindIcon =
+      q.isParameterQuery || analysis.queryKind === "parameter"
+        ? "codicon-symbol-parameter member-tone-param"
+        : analysis.queryKind === "function"
+          ? "codicon-symbol-method member-tone-method"
+          : analysis.queryKind === "value"
+            ? "codicon-symbol-constant member-tone-constant"
+            : "codicon-table member-tone-struct";
+    icon.className = `codicon ${kindIcon} tree-item-glyph`;
+    icon.setAttribute("aria-hidden", "true");
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    nameEl.textContent = isDirty ? `${q.name} *` : q.name;
+
+    const loadEl = document.createElement("span");
+    loadEl.className = "tree-item-kind";
+    loadEl.textContent = loadTargetBadge(q.connection);
+
+    row.append(toggle, icon, nameEl, loadEl);
+    this.rows.appendChild(row);
+
+    if (!isExpanded || steps.length === 0) {
+      return;
+    }
+
+    for (const step of steps) {
+      const sRow = document.createElement("button");
+      sRow.type = "button";
+      sRow.className = "tree-item tree-proc tree-pq-step";
+      sRow.dataset.pqStep = q.name;
+      sRow.dataset.pqProject = project;
+      sRow.dataset.pqStepLine = String(step.line);
+      sRow.setAttribute("role", "treeitem");
+      indent(sRow, depth);
+
+      const glyph = memberGlyphElement(step.kind);
+      const sName = document.createElement("span");
+      sName.className = "tree-proc-name";
+      sName.textContent = step.name;
+
+      const sKind = document.createElement("span");
+      sKind.className = "tree-proc-kind";
+      sKind.textContent = step.operation || step.kind;
+
+      sRow.append(glyph, sName, sKind);
+      this.rows.appendChild(sRow);
+    }
   }
 }
 

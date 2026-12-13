@@ -35,6 +35,17 @@ export function codiconForMemberKind(kind: string): string {
     case "Sub":
     case "Function":
       return "symbol-method";
+    case "Table":
+    case "Query":
+      return "table";
+    case "List":
+      return "symbol-array";
+    case "Record":
+      return "symbol-object";
+    case "Step":
+      return "symbol-operator";
+    case "Value":
+      return "symbol-constant";
     default:
       if (kind.startsWith("Property ")) {
         return "symbol-property";
@@ -68,6 +79,17 @@ export function toneClassForMemberKind(kind: string): string {
     case "Sub":
     case "Function":
       return "member-tone-method";
+    case "Table":
+    case "Query":
+      return "member-tone-struct";
+    case "List":
+      return "member-tone-enum";
+    case "Record":
+      return "member-tone-property";
+    case "Step":
+      return "member-tone-variable";
+    case "Value":
+      return "member-tone-constant";
     default:
       if (kind.startsWith("Property ")) {
         return "member-tone-property";

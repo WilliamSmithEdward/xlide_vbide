@@ -201,6 +201,32 @@ internal sealed unsafe class DispatchObject : IDisposable
         }
     }
 
+    /// <summary>Reads an Automation VT_DATE property, returning false when absent or zero.</summary>
+    public bool TryGetDateTime(string name, out DateTime result)
+    {
+        if (!TryGetProperty(name, out var value))
+        {
+            result = default;
+            return false;
+        }
+
+        using (value)
+        {
+            if (value.VarType == VarEnum.VT_DATE)
+            {
+                var oaDate = value.GetRawDataRef<double>();
+                if (oaDate > 0 && oaDate < 2958466d)
+                {
+                    result = DateTime.FromOADate(oaDate);
+                    return true;
+                }
+            }
+
+            result = default;
+            return false;
+        }
+    }
+
     /// <summary>Reads a property and returns its raw variant. The caller disposes the result.</summary>
     public ComVariant GetProperty(string name)
     {
@@ -492,6 +518,29 @@ internal sealed unsafe class DispatchObject : IDisposable
     }
 
     /// <summary>
+    /// Calls a method with three string arguments and returns another automation object
+    /// (for example <c>Workbook.Queries.Add(Name, Formula, Description)</c>).
+    /// </summary>
+    public DispatchObject? CallObject(string name, string first, string second, string third)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        ArgumentNullException.ThrowIfNull(third);
+
+        var dispId = GetDispId(name);
+        if (dispId == DispId.Unknown)
+        {
+            throw new InvalidOperationException($"The object has no member named '{name}'.");
+        }
+
+        using var a = ComVariant.Create(first);
+        using var b = ComVariant.Create(second);
+        using var c = ComVariant.Create(third);
+        using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [a, b, c]);
+        return FromVariant(result);
+    }
+
+    /// <summary>
     /// Calls a method with two integer arguments and renders whatever it returns as text - the
     /// shape of `CodeModule.Lines(1, CountOfLines)`, a module's whole text in one read.
     /// </summary>
@@ -716,6 +765,19 @@ internal sealed unsafe class DispatchObject : IDisposable
 
         // The variant owns the string it was built from and frees it when it is cleared, so it is
         // disposed here rather than after the call returns.
+        using var value = ComVariant.Create(argument);
+        using var result = InvokeCore(dispId, InvokeKind.Method, [value]);
+    }
+
+    /// <summary>Calls a method that takes one boolean argument and returns nothing.</summary>
+    public void Invoke(string name, bool argument)
+    {
+        var dispId = GetDispId(name);
+        if (dispId == DispId.Unknown)
+        {
+            throw new InvalidOperationException($"The object has no member named '{name}'.");
+        }
+
         using var value = ComVariant.Create(argument);
         using var result = InvokeCore(dispId, InvokeKind.Method, [value]);
     }

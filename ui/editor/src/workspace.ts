@@ -26,7 +26,8 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import { closeContextMenu } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { showContextMenu } from "./contextmenu.js";
-import { docKeyOf, historyShortOf, isDesignFace, isHistoryFace, knownFace, type DocumentId, type DocumentStore } from "./documents.js";
+import { docKeyOf, historyShortOf, isDesignFace, isHistoryFace, isPowerQueryFace, knownFace, type DocumentId, type DocumentStore } from "./documents.js";
+import type { PqCodeBar } from "./powerquery/pqbar.js";
 import { groupHolding, prune, resizeAt, splitBeside, type TreeGroup, type TreeNode, type TreeSplit } from "./docktree.js";
 import { ALL_ZONES, DragCompass, EDGE_ZONES, STRIP_DRAG_REACH, zoneRect, type DropZone } from "./dragcompass.js";
 import { installSplitterDrag } from "./livedrag.js";
@@ -64,6 +65,12 @@ export interface WorkspaceHandlers {
   historyBody(id: DocumentId): HTMLElement | null;
   /** The code window's Object and Procedure lists for a group's editor (#101); null for none. */
   codeBar?(editor: monaco.editor.IStandaloneCodeEditor): CodeBar | null;
+  /** The Power Query header bar shown above a `face: "pq"` tab; null for none. */
+  pqBar?(editor: monaco.editor.IStandaloneCodeEditor): PqCodeBar | null;
+  /** Ensures a Monaco model exists for a Power Query tab when first displayed. */
+  ensurePowerQueryModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  /** Problem count badge for a Power Query tab. */
+  powerQueryProblemCount?(id: DocumentId): number;
 }
 
 /** What the strip and the api call a tab: the face said the same way in both places. */
@@ -74,6 +81,10 @@ function labelOf(id: DocumentId): string {
 
   if (isHistoryFace(id)) {
     return `${id.module} @ ${historyShortOf(id.face)}`;
+  }
+
+  if (isPowerQueryFace(id)) {
+    return `${id.module} [PQ]`;
   }
 
   return id.module;
@@ -149,6 +160,8 @@ class EditorGroup {
   readonly editor: monaco.editor.IStandaloneCodeEditor;
   /** The Object and Procedure lists over the editor (#101). */
   readonly codeBar: CodeBar | null;
+  /** The Power Query header bar over the editor when showing a `face: "pq"` tab. */
+  readonly pqBar: PqCodeBar | null;
 
   tabs: Tab[] = [];
   /** A restored, unused split remains available for the next document opened in it. */
@@ -217,6 +230,11 @@ class EditorGroup {
       this.root.insertBefore(this.codeBar.root, this.body);
     }
 
+    this.pqBar = workspace.handlers.pqBar?.(this.editor) ?? null;
+    if (this.pqBar) {
+      this.root.insertBefore(this.pqBar.root, this.body);
+    }
+
     // Focus anywhere inside the group makes it the active group; the editor's own focus is
     // the usual way in, the strip the other.
     this.editor.onDidFocusEditorWidget(() => this.workspace.groupFocused(this));
@@ -254,7 +272,7 @@ class EditorGroup {
         return;
       }
 
-      if (this.active && !this.active.face && this.editor.getModel()) {
+      if (this.active && (!this.active.face || isPowerQueryFace(this.active)) && this.editor.getModel()) {
         this.viewStates.set(this.key(this.active), this.editor.saveViewState());
       }
 
@@ -267,7 +285,9 @@ class EditorGroup {
       return;
     }
 
-    const model = this.workspace.documents.get(id.module, id.project);
+    const model = isPowerQueryFace(id)
+      ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensurePowerQueryModel?.(id) ?? null)
+      : this.workspace.documents.get(id.module, id.project);
     if (!model) {
       return;
     }
@@ -282,7 +302,7 @@ class EditorGroup {
 
     if (outgoing) {
       const previous = this.active;
-      if (previous && !previous.face) {
+      if (previous && (!previous.face || isPowerQueryFace(previous))) {
         this.viewStates.set(this.key(previous), this.editor.saveViewState());
       }
     }
@@ -362,6 +382,7 @@ class EditorGroup {
     this.active = id;
     this.pending = null;
     this.codeBar?.show(id);
+    this.pqBar?.show(id);
 
     const key = this.key(id);
     this.shownHere = [key, ...this.shownHere.filter((held) => held !== key)];
@@ -416,6 +437,7 @@ class EditorGroup {
     this.tabs = [];
     this.active = null;
     this.codeBar?.show(null);
+    this.pqBar?.show(null);
     this.pending = null;
     this.shownHere = [];
     this.viewStates.clear();
@@ -432,7 +454,7 @@ class EditorGroup {
     for (const id of [...remembered, ...survivors]) {
       // A designer or history tab can always show: its body is built on demand rather than
       // waiting on text the host has not published.
-      if (isDesignFace(id) || isHistoryFace(id) || this.workspace.documents.get(id.module, id.project)) {
+      if (isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id) || this.workspace.documents.get(id.module, id.project)) {
         this.show(id);
         return true;
       }
@@ -460,12 +482,12 @@ class EditorGroup {
   /** Where a document's caret and scroll stand in this group: live when it is showing. */
   viewStateOf(id: DocumentId): monaco.editor.ICodeEditorViewState | null {
     const key = this.key(id);
-    if (id.face) {
+    if (id.face && !isPowerQueryFace(id)) {
       return null;
     }
 
     const showing = this.active !== null && this.key(this.active) === key
-      && this.editor.getModel() === this.workspace.documents.get(id.module, id.project);
+      && this.editor.getModel() === this.workspace.documents.get(id.module, id.project, id.face);
     return showing ? this.editor.saveViewState() : this.viewStates.get(key) ?? null;
   }
 
@@ -497,13 +519,14 @@ class EditorGroup {
     if (wasActive) {
       this.active = null;
       this.codeBar?.show(null);
+      this.pqBar?.show(null);
       if (isDesignFace(id) || isHistoryFace(id)) {
         this.unmountDesigner();
       } else if (this.editor.getModel()) {
         this.editor.setModel(null);
       }
-    } else if (!id.face) {
-      const removedModel = this.workspace.documents.get(id.module, id.project);
+    } else if (!id.face || isPowerQueryFace(id)) {
+      const removedModel = this.workspace.documents.get(id.module, id.project, id.face);
       if (removedModel && this.editor.getModel() === removedModel) {
         this.editor.setModel(null);
       }
@@ -552,7 +575,8 @@ class EditorGroup {
       const tab = document.createElement("button");
       tab.type = "button";
       tab.className = "tab" + (isActive ? " active" : "") + (dirty ? " dirty" : "")
-        + (isDesignFace(id) ? " design" : "") + (isHistoryFace(id) ? " history" : "");
+        + (isDesignFace(id) ? " design" : "") + (isHistoryFace(id) ? " history" : "")
+        + (isPowerQueryFace(id) ? " pq" : "");
       tab.dataset.module = id.module;
       tab.dataset.project = id.project ?? "";
       if (id.face) {
@@ -609,6 +633,7 @@ class EditorGroup {
 
   dispose(): void {
     this.codeBar?.dispose();
+    this.pqBar?.dispose();
     this.scroller.dispose();
     this.unmountDesigner();
     this.editor.setModel(null);
@@ -975,7 +1000,17 @@ export class Workspace {
   }
 
   /** How many findings a tab's badge carries. Non-code faces carry no code problem badge. */
+  /** Redraws every group's tab strip (e.g. after Power Query problem counts change). */
+  redrawTabs(): void {
+    for (const group of this.groups) {
+      group.redrawTabs();
+    }
+  }
+
   problemCountFor(id: DocumentId): number {
+    if (isPowerQueryFace(id)) {
+      return this.handlers.powerQueryProblemCount?.(id) ?? 0;
+    }
     if (id.face) {
       return 0;
     }

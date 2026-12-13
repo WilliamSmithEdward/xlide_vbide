@@ -1535,10 +1535,17 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
+            if (IsPowerQueryFace(face))
+            {
+                ActivatePowerQueryTab(component, project);
+                return;
+            }
+
             // The developer asked for the CODE tab, which must take the active slot back even
             // when the native pane underneath was already this module and nothing else moves.
             _activeDesignerTab = null;
             _activeHistoryTab = null;
+            _activePqTab = null;
 
             /*
              * WITH THE EDITOR'S WINDOW CLOSED, THIS IS NOT THE DEVELOPER ASKING (#190).
@@ -1733,6 +1740,12 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
+            if (IsPowerQueryFace(face))
+            {
+                ClosePowerQueryTab(component, project);
+                return;
+            }
+
             OnModuleCloseRequested(component, project, action);
         };
         _editorSurface.ComponentInsertRequested = InsertComponent;
@@ -1794,6 +1807,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.SyncRequested = OnSyncRequested;
         _editorSurface.ChangesRequested = OnChangesRequested;
         _editorSurface.ScmRequested = OnScmRequested;
+        _editorSurface.PowerQueryRequested = OnPowerQueryRequested;
         _editorSurface.ApiRequested = OnApiRequested;
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
@@ -2123,7 +2137,7 @@ internal sealed partial class AddInSession : IDisposable
             // nobody was looking at, and clicking a Sub under a form in the tree did nothing
             // visible at all (the owner, 2026-08-18). The code face has to take the slot first,
             // which is exactly what a click on the code tab does.
-            var designerHoldsTheSlot = _activeDesignerTab is not null || _activeHistoryTab is not null;
+            var designerHoldsTheSlot = _activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null;
 
             var alreadyShowing =
                 !designerHoldsTheSlot
@@ -2146,6 +2160,7 @@ internal sealed partial class AddInSession : IDisposable
                 // code tab on screen and left Run applying FormA.
                 _activeDesignerTab = null;
                 _activeHistoryTab = null;
+                _activePqTab = null;
 
                 // A navigation can target a module the surface has never shown. The Show
                 // above opens it in the object model, but from the empty workspace that
@@ -2671,6 +2686,12 @@ internal sealed partial class AddInSession : IDisposable
         {
             _editorSurface?.RequestDesignerApplySave(saveTab.Module, DisplayFromProjectId(saveTab.ProjectId));
             return VbeCommands.CommandRun.Ok("the designer tab applies, then saves");
+        }
+
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && _activePqTab is { } savePqTab)
+        {
+            _editorSurface?.RequestPowerQueryApplySave(savePqTab.QueryName, DisplayFromProjectId(savePqTab.ProjectId));
+            return VbeCommands.CommandRun.Ok("the Power Query tab applies, then saves");
         }
 
         // Toggling a breakpoint is bookkeeping as well as a command. The editor cannot report which
@@ -12251,6 +12272,13 @@ internal sealed partial class AddInSession : IDisposable
                 _activeHistoryTab = null;
             }
 
+            // Power Query code tabs go with their workbook the same way.
+            _pqTabs.RemoveAll(tab => !_projectNames.ContainsKey(tab.ProjectId));
+            if (_activePqTab is { } heldPq && !_pqTabs.Contains(heldPq))
+            {
+                _activePqTab = null;
+            }
+
             // A NATIVE move takes the active slot back: the developer clicked a code pane, or
             // an activation landed one. Only a move TO A PANE counts - a transition to no
             // module at all is a pane closing or an empty workspace, and treating it as focus
@@ -12265,6 +12293,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     _activeDesignerTab = null;
                     _activeHistoryTab = null;
+                    _activePqTab = null;
                 }
             }
 
@@ -12274,7 +12303,7 @@ internal sealed partial class AddInSession : IDisposable
             // authority both ways: an empty open list with a module still shown IS the
             // empty workspace, and every close route passes through this publish. A standing
             // designer tab keeps the workspace: it is a tab, just not the host's.
-            if (modules.Count == 0 && _designerTabs.Count == 0 && _historyTabs.Count == 0 && hadDocuments)
+            if (modules.Count == 0 && _designerTabs.Count == 0 && _historyTabs.Count == 0 && _pqTabs.Count == 0 && hadDocuments)
             {
                 Log.Info("editor surface: the last module closed, showing the empty workspace");
                 _watchingEmpty = true;
@@ -12385,12 +12414,16 @@ internal sealed partial class AddInSession : IDisposable
                 .Select(tab => (tab.Module, Project: DisplayFromProjectId(tab.ProjectId), Face: HistoryFaceOf(tab.Short)))
                 .ToList();
 
-            string[] names = [.. modules.Select(m => m.Name), .. designerRows.Select(d => d.Module), .. historyRows.Select(h => h.Module)];
-            string?[] projects = [.. modules.Select(m => m.Project), .. designerRows.Select(d => d.Project), .. historyRows.Select(h => h.Project)];
-            bool[] dirty = [.. modules.Select(m => DirtyOf(m.Name, m.Project)), .. designerRows.Select(_ => false), .. historyRows.Select(_ => false)];
-            string?[]? faces = designerRows.Count == 0 && historyRows.Count == 0
+            var pqRows = _pqTabs
+                .Select(tab => (Module: tab.QueryName, Project: DisplayFromProjectId(tab.ProjectId)))
+                .ToList();
+
+            string[] names = [.. modules.Select(m => m.Name), .. designerRows.Select(d => d.Module), .. historyRows.Select(h => h.Module), .. pqRows.Select(p => p.Module)];
+            string?[] projects = [.. modules.Select(m => m.Project), .. designerRows.Select(d => d.Project), .. historyRows.Select(h => h.Project), .. pqRows.Select(p => p.Project)];
+            bool[] dirty = [.. modules.Select(m => DirtyOf(m.Name, m.Project)), .. designerRows.Select(_ => false), .. historyRows.Select(_ => false), .. pqRows.Select(_ => false)];
+            string?[]? faces = designerRows.Count == 0 && historyRows.Count == 0 && pqRows.Count == 0
                 ? null
-                : [.. modules.Select(_ => (string?)null), .. designerRows.Select(_ => (string?)"design"), .. historyRows.Select(h => (string?)h.Face)];
+                : [.. modules.Select(_ => (string?)null), .. designerRows.Select(_ => (string?)"design"), .. historyRows.Select(h => (string?)h.Face), .. pqRows.Select(_ => (string?)PowerQueryFace)];
 
             string? active;
             string? activeProject;
@@ -12406,6 +12439,12 @@ internal sealed partial class AddInSession : IDisposable
                 active = history.Module;
                 activeProject = DisplayFromProjectId(history.ProjectId);
                 activeFace = HistoryFaceOf(history.Short);
+            }
+            else if (_activePqTab is { } pq)
+            {
+                active = pq.QueryName;
+                activeProject = DisplayFromProjectId(pq.ProjectId);
+                activeFace = PowerQueryFace;
             }
             else
             {

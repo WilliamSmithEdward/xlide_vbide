@@ -1,0 +1,352 @@
+import { RAW_M_CONSTANTS, RAW_M_FUNCTIONS } from "./mCatalogData";
+
+export interface MParamInfo {
+  readonly name: string;
+  readonly type: string;
+  readonly optional: boolean;
+  readonly nullable: boolean;
+  readonly enumNamespace?: string;
+}
+
+export interface MFunctionSymbol {
+  readonly kind: "function";
+  readonly name: string;
+  readonly namespace: string;
+  readonly member: string;
+  readonly category: string;
+  readonly returnType: string;
+  readonly minArgs: number;
+  readonly maxArgs: number;
+  readonly params: readonly MParamInfo[];
+  readonly signature: string;
+  readonly summary: string;
+}
+
+export interface MConstantSymbol {
+  readonly kind: "enum" | "type" | "const";
+  readonly name: string;
+  readonly namespace: string;
+  readonly member: string;
+  readonly value: string;
+  readonly typeName: string;
+  readonly summary: string;
+}
+
+export type MLibrarySymbol = MFunctionSymbol | MConstantSymbol;
+
+export interface MIntrinsicInfo {
+  readonly name: string;
+  readonly signature: string;
+  readonly summary: string;
+  readonly insertText: string;
+}
+
+export const M_KEYWORDS: readonly string[] = [
+  "and",
+  "as",
+  "each",
+  "else",
+  "error",
+  "false",
+  "if",
+  "in",
+  "is",
+  "let",
+  "meta",
+  "not",
+  "null",
+  "or",
+  "otherwise",
+  "section",
+  "shared",
+  "then",
+  "true",
+  "try",
+  "type",
+];
+
+export const M_KEYWORD_SET: ReadonlySet<string> = new Set(M_KEYWORDS);
+
+export const M_CONTEXTUAL_KEYWORDS: readonly string[] = [
+  "catch",
+  "nullable",
+  "optional",
+];
+
+export const M_PRIMITIVE_TYPES: readonly string[] = [
+  "any",
+  "anynonnull",
+  "none",
+  "null",
+  "logical",
+  "number",
+  "time",
+  "date",
+  "datetime",
+  "datetimezone",
+  "duration",
+  "text",
+  "binary",
+  "type",
+  "list",
+  "record",
+  "table",
+  "function",
+  "action",
+];
+
+export const M_PRIMITIVE_TYPE_SET: ReadonlySet<string> = new Set(M_PRIMITIVE_TYPES);
+
+export const M_INTRINSICS: readonly MIntrinsicInfo[] = [
+  { name: "#date", signature: "#date(year as number, month as number, day as number) as date", summary: "Constructs a date value from year, month, and day numbers.", insertText: "#date(${1:2026}, ${2:1}, ${3:1})" },
+  { name: "#time", signature: "#time(hour as number, minute as number, second as number) as time", summary: "Constructs a time value from hour, minute, and second numbers.", insertText: "#time(${1:0}, ${2:0}, ${3:0})" },
+  { name: "#datetime", signature: "#datetime(year as number, month as number, day as number, hour as number, minute as number, second as number) as datetime", summary: "Constructs a datetime value from calendar and clock components.", insertText: "#datetime(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0})" },
+  { name: "#datetimezone", signature: "#datetimezone(year as number, month as number, day as number, hour as number, minute as number, second as number, offsetHours as number, offsetMinutes as number) as datetimezone", summary: "Constructs a datetimezone value with a UTC hour/minute offset.", insertText: "#datetimezone(${1:2026}, ${2:1}, ${3:1}, ${4:0}, ${5:0}, ${6:0}, ${7:0}, ${8:0})" },
+  { name: "#duration", signature: "#duration(days as number, hours as number, minutes as number, seconds as number) as duration", summary: "Constructs a duration value from days, hours, minutes, and seconds.", insertText: "#duration(${1:0}, ${2:0}, ${3:0}, ${4:0})" },
+  { name: "#table", signature: "#table(columns as any, rows as list) as table", summary: "Constructs a table value from column names (or a table type) and a list of row lists.", insertText: "#table(${1:{\"Col1\", \"Col2\"}}, {${2:{\"A\", 1}}})" },
+  { name: "#binary", signature: "#binary(data as any) as binary", summary: "Constructs a binary value from a Base64 string or list of byte numbers.", insertText: "#binary(${1:\"\"})" },
+  { name: "#infinity", signature: "#infinity as number", summary: "Positive floating-point infinity.", insertText: "#infinity" },
+  { name: "#nan", signature: "#nan as number", summary: "Floating-point Not-a-Number (NaN).", insertText: "#nan" },
+  { name: "#sections", signature: "#sections as record", summary: "Record of all sections in the current document environment.", insertText: "#sections" },
+  { name: "#shared", signature: "#shared as record", summary: "Record of all shared library functions, types, constants, and workbook queries in scope.", insertText: "#shared" },
+];
+
+export const M_INTRINSIC_MAP: ReadonlyMap<string, MIntrinsicInfo> = new Map(
+  M_INTRINSICS.map((item) => [item.name, item]),
+);
+
+const NAMESPACE_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  Access: "Microsoft Access database connector functions.",
+  ActiveDirectory: "Active Directory directory connector functions.",
+  AdoDotNet: "ADO.NET data provider connector functions.",
+  AnalysisServices: "SQL Server Analysis Services (SSAS) connector functions.",
+  AzureStorage: "Azure Blob and Table Storage connector functions.",
+  Binary: "Binary reading, conversion, compression, and inspection functions.",
+  BinaryEncoding: "Binary text-encoding constants (Base64, Hex).",
+  BinaryFormat: "Composable binary parser format constructors.",
+  ByteOrder: "Byte-order constants for binary formats.",
+  Character: "Single-character conversion functions.",
+  Combiner: "Combiner functions for joining text lists into strings.",
+  Comparer: "Value comparison functions (Ordinal, OrdinalIgnoreCase, FromCulture).",
+  Compression: "Compression format constants (GZip, Deflate).",
+  Csv: "CSV parsing and generation functions.",
+  CsvStyle: "CSV quoting/newline handling constants.",
+  Cube: "Multidimensional OLAP cube navigation and folding functions.",
+  Date: "Date arithmetic, extraction, and formatting functions.",
+  DateTime: "DateTime arithmetic, conversion, and extraction functions.",
+  DateTimeZone: "Time-zone-aware DateTime functions.",
+  Day: "Day-of-week enumeration constants.",
+  Diagnostics: "Diagnostic tracing and logging helpers.",
+  Duration: "Duration arithmetic and component extraction functions.",
+  Error: "Structured M error record constructors.",
+  Excel: "Excel workbook and current-workbook table/range connectors.",
+  Exchange: "Microsoft Exchange data connector functions.",
+  Expression: "M expression construction and dynamic evaluation functions.",
+  ExtraValues: "Controls handling of extra fields or columns.",
+  File: "Local file system read functions.",
+  Folder: "Local folder enumeration functions.",
+  Function: "Higher-order function inspection and invocation helpers.",
+  GroupKind: "Controls local vs. global table grouping behavior.",
+  Html: "HTML table extraction functions.",
+  JoinAlgorithm: "Join algorithm hints for Table.Join and Table.NestedJoin.",
+  JoinKind: "Join kind constants (Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti).",
+  JoinSide: "Join side constants for fuzzy/merge operations.",
+  Json: "JSON document parsing and serialization functions.",
+  Lines: "Line-oriented text splitting and joining helpers.",
+  List: "List creation, filtering, aggregation, sorting, and transformation functions.",
+  Logical: "Boolean parsing and conversion functions.",
+  MissingField: "Controls behavior when expected record or table fields are missing.",
+  MySQL: "MySQL database connector functions.",
+  Number: "Numeric arithmetic, rounding, trigonometry, bitwise, and formatting functions.",
+  Occurrence: "Controls which match occurrence (First, Last, All) an operation targets.",
+  OData: "OData feed connector functions.",
+  Odbc: "ODBC data source connector functions.",
+  OleDb: "OLE DB data source connector functions.",
+  Oracle: "Oracle database connector functions.",
+  Order: "Sort direction constants (Ascending, Descending).",
+  Parquet: "Apache Parquet file reader functions.",
+  Pdf: "PDF table and page extraction functions.",
+  PostgreSQL: "PostgreSQL database connector functions.",
+  Precision: "Numeric precision mode constants (Double, Decimal).",
+  QuoteStyle: "Quoting behavior constants for CSV/delimited parsing.",
+  RankKind: "Ranking tie-break constants for Table.AddRankColumn.",
+  Record: "Record field lookup, transformation, renaming, and combination functions.",
+  RelativePosition: "Relative index positioning constants (FromStart, FromEnd).",
+  Replacer: "Value and text replacement helper functions.",
+  RoundingMode: "Numeric rounding mode constants.",
+  SapHana: "SAP HANA database connector functions.",
+  SharePoint: "SharePoint lists, files, and tables connector functions.",
+  Splitter: "Text splitting functions for delimiters, lengths, and transitions.",
+  Sql: "SQL Server database connector functions.",
+  Table: "Table creation, filtering, joins, grouping, pivoting, and transformation functions.",
+  Text: "Text slicing, searching, trimming, splitting, padding, and formatting functions.",
+  TextEncoding: "Character encoding code-page constants (Utf8, Utf16, Ascii, Windows).",
+  Time: "Time arithmetic, extraction, and formatting functions.",
+  TraceLevel: "Diagnostics trace severity constants.",
+  Type: "M type inspection, facets, table/record/function type manipulation functions.",
+  Uri: "URI building, escaping, and parsing functions.",
+  Value: "Polymorphic value inspection, metadata, type conversion, and native query functions.",
+  Web: "HTTP/HTTPS web content connector functions.",
+  Xml: "XML document and table extraction functions.",
+};
+
+function formatParamText(p: MParamInfo): string {
+  const opt = p.optional ? "optional " : "";
+  const nul = p.nullable && p.type !== "any" && p.type !== "null" ? "nullable " : "";
+  const typeLabel = p.enumNamespace ? `${p.enumNamespace}.Type` : p.type;
+  return `${opt}${p.name} as ${nul}${typeLabel}`;
+}
+
+function splitName(full: string): { namespace: string; member: string } {
+  const dot = full.indexOf(".");
+  if (dot < 0) return { namespace: "", member: full };
+  return { namespace: full.slice(0, dot), member: full.slice(dot + 1) };
+}
+
+function summarizeFunction(name: string, category: string, ret: string, params: readonly MParamInfo[]): string {
+  const { namespace } = splitName(name);
+  const nsNote = NAMESPACE_DESCRIPTIONS[namespace];
+  const catText = category ? `Category: ${category}.` : (nsNote ?? "");
+  const argCount = params.length === 0 ? "Takes no arguments" : `Takes ${params.length} parameter${params.length === 1 ? "" : "s"}`;
+  return `${argCount} and returns \`${ret}\`.${catText ? ` ${catText}` : ""}`;
+}
+
+function summarizeConstant(_name: string, kind: "enum" | "type" | "const", value: string, typeName: string): string {
+  if (kind === "enum") {
+    return `Enumeration value of \`${typeName}\` (${value}).`;
+  }
+  if (kind === "type") {
+    return `M type facet constant (\`${value}\`).`;
+  }
+  return `Standard library constant of type \`${typeName}\` (${value}).`;
+}
+
+export interface MLibraryCatalog {
+  readonly functions: readonly MFunctionSymbol[];
+  readonly constants: readonly MConstantSymbol[];
+  readonly all: readonly MLibrarySymbol[];
+  readonly byName: ReadonlyMap<string, MLibrarySymbol>;
+  readonly byLowerName: ReadonlyMap<string, string>;
+  readonly namespaces: readonly string[];
+  readonly byNamespace: ReadonlyMap<string, readonly MLibrarySymbol[]>;
+  readonly enumsByNamespace: ReadonlyMap<string, readonly MConstantSymbol[]>;
+  readonly namespaceDescription: (ns: string) => string;
+}
+
+let cachedCatalog: MLibraryCatalog | null = null;
+
+export function getMLibraryCatalog(): MLibraryCatalog {
+  if (cachedCatalog) return cachedCatalog;
+
+  const functions: MFunctionSymbol[] = [];
+  const constants: MConstantSymbol[] = [];
+  const byName = new Map<string, MLibrarySymbol>();
+  const byLowerName = new Map<string, string>();
+  const byNamespace = new Map<string, MLibrarySymbol[]>();
+  const enumsByNamespace = new Map<string, MConstantSymbol[]>();
+
+  for (const raw of RAW_M_FUNCTIONS) {
+    const [name, category, returnType, minArgs, rawParams] = raw;
+    const { namespace, member } = splitName(name);
+    const params: MParamInfo[] = rawParams.map((rp) => {
+      const base: MParamInfo = {
+        name: rp[0],
+        type: rp[1],
+        optional: (rp[2] & 1) !== 0,
+        nullable: (rp[2] & 2) !== 0,
+      };
+      return rp[3] ? { ...base, enumNamespace: rp[3] } : base;
+    });
+    const signature = `${name}(${params.map(formatParamText).join(", ")}) as ${returnType}`;
+    const sym: MFunctionSymbol = {
+      kind: "function",
+      name,
+      namespace,
+      member,
+      category,
+      returnType,
+      minArgs,
+      maxArgs: params.length,
+      params,
+      signature,
+      summary: summarizeFunction(name, category, returnType, params),
+    };
+    functions.push(sym);
+    byName.set(name, sym);
+    byLowerName.set(name.toLowerCase(), name);
+    if (namespace) {
+      let list = byNamespace.get(namespace);
+      if (!list) {
+        list = [];
+        byNamespace.set(namespace, list);
+      }
+      list.push(sym);
+    }
+  }
+
+  for (const raw of RAW_M_CONSTANTS) {
+    const [name, kind, value, typeName] = raw;
+    const { namespace, member } = splitName(name);
+    const sym: MConstantSymbol = {
+      kind,
+      name,
+      namespace,
+      member,
+      value,
+      typeName,
+      summary: summarizeConstant(name, kind, value, typeName),
+    };
+    constants.push(sym);
+    byName.set(name, sym);
+    byLowerName.set(name.toLowerCase(), name);
+    if (namespace) {
+      let list = byNamespace.get(namespace);
+      if (!list) {
+        list = [];
+        byNamespace.set(namespace, list);
+      }
+      list.push(sym);
+      if (kind === "enum") {
+        let eList = enumsByNamespace.get(namespace);
+        if (!eList) {
+          eList = [];
+          enumsByNamespace.set(namespace, eList);
+        }
+        eList.push(sym);
+      }
+    }
+  }
+
+  const all: MLibrarySymbol[] = [...functions, ...constants];
+  const namespaces = Array.from(byNamespace.keys()).sort();
+
+  cachedCatalog = {
+    functions,
+    constants,
+    all,
+    byName,
+    byLowerName,
+    namespaces,
+    byNamespace,
+    enumsByNamespace,
+    namespaceDescription: (ns: string) =>
+      NAMESPACE_DESCRIPTIONS[ns] ?? `Power Query M ${ns} namespace.`,
+  };
+  return cachedCatalog;
+}
+
+/** Formats an identifier for M source, wrapping in #"..." when required. */
+export function formatMIdentifier(name: string): string {
+  if (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(name) && !M_KEYWORD_SET.has(name) && !name.includes("..")) {
+    return name;
+  }
+  return `#"${name.replace(/"/g, "\"\"")}"`;
+}
+
+/** Unquotes a #"..." M identifier to its logical name, or returns regular identifiers unchanged. */
+export function unquoteMIdentifier(raw: string): string {
+  if (raw.length >= 3 && raw.startsWith("#\"") && raw.endsWith("\"")) {
+    return raw.slice(2, -1).replace(/""/g, "\"");
+  }
+  return raw;
+}

@@ -1,6 +1,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isImmediateModel } from "./immediateentry.js";
-import { DocumentStore, HISTORY_URI_SCHEME, docKeyOf, knownFace, type DocumentId } from "./documents.js";
+import { DocumentStore, HISTORY_URI_SCHEME, docKeyOf, isPowerQueryFace, knownFace, type DocumentId } from "./documents.js";
+import { getModelMAnalysis } from "./powerquery/mLanguage.js";
 import type { CodeTagItem } from "./codetags.js";
 import type { ExplorerProject } from "./explorer.js";
 import { setSystemColours, type SystemColour } from "./colourpicker.js";
@@ -124,6 +125,9 @@ export type HostMessage =
   | { type: "apiResult"; id: number; json: string }
   | { type: "changesStamp"; stamp: number }
   | { type: "scmStamp"; stamp: number }
+  | { type: "powerQueryResult"; id: number; json: string }
+  | { type: "powerQueryStamp"; stamp: number }
+  | { type: "powerQueryApplySave"; queryName: string; project?: string | null }
   | { type: "setLanguageFacts"; types: string[]; procedures: string[] }
   | { type: "setTags"; tags: CodeTagItem[] }
   | ({ type: "setTests" } & SetTestsState)
@@ -666,6 +670,7 @@ export type ClientMessage =
   | ({ type: "sync"; id: number; body: string } & Record<string, string | number>)
   | ({ type: "changes"; id: number } & Record<string, string | number>)
   | ({ type: "scm"; id: number; body: string } & Record<string, string | number>)
+  | ({ type: "powerQuery"; id: number; body: string } & Record<string, string | number>)
   | ({ type: "api"; id: number } & Record<string, string | number>)
   | { type: "obLibraries"; id: number }
   | { type: "obTypes"; id: number; library: string }
@@ -936,6 +941,7 @@ export class EditorBridge {
   private readonly pendingSyncs = new RequestTable<Record<string, unknown>>();
   private readonly pendingChanges = new RequestTable<Record<string, unknown>>();
   private readonly pendingScm = new RequestTable<Record<string, unknown>>();
+  private readonly pendingPowerQuery = new RequestTable<Record<string, unknown>>();
   private readonly pendingApi = new RequestTable<Record<string, unknown>>();
   /** Echo suppression: true while a host edit is being written into the model. */
   private applyingHostEdit = false;
@@ -951,15 +957,19 @@ export class EditorBridge {
     // Content listeners ride the MODEL, not the editor: an edit is attributed to the document
     // it changed, whichever editor made it, which is what lets several models live at once.
     this.documents.onModelCreated = (id, model) => {
-      const key = docKeyOf(id.module, id.project);
-      this.revisions.set(key, 0);
+      if (!isPowerQueryFace(id)) {
+        const key = docKeyOf(id.module, id.project);
+        this.revisions.set(key, 0);
+      }
       model.onDidChangeContent((event) => this.onModelContentChanged(id, model, event));
     };
 
     this.documents.onModelClosing = (id, model) => {
-      const key = docKeyOf(id.module, id.project);
-      this.revisions.delete(key);
-      this.markersByDoc.delete(key);
+      if (!isPowerQueryFace(id)) {
+        const key = docKeyOf(id.module, id.project);
+        this.revisions.delete(key);
+        this.markersByDoc.delete(key);
+      }
       if (this.currentLineDecor?.model === model) {
         this.currentLineDecor = null;
       }
@@ -1676,6 +1686,28 @@ export class EditorBridge {
    * layer re-read a moment later; nothing is pushed.
    */
   scmStamped: ((stamp: number) => void) | undefined;
+
+  /** Calls the host's Power Query service (Excel Workbook.Queries / Connections / DataMashup). */
+  requestPowerQuery(args: Record<string, string | number>, body = ""): Promise<Record<string, unknown>> {
+    const strings: Record<string, string> = {};
+    for (const [name, value] of Object.entries(args)) {
+      strings[name] = String(value);
+    }
+
+    return this.pendingPowerQuery.ask(
+      () => ({ ok: false, refusal: "Power Query did not answer in time. Try again." }),
+      60000,
+      (id) => this.transport.post({ type: "powerQuery", id, body, ...strings }));
+  }
+
+  /** Called when the host bumped its Power Query mutation stamp. */
+  powerQueryStamped: ((stamp: number) => void) | undefined;
+
+  /** Called when the host's Ctrl+S asks an active Power Query code tab to apply its draft before saving. */
+  powerQueryApplySaveRequested: ((queryName: string, project: string | null) => void) | undefined;
+
+  /** Called when the user edits a Power Query M code tab model. */
+  onPowerQueryTextChanged: ((queryName: string, project: string | null, model: monaco.editor.ITextModel) => void) | undefined;
 
   requestApi(args: Record<string, string>): Promise<Record<string, unknown>> {
     return this.pendingApi.ask(
@@ -2418,7 +2450,7 @@ export class EditorBridge {
             ...(face ? { face } : {}),
           };
         });
-        this.documents.closeMissing(open.filter((id) => !id.face));
+        this.documents.closeMissing(open.filter((id) => !id.face || isPowerQueryFace(id)));
 
         const activeFace = knownFace(message.activeFace);
         this.hostActive = message.active
@@ -2727,6 +2759,24 @@ export class EditorBridge {
         this.scmStamped?.(message.stamp);
         return;
       }
+      case "powerQueryResult": {
+        let answer: Record<string, unknown>;
+        try {
+          answer = JSON.parse(message.json) as Record<string, unknown>;
+        } catch {
+          answer = { ok: false, refusal: "the host's Power Query answer could not be read" };
+        }
+        this.pendingPowerQuery.settle(message.id, answer);
+        return;
+      }
+      case "powerQueryStamp": {
+        this.powerQueryStamped?.(message.stamp);
+        return;
+      }
+      case "powerQueryApplySave": {
+        this.powerQueryApplySaveRequested?.(message.queryName, message.project ?? null);
+        return;
+      }
       case "apiResult": {
         let answer: Record<string, unknown>;
         try {
@@ -3007,7 +3057,7 @@ export class EditorBridge {
 
   /** The host-active document's model, which is what engine answers are computed against. */
   hostActiveModel(): monaco.editor.ITextModel | null {
-    return this.hostActive
+    return this.hostActive && !isPowerQueryFace(this.hostActive)
       ? this.documents.get(this.hostActive.module, this.hostActive.project)
       : null;
   }
@@ -3215,6 +3265,14 @@ export class EditorBridge {
       return;
     }
 
+    if (isPowerQueryFace(id)) {
+      if (model === this.ed()?.getModel()) {
+        this.scheduleCaretRescan();
+      }
+      this.onPowerQueryTextChanged?.(id.module, id.project, model);
+      return;
+    }
+
     const key = docKeyOf(id.module, id.project);
     const revision = (this.revisions.get(key) ?? 0) + 1;
     const hostSeq = this.hostSeqs.get(key);
@@ -3307,6 +3365,33 @@ export class EditorBridge {
       this.caretRescanTimer = undefined;
     }
     const activeDoc = this.workspace?.activeDocument();
+    if (activeDoc && isPowerQueryFace(activeDoc)) {
+      const editor = this.ed();
+      const model = editor?.getModel() ?? null;
+      const position = editor?.getPosition() ?? null;
+      if (!editor || !model || !position) {
+        this.shell?.setCaret(null, null, 1, null);
+        return;
+      }
+      const { analysis } = getModelMAnalysis(model);
+      let activeStep: ProcedureRange | null = null;
+      for (const item of analysis.outline) {
+        if (position.lineNumber >= item.line && position.lineNumber <= item.endLine) {
+          activeStep = { name: item.name, kind: item.kind, header: item.line, start: item.line, end: item.endLine };
+          break;
+        }
+      }
+      this.shell?.setCaret(activeDoc.module, activeDoc.project, position.lineNumber, activeStep);
+      const selection = editor.getSelection() ?? monaco.Selection.fromPositions(position, position);
+      let selectedChars = 0;
+      let selectedLines = 0;
+      if (!selection.isEmpty()) {
+        selectedChars = model.getValueLengthInRange(selection);
+        selectedLines = selection.endLineNumber - selection.startLineNumber + 1;
+      }
+      this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, selectedChars, selectedLines);
+      return;
+    }
     if (activeDoc?.face) {
       this.shell?.setCaret(null, null, 1, null);
       return;
@@ -3361,6 +3446,9 @@ export class EditorBridge {
     // A drag released outside the editor never saw its mouse-up; it ends with the next press.
     this.arrowDragFrom = null;
     if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
+      return;
+    }
+    if (isPowerQueryFace(this.workspace?.activeDocument() ?? {})) {
       return;
     }
     const line = event.target.position?.lineNumber;
