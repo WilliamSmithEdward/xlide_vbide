@@ -461,7 +461,9 @@ class EditorGroup {
       // waiting on text the host has not published.
       if (isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id) || this.workspace.documents.get(id.module, id.project)) {
         this.show(id);
-        return true;
+        if (this.active !== null) {
+          return true;
+        }
       }
     }
 
@@ -757,6 +759,9 @@ export class Workspace {
       this.groups = groups;
       for (const group of oldGroups) if (group !== original) group.dispose();
       this.activeGroup = original;
+      if (!original.active && original.tabs.length > 0) {
+        original.promote();
+      }
       this.render();
       this.markActiveGroup();
       this.handlers.layoutChanged();
@@ -1083,10 +1088,17 @@ export class Workspace {
    */
   documentOpened(module: string, project: string | null): void {
     const key = docKeyOf(module, project);
+    let activeUpdated = false;
     for (const group of this.groups) {
       if (group.pending && docKeyOf(group.pending.module, group.pending.project, group.pending.face) === key) {
         group.show(group.pending);
+        if (group === this.activeGroup && group.active !== null) {
+          activeUpdated = true;
+        }
       }
+    }
+    if (activeUpdated) {
+      this.announceActive();
     }
   }
 

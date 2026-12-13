@@ -937,6 +937,7 @@ internal sealed partial class AddInSession
                 wrapError ?? "Could not build live preview wrapper.");
         }
 
+        var startStamp = Volatile.Read(ref _pqStamp);
         var tempName = $"__xlide_prev_{Guid.NewGuid():N}"[..22];
         var wasSaved = false;
         try
@@ -1267,7 +1268,7 @@ internal sealed partial class AddInSession
                 }
             }
 
-            if (wasSaved)
+            if (wasSaved && Volatile.Read(ref _pqStamp) == startStamp)
             {
                 try
                 {

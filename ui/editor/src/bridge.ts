@@ -2473,7 +2473,12 @@ export class EditorBridge {
 
         this.workspace?.setOpen(open, message.dirty ?? [], this.hostActive);
         this.shell?.setWorkspaceEmpty(open.length === 0);
-        this.shell?.setActiveModule(message.active, message.activeProject ?? null, activeFace ?? null);
+        const resolvedActive = this.hostActive ?? this.workspace?.activeDocument() ?? null;
+        this.shell?.setActiveModule(
+          resolvedActive?.module ?? null,
+          resolvedActive?.project ?? null,
+          resolvedActive?.face ?? null,
+        );
 
         // A navigation whose module just became the shown one lands its caret now.
         this.applyPendingCaret();

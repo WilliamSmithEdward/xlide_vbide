@@ -68,13 +68,14 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   const recentList = handlers.recent?.() ?? [];
   const openRankByKey = new Map<string, { rank: number; active: boolean }>();
   recentList.forEach((item, idx) => {
+    const rank = item.active === true ? idx + 1000 : idx;
     const key = `${(item.project ?? "").toLowerCase()}\0${item.module.toLowerCase()}`;
     if (!openRankByKey.has(key)) {
-      openRankByKey.set(key, { rank: idx, active: item.active === true });
+      openRankByKey.set(key, { rank, active: item.active === true });
     }
     const bare = `\0${item.module.toLowerCase()}`;
     if (!openRankByKey.has(bare)) {
-      openRankByKey.set(bare, { rank: idx, active: item.active === true });
+      openRankByKey.set(bare, { rank, active: item.active === true });
     }
   });
 

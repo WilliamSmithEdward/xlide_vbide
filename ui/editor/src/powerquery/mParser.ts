@@ -45,6 +45,7 @@ export interface MCallSite {
   readonly argRanges: readonly { start: number; end: number; firstToken: MToken | null }[];
   readonly commaOffsets: readonly number[];
   readonly scopeId: number;
+  readonly excludeBindingStarts?: ReadonlySet<number>;
 }
 
 export interface MIdentifierRef {
@@ -819,7 +820,13 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       if (t.kind === "keyword" && (t.value === "in" || t.value === "then" || t.value === "else" || t.value === "otherwise")) {
         return true;
       }
-      if (t.kind === "identifier" && t.value === "catch") {
+      if (
+        t.kind === "identifier" &&
+        t.value === "catch" &&
+        idx + 1 < endIdx &&
+        tokens[idx + 1]?.kind === "punct" &&
+        tokens[idx + 1]?.value === "("
+      ) {
         return true;
       }
       if (canStartMissingCommaStep(bodyStart, idx)) {
@@ -1419,6 +1426,12 @@ export function parseMDocument(source: string): MDocumentAnalysis {
             addBindingToScope(catchScope, p);
             allBindings.push(p);
           }
+          for (const tr of header.typeRanges) {
+            const after = scanTypeExpression(tr.start, tr.end, parentScopeId, excludeSelfStarts);
+            if (after < tr.end) {
+              scanExpressionRange(after, tr.end, parentScopeId, [], excludeSelfStarts, false);
+            }
+          }
           scanExpressionRange(bodyStart, bodyEnd, catchScope.id, [], excludeSelfStarts, false);
           i = bodyEnd;
           continue;
@@ -1466,7 +1479,14 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         });
 
         if (isCall && nextTok) {
-          recordCallSite(tok, nextTok, i, endIdx, parentScopeId);
+          recordCallSite(
+            tok,
+            nextTok,
+            i,
+            endIdx,
+            parentScopeId,
+            !isRecursiveSelf && excludeSelfStarts && excludeSelfStarts.size > 0 ? excludeSelfStarts : undefined,
+          );
         }
         i++;
         continue;
@@ -1482,6 +1502,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
     calleeIdx: number,
     endIdx: number,
     scopeId: number,
+    excludeBindingStarts?: ReadonlySet<number>,
   ): void => {
     let depth = 0;
     let letDepth = 0;
@@ -1533,6 +1554,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
       argRanges,
       commaOffsets: commaIndices.map((idx) => tokens[idx]!.start),
       scopeId,
+      ...(excludeBindingStarts ? { excludeBindingStarts } : {}),
     });
   };
 

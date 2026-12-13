@@ -1132,6 +1132,9 @@ export class Shell {
     // demo) keeps the full menu, which is what every host but Access wants anyway.
     if (host !== undefined) {
       this.hostApp = host;
+      if (host !== "excel") {
+        this.setPowerQueryAvailable(false);
+      }
 
       // The Immediate hint speaks the host's own tongue (the owner, 2026-08-19: the Excel
       // example read wrong in Word). The template's static hint is the generic fallback for

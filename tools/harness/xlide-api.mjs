@@ -595,7 +595,14 @@ function clientFor(entry) {
         };
       }
 
-      const page = ui.focus.model ? ui.focus.model.split("/").pop() : null;
+      let page = null;
+      if (ui.focus.model) {
+        try {
+          page = decodeURIComponent(new URL(ui.focus.model).pathname.split("/").pop() ?? "");
+        } catch {
+          page = ui.focus.model.split("/").pop() ?? null;
+        }
+      }
 
       // THE CONTENT, not a proxy for it. A surface holding an empty document for a module the
       // host has 42 lines of agrees on every name and shows a blank editor, which is how this

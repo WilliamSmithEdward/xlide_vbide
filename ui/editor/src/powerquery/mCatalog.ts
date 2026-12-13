@@ -409,10 +409,42 @@ export function formatMFieldSelector(name: string): string {
   return formatMIdentifier(name);
 }
 
+/** Decodes Power Query M `#(...)` escape sequences inside quoted identifiers and string literals. */
+export function decodeMEscapes(inner: string): string {
+  const unescapedQuotes = inner.replace(/""/g, "\"");
+  if (!unescapedQuotes.includes("#(")) return unescapedQuotes;
+  return unescapedQuotes.replace(/#\(([^)]*)\)/g, (match, body: string) => {
+    const parts = body.split(",");
+    let out = "";
+    for (const rawPart of parts) {
+      const p = rawPart.trim();
+      if (p === "#") {
+        out += "#";
+      } else if (p === "cr") {
+        out += "\r";
+      } else if (p === "lf") {
+        out += "\n";
+      } else if (p === "tab") {
+        out += "\t";
+      } else if (/^[0-9A-Fa-f]{4}$/.test(p) || /^[0-9A-Fa-f]{8}$/.test(p)) {
+        const cp = parseInt(p, 16);
+        if (cp >= 0 && cp <= 0x10ffff) {
+          out += String.fromCodePoint(cp);
+        } else {
+          return match;
+        }
+      } else {
+        return match;
+      }
+    }
+    return out;
+  });
+}
+
 /** Unquotes a #"..." M identifier to its logical name, or returns regular identifiers unchanged. */
 export function unquoteMIdentifier(raw: string): string {
   if (raw.length >= 3 && raw.startsWith("#\"") && raw.endsWith("\"")) {
-    return raw.slice(2, -1).replace(/""/g, "\"");
+    return decodeMEscapes(raw.slice(2, -1));
   }
   return raw;
 }

@@ -803,7 +803,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
                 VarEnum.VT_R4 => DoubleToCell(*(float*)ptr),
                 VarEnum.VT_R8 => DoubleToCell(*(double*)ptr),
                 VarEnum.VT_CY => new ComCellValue(ComCellKind.Decimal, Decimal: *(long*)ptr / 10000m),
-                VarEnum.VT_DECIMAL => new ComCellValue(ComCellKind.Decimal, Decimal: *(decimal*)ptr),
+                VarEnum.VT_DECIMAL => ReadComDecimal((byte*)ptr),
                 VarEnum.VT_DATE => OaDateToCell(*(double*)ptr),
                 VarEnum.VT_ERROR => ErrorCodeToCell(*(int*)ptr),
                 _ => new ComCellValue(ComCellKind.String, Text: $"({vt})"),
@@ -864,6 +864,23 @@ internal sealed unsafe partial class DispatchObject : IDisposable
             default:
                 return new ComCellValue(ComCellKind.String, Text: $"({vt})");
         }
+    }
+
+    private static unsafe ComCellValue ReadComDecimal(byte* ptr)
+    {
+        // COM tagDEC layout: wReserved (2), scale (1), sign (1), Hi32 (4), Lo32 (4), Mid32 (4).
+        // Construct System.Decimal explicitly so non-zero wReserved bytes never violate CLR invariants.
+        var scale = *(ptr + 2);
+        if (scale > 28)
+        {
+            return new ComCellValue(ComCellKind.String, Text: "(VT_DECIMAL)");
+        }
+
+        var isNegative = (*(ptr + 3) & 0x80) != 0;
+        var hi = *(int*)(ptr + 4);
+        var lo = *(int*)(ptr + 8);
+        var mid = *(int*)(ptr + 12);
+        return new ComCellValue(ComCellKind.Decimal, Decimal: new decimal(lo, mid, hi, isNegative, scale));
     }
 
     private static ComCellValue DoubleToCell(double d)

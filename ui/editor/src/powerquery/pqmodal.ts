@@ -248,7 +248,9 @@ function hasOpenMonacoPopup(container: HTMLElement | null, editor: monaco.editor
     ".context-view .monaco-menu-container",
   ];
   for (const sel of selectors) {
-    const el = container.querySelector(sel) ?? document.querySelector(`.monaco-editor ${sel}, .overflowingContentWidgets ${sel}`);
+    const el =
+      container.querySelector(sel) ??
+      (editor?.hasWidgetFocus() ? document.querySelector(`.overflowingContentWidgets ${sel}`) : null);
     if (isElementVisiblyShown(el)) {
       return true;
     }
@@ -843,6 +845,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pq-tree-row" + (isSelected ? " active" : "") + (isDirty ? " dirty" : "");
+      if (isSelected) btn.setAttribute("aria-current", "true");
       btn.style.paddingLeft = `${10 + depth * 14}px`;
 
       const icon = document.createElement("span");
@@ -922,6 +925,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const gBtn = document.createElement("button");
         gBtn.type = "button";
         gBtn.className = "pq-tree-group";
+        gBtn.dataset.groupId = g.id;
         gBtn.setAttribute("aria-expanded", String(isOpen));
         gBtn.style.paddingLeft = `${8 + depth * 14}px`;
         const chev = document.createElement("span");
@@ -933,9 +937,11 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         gName.textContent = g.name;
         gBtn.append(chev, folder, gName);
         gBtn.addEventListener("click", () => {
-          if (collapsedGroups.has(g.id)) collapsedGroups.delete(g.id);
-          else collapsedGroups.add(g.id);
+          const groupId = g.id;
+          if (collapsedGroups.has(groupId)) collapsedGroups.delete(groupId);
+          else collapsedGroups.add(groupId);
           renderTree();
+          treeContainer?.querySelector<HTMLElement>(`.pq-tree-group[data-group-id="${CSS.escape(groupId)}"]`)?.focus();
         });
         frag.appendChild(gBtn);
         if (isOpen) {
@@ -960,6 +966,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const q = currentQueryItem();
 
     const hasQuery = Boolean(wb && q);
+    if (editorStageEl) editorStageEl.hidden = previewMaximized;
     if (editorHost) editorHost.hidden = !hasQuery;
     if (emptyEditorEl) emptyEditorEl.hidden = hasQuery;
 
@@ -1347,6 +1354,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     // Card-level keyboard shortcuts so Ctrl+S, Ctrl+Enter, and Ctrl+Shift+F work even when focus is outside Monaco
     card.addEventListener("keydown", (ev) => {
+      if (ev.defaultPrevented) return;
       const mod = ev.ctrlKey || ev.metaKey;
       if (!mod) return;
       const key = ev.key.toLowerCase();
@@ -1356,6 +1364,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           void applyCurrentDraft();
         }
       } else if (ev.key === "Enter" && !ev.shiftKey && !ev.altKey) {
+        if (!selectedProject || !selectedQuery) return;
         ev.preventDefault();
         void previewPane?.triggerPreview();
       } else if (key === "f" && ev.shiftKey && !ev.altKey) {
@@ -1467,6 +1476,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       void runBusy(async () => {
         setStatus("Reloading Power Queries from Excel...");
         await host.refreshList();
+        if (!modal) return;
         syncWorkbooksDropdown();
         renderTree();
         loadSelectedIntoEditor(false);
@@ -1657,12 +1667,6 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         syncActionDisabled();
       }
     });
-    nameInput.addEventListener("keydown", (ev) => {
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
-        ev.preventDefault();
-        void applyCurrentDraft();
-      }
-    });
     renameRefsWrap = document.createElement("label");
     renameRefsWrap.className = "pq-rename-refs";
     renameRefsWrap.hidden = true;
@@ -1689,12 +1693,6 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const dirty = host.store.setDraft(selectedProject, selectedQuery, model.getValue(), descInput!.value, nameInput?.value.trim());
         host.setCodeTabDirty?.(selectedProject, selectedQuery, dirty);
         syncActionDisabled();
-      }
-    });
-    descInput.addEventListener("keydown", (ev) => {
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
-        ev.preventDefault();
-        void applyCurrentDraft();
       }
     });
     descRow.append(descLbl, descInput);
@@ -1810,14 +1808,15 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const previewSplitter = document.createElement("div");
     previewSplitterEl = previewSplitter;
     previewSplitter.className = "pq-preview-splitter";
+    previewSplitter.tabIndex = 0;
     previewSplitter.setAttribute("role", "separator");
     previewSplitter.setAttribute("aria-orientation", "horizontal");
     previewSplitter.setAttribute("aria-label", "Resize preview pane");
-    previewSplitter.title = "Drag to resize preview pane (double-click to reset)";
+    previewSplitter.title = "Drag or use Up/Down arrows to resize preview pane (double-click to reset)";
 
     const setPreviewMaximized = (next: boolean): void => {
       previewMaximized = next;
-      if (editorStageEl) editorStageEl.hidden = next || !currentQueryItem();
+      if (editorStageEl) editorStageEl.hidden = next;
       if (previewSplitterEl) previewSplitterEl.hidden = next;
       previewPane?.root.classList.toggle("maximized", next);
       previewPane?.syncMaximizedButton(next);
@@ -1894,6 +1893,24 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       previewPane.root.style.maxHeight = "";
       editor?.layout();
     });
+    previewSplitter.addEventListener("keydown", (ev) => {
+      if (!previewPane || previewPane.isCollapsed()) return;
+      if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+        ev.preventDefault();
+        const step = ev.shiftKey ? 48 : 16;
+        const curH = previewPane.root.getBoundingClientRect().height;
+        const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.72));
+        const nextH = Math.max(110, Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))));
+        previewPane.root.style.flexBasis = `${nextH}px`;
+        previewPane.root.style.maxHeight = "none";
+        editor?.layout();
+      } else if (ev.key === "Home") {
+        ev.preventDefault();
+        previewPane.root.style.flexBasis = "";
+        previewPane.root.style.maxHeight = "";
+        editor?.layout();
+      }
+    });
     previewSplitter.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0 || !previewPane || previewPane.isCollapsed()) return;
       ev.preventDefault();
@@ -1957,6 +1974,21 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     };
     stepsTabBtn.addEventListener("click", () => setInspTab("steps"));
     lineageTabBtn.addEventListener("click", () => setInspTab("lineage"));
+    inspTabs.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Home" || ev.key === "End") {
+        ev.preventDefault();
+        const nextTab: "steps" | "lineage" =
+          ev.key === "Home"
+            ? "steps"
+            : ev.key === "End"
+              ? "lineage"
+              : inspectorTab === "steps"
+                ? "lineage"
+                : "steps";
+        setInspTab(nextTab);
+        (nextTab === "steps" ? stepsTabBtn : lineageTabBtn).focus();
+      }
+    });
     inspTabs.append(stepsTabBtn, lineageTabBtn);
 
     inspectorBody = document.createElement("div");
@@ -2104,6 +2136,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     // Fetch fresh Excel state on open while preserving any explicit pre-hydration target!
     void host.refreshList().then(() => {
       if (!modal || openSeq !== myOpenSeq) return;
+      const prevProject = selectedProject;
+      const prevQuery = selectedQuery;
       syncWorkbooksDropdown();
       if (pendingOpenTarget) {
         const targetWb = pendingOpenTarget.project
@@ -2126,7 +2160,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         selectedQuery = wb?.queries[0]?.name ?? "";
       }
       renderTree();
-      loadSelectedIntoEditor(true);
+      if (
+        selectedProject !== prevProject ||
+        selectedQuery !== prevQuery ||
+        (!model && Boolean(selectedQuery))
+      ) {
+        loadSelectedIntoEditor(true);
+      }
     });
   };
 

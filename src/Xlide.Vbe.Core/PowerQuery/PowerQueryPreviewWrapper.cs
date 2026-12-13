@@ -430,7 +430,11 @@ public static class PowerQueryPreviewWrapper
                         __allRows = Table.ToRows(__buffered),
                         __truncated = List.Count(__allRows) > __xlide_maxRows,
                         __rowsRaw = if __truncated then List.FirstN(__allRows, __xlide_maxRows) else __allRows,
-                        __schemaTbl = try Table.Schema(Table.FirstN(__v, 0)) otherwise (try Table.Schema(__buffered) otherwise null),
+                        __schemaTbl =
+                            if not __truncatedCols then
+                                (try Table.Schema(__buffered) otherwise null)
+                            else
+                                (try Table.Schema(Table.FirstN(__v, 0)) otherwise (try Table.Schema(__buffered) otherwise null)),
                         __schemaCols =
                             if __schemaTbl <> null then
                                 List.Transform(

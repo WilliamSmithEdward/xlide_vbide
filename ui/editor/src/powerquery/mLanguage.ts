@@ -6,6 +6,7 @@ import {
   M_KEYWORDS,
   M_KEYWORD_SET,
   M_PRIMITIVE_TYPES,
+  decodeMEscapes,
   formatMFieldSelector,
   formatMIdentifier,
   getMLibraryCatalog,
@@ -74,7 +75,12 @@ const COLUMN_ARG_POSITIONS: Readonly<Record<string, readonly number[]>> = {
   "Table.FillUp": [1],
   "Table.AddRankColumn": [2],
   "Table.CombineColumns": [1],
-  "Table.CombineColumnsToRecord": [1],
+  "Table.CombineColumnsToRecord": [2],
+  "Table.ExpandListColumn": [1],
+  "Table.FuzzyJoin": [1, 3],
+  "Table.FuzzyNestedJoin": [1, 3],
+  "Table.AddFuzzyClusterColumn": [1],
+  "Table.ReplaceErrorValues": [1],
   "Table.HasColumns": [1],
   "Table.AggregateTableColumn": [1],
   "Table.AddKey": [1],
@@ -201,6 +207,10 @@ const M_LANGUAGE_CONFIGURATION: monaco.languages.LanguageConfiguration = {
     { open: "{", close: "}" },
     { open: "\"", close: "\"" },
   ],
+  indentationRules: {
+    increaseIndentPattern: /^\s*(?:let|in)\b.*$|[[({]\s*(?:\/\/.*)?$/,
+    decreaseIndentPattern: /^\s*(?:in\b|[\])}])/,
+  },
   wordPattern: /#"(?:[^"]|"")*"|#[A-Za-z_][A-Za-z0-9_]*|[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*/u,
 };
 
@@ -318,103 +328,82 @@ function tokenSpanAtPosition(
   model: monaco.editor.ITextModel,
   position: monaco.Position,
 ): { text: string; range: monaco.IRange } {
-  const line = model.getLineContent(position.lineNumber);
-  const col0 = position.column - 1;
-
-  // Walk the line skipping regular strings so a quote before #"..." never misaligns quoted identifiers.
-  let scan = 0;
-  while (scan < line.length) {
-    if (line[scan] === "/" && line[scan + 1] === "/") break;
-    if (line[scan] === "#" && line[scan + 1] === "\"") {
-      let end = scan + 2;
-      while (end < line.length) {
-        if (line[end] === "\"") {
-          if (line[end + 1] === "\"") {
-            end += 2;
-            continue;
-          }
-          end++;
-          break;
-        }
-        end++;
-      }
-      if (col0 >= scan && col0 <= end) {
+  const analysis = getModelMParse(model);
+  const offset = model.getOffsetAt(position);
+  const tokens = analysis.tokens;
+  // Binary search tokens for an identifier, quotedIdentifier, or intrinsic spanning `offset`.
+  let lo = 0;
+  let hi = tokens.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const tok = tokens[mid]!;
+    if (offset < tok.start) {
+      hi = mid - 1;
+    } else if (offset > tok.end) {
+      lo = mid + 1;
+    } else {
+      if (tok.kind === "identifier" || tok.kind === "quotedIdentifier" || tok.kind === "intrinsic") {
         return {
-          text: line.slice(scan, end),
+          text: tok.text,
           range: {
-            startLineNumber: position.lineNumber,
-            startColumn: scan + 1,
-            endLineNumber: position.lineNumber,
-            endColumn: end + 1,
+            startLineNumber: tok.startLine,
+            startColumn: tok.startColumn,
+            endLineNumber: tok.endLine,
+            endColumn: tok.endColumn,
           },
         };
       }
-      scan = end;
-      continue;
-    }
-    if (line[scan] === "\"") {
-      let end = scan + 1;
-      while (end < line.length) {
-        if (line[end] === "\"") {
-          if (line[end + 1] === "\"") {
-            end += 2;
-            continue;
-          }
-          end++;
-          break;
-        }
-        end++;
+      // Cursor sits right at the boundary of a punct/operator adjacent to an identifier token.
+      const left = mid > 0 ? tokens[mid - 1] : undefined;
+      if (
+        left &&
+        offset === left.end &&
+        (left.kind === "identifier" || left.kind === "quotedIdentifier" || left.kind === "intrinsic")
+      ) {
+        return {
+          text: left.text,
+          range: {
+            startLineNumber: left.startLine,
+            startColumn: left.startColumn,
+            endLineNumber: left.endLine,
+            endColumn: left.endColumn,
+          },
+        };
       }
-      scan = end;
-      continue;
+      const right = mid + 1 < tokens.length ? tokens[mid + 1] : undefined;
+      if (
+        right &&
+        offset === right.start &&
+        (right.kind === "identifier" || right.kind === "quotedIdentifier" || right.kind === "intrinsic")
+      ) {
+        return {
+          text: right.text,
+          range: {
+            startLineNumber: right.startLine,
+            startColumn: right.startColumn,
+            endLineNumber: right.endLine,
+            endColumn: right.endColumn,
+          },
+        };
+      }
+      return {
+        text: "",
+        range: {
+          startLineNumber: position.lineNumber,
+          startColumn: position.column,
+          endLineNumber: position.lineNumber,
+          endColumn: position.column,
+        },
+      };
     }
-    scan++;
   }
-
-  // Otherwise match dotted identifier or #intrinsic around cursor, never crossing `..` range operators.
-  let start = col0;
-  while (start > 0) {
-    const ch = line[start - 1]!;
-    if (ch === "#") {
-      start--;
-      break;
-    }
-    if (ch === ".") {
-      if (line[start - 2] === "." || line[start] === ".") break;
-      start--;
-      continue;
-    }
-    if (isIdentChar(ch)) {
-      start--;
-      continue;
-    }
-    break;
-  }
-  let end = col0;
-  while (end < line.length) {
-    const ch = line[end]!;
-    if (ch === ".") {
-      if (line[end + 1] === "." || line[end - 1] === ".") break;
-      if (!isIdentChar(line[end + 1])) break;
-      end++;
-      continue;
-    }
-    if (isIdentChar(ch)) {
-      end++;
-      continue;
-    }
-    break;
-  }
-  while (start < end && line[start] === ".") start++;
-  while (end > start && line[end - 1] === ".") end--;
-
   return {
-    text: line.slice(start, end),
+    text: "",
     range: {
       startLineNumber: position.lineNumber,
-      startColumn: start + 1,
+      startColumn: position.column,
       endLineNumber: position.lineNumber,
-      endColumn: end + 1,
+      endColumn: position.column,
     },
   };
 }
@@ -460,9 +449,22 @@ function isInsideFieldSelector(analysis: MDocumentAnalysis, offset: number): boo
 
 function unquoteMString(raw: string): string {
   if (raw.length >= 2 && raw.startsWith("\"") && raw.endsWith("\"")) {
-    return raw.slice(1, -1).replace(/""/g, "\"");
+    return decodeMEscapes(raw.slice(1, -1));
   }
   return raw;
+}
+
+/** Reads an M type label starting at `tokens[idx]`, unwrapping `type` and optional `nullable`. */
+function readInferredTypeLabel(tokens: readonly MDocumentAnalysis["tokens"][number][], idx: number, endOffset: number): string {
+  let cursor = idx;
+  if (cursor < tokens.length && tokens[cursor]!.start < endOffset && tokens[cursor]!.value === "type") {
+    cursor++;
+  }
+  if (cursor >= tokens.length || tokens[cursor]!.start >= endOffset) return "any";
+  if (tokens[cursor]!.value === "nullable" && cursor + 1 < tokens.length && tokens[cursor + 1]!.start < endOffset) {
+    return `nullable ${tokens[cursor + 1]!.value}`;
+  }
+  return tokens[cursor]!.value || "any";
 }
 
 /** Statically infers column names (and types when declared) from M calls even before live preview runs. */
@@ -500,9 +502,8 @@ function inferStaticColumnsFromAnalysis(analysis: MDocumentAnalysis): PowerQuery
         for (let i = startIdx + 1; i + 2 < tokens.length && tokens[i]!.start < arg0.end; i++) {
           if (tokens[i + 1]?.kind === "operator" && tokens[i + 1]?.value === "=") {
             const colTok = tokens[i]!;
-            const typeTok = tokens[i + 2];
             if (colTok.kind === "identifier" || colTok.kind === "quotedIdentifier") {
-              add(colTok.value, typeTok?.value ?? "any");
+              add(colTok.value, readInferredTypeLabel(tokens, i + 2, arg0.end));
             }
           }
         }
@@ -510,8 +511,15 @@ function inferStaticColumnsFromAnalysis(analysis: MDocumentAnalysis): PowerQuery
     } else if (fn === "Table.AddColumn") {
       const nameTok = call.argRanges[1]?.firstToken;
       if (nameTok?.kind === "string") {
-        const typeArg = call.argRanges[3]?.firstToken;
-        add(unquoteMString(nameTok.text), typeArg?.value ?? "any");
+        const typeArg = call.argRanges[3];
+        let typeLabel = "any";
+        if (typeArg?.firstToken) {
+          const typeIdx = tokIndexByStart.get(typeArg.firstToken.start);
+          if (typeIdx !== undefined) {
+            typeLabel = readInferredTypeLabel(tokens, typeIdx, typeArg.end);
+          }
+        }
+        add(unquoteMString(nameTok.text), typeLabel);
       }
     } else if (fn === "Table.DuplicateColumn") {
       const srcTok = call.argRanges[1]?.firstToken;
@@ -526,11 +534,7 @@ function inferStaticColumnsFromAnalysis(analysis: MDocumentAnalysis): PowerQuery
       for (let i = startIdx; i + 2 < tokens.length && tokens[i]!.start < arg1.end; i++) {
         if (tokens[i]!.kind === "string" && tokens[i + 1]?.kind === "punct" && tokens[i + 1]?.value === ",") {
           const colName = unquoteMString(tokens[i]!.text);
-          let typeLabel = tokens[i + 2]?.value ?? "any";
-          if (typeLabel === "type" && tokens[i + 3]) {
-            typeLabel = tokens[i + 3]!.value;
-          }
-          add(colName, typeLabel);
+          add(colName, readInferredTypeLabel(tokens, i + 2, arg1.end));
         }
       }
     } else if (fn === "Table.RenameColumns") {
@@ -644,14 +648,23 @@ function matchFieldSelectorCompletion(
     }
   }
 
-  // Outside an `each` scope, `[` is a field selector only when following a value-ending token (`x[`, `)[`, `][`, `}[`, `?[`).
+  // Outside an `each` scope, `[` is a field selector only when following a value-ending token
+  // (`x[`, `#"Quoted Step"[`, `)[`, `][`, `}[`, `?[`).
   if (!isInEachScope(analysis, offset)) {
     if (beforeBracket.length === 0) return null;
     const lastCh = beforeBracket[beforeBracket.length - 1]!;
-    if (lastCh !== ")" && lastCh !== "]" && lastCh !== "}" && lastCh !== "?" && !isIdentChar(lastCh)) {
+    const endsWithQuotedIdent = lastCh === "\"" && /#"(?:[^"]|"")*"$/.test(beforeBracket);
+    if (
+      !endsWithQuotedIdent &&
+      lastCh !== ")" &&
+      lastCh !== "]" &&
+      lastCh !== "}" &&
+      lastCh !== "?" &&
+      !isIdentChar(lastCh)
+    ) {
       return null;
     }
-    const trailingWord = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(beforeBracket)?.[1];
+    const trailingWord = endsWithQuotedIdent ? undefined : /([A-Za-z_][A-Za-z0-9_]*)$/.exec(beforeBracket)?.[1];
     if (trailingWord && M_KEYWORD_SET.has(trailingWord) && trailingWord !== "each") {
       return null;
     }
@@ -1193,10 +1206,10 @@ export function registerPowerQueryLanguage(): void {
       const callee = active.call.callee;
 
       // Local user-defined function first (if it shadows a stdlib name)
-      const local = resolveBindingInScope(analysis.scopes, active.call.scopeId, callee);
+      const local = resolveBindingInScope(analysis.scopes, active.call.scopeId, callee, active.call.excludeBindingStarts);
       if (local) {
         const paramBindings = local.children.filter((c) => c.kind === "param");
-        if (paramBindings.length > 0) {
+        if (paramBindings.length > 0 || local.operation === "Function") {
           const sig = `${local.rawName}(${paramBindings.map((p) => p.preview).join(", ")})`;
           return {
             value: {
@@ -1207,7 +1220,7 @@ export function registerPowerQueryLanguage(): void {
                 },
               ],
               activeSignature: 0,
-              activeParameter: Math.min(active.activeParam, paramBindings.length - 1),
+              activeParameter: active.activeParam,
             },
             dispose() {},
           };
@@ -1238,7 +1251,7 @@ export function registerPowerQueryLanguage(): void {
               },
             ],
             activeSignature: 0,
-            activeParameter: Math.min(active.activeParam, Math.max(0, parameters.length - 1)),
+            activeParameter: active.activeParam,
           },
           dispose() {},
         };
@@ -1254,7 +1267,7 @@ export function registerPowerQueryLanguage(): void {
           value: {
             signatures: [{ label: intr.signature, documentation: intr.summary, parameters: params }],
             activeSignature: 0,
-            activeParameter: Math.min(active.activeParam, Math.max(0, params.length - 1)),
+            activeParameter: active.activeParam,
           },
           dispose() {},
         };
@@ -1266,7 +1279,7 @@ export function registerPowerQueryLanguage(): void {
         const effectiveFormula = languageCallbacks.getEffectiveFormula?.(ctx.project, targetQuery.name) || targetQuery.formula;
         const qAnalysis = parseMDocument(effectiveFormula);
         const paramBindings = qAnalysis.topBindings.filter((b) => b.kind === "param");
-        if (paramBindings.length > 0) {
+        if (paramBindings.length > 0 || qAnalysis.queryKind === "function") {
           const sig = `${formatMIdentifier(targetQuery.name)}(${paramBindings.map((p) => p.preview).join(", ")})`;
           return {
             value: {
@@ -1278,7 +1291,7 @@ export function registerPowerQueryLanguage(): void {
                 },
               ],
               activeSignature: 0,
-              activeParameter: Math.min(active.activeParam, paramBindings.length - 1),
+              activeParameter: active.activeParam,
             },
             dispose() {},
           };
@@ -1300,22 +1313,29 @@ export function registerPowerQueryLanguage(): void {
 
       // Inside a `[Column]` or `[#"Total (USD)"]` field selector: show cached/inferred column schema info
       if (isInsideFieldSelector(analysis, offset)) {
-        const line = model.getLineContent(position.lineNumber);
-        const col0 = position.column - 1;
-        const leftOpen = line.lastIndexOf("[", col0);
-        const rightClose = line.indexOf("]", col0);
-        if (leftOpen >= 0 && rightClose > leftOpen) {
-          const rawInside = line.slice(leftOpen + 1, rightClose).trim();
+        // Pick the innermost enclosing fieldSelectorSpan so quoted columns containing `[` or `]` work.
+        let enclosing: { readonly start: number; readonly end: number } | null = null;
+        for (const span of analysis.fieldSelectorSpans) {
+          if (offset >= span.start && offset <= span.end) {
+            if (!enclosing || span.end - span.start < enclosing.end - enclosing.start) {
+              enclosing = span;
+            }
+          }
+        }
+        if (enclosing && enclosing.end > enclosing.start + 1) {
+          const rawInside = analysis.source.slice(enclosing.start + 1, enclosing.end - 1).trim();
           const colName = unquoteMIdentifier(rawInside);
           const schemaCols = collectSchemaColumnsForModel(ctx, analysis);
           const hit = schemaCols.find((c) => c.col.name === colName);
           if (hit) {
+            const startPos = model.getPositionAt(enclosing.start);
+            const endPos = model.getPositionAt(enclosing.end);
             return {
               range: {
-                startLineNumber: position.lineNumber,
-                startColumn: leftOpen + 1,
-                endLineNumber: position.lineNumber,
-                endColumn: rightClose + 2,
+                startLineNumber: startPos.lineNumber,
+                startColumn: startPos.column,
+                endLineNumber: endPos.lineNumber,
+                endColumn: endPos.column,
               },
               contents: [
                 {
@@ -1507,13 +1527,29 @@ export function registerPowerQueryLanguage(): void {
       const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
       if (!binding || binding.kind === "field" || binding.name === "_") return null;
 
-      // Prevent silent duplicate step/parameter collisions in the same scope.
+      // Prevent silent duplicate step/parameter collisions in the same scope,
+      // and prevent shadowing capture where a reference sits inside a child scope that already binds `trimmed`.
       const declScope = analysis.scopes[binding.scopeId];
       if (trimmed !== binding.name && declScope?.bindingsByName.has(trimmed)) {
         return {
           edits: [],
           rejectReason: `A ${binding.kind === "param" ? "parameter" : "step"} named '${trimmed}' already exists in this scope.`,
         };
+      }
+      if (trimmed !== binding.name) {
+        for (const ref of analysis.identifierRefs) {
+          if (ref.token.value !== binding.name) continue;
+          const refExclude = ref.excludeBindingStarts ?? ref.excludeBindingStart;
+          const resolved = resolveBindingInScope(analysis.scopes, ref.scopeId, binding.name, refExclude);
+          if (!resolved || resolved.token.start !== binding.token.start) continue;
+          const capturedBy = resolveBindingInScope(analysis.scopes, ref.scopeId, trimmed, refExclude);
+          if (capturedBy && capturedBy.scopeId !== binding.scopeId) {
+            return {
+              edits: [],
+              rejectReason: `Renaming to '${trimmed}' would be shadowed by an inner binding at line ${capturedBy.token.startLine}.`,
+            };
+          }
+        }
       }
 
       const formatted = formatMIdentifier(trimmed);
@@ -1704,6 +1740,10 @@ export function registerPowerQueryLanguage(): void {
           continue;
         }
         if (tok.kind === "keyword") {
+          if (isInsideFieldSelector(analysis, tok.start)) continue;
+          // Skip record literal keys like `[in = 1]` or `[let = 2]`.
+          const nextNonComment = analysis.tokens.find((t) => t.start >= tok.end);
+          if (nextNonComment?.kind === "operator" && nextNonComment.value === "=") continue;
           if (tok.value === "let") {
             openLets.push(tok.startLine);
           } else if (tok.value === "in") {

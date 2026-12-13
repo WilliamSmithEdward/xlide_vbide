@@ -6,6 +6,8 @@ interface LetFrame {
   readonly bracketDepth: number;
   readonly braceDepth: number;
   inBody: boolean;
+  ifDepth: number;
+  tryDepth: number;
 }
 
 /**
@@ -93,7 +95,7 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
     );
   };
 
-  const closeFinishedInBodiesAtCurrentDepth = (): boolean => {
+  const closeFinishedInBodiesAtCurrentDepth = (boundary?: "else" | "tryHandler"): boolean => {
     let popped = false;
     while (letStack.length > 0) {
       const top = letStack[letStack.length - 1]!;
@@ -103,6 +105,14 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
         top.bracketDepth === bracketDepth &&
         top.braceDepth === braceDepth
       ) {
+        if (boundary === "else" && top.ifDepth > 0) {
+          top.ifDepth--;
+          break;
+        }
+        if (boundary === "tryHandler" && top.tryDepth > 0) {
+          top.tryDepth--;
+          break;
+        }
         letStack.pop();
         indent = top.baseIndent;
         popped = true;
@@ -215,6 +225,8 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
         bracketDepth,
         braceDepth,
         inBody: false,
+        ifDepth: 0,
+        tryDepth: 0,
       });
       indent = baseIndent + 1;
       lastCodeTok = tok;
@@ -244,16 +256,34 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
       }
     }
 
+    // Track nested `if` / `try` inside a `let`'s `in` body so inner `else` / `otherwise` / `catch`
+    // does not prematurely dedent the enclosing `let` frame.
+    const activeInTop = topLet();
+    if (
+      activeInTop &&
+      activeInTop.inBody &&
+      activeInTop.parenDepth === parenDepth &&
+      activeInTop.bracketDepth === bracketDepth &&
+      activeInTop.braceDepth === braceDepth
+    ) {
+      if (tok.kind === "keyword" && tok.value === "if") {
+        activeInTop.ifDepth++;
+      } else if (tok.kind === "keyword" && tok.value === "try") {
+        activeInTop.tryDepth++;
+      }
+    }
+
     // Close finished nested `let ... in` bodies when outer `else`, `otherwise`, or `catch (...)` begins.
-    const isOuterClauseBoundary =
-      (tok.kind === "keyword" && (tok.value === "else" || tok.value === "otherwise")) ||
+    const isElseBoundary = tok.kind === "keyword" && tok.value === "else";
+    const isTryHandlerBoundary =
+      (tok.kind === "keyword" && tok.value === "otherwise") ||
       (tok.kind === "identifier" &&
         tok.value === "catch" &&
         next !== undefined &&
         next.kind === "punct" &&
         next.value === "(");
-    if (isOuterClauseBoundary) {
-      if (closeFinishedInBodiesAtCurrentDepth()) {
+    if (isElseBoundary || isTryHandlerBoundary) {
+      if (closeFinishedInBodiesAtCurrentDepth(isElseBoundary ? "else" : "tryHandler")) {
         ensureNewLine();
       }
     }
@@ -286,6 +316,10 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
 
       if (tok.value === "[") {
         const selector = isFieldSelectorBracket(all, i);
+        const isEmptyOrEllipsis =
+          next !== undefined &&
+          next.kind === "punct" &&
+          (next.value === "]" || next.value === "...");
         bracketDepth++;
         bracketIsSelectorStack.push(selector);
         const needsSpaceBefore =
@@ -294,7 +328,9 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
             (!lastWasUnarySign &&
               lastCodeTok !== undefined &&
               (lastCodeTok.kind === "keyword" ||
-                (!selector && lastCodeTok.kind === "identifier" && lastCodeTok.value === "table") ||
+                (lastCodeTok.kind === "identifier" &&
+                  (lastCodeTok.value === "nullable" ||
+                    (lastCodeTok.value === "table" && (!selector || isEmptyOrEllipsis)))) ||
                 (lastCodeTok.kind === "operator" &&
                   lastCodeTok.value !== "@" &&
                   lastCodeTok.value !== "!" &&
@@ -318,6 +354,7 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
             (!lastWasUnarySign &&
               lastCodeTok !== undefined &&
               (lastCodeTok.kind === "keyword" ||
+                (lastCodeTok.kind === "identifier" && lastCodeTok.value === "nullable") ||
                 (lastCodeTok.kind === "operator" &&
                   lastCodeTok.value !== "@" &&
                   lastCodeTok.value !== "!" &&
@@ -433,7 +470,8 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
           !currentLine.endsWith(" ") &&
           !currentLine.endsWith("(") &&
           !currentLine.endsWith("[") &&
-          !currentLine.endsWith("{")
+          !currentLine.endsWith("{") &&
+          !currentLine.endsWith("..")
         ) {
           currentLine += " ";
         }
@@ -460,7 +498,10 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
       !hadInlineComment &&
       lastCodeTok !== undefined &&
       ((lastCodeTok.kind === "punct" && (lastCodeTok.value === "(" || lastCodeTok.value === "[" || lastCodeTok.value === "{")) ||
-        (lastCodeTok.kind === "operator" && (lastCodeTok.value === "@" || lastCodeTok.value === "!" || lastCodeTok.value === "..")) ||
+        (lastCodeTok.kind === "operator" &&
+          (lastCodeTok.value === "@" ||
+            lastCodeTok.value === ".." ||
+            (lastCodeTok.value === "!" && tok.kind !== "keyword"))) ||
         lastWasUnarySign);
 
     if (currentLine.trim().length > 0 && !currentLine.endsWith(" ") && !noSpaceAfterPrev) {

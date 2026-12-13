@@ -535,7 +535,7 @@ export class OutlinePane {
     const active = document.activeElement instanceof HTMLElement && this.list.contains(document.activeElement)
       ? document.activeElement.closest<HTMLElement>(".outline-row")
       : null;
-    const focusedKey = active?.dataset.key ?? null;
+    const focusedKey = active?.dataset.outlineKey ?? null;
     this.list.textContent = "";
 
     if (!this.moduleName) {
@@ -594,7 +594,7 @@ export class OutlinePane {
     this.list.appendChild(frag);
     this.list.scrollTop = scrollTop;
     if (focusedKey !== null) {
-      this.list.querySelector<HTMLElement>(`.outline-row[data-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
+      this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(focusedKey)}"]`)?.focus({ preventScroll: true });
     }
   }
 
@@ -623,7 +623,7 @@ export class OutlinePane {
       row.setAttribute("aria-current", "location");
     }
     row.style.paddingLeft = `${6 + depth * 14}px`;
-    row.title = `${formatFullSignature(sym)} (Line ${sym.line})`;
+    row.title = `${formatFullSignature(sym, this.moduleFace)} (Line ${sym.line})`;
 
     const twisty = document.createElement("span");
     twisty.className = hasChildren

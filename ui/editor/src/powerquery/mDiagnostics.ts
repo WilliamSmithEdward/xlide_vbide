@@ -83,11 +83,10 @@ function computeUnusedStepRemovalRange(
   let removeEnd = step.endOffset;
 
   if (stepIdx < steps.length - 1) {
-    // Non-final step: remove up to and including its trailing comma and trailing newline.
-    let p = removeEnd;
-    while (p < src.length && (src[p] === " " || src[p] === "\t")) p++;
-    if (src[p] === ",") {
-      p++;
+    // Non-final step: locate the actual comma token after this step (skipping comments safely).
+    const commaTok = analysis.tokens.find((t) => t.start >= removeEnd);
+    if (commaTok && commaTok.kind === "punct" && commaTok.value === ",") {
+      let p = commaTok.end;
       while (p < src.length && (src[p] === " " || src[p] === "\t")) p++;
       if (src[p] === "\r" && src[p + 1] === "\n") p += 2;
       else if (src[p] === "\n" || src[p] === "\r") p++;
@@ -104,12 +103,12 @@ function computeUnusedStepRemovalRange(
       return undefined;
     }
   } else {
-    // Last step before `in`: remove the comma after the preceding step through the end of this step.
+    // Last step before `in`: locate the actual comma token between the preceding step and this step
+    // (never scanning raw comment text where a `,` inside `/* ... */` would corrupt the comment).
     const prevStep = steps[stepIdx - 1]!;
-    let p = prevStep.endOffset;
-    while (p < removeStart && src[p] !== ",") p++;
-    if (p < removeStart && src[p] === ",") {
-      removeStart = p;
+    const commaTok = analysis.tokens.find((t) => t.start >= prevStep.endOffset && t.end <= removeStart);
+    if (commaTok && commaTok.kind === "punct" && commaTok.value === ",") {
+      removeStart = commaTok.start;
     } else {
       return undefined;
     }
@@ -244,10 +243,18 @@ export function diagnoseMDocument(
     // Case mismatch against an in-scope local binding FIRST (local steps/params shadow queries & stdlib)
     const localCaseMatch = resolveBindingCaseInsensitive(analysis.scopes, ref.scopeId, name, exclude);
     if (localCaseMatch) {
+      const kindLabel =
+        localCaseMatch.kind === "param"
+          ? "parameter"
+          : localCaseMatch.kind === "field"
+            ? "field"
+            : localCaseMatch.kind === "shared"
+              ? "section member"
+              : "step";
       diags.push({
         code: "PQ203",
         severity: "error",
-        message: `Power Query M is case-sensitive: '${name}' does not match step '${localCaseMatch.rawName}'.`,
+        message: `Power Query M is case-sensitive: '${name}' does not match ${kindLabel} '${localCaseMatch.rawName}'.`,
         startLine: tok.startLine,
         startColumn: tok.startColumn,
         endLine: tok.endLine,
@@ -374,7 +381,7 @@ export function diagnoseMDocument(
     }
 
     // Skip stdlib checks when a local step/parameter shadows the callee name.
-    if (resolveBindingInScope(analysis.scopes, call.scopeId, call.callee)) continue;
+    if (resolveBindingInScope(analysis.scopes, call.scopeId, call.callee, call.excludeBindingStarts)) continue;
     const sym = catalog.byName.get(call.callee);
     if (!sym || sym.kind !== "function") continue;
 
@@ -411,6 +418,8 @@ export function diagnoseMDocument(
       if (!param.enumNamespace || !arg.firstToken) continue;
       const argTok = arg.firstToken;
       if (argTok.kind !== "identifier") continue;
+      // Only flag single-token enum arguments; compound expressions like `Order.Ascending + 1` are not plain enum literals.
+      if (analysis.source.slice(argTok.end, arg.end).trim().length > 0) continue;
       const argSym = catalog.byName.get(argTok.value);
       if (argSym && argSym.kind === "enum" && argSym.namespace !== param.enumNamespace) {
         diags.push({

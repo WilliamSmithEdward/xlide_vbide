@@ -3501,7 +3501,7 @@ body.live-resize .minimap {
 }
 
 .modal-button {
-  border: 1px solid var(--vscode-editorWidget-border, #454545);
+  border: 1px solid var(--vscode-button-border, var(--vscode-editorWidget-border, #454545));
   border-radius: 3px;
   background: var(--vscode-button-secondaryBackground, #3a3d41);
   color: var(--vscode-button-secondaryForeground, #cccccc);
@@ -3515,7 +3515,7 @@ body.live-resize .minimap {
 }
 
 .modal-button.primary {
-  border-color: transparent;
+  border-color: var(--vscode-button-border, transparent);
   background: var(--vscode-button-background, #0e639c);
   color: var(--vscode-button-foreground, #ffffff);
 }
@@ -3527,7 +3527,7 @@ body.live-resize .minimap {
 /* Destructive and unrecoverable, so it does not wear the same blue as Save. The wording carries
    the warning as well: colour alone must never be what says this one is different. */
 .modal-button.danger {
-  border-color: transparent;
+  border-color: var(--vscode-button-border, transparent);
   background: var(--vscode-inputValidation-errorBorder, #be1100);
   color: #ffffff;
 }
@@ -10037,14 +10037,14 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-code-preview-drawer:has(> .pq-preview-pane.collapsed) {
-  flex: 0 0 auto;
+  flex: 0 0 auto !important;
   min-height: 0;
-  max-height: none;
+  max-height: none !important;
 }
 
 .pq-code-preview-drawer.maximized {
-  flex: 1 0 70%;
-  max-height: 82%;
+  flex: 1 0 70% !important;
+  max-height: 82% !important;
 }
 
 /* Delete & unsaved confirmation alertdialogs */
@@ -10349,6 +10349,10 @@ body.objbrowser-page #objbrowser-card {
   color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
 }
 
+.pq-tree-row.active.dirty .pq-tree-name {
+  color: inherit;
+}
+
 .pq-tree-icon {
   flex: 0 0 auto;
 }
@@ -10382,7 +10386,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-tree-err.warn {
-  background: #9a6700;
+  background: #7a4f00;
   color: #ffffff;
 }
 
@@ -10635,13 +10639,14 @@ body.objbrowser-page #objbrowser-card {
 .pq-preview-pane {
   display: flex;
   flex-direction: column;
-  flex: 0 0 245px;
+  flex: 0 1 245px;
   min-height: 110px;
   max-height: 46%;
   border-top: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-editor-background, #1e1e1e);
   min-width: 0;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .pq-preview-pane.maximized {
@@ -10656,16 +10661,17 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-preview-pane.collapsed {
-  flex: 0 0 auto;
+  flex: 0 0 auto !important;
   min-height: 0;
-  max-height: none;
+  max-height: none !important;
 }
 
 .pq-preview-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   min-height: 30px;
   padding: 4px 10px;
   border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
@@ -11173,7 +11179,7 @@ body.objbrowser-page #objbrowser-card {
   width: 38px;
   min-width: 38px;
   text-align: right;
-  color: var(--vscode-editorLineNumber-foreground, #a0a0a0);
+  color: var(--vscode-descriptionForeground, #a0a0a0);
   background: var(--vscode-editorWidget-background, #252526);
   position: sticky;
   left: 0;

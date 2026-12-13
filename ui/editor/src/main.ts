@@ -828,7 +828,7 @@ function boot(): void {
     },
     closeTab: (save) => workspace.closeActive(save ? "save" : undefined),
     undo: (editor) => bridge.undoOnSurface(editor),
-    automated: (editor) => bridge.isApplyingHostEdit || typingOf.get(editor)?.isApplying() === true,
+    automated: (editor) => bridge.isApplyingHostEdit || suppressPqCodeEcho || typingOf.get(editor)?.isApplying() === true,
     activeEditor: () => workspace.activeEditor(),
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
@@ -1133,15 +1133,6 @@ function boot(): void {
     replaceAll: (query, matchCase, wholeWord, regex, scope, replacement) =>
       bridge.requestReplaceAll(query, matchCase, wholeWord, regex, scope, replacement),
     navigate: (module, line, column, selectLine, project) => {
-      const active = workspace.activeDocument();
-      if (active && isPowerQueryFace(active) && active.module.toLowerCase() === module.toLowerCase()
-        && (!project || !active.project || namesTheSameProject(active.project, project))) {
-        const ed = workspace.activeEditor();
-        ed.revealLineInCenter(line);
-        ed.setPosition({ lineNumber: line, column: Math.max(1, column) });
-        ed.focus();
-        return;
-      }
       bridge.navigate(module, line, column, selectLine, project);
     },
   });
@@ -1378,11 +1369,13 @@ function boot(): void {
     if (model.getValue() === nextText) return;
     suppressPqCodeEcho = true;
     try {
+      model.pushStackElement();
       model.pushEditOperations(
         [],
         [{ range: model.getFullModelRange(), text: nextText }],
         () => null,
       );
+      model.pushStackElement();
     } finally {
       suppressPqCodeEcho = false;
     }
@@ -1606,7 +1599,7 @@ function boot(): void {
     if (!isPowerQueryFace(id)) return null;
     const project = pqStore.canonicalProject(id.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "");
     const formula = pqStore.getEffectiveFormula(project, id.module);
-    const model = documents.openPowerQuery(id.module, id.project, formula);
+    const model = documents.openPowerQuery(id.module, project || id.project, formula);
     if (!pqWatchedDispose.has(model)) {
       pqWatchedDispose.add(model);
       model.onWillDispose(() => {
@@ -1902,6 +1895,11 @@ function boot(): void {
           if (action === "discard") {
             clearPqDiagTimer(id.project, id.module);
             pqStore.clearDraft(id.project, id.module);
+            const saved = pqStore.findQuery(id.project, id.module);
+            if (saved) {
+              pqStore.diagnoseQuery(saved.workbook.display, saved.query.name, saved.query.formula);
+            }
+            pushPowerQueryFindingsToShell();
             bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
             return;
           }
@@ -1912,6 +1910,11 @@ function boot(): void {
             } else {
               clearPqDiagTimer(id.project!, id.module);
               pqStore.clearDraft(id.project!, id.module);
+              const saved = pqStore.findQuery(id.project!, id.module);
+              if (saved) {
+                pqStore.diagnoseQuery(saved.workbook.display, saved.query.name, saved.query.formula);
+              }
+              pushPowerQueryFindingsToShell();
             }
             bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
           }, id.face);
@@ -2052,16 +2055,21 @@ function boot(): void {
             );
             return;
           }
-          // Apply edit to draft when the query is not open in a code tab.
+          // Apply edit to draft when the query is not open in a code tab (respecting mixed \r\n / \n line endings).
           const current = pqStore.getEffectiveFormula(canonProj, module);
-          const eol = current.includes("\r\n") ? "\r\n" : "\n";
-          const lines = current.split(/\r\n|\n/);
-          const offsetOf = (ln: number, col: number): number => {
-            let off = 0;
-            for (let i = 0; i < Math.min(ln - 1, lines.length); i++) {
-              off += lines[i]!.length + eol.length;
+          const lineStarts: number[] = [0];
+          for (let i = 0; i < current.length; i++) {
+            const code = current.charCodeAt(i);
+            if (code === 13) {
+              if (i + 1 < current.length && current.charCodeAt(i + 1) === 10) i++;
+              lineStarts.push(i + 1);
+            } else if (code === 10) {
+              lineStarts.push(i + 1);
             }
-            return off + Math.max(0, col - 1);
+          }
+          const offsetOf = (ln: number, col: number): number => {
+            const idx = Math.max(0, Math.min(ln - 1, lineStarts.length - 1));
+            return Math.min(current.length, lineStarts[idx]! + Math.max(0, col - 1));
           };
           const startOff = offsetOf(range.startLine, range.startColumn);
           const endOff = offsetOf(range.endLine, range.endColumn);
@@ -2122,14 +2130,6 @@ function boot(): void {
           openPowerQueryCodeTab(pqMatch.workbook.display, pqMatch.query.name, line, column);
           return;
         }
-      }
-      const active = workspace.activeDocument();
-      if (active && isPowerQueryFace(active) && active.module.toLowerCase() === module.toLowerCase()
-        && (!project || !active.project || namesTheSameProject(active.project, project))) {
-        const ed = workspace.activeEditor();
-        ed.revealLineInCenter(line);
-        ed.setPosition({ lineNumber: line, column: Math.max(1, column) });
-        ed.focus();
         return;
       }
       bridge.navigate(module, line, column, selectLine, project);
@@ -2161,8 +2161,29 @@ function boot(): void {
     suppressFinding: (module, project, line, code) =>
       bridge.suppressFinding(module, project, line, code),
     quickFixesFor: problemQuickFixes,
-    quickFixAt: (module, project, line, column) => {
+    quickFixAt: (module, project, line, column, face) => {
       // Go there, and once the editor is showing that line, open its own quick-fix menu.
+      if (face === POWER_QUERY_FACE) {
+        const pqMatch = pqStore.findQuery(project ?? workspace.activeDocument()?.project, module);
+        if (!pqMatch) return;
+        const canonProj = pqMatch.workbook.display;
+        openPowerQueryCodeTab(canonProj, pqMatch.query.name, line, column);
+        const until = Date.now() + 3000;
+        const tick = (): void => {
+          const editor = workspace.activeEditor();
+          const model = editor.getModel();
+          const wanted = documents.get(pqMatch.query.name, canonProj, POWER_QUERY_FACE);
+          if (model && wanted && model === wanted && editor.getPosition()?.lineNumber === line) {
+            void editor.getAction("editor.action.quickFix")?.run();
+            return;
+          }
+          if (Date.now() < until) {
+            window.setTimeout(tick, 50);
+          }
+        };
+        window.setTimeout(tick, 50);
+        return;
+      }
       bridge.navigate(module, line, column, false, project ?? undefined);
       const until = Date.now() + 3000;
       const tick = (): void => {
@@ -2921,12 +2942,18 @@ function boot(): void {
                 ...(relatedUpdates.length > 0 ? { relatedUpdates } : {}),
               });
               if (reply.ok) {
+                const hadOpenTab = documents.get(queryName, project, POWER_QUERY_FACE) !== undefined;
+                clearPqDiagTimer(project, queryName);
                 pqStore.clearDraft(project, queryName);
                 for (const dep of relatedUpdates) {
+                  clearPqDiagTimer(project, dep.name);
                   pqStore.clearDraft(project, dep.name);
                   syncOpenCodeModel(project, dep.name, dep.formula);
                 }
                 syncOpenCodeModel(project, newName, formulaToSave);
+                if (hadOpenTab && newName !== queryName) {
+                  openPowerQueryCodeTab(project, newName);
+                }
               }
               shell?.notify(reply.ok ? (reply.detail ?? `Renamed '${queryName}' to '${newName}'.`) : (reply.refusal ?? "Rename failed."));
             });
@@ -3022,8 +3049,13 @@ function boot(): void {
         const analysis = getModelMParse(model);
         const pos = workspace.activeEditor().getPosition();
         shell?.setOutline(mod, proj, toExplorerOutline(analysis.outline), pos?.lineNumber, POWER_QUERY_FACE);
-        return;
+      } else if (proj) {
+        const analysis = pqStore.getAnalysis(proj, mod);
+        shell?.setOutline(mod, proj, toExplorerOutline(analysis.outline), undefined, POWER_QUERY_FACE);
+      } else {
+        shell?.setOutline(mod, proj, [], undefined, POWER_QUERY_FACE);
       }
+      return;
     }
     const seq = ++outlineSeq;
     void bridge.requestOutlineSymbols(mod, proj ?? undefined).then((symbols) => {

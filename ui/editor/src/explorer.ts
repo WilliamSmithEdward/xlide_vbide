@@ -1677,10 +1677,13 @@ export class Explorer {
           || (c.caption ?? "").toLowerCase().includes(needle)
           || (c.folder ?? "").toLowerCase().includes(needle));
         const pqWb = this.pqStore?.isSupported() ? this.pqStore.findWorkbook(project.name) : undefined;
+        const pqGroupNames = pqWb ? new Map(pqWb.groups.map((g) => [g.id, g.name.toLowerCase()])) : null;
         const matchingPq = pqWb
           ? pqWb.queries.filter((q) =>
               q.name.toLowerCase().includes(needle)
-              || q.description.toLowerCase().includes(needle))
+              || q.description.toLowerCase().includes(needle)
+              || (q.groupId ? (pqGroupNames?.get(q.groupId)?.includes(needle) ?? false) : false)
+              || loadTargetLabel(q.connection).toLowerCase().includes(needle))
           : [];
         if (matching.length === 0 && matchingPq.length === 0) {
           continue;
@@ -2045,6 +2048,18 @@ export class Explorer {
     this.activePqQuery = next;
     if (next) {
       this.collapsedPqSections.delete(next.project.toLowerCase());
+      // Auto-expand ancestor QueryGroups so activating a nested query reveals it in the tree.
+      const found = this.pqStore?.findQuery(next.project, next.name);
+      if (found?.query.groupId) {
+        const groupById = new Map(found.workbook.groups.map((g) => [g.id, g]));
+        const seen = new Set<string>();
+        let curId: string | null = found.query.groupId;
+        while (curId && !seen.has(curId)) {
+          seen.add(curId);
+          this.collapsedPqGroups.delete(`${next.project.toLowerCase()}\0${curId}`);
+          curId = groupById.get(curId)?.parentId ?? null;
+        }
+      }
     } else {
       this.currentPqStep = null;
     }
@@ -2236,8 +2251,11 @@ export class Explorer {
       list.push(q);
     }
 
+    const visitedGroups = new Set<string>();
     const walkGroup = (parentId: string, depth: number): void => {
       for (const g of childrenByParent.get(parentId) ?? []) {
+        if (visitedGroups.has(g.id)) continue;
+        visitedGroups.add(g.id);
         const gKey = `${project.toLowerCase()}\0${g.id}`;
         const gOpen = !this.collapsedPqGroups.has(gKey);
         const gRow = document.createElement("div");

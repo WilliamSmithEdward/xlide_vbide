@@ -112,6 +112,9 @@ export class PqCodeBar {
       this.syncDirtyState();
       Promise.resolve()
         .then(fn)
+        .catch((err) => {
+          this.actions.onStatus?.(err instanceof Error ? err.message : String(err), true);
+        })
         .finally(() => {
           this.busy = false;
           this.syncDirtyState();
@@ -151,6 +154,7 @@ export class PqCodeBar {
     this.previewBtn = this.makeBtn("Preview", "codicon-preview", "Toggle live Power Query data preview (Ctrl+Enter)", () => {
       this.togglePreviewDrawer();
     });
+    this.previewBtn.setAttribute("aria-pressed", "false");
 
     this.refreshBtn = this.makeBtn("Refresh", "codicon-refresh", "Refresh this query in Excel", () => {
       if (this.activeId?.project) {
@@ -172,10 +176,11 @@ export class PqCodeBar {
     if (this.actions.previewQuery) {
       const splitter = document.createElement("div");
       splitter.className = "pq-preview-splitter";
+      splitter.tabIndex = 0;
       splitter.setAttribute("role", "separator");
       splitter.setAttribute("aria-orientation", "horizontal");
       splitter.setAttribute("aria-label", "Resize preview drawer");
-      splitter.title = "Drag to resize preview drawer (double-click to reset)";
+      splitter.title = "Drag or use Up/Down arrows to resize preview drawer (double-click to reset)";
       this.drawerSplitter = splitter;
 
       this.previewPane = new PqPreviewPane({
@@ -248,6 +253,25 @@ export class PqCodeBar {
         this.previewDrawer.style.maxHeight = "";
         this.editor.layout();
       });
+      splitter.addEventListener("keydown", (ev) => {
+        if (!this.previewPane || this.previewPane.isCollapsed()) return;
+        if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+          ev.preventDefault();
+          const step = ev.shiftKey ? 48 : 16;
+          const curH = this.previewDrawer.getBoundingClientRect().height;
+          const parentH = this.previewDrawer.parentElement?.getBoundingClientRect().height ?? 600;
+          const maxH = Math.max(180, Math.round(parentH * 0.72));
+          const nextH = Math.max(110, Math.min(maxH, Math.round(curH + (ev.key === "ArrowUp" ? step : -step))));
+          this.previewDrawer.style.flexBasis = `${nextH}px`;
+          this.previewDrawer.style.maxHeight = "none";
+          this.editor.layout();
+        } else if (ev.key === "Home") {
+          ev.preventDefault();
+          this.previewDrawer.style.flexBasis = "";
+          this.previewDrawer.style.maxHeight = "";
+          this.editor.layout();
+        }
+      });
       splitter.addEventListener("pointerdown", (ev) => {
         if (ev.button !== 0 || !this.previewPane || this.previewPane.isCollapsed()) return;
         ev.preventDefault();
@@ -314,6 +338,7 @@ export class PqCodeBar {
     if (this.previewDrawer.hidden) {
       this.previewDrawer.hidden = false;
       this.previewBtn.classList.add("active");
+      this.previewBtn.setAttribute("aria-pressed", "true");
       const cached = this.store.getPreview(this.activeId.project, this.activeId.module, null)?.reply ?? null;
       this.previewPane.setTargetQuery(this.activeId.module, cached, null);
       this.previewPane.setCollapsed(false);
@@ -327,6 +352,7 @@ export class PqCodeBar {
     const nextVisible = Boolean(this.previewDrawer.hidden);
     this.previewDrawer.hidden = !nextVisible;
     this.previewBtn.classList.toggle("active", nextVisible);
+    this.previewBtn.setAttribute("aria-pressed", String(nextVisible));
     if (nextVisible) {
       const cached = this.store.getPreview(this.activeId.project, this.activeId.module, null)?.reply ?? null;
       this.previewPane.setTargetQuery(this.activeId.module, cached, null);
@@ -367,6 +393,7 @@ export class PqCodeBar {
       this.root.hidden = true;
       this.previewDrawer.hidden = true;
       this.previewBtn.classList.remove("active");
+      this.previewBtn.setAttribute("aria-pressed", "false");
       this.previewPane?.cancelInFlight();
       if (this.previewMaximized) {
         this.previewMaximized = false;
@@ -411,6 +438,7 @@ export class PqCodeBar {
     this.applyBtn.disabled = this.busy || !dirty;
     this.discardBtn.hidden = !dirty || !this.actions.discardQuery;
     this.discardBtn.disabled = this.busy || !dirty;
+    this.formatBtn.disabled = this.busy;
     this.refreshBtn.disabled = this.busy;
     const label = this.applyBtn.querySelector(".pq-codebar-btn-label");
     if (label) {

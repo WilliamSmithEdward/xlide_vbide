@@ -1791,8 +1791,12 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
     split: (args) => {
       const direction = args.direction === "down" ? "down" : "right";
+      const before = workspace.groupCount();
       workspace.splitActive(direction);
-      return { did: true, detail: `split ${direction}, ${workspace.groupCount()} groups now` };
+      const after = workspace.groupCount();
+      return after > before
+        ? { did: true, detail: `split ${direction}, ${after} groups now` }
+        : { did: false, detail: `could not split ${direction} (need at least 2 tabs in the active group)` };
     },
 
     /** Closes an empty group a saved arrangement brought back: the close control on its strip. */
@@ -3924,6 +3928,9 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       const line = args.line !== undefined ? Number(args.line) : undefined;
 
       if (press === "openmodal") {
+        if (!parts.powerQuery.state().supported) {
+          return { did: false, detail: "Power Query is only available in Microsoft Excel." };
+        }
         parts.powerQuery.openModal(project, name);
         return { did: true, detail: name ? `opened Power Query modal on ${name}` : "opened Power Query modal" };
       }

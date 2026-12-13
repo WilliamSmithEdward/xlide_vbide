@@ -59,6 +59,6 @@ assert.ok(
   'sticky # column on even rows must use an opaque background',
 );
 assert.match(blockFor('#pq-delete-card,\n#pq-unsaved-card'), /width\s*:\s*min\(460px/);
-assert.match(blockFor('.pq-code-preview-drawer:has(> .pq-preview-pane.collapsed)'), /flex\s*:\s*0 0 auto\s*;/);
+assert.match(blockFor('.pq-code-preview-drawer:has(> .pq-preview-pane.collapsed)'), /flex\s*:\s*0 0 auto\s+!important\s*;/);
 
 console.log('CSS layout and theme invariants passed');

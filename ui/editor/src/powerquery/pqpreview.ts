@@ -1,4 +1,4 @@
-import { showContextMenu, type ContextMenuItem } from "../contextmenu.js";
+import { closeContextMenu, showContextMenu, type ContextMenuItem } from "../contextmenu.js";
 import { formatMFieldSelector, formatMIdentifier } from "./mCatalog.js";
 import { parseMDocument } from "./mParser.js";
 import type {
@@ -299,7 +299,8 @@ export function formatPreviewAsMarkdown(
   columns: readonly PowerQueryPreviewColumn[],
   rows: readonly (readonly unknown[])[],
 ): string {
-  const esc = (s: string): string => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+  const esc = (s: string): string =>
+    s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
   const header = `| ${columns.map((c) => esc(c.name)).join(" | ")} |`;
   const sep = `| ${columns.map(() => "---").join(" | ")} |`;
   const body = rows.map(
@@ -497,7 +498,8 @@ export function insertStepIntoMFormulaDetailed(
   const trailingBetween = formula.slice(lastCodeBeforeIn.end, inTok.start).replace(/[ \t\r\n]+$/, "");
   const comma = alreadyHasComma ? "" : ",";
 
-  const nextFormula = `${beforeLastCodeEnd}${comma}${trailingBetween}${eol}${indentUnit}${newIdent} = ${expr}${eol}in${eol}${indentUnit}${newIdent}`;
+  const trailingAfterResult = formula.slice(analysis.tokens[inTokIdx + 1]!.end);
+  const nextFormula = `${beforeLastCodeEnd}${comma}${trailingBetween}${eol}${indentUnit}${newIdent} = ${expr}${eol}in${eol}${indentUnit}${newIdent}${trailingAfterResult}`;
   return { formula: nextFormula, stepName: chosen };
 }
 
@@ -530,14 +532,28 @@ function computeColumnQuality(rows: readonly (readonly unknown[])[], colIdx: num
   return { total: rows.length, valid, empty, errors };
 }
 
+function numericSortValue(v: unknown): number | null {
+  if (typeof v === "number") return v;
+  const tag = asTaggedCell(v);
+  if (tag && tag.__xlide === "specialNumber") {
+    if (tag.text === "-Infinity") return -Infinity;
+    if (tag.text === "Infinity") return Infinity;
+    if (tag.text === "NaN") return Number.NaN;
+  }
+  return null;
+}
+
 function comparePreviewCells(a: unknown, b: unknown): number {
-  const aEmpty = isCellEmpty(a);
-  const bEmpty = isCellEmpty(b);
-  if (aEmpty && bEmpty) return 0;
-  if (aEmpty) return 1;
-  if (bEmpty) return -1;
-  if (typeof a === "number" && typeof b === "number" && Number.isFinite(a) && Number.isFinite(b)) {
-    return a - b;
+  const aNum = numericSortValue(a);
+  const bNum = numericSortValue(b);
+  if (aNum !== null && bNum !== null) {
+    const aNaN = Number.isNaN(aNum);
+    const bNaN = Number.isNaN(bNum);
+    if (aNaN && bNaN) return 0;
+    if (aNaN) return 1;
+    if (bNaN) return -1;
+    if (aNum === bNum) return 0;
+    return aNum < bNum ? -1 : 1;
   }
   if (typeof a === "boolean" && typeof b === "boolean") {
     return (a ? 1 : 0) - (b ? 1 : 0);
@@ -718,6 +734,9 @@ export class PqPreviewPane {
     this.modeSelect.value = this.mode;
     this.modeSelect.addEventListener("change", () => {
       this.mode = this.modeSelect.value as PreviewMode;
+      if (this.currentReply) {
+        void this.triggerPreview();
+      }
     });
 
     this.rowsSelect = document.createElement("select");
@@ -732,6 +751,9 @@ export class PqPreviewPane {
     this.rowsSelect.value = String(this.maxRows);
     this.rowsSelect.addEventListener("change", () => {
       this.maxRows = Number(this.rowsSelect.value) || 100;
+      if (this.currentReply) {
+        void this.triggerPreview();
+      }
     });
 
     this.exportBtn = document.createElement("button");
@@ -865,6 +887,13 @@ export class PqPreviewPane {
 
   setTargetQuery(queryName: string, cached?: PowerQueryPreviewReply | null, delta?: StepPreviewDelta | null): void {
     this.cancelInFlight();
+    if (this.filterTimer !== undefined) {
+      clearTimeout(this.filterTimer);
+      this.filterTimer = undefined;
+    }
+    this.filterInput.value = "";
+    this.filterQuery = "";
+    this.syncFilterClearBtn();
     this.queryLabel = queryName;
     this.activeStep = null;
     this.drillPath = [];
@@ -904,7 +933,6 @@ export class PqPreviewPane {
   }
 
   async triggerPreview(overrideMode?: PreviewMode, overrideStep?: string | null): Promise<PowerQueryPreviewReply | null> {
-    if (this.busy) return null;
     if (overrideStep !== undefined) {
       this.activeStep = overrideStep;
       this.drillPath = [];
@@ -1002,26 +1030,131 @@ export class PqPreviewPane {
     return p;
   }
 
+  private readonly lowerRowCache = new WeakMap<PowerQueryPreviewReply, string[][]>();
+
+  private getLowerRows(r: PowerQueryPreviewReply, colCount: number): string[][] {
+    let cached = this.lowerRowCache.get(r);
+    if (!cached) {
+      const allRows = r.rows ?? [];
+      cached = new Array<string[]>(allRows.length);
+      for (let i = 0; i < allRows.length; i++) {
+        const row = allRows[i]!;
+        const limit = Math.min(colCount, row.length);
+        const lower = new Array<string>(limit);
+        for (let c = 0; c < limit; c++) {
+          lower[c] = formatCellText(row[c]).toLowerCase();
+        }
+        cached[i] = lower;
+      }
+      this.lowerRowCache.set(r, cached);
+    }
+    return cached;
+  }
+
+  private getDisplayedTable(r: PowerQueryPreviewReply): {
+    cols: PowerQueryPreviewColumn[];
+    allRows: readonly (readonly unknown[])[];
+    displayColIndices: number[];
+    displayCols: PowerQueryPreviewColumn[];
+    displayRows: { origRowIdx: number; cells: readonly unknown[] }[];
+    colOnlyFilter: boolean;
+    needle: string;
+  } {
+    const allCols = r.columns ?? [];
+    const visibleColCount = r.visibleColumns ?? allCols.length;
+    const cols = allCols.slice(0, visibleColCount);
+    const allRows = r.rows ?? [];
+    const needle = this.filterQuery.trim().toLowerCase();
+
+    const matchingColIndices: number[] = [];
+    for (let c = 0; c < cols.length; c++) {
+      if (!needle || cols[c]!.name.toLowerCase().includes(needle)) {
+        matchingColIndices.push(c);
+      }
+    }
+
+    const filteredRows: { origRowIdx: number; cells: readonly unknown[] }[] = [];
+    if (!needle) {
+      for (let i = 0; i < allRows.length; i++) {
+        filteredRows.push({ origRowIdx: i, cells: allRows[i]! });
+      }
+    } else {
+      const lowerRows = this.getLowerRows(r, cols.length);
+      for (let i = 0; i < allRows.length; i++) {
+        const lower = lowerRows[i]!;
+        let matched = false;
+        for (let c = 0; c < lower.length; c++) {
+          if (lower[c]!.includes(needle)) {
+            matched = true;
+            break;
+          }
+        }
+        if (matched) {
+          filteredRows.push({ origRowIdx: i, cells: allRows[i]! });
+        }
+      }
+    }
+
+    const colOnlyFilter = Boolean(needle && matchingColIndices.length > 0 && filteredRows.length === 0);
+    const displayColIndices = colOnlyFilter ? matchingColIndices : cols.map((_, i) => i);
+    const displayCols = displayColIndices.map((i) => cols[i]!);
+    const displayRows = colOnlyFilter
+      ? allRows.map((cells, origRowIdx) => ({ origRowIdx, cells }))
+      : filteredRows;
+
+    // Optional client-side sort (preserving origRowIdx so cell drill-down targets the real row,
+    // and keeping empty/null cells at the bottom in both ascending and descending order!)
+    if (this.sortColIdx !== null && this.sortDir !== null && this.sortColIdx < cols.length) {
+      const sCol = this.sortColIdx;
+      const mult = this.sortDir === "asc" ? 1 : -1;
+      displayRows.sort((a, b) => {
+        const av = sCol < a.cells.length ? a.cells[sCol] : null;
+        const bv = sCol < b.cells.length ? b.cells[sCol] : null;
+        const aEmpty = isCellEmpty(av);
+        const bEmpty = isCellEmpty(bv);
+        if (aEmpty && bEmpty) return a.origRowIdx - b.origRowIdx;
+        if (aEmpty) return 1;
+        if (bEmpty) return -1;
+        return comparePreviewCells(av, bv) * mult || (a.origRowIdx - b.origRowIdx);
+      });
+    }
+
+    return { cols, allRows, displayColIndices, displayCols, displayRows, colOnlyFilter, needle };
+  }
+
   private openExportMenu(): void {
     const r = this.currentReply;
     if (!r || !r.ok) return;
     const rect = this.exportBtn.getBoundingClientRect();
     const items: ContextMenuItem[] = [];
     if (r.kind === "table") {
-      const cols = (r.columns ?? []).slice(0, r.visibleColumns ?? (r.columns?.length ?? 0));
-      const rows = r.rows ?? [];
+      const view = this.getDisplayedTable(r);
+      const exportCols = view.displayCols;
+      const exportRows = view.displayRows.map((entry) =>
+        view.displayColIndices.map((cIdx) => (cIdx < entry.cells.length ? entry.cells[cIdx] : null)),
+      );
       items.push(
-        { label: "Copy as CSV", run: () => this.copyToClipboard(formatPreviewAsCsv(cols, rows), "Copied preview as CSV.") },
-        { label: "Copy as TSV (Excel)", run: () => this.copyToClipboard(formatPreviewAsTsv(cols, rows), "Copied preview as TSV.") },
-        { label: "Copy as JSON", run: () => this.copyToClipboard(formatPreviewAsJson(cols, rows), "Copied preview as JSON.") },
-        { label: "Copy as Markdown Table", run: () => this.copyToClipboard(formatPreviewAsMarkdown(cols, rows), "Copied preview as Markdown.") },
+        { label: "Copy as CSV", run: () => this.copyToClipboard(formatPreviewAsCsv(exportCols, exportRows), "Copied preview as CSV.") },
+        { label: "Copy as TSV (Excel)", run: () => this.copyToClipboard(formatPreviewAsTsv(exportCols, exportRows), "Copied preview as TSV.") },
+        { label: "Copy as JSON", run: () => this.copyToClipboard(formatPreviewAsJson(exportCols, exportRows), "Copied preview as JSON.") },
+        { label: "Copy as Markdown Table", run: () => this.copyToClipboard(formatPreviewAsMarkdown(exportCols, exportRows), "Copied preview as Markdown.") },
       );
     } else if (r.kind === "record") {
+      const needle = this.filterQuery.trim().toLowerCase();
+      const allFields = r.fields ?? [];
+      const fields = needle
+        ? allFields.filter((f) => f.name.toLowerCase().includes(needle) || formatCellText(f.value).toLowerCase().includes(needle))
+        : allFields;
       const obj: Record<string, unknown> = {};
-      for (const f of r.fields ?? []) obj[f.name] = f.value;
+      for (const f of fields) obj[f.name] = f.value;
       items.push({ label: "Copy Record as JSON", run: () => this.copyToClipboard(JSON.stringify(obj, null, 2), "Copied record as JSON.") });
     } else if (r.kind === "list") {
-      const vals = (r.items ?? []).map((it) => it.value);
+      const needle = this.filterQuery.trim().toLowerCase();
+      const allItems = r.items ?? [];
+      const filtered = needle
+        ? allItems.filter((it) => formatCellText(it.value).toLowerCase().includes(needle))
+        : allItems;
+      const vals = filtered.map((it) => it.value);
       items.push({ label: "Copy List as JSON", run: () => this.copyToClipboard(JSON.stringify(vals, null, 2), "Copied list as JSON.") });
     }
     if (items.length > 0) {
@@ -1211,9 +1344,13 @@ export class PqPreviewPane {
     close.className = "pq-icon-btn codicon codicon-close";
     close.setAttribute("aria-label", "Close column profile");
     close.addEventListener("click", () => {
+      const prevCol = this.selectedProfileCol;
       this.selectedProfileCol = null;
       this.syncHeaderSelectionInPlace();
       this.profileBar.hidden = true;
+      if (prevCol !== null) {
+        this.bodyEl.querySelector<HTMLElement>(`th.pq-grid-colhead[data-col="${prevCol}"]`)?.focus();
+      }
     });
 
     head.append(nameEl, typeEl, metrics, close);
@@ -1226,7 +1363,7 @@ export class PqPreviewPane {
       for (const item of stats.topValues) {
         const chip = document.createElement("button");
         chip.type = "button";
-        const activeFilter = this.filterQuery.trim().toLowerCase() === item.label.toLowerCase();
+        const activeFilter = this.filterQuery.trim().toLowerCase() === item.label.trim().toLowerCase();
         chip.className = "pq-profile-chip" + (activeFilter ? " active" : "");
         chip.title = activeFilter ? `Clear filter for "${item.label}"` : `Filter rows by "${item.label}"`;
         const bar = document.createElement("span");
@@ -1253,7 +1390,8 @@ export class PqPreviewPane {
       const cIdx = Number(th.dataset.col);
       const selected = this.selectedProfileCol === cIdx;
       th.classList.toggle("selected", selected);
-      th.setAttribute("aria-pressed", String(selected));
+      if (selected) th.setAttribute("aria-current", "true");
+      else th.removeAttribute("aria-current");
     }
   }
 
@@ -1284,6 +1422,8 @@ export class PqPreviewPane {
     this.renderErrorInspectBar();
 
     const r = this.currentReply;
+    const filterable = Boolean(r?.ok && (r.kind === "table" || r.kind === "record" || r.kind === "list"));
+    this.filterInput.disabled = !filterable;
     if (!r) {
       this.profileBar.hidden = true;
       const empty = document.createElement("div");
@@ -1400,49 +1540,7 @@ export class PqPreviewPane {
   }
 
   private renderTable(r: PowerQueryPreviewReply): void {
-    const allCols = r.columns ?? [];
-    const visibleColCount = r.visibleColumns ?? allCols.length;
-    const cols = allCols.slice(0, visibleColCount);
-    const allRows = r.rows ?? [];
-    const needle = this.filterQuery.trim().toLowerCase();
-
-    // Match columns if filter targets column names, or filter rows across all visible columns
-    const matchingColIndices: number[] = [];
-    for (let c = 0; c < cols.length; c++) {
-      if (!needle || cols[c]!.name.toLowerCase().includes(needle)) {
-        matchingColIndices.push(c);
-      }
-    }
-
-    const filteredRows: { origRowIdx: number; cells: readonly unknown[] }[] = [];
-    for (let i = 0; i < allRows.length; i++) {
-      const row = allRows[i]!;
-      if (!needle) {
-        filteredRows.push({ origRowIdx: i, cells: row });
-        continue;
-      }
-      if (row.some((cell) => formatCellText(cell).toLowerCase().includes(needle))) {
-        filteredRows.push({ origRowIdx: i, cells: row });
-      }
-    }
-
-    // If filter matched column names but zero row cells, show all rows narrowed to matching columns!
-    const colOnlyFilter = Boolean(needle && matchingColIndices.length > 0 && filteredRows.length === 0);
-    const displayColIndices = colOnlyFilter ? matchingColIndices : cols.map((_, i) => i);
-    const displayRows = colOnlyFilter
-      ? allRows.map((cells, origRowIdx) => ({ origRowIdx, cells }))
-      : filteredRows;
-
-    // Optional client-side sort (preserving origRowIdx so cell drill-down targets the real row!)
-    if (this.sortColIdx !== null && this.sortDir !== null && this.sortColIdx < cols.length) {
-      const sCol = this.sortColIdx;
-      const mult = this.sortDir === "asc" ? 1 : -1;
-      displayRows.sort((a, b) => {
-        const av = sCol < a.cells.length ? a.cells[sCol] : null;
-        const bv = sCol < b.cells.length ? b.cells[sCol] : null;
-        return comparePreviewCells(av, bv) * mult || (a.origRowIdx - b.origRowIdx);
-      });
-    }
+    const { cols, allRows, displayColIndices, displayRows, colOnlyFilter, needle } = this.getDisplayedTable(r);
 
     this.filteredCountLabel = needle
       ? colOnlyFilter
@@ -1506,7 +1604,7 @@ export class PqPreviewPane {
       th.className = "pq-grid-colhead" + (isSelected ? " selected" : "");
       th.dataset.col = String(cIdx);
       th.tabIndex = 0;
-      th.setAttribute("aria-pressed", String(isSelected));
+      if (isSelected) th.setAttribute("aria-current", "true");
       if (this.sortColIdx === cIdx && this.sortDir) {
         th.setAttribute("aria-sort", this.sortDir === "asc" ? "ascending" : "descending");
       }
@@ -1630,6 +1728,9 @@ export class PqPreviewPane {
   }
 
   private cycleColumnSort(cIdx: number): void {
+    const prevWrap = this.bodyEl.querySelector<HTMLElement>(".pq-grid-wrap");
+    const prevScrollLeft = prevWrap?.scrollLeft ?? 0;
+    const prevScrollTop = prevWrap?.scrollTop ?? 0;
     if (this.sortColIdx !== cIdx) {
       this.sortColIdx = cIdx;
       this.sortDir = "asc";
@@ -1640,6 +1741,12 @@ export class PqPreviewPane {
       this.sortDir = null;
     }
     this.renderBody();
+    const nextWrap = this.bodyEl.querySelector<HTMLElement>(".pq-grid-wrap");
+    if (nextWrap) {
+      nextWrap.scrollLeft = prevScrollLeft;
+      nextWrap.scrollTop = prevScrollTop;
+    }
+    this.bodyEl.querySelector<HTMLElement>(`th.pq-grid-colhead[data-col="${cIdx}"]`)?.focus({ preventScroll: true });
   }
 
   private renderRecord(r: PowerQueryPreviewReply): void {
@@ -1902,8 +2009,8 @@ export class PqPreviewPane {
       },
     ];
 
-    // Only offer top-level M step insertion when viewing the root table (never when drilled into a nested value).
-    if (this.callbacks.onInsertStep && this.drillPath.length === 0) {
+    // Only offer top-level M step insertion when viewing the final query output (never when drilled or time-traveling an intermediate step).
+    if (this.callbacks.onInsertStep && this.drillPath.length === 0 && !this.activeStep) {
       items.push(
         {},
         {
@@ -1960,7 +2067,15 @@ export class PqPreviewPane {
     const selector = formatMColumnSelector(col.name);
     const literal = formatMLiteralValue(cell);
     const tag = asTaggedCell(cell);
-    const isScalarLike = !tag || (tag.__xlide !== "table" && tag.__xlide !== "record" && tag.__xlide !== "list" && tag.__xlide !== "error" && tag.__xlide !== "binary" && tag.__xlide !== "function");
+    const isScalarLike =
+      !tag ||
+      (tag.__xlide !== "table" &&
+        tag.__xlide !== "record" &&
+        tag.__xlide !== "list" &&
+        tag.__xlide !== "error" &&
+        tag.__xlide !== "binary" &&
+        tag.__xlide !== "function" &&
+        tag.__xlide !== "type");
 
     const items: ContextMenuItem[] = [
       {
@@ -1992,7 +2107,7 @@ export class PqPreviewPane {
       },
     ];
 
-    if (this.callbacks.onInsertStep && this.drillPath.length === 0 && isScalarLike) {
+    if (this.callbacks.onInsertStep && this.drillPath.length === 0 && !this.activeStep && isScalarLike) {
       const shortVal = literal.length > 28 ? `${literal.slice(0, 25)}...` : literal;
       items.push(
         {},
@@ -2017,6 +2132,7 @@ export class PqPreviewPane {
   }
 
   dispose(): void {
+    closeContextMenu();
     if (this.filterTimer !== undefined) {
       clearTimeout(this.filterTimer);
       this.filterTimer = undefined;

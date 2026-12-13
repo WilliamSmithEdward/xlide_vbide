@@ -105,7 +105,7 @@ export function lexM(source: string): MLexResult {
       line++;
       col = 1;
       lineStarts.push(pos);
-    } else if (code === 10 || code === 0x2028 || code === 0x2029) {
+    } else if (code === 10) {
       line++;
       col = 1;
       lineStarts.push(pos);

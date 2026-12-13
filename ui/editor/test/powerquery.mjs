@@ -440,14 +440,14 @@ test('pqpreview helpers compute column profiles, step deltas, CSV, M literals, a
   assert.ok(updated.endsWith('in\r\n    #"Filtered Rows"'));
 });
 
-test('lexer rejects smart quotes/punctuation as ident, handles LS/PS line breaks, and flags lone # / 0x', () => {
+test('lexer rejects smart quotes/punctuation as ident, handles LS/PS whitespace without Monaco line desync, and flags lone # / 0x', () => {
   const smart = lexerMod.lexM('“hello”');
   assert.ok(!smart.tokens.some((t) => t.kind === 'ident'), 'smart quotes must not lex as identifier');
 
   const ls = lexerMod.lexM('let\u2028x = 1\u2029in x');
   assert.equal(ls.errors.length, 0);
   const xTok = ls.tokens.find((t) => t.value === 'x');
-  assert.equal(xTok.startLine, 2);
+  assert.equal(xTok.startLine, 1);
 
   const loneHash = lexerMod.lexM('let x = # in x');
   assert.ok(loneHash.errors.some((e) => e.code === 'PQ005'));
@@ -642,6 +642,68 @@ test('formatMFieldSelector, formatMLiteralValue, insertStepIntoMFormulaDetailed,
   assert.equal(store.isPreviewStale('Book1.xlsx', 'Sales', null), true);
   assert.ok(reasons.includes('snapshot') && reasons.includes('draft'));
   assert.equal(previewEvents, 3);
+});
+
+test('deep hardening: Markdown backslash escaping, unused-step block comment comma, #(...) round-trip, catch variable, nested let/if/try, and trailing comments', () => {
+  // CodeQL js/incomplete-sanitization: Markdown table escapes backslashes BEFORE pipes
+  const md = previewMod.formatPreviewAsMarkdown(
+    [{ name: 'Path\\|Pipe', typeName: 'text', kind: 'text', nullable: true }],
+    [['C:\\dir\\|val']],
+  );
+  assert.ok(md.includes('Path\\\\\\|Pipe'), md);
+  assert.ok(md.includes('C:\\\\dir\\\\\\|val'), md);
+
+  // formatMIdentifier / unquoteMIdentifier round-trip on #(...) escapes
+  assert.equal(catalogMod.unquoteMIdentifier(catalogMod.formatMIdentifier('Price #(USD)')), 'Price #(USD)');
+  assert.equal(catalogMod.unquoteMIdentifier(catalogMod.formatMIdentifier('Line1\nLine2\tEnd')), 'Line1\nLine2\tEnd');
+
+  // Unused-step quick fix must not slice inside block comments containing commas
+  const withCommentComma = 'let\n    Source = 1 /* note, here */ ,\n    Unused = 2\nin\n    Source';
+  const ccAnalysis = parserMod.parseMDocument(withCommentComma);
+  const ccDiags = diagMod.diagnoseMDocument(ccAnalysis);
+  const pq401 = ccDiags.find((d) => d.code === 'PQ401');
+  assert.ok(pq401 && pq401.fixRange, 'should offer PQ401 quick fix');
+  const lines = withCommentComma.split('\n');
+  const off = (ln, col) => lines.slice(0, ln - 1).reduce((a, l) => a + l.length + 1, 0) + (col - 1);
+  const afterFix =
+    withCommentComma.slice(0, off(pq401.fixRange.startLine, pq401.fixRange.startColumn)) +
+    withCommentComma.slice(off(pq401.fixRange.endLine, pq401.fixRange.endColumn));
+  assert.ok(afterFix.includes('/* note, here */'), afterFix);
+  assert.equal(parserMod.parseMDocument(afterFix).lexErrors.length, 0);
+
+  // `catch` as a variable name must not terminate `each` or lambda scopes
+  const catchVar = 'let\n    catch = 10,\n    f = each _ + catch + _,\n    res = List.Transform({1, 2}, (x) => x + catch + x)\nin\n    res';
+  const catchAnalysis = parserMod.parseMDocument(catchVar);
+  assert.equal(catchAnalysis.externalRefs.has('_'), false);
+  assert.equal(catchAnalysis.externalRefs.has('x'), false);
+
+  // Custom type in `catch (e as MyErr) =>` must not trigger PQ401
+  const catchType = 'let\n    MyErr = type record,\n    x = try 1 / 0 catch (e as MyErr) => e[Message]\nin\n    x';
+  const catchTypeDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(catchType));
+  assert.equal(catchTypeDiags.some((d) => d.code === 'PQ401'), false);
+
+  // Compound enum expression `Order.Ascending + 1` must not trigger PQ303
+  const compoundEnum = 'let\n    A = Table.Join(t1, "a", t2, "a", Order.Ascending + 1)\nin\n    A';
+  const compoundDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(compoundEnum));
+  assert.equal(compoundDiags.some((d) => d.code === 'PQ303'), false);
+
+  // Self-shadowed stdlib call on RHS (without @) still runs PQ302
+  const selfShadow = 'let\n    Text.Trim = (x) => Text.Trim(x, " ", "extra")\nin\n    Text.Trim("a")';
+  const selfShadowDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(selfShadow));
+  assert.equal(selfShadowDiags.some((d) => d.code === 'PQ302'), true);
+
+  // Formatter: `!` before keyword, `table []`, `nullable [...]`, `{-5..-1}`, nested `let` with inner `if`/`try`
+  assert.ok(formatMod.formatMDocument('let x = if List{0}! then 1 else 2 in x', '    ', '\n').includes('List{0}! then'));
+  assert.ok(formatMod.formatMDocument('let x = type table [] in x', '    ', '\n').includes('type table []'));
+  assert.ok(formatMod.formatMDocument('let x = type nullable [A = number] in x', '    ', '\n').includes('type nullable [A = number]'));
+  assert.ok(formatMod.formatMDocument('let x = {-5..-1} in x', '    ', '\n').includes('{-5..-1}'));
+  const nestedIf = formatMod.formatMDocument('let x = if a then let b = 1 in if b = 1 then 2 else 3 else 4 in x', '    ', '\n');
+  assert.ok(nestedIf.includes('if b = 1 then 2 else 3'), nestedIf);
+
+  // insertStepIntoMFormulaDetailed preserves trailing comment after `in <Step>`
+  const withTrailing = 'let\n    Source = 1\nin\n    Source // final note\n';
+  const ins = previewMod.insertStepIntoMFormulaDetailed(withTrailing, 'Next', '__PREV__ + 1');
+  assert.ok(ins && ins.formula.endsWith('Next // final note\n'), ins?.formula);
 });
 
 console.log(`powerquery: ${passed}/${passed} passed`);

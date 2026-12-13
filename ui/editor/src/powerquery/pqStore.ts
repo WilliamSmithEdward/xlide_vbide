@@ -431,7 +431,10 @@ export class PowerQueryStore {
   }
 
   public clearDraft(project: string, queryName: string): void {
-    if (this.drafts.delete(this.itemKey(project, queryName))) {
+    const key = this.itemKey(project, queryName);
+    if (this.drafts.delete(key)) {
+      this.diagnosticsByKey.delete(key);
+      this.analysisCache.delete(key);
       this.emit("draft");
     }
   }

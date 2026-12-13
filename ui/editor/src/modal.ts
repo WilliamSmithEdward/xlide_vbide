@@ -10,7 +10,7 @@
  * on the elements so its width, padding and probes keep working.
  */
 
-import { hasOpenContextMenu } from "./contextmenu.js";
+import { closeContextMenu, hasOpenContextMenu } from "./contextmenu.js";
 
 export interface ModalOptions {
   /** The backdrop element's id, kept per dialog so its CSS overrides and probes still bind. */
@@ -71,7 +71,7 @@ function focusRing(card: HTMLElement): HTMLElement[] {
   )].filter(
     (one) =>
       !one.hasAttribute("disabled") &&
-      one.offsetParent !== null &&
+      (one.offsetParent !== null || getComputedStyle(one).position === "fixed") &&
       getComputedStyle(one).visibility !== "hidden",
   );
 }
@@ -81,6 +81,7 @@ function focusRing(card: HTMLElement): HTMLElement[] {
  * own first control once the content is in; the trap keeps the cycle inside from then on.
  */
 export function openModal(options: ModalOptions): OpenModal {
+  closeContextMenu();
   const backdrop = document.createElement("div");
   backdrop.id = options.backdropId;
   backdrop.className = "modal-backdrop";
@@ -103,6 +104,7 @@ export function openModal(options: ModalOptions): OpenModal {
     }
 
     standing = false;
+    closeContextMenu();
     const at = standingCards.lastIndexOf(card);
     const wasTop = at === standingCards.length - 1;
     if (at >= 0) {

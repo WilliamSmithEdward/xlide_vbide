@@ -81,6 +81,8 @@ public sealed class PowerQueryPreviewWrapperTests
         Assert.Contains("__xlide_maxCols = 20,", wrapped);
         Assert.Contains("Table.SelectColumns(__v, __visibleColNames)", wrapped);
         Assert.Contains("Table.Buffer(Table.FirstN(__projected, __xlide_maxRows + 1))", wrapped);
+        Assert.Contains("if not __truncatedCols then", wrapped);
+        Assert.Contains("Table.Schema(__buffered)", wrapped);
         Assert.Contains("Table.Schema(Table.FirstN(__v, 0))", wrapped);
         Assert.Contains("Splitter.SplitTextByRepeatedLengths(28000)", wrapped);
         Assert.Contains("__xlide_fmtSafe(", wrapped);
