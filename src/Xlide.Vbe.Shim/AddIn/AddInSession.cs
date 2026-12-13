@@ -3428,14 +3428,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
 
-            // THE BREAKPOINT RECORD FOLLOWS THE WRITE, window by window: see
-            // ReconcileBreakpointsAfterWrite for the shapes and the issue behind it.
             var reconciledOwner = foundOwner ?? owner;
-            ReconcileBreakpointsAfterWrite(component, DisplayFromProjectId(reconciledOwner), reconciledOwner,
-                replacedWhole is { } held
-                    ? [new Core.Editor.Breakpoints.WrittenWindow(1, held, 0, InPlace: false)]
-                    : windows is null ? [] : [.. windows.Select(window => window.Written)],
-                text);
 
             // READ BACK ONLY WHAT WAS WRITTEN, when what was written can be checked on its own.
             //
@@ -3503,6 +3496,13 @@ internal sealed partial class AddInSession : IDisposable
                     _editorSurface?.Notify(said);
                 }
             }
+
+            // Reconcile breakpoints only after the write is committed (after any keepEveryCharacter rollback).
+            ReconcileBreakpointsAfterWrite(component, DisplayFromProjectId(reconciledOwner), reconciledOwner,
+                replacedWhole is { } held
+                    ? [new Core.Editor.Breakpoints.WrittenWindow(1, held, 0, InPlace: false)]
+                    : windows is null ? [] : [.. windows.Select(window => window.Written)],
+                text);
 
             // WHAT THIS WRITE DID, for the change log. The texts are both already in hand - the
             // baseline is what the diff was computed against and `stored` is what the module holds
@@ -4975,6 +4975,7 @@ internal sealed partial class AddInSession : IDisposable
     private int ReplaceMatches(EngineSearchMatch[] matches)
     {
         var replaced = 0;
+        _editorSurface?.FlushEdits();
 
         foreach (var group in matches.GroupBy(m => (m.ProjectId, m.Module)))
         {
@@ -5031,7 +5032,7 @@ internal sealed partial class AddInSession : IDisposable
                     // exact symptom has been fixed - "replace is not working", 2026-08-04, which
                     // is what added the resync - and it came back because the fix depended on a
                     // heuristic that a later, unrelated, correct change made blind.
-                    _editorSurface?.Sync(group.Key.Module, display, adopted);
+                    _editorSurface?.Sync(group.Key.Module, display, adopted, clearUnwritten: true);
                 }
             }
             catch (Exception ex)
@@ -6913,6 +6914,8 @@ internal sealed partial class AddInSession : IDisposable
         {
             _activeDesignerTab = (newName, shownTab.ProjectId);
         }
+
+        _editorSurface?.AdoptRename(oldName, newName, display);
 
         for (var index = 0; index < _historyTabs.Count; index++)
         {
@@ -10341,6 +10344,7 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
@@ -10349,6 +10353,7 @@ internal sealed partial class AddInSession : IDisposable
             string? oldName = null;
             string? refused = null;
             string? renamedComponent = null;
+            string? resolvedProjectId = targetProjectId;
             string[] changed = [];
             var replaced = 0;
             Xlide.Vbe.Core.Engine.EngineRenamedModule[] modules = [];
@@ -10369,6 +10374,7 @@ internal sealed partial class AddInSession : IDisposable
                     refused = outcome.Answer.Refused;
                     modules = outcome.Answer.Modules;
                     replaced = modules.Sum(entry => entry.Replaced);
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
 
                     // The word was a MODULE's name, not a symbol in one. The engine says so
                     // rather than the page guessing, because only the engine knows every module
@@ -10396,7 +10402,7 @@ internal sealed partial class AddInSession : IDisposable
                 // A module rename with nothing else naming it still has a component to rename,
                 // so it does NOT get the empty-modules early return below.
                 surface.RunOnHostThread(() =>
-                    ApplyModuleRename(requestId, component, targetProjectId, newName, modules));
+                    ApplyModuleRename(requestId, component, resolvedProjectId, newName, modules));
                 return;
             }
 
@@ -10411,10 +10417,12 @@ internal sealed partial class AddInSession : IDisposable
             // the same thread every other module write happens on.
             surface.RunOnHostThread(() =>
             {
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(resolvedProjectId) ?? display;
                 // What each module holds now, so this can be put back. Read before the first
                 // write, and read from the MODULES rather than reused from the engine's input,
                 // because the editor rewrites what it is handed.
-                var before = CaptureBefore(modules.Select(entry => entry.Module), targetProjectId);
+                var before = CaptureBefore(modules.Select(entry => entry.Module), resolvedProjectId);
 
                 var written = new List<string>(modules.Length);
                 string? stopped = null;
@@ -10427,7 +10435,7 @@ internal sealed partial class AddInSession : IDisposable
                         // used to be counted as a module renamed, which is the reading a developer
                         // can least afford in the middle of a rename: half the uses rewritten and a
                         // report saying all of them were.
-                        if (WriteModule(entry.Module, entry.Source, targetProjectId, hostRewrite: true) is { } refused)
+                        if (WriteModule(entry.Module, entry.Source, resolvedProjectId, hostRewrite: true) is { } refused)
                         {
                             stopped = $"'{entry.Module}' could not be written, so the rename stopped there. {refused}";
                             break;
@@ -10438,7 +10446,7 @@ internal sealed partial class AddInSession : IDisposable
                         // The page holds a model per OPEN module. Syncing one that is not open is
                         // harmless - the page has nothing by that name to sync - and syncing one
                         // that is open is the whole point.
-                        surface.Sync(entry.Module, display, entry.Source);
+                        surface.Sync(entry.Module, resolvedDisplay, entry.Source, clearUnwritten: true);
                     }
                     catch (Exception ex)
                     {
@@ -10454,7 +10462,7 @@ internal sealed partial class AddInSession : IDisposable
                         oldName ?? string.Empty,
                         newName,
                         null,
-                        targetProjectId,
+                        resolvedProjectId,
                         before);
                 }
 
@@ -11255,6 +11263,7 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var projectId = ProjectIdFromDisplay(projectDisplay);
         var targetProjectId = projectId ?? _shownProject;
 
@@ -11262,6 +11271,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             Xlide.Vbe.Core.Engine.EngineRenamedModule[] modules = [];
             string? refused = null;
+            string? resolvedProjectId = targetProjectId;
 
             try
             {
@@ -11278,6 +11288,7 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     refused = outcome.Answer.Refused;
                     modules = outcome.Answer.Modules;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                 }
             }
             catch (Exception ex)
@@ -11294,7 +11305,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             surface.RunOnHostThread(() =>
-                ApplyModuleRename(requestId, moduleName, targetProjectId, newName, modules));
+                ApplyModuleRename(requestId, moduleName, resolvedProjectId, newName, modules));
         });
     }
 
@@ -11390,6 +11401,7 @@ internal sealed partial class AddInSession : IDisposable
             return new UndoRenameOutcome(false, null, null, [], "There is no rename to undo.");
         }
 
+        surface.FlushEdits();
         var display = DisplayFromProjectId(undo.ProjectId);
         var restored = new List<string>(undo.Before.Length);
         string? stopped = null;
@@ -11411,7 +11423,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 restored.Add(module);
-                surface.Sync(target, display, text);
+                surface.Sync(target, display, text, clearUnwritten: true);
             }
             catch (Exception ex)
             {
@@ -11468,6 +11480,7 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var display = DisplayFromProjectId(projectId);
 
         // Captured BEFORE the component is renamed, while every module still answers to the name
@@ -11522,7 +11535,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 written.Add(target);
                 replaced += entry.Replaced;
-                surface.Sync(target, display, entry.Source);
+                surface.Sync(target, display, entry.Source, clearUnwritten: true);
             }
             catch (Exception ex)
             {

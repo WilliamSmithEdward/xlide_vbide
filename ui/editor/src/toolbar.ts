@@ -465,7 +465,10 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const delta = event.key === "ArrowDown" ? 1 : -1;
-      chooseRow(rows[(at + delta + rows.length) % rows.length]);
+      const next = at < 0
+        ? (delta > 0 ? 0 : rows.length - 1)
+        : (at + delta + rows.length) % rows.length;
+      chooseRow(rows[next]);
     } else if (event.key === "Home" || event.key === "End") {
       chooseRow(rows[event.key === "Home" ? 0 : rows.length - 1]);
     } else if (event.key === "Escape") {

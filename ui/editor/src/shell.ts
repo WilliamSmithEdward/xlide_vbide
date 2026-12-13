@@ -369,17 +369,31 @@ export class Shell {
       }
     });
 
+    const bindStatusKey = (el: HTMLElement, action: () => void): void => {
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+      el.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          action();
+        }
+      });
+    };
+
     this.statusPosition.title = "Go to Line (Ctrl+Shift+G)";
     this.statusPosition.classList.add("status-clickable");
     this.statusPosition.addEventListener("click", () => handlers.goToLine?.());
+    bindStatusKey(this.statusPosition, () => handlers.goToLine?.());
 
     this.statusModule.title = "Reveal active module in Explorer (right-click for actions)";
     this.statusModule.classList.add("status-clickable");
-    this.statusModule.addEventListener("click", () => {
+    const revealActiveModule = (): void => {
       if (this.activeModuleName) {
         this.showExplorer();
       }
-    });
+    };
+    this.statusModule.addEventListener("click", revealActiveModule);
+    bindStatusKey(this.statusModule, revealActiveModule);
     this.statusModule.addEventListener("contextmenu", (event) => {
       const mod = this.activeModuleName;
       if (!mod) {
@@ -411,6 +425,7 @@ export class Shell {
     this.statusProcedure.title = "Go to Symbol in Module (Ctrl+Shift+O)";
     this.statusProcedure.classList.add("status-clickable");
     this.statusProcedure.addEventListener("click", () => this.showOutline(true));
+    bindStatusKey(this.statusProcedure, () => this.showOutline(true));
 
     this.explorer = new Explorer(root.querySelector("#sidebar-tree") as HTMLElement, {
       select: (name, project) => handlers.selectComponent(name, project),
@@ -1617,7 +1632,9 @@ export class Shell {
         return;
       }
 
-      active = (active + by + items.length) % items.length;
+      active = active < 0
+        ? (by > 0 ? 0 : items.length - 1)
+        : (active + by + items.length) % items.length;
       highlight();
     };
 
@@ -3005,6 +3022,18 @@ export class Shell {
     }
 
     const scrollTop = this.panelList.scrollTop;
+    const activeRow = document.activeElement instanceof HTMLElement && this.panelList.contains(document.activeElement)
+      ? document.activeElement.closest<HTMLElement>(".row[data-line]")
+      : null;
+    const focusedProblem = activeRow
+      ? {
+          project: activeRow.dataset.project ?? "",
+          moduleName: activeRow.dataset.moduleName ?? "",
+          line: activeRow.dataset.line ?? "",
+          column: activeRow.dataset.column ?? "",
+          code: activeRow.dataset.code ?? "",
+        }
+      : null;
 
     // Worst first, then by where they are, so the order does not depend on which module the
     // engine happened to analyse first. Severities the developer pressed out stay out of the
@@ -3080,6 +3109,15 @@ export class Shell {
     this.panelList.replaceChildren(fragment);
     if (scrollTop !== 0) {
       this.panelList.scrollTop = scrollTop;
+    }
+    if (focusedProblem) {
+      const target = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")].find(
+        (el) => (el.dataset.project ?? "") === focusedProblem.project
+          && (el.dataset.moduleName ?? "") === focusedProblem.moduleName
+          && (el.dataset.line ?? "") === focusedProblem.line
+          && (el.dataset.column ?? "") === focusedProblem.column
+          && (el.dataset.code ?? "") === focusedProblem.code);
+      target?.focus({ preventScroll: true });
     }
 
     this.publishProblemCounts();

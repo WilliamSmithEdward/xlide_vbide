@@ -309,5 +309,12 @@ export function openAnalysisRulesDialog(
     if (!card.contains(document.activeElement)) {
       search.focus();
     }
+  }).catch(() => {
+    if (!body.isConnected) {
+      return;
+    }
+    loaded = true;
+    catalog = [];
+    draw();
   });
 }

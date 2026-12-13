@@ -215,6 +215,14 @@ export function openSyncDialog(
 
   const exportButton = makeDirection("export", "export", "Export", "Project to folder");
   const importButton = makeDirection("import", "cloud-download", "Import", "Folder to project");
+  directions.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const next = direction === "export" ? importButton : exportButton;
+      next.click();
+      next.focus();
+    }
+  });
   directions.append(exportButton, importButton);
 
   // ---- folder -----------------------------------------------------------------------------

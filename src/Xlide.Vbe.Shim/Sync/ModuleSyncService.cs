@@ -1032,7 +1032,7 @@ internal static class ModuleSyncService
                 continue;
             }
 
-            if (header.Count > 0)
+            if (header.Count > 0 || !string.IsNullOrWhiteSpace(line))
             {
                 break;
             }
