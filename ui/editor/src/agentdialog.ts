@@ -87,6 +87,34 @@ export function instructionsFor(state: ApiState): string {
   }
 
   const where = state.project ? state.project : "no project open yet";
+  const isExcel = !state.host || state.host.toLowerCase() === "excel";
+  const pqJobLines = isExcel
+    ? [
+      "  Power Query        powerquery: list, get, create, update (rename + rewriteReferences=1),",
+      "                     delete, open (code tab or modal=1), close, load (worksheet, model,",
+      "                     connectionOnly), refresh, refreshAll, analyze, outline, lineage,",
+      "                     references, format, catalog (Excel M standard library)",
+    ]
+    : [];
+  const pqBehaviorLines = isExcel
+    ? [
+      "- Power Query M is case-sensitive. Inspect queries and load targets with `GET powerquery`",
+      "  or `GET powerquery?action=get&name=<query>` before editing, and look up Excel M library",
+      "  signatures and enum constants with `GET powerquery?action=catalog&name=Table.Join` (or",
+      "  `namespace=Table`, `search=join`) instead of guessing.",
+      "- Validate M before or after writing with `POST powerquery?action=analyze` (raw M body) or",
+      "  `GET powerquery?action=analyze&name=<query>`, and format with",
+      "  `POST powerquery?action=format&name=<query>&apply=1`. Both `create` and `update` accept",
+      "  either a raw M formula body (with `name=` in the query string) or JSON.",
+      "- Rename queries safely with `POST powerquery?action=update&name=<old>&newName=<new>` plus",
+      "  `&rewriteReferences=1` so downstream queries are updated automatically; inspect dependencies",
+      "  with `GET powerquery?action=lineage` or `GET powerquery?action=references&name=<query>`.",
+      "- Load a query to a sheet table (`POST powerquery?action=load&name=<q>&target=worksheet`",
+      "  `&sheet=Out&cell=A1`), the Data Model (`target=model`), or back to connection-only",
+      "  (`target=connectionOnly`). `refresh` and `refreshAll` run live queries and may wait on",
+      "  external sources or credential dialogs; `command?name=save` saves the workbook.",
+    ]
+    : [];
   return [
     `xlide is running inside ${state.host || "Office"} and has opened a local api for you.`,
     "",
@@ -110,6 +138,7 @@ export function instructionsFor(state: ApiState): string {
     "  Change code        module (POST, body = the module's whole text), component (add, remove,",
     "                     rename), attributes?action=apply, sync (import or export a folder),",
     "                     settings",
+    ...pqJobLines,
     "  Run and debug      compile, command (run, save, stepInto and the rest), caret, breakpoint,",
     "                     immediate, tests?action=run",
     "  Undo and review    changes: text, diff, snapshot, accept, restore, reject",
@@ -130,6 +159,7 @@ export function instructionsFor(state: ApiState): string {
     "  moment the project is clean or when the wait runs out, and `POST mark?text=<label>` then",
     "  `GET log?match=analysis:&waitMs=10000` answers when the next pass has reported.",
     "  `tests?action=run` and `compile` answer only when they have finished.",
+    ...pqBehaviorLines,
     "- The project itself is a line away. `POST immediate?text=?ActiveSheet.Name` evaluates a",
     "  line in the Immediate window against the live project; a statement there, such as",
     "  `Range(\"A1\").Value = 1`, takes effect at once and Excel's own undo does not cover it.",

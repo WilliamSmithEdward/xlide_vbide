@@ -184,16 +184,574 @@ internal sealed partial class AddInSession
 
         args.TryGetValue("action", out var actionRaw);
         var action = string.IsNullOrWhiteSpace(actionRaw) ? "list" : actionRaw.Trim();
+        var actionLower = action.ToLowerInvariant();
         var body = request.Body ?? string.Empty;
+        var onHostThread = Environment.CurrentManagedThreadId == _hostThreadId;
 
-        // Longer budget for refresh/refreshAll, normal host lane for read/write.
-        var isRefresh = string.Equals(action, "refresh", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(action, "refreshAll", StringComparison.OrdinalIgnoreCase);
+        // Static M catalog lookup runs on the page engine; never requires Excel COM.
+        if (actionLower == "catalog")
+        {
+            if (onHostThread)
+            {
+                return InsideDoorHttpOnlyRefusal(action);
+            }
 
-        return CrossToHostWithBudget(
+            return HandlePowerQueryCatalogPool(args);
+        }
+
+        // Pure M text analyze/outline/format when a formula body is provided directly.
+        if ((actionLower == "analyze" || actionLower == "outline" || actionLower == "format")
+            && !string.IsNullOrWhiteSpace(body)
+            && !args.ContainsKey("name"))
+        {
+            if (onHostThread)
+            {
+                return InsideDoorHttpOnlyRefusal(action);
+            }
+
+            return actionLower switch
+            {
+                "analyze" => HandlePowerQueryAnalyzePool(args, body),
+                "outline" => HandlePowerQueryOutlinePool(args, body),
+                _ => HandlePowerQueryFormatPool(args, body),
+            };
+        }
+
+        // Everything else touches Excel workbooks.
+        if (!string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+        {
+            return HandlePowerQueryOnHost(args, body);
+        }
+
+        switch (actionLower)
+        {
+            case "get":
+                return HandlePowerQueryGetPool(args, onHostThread);
+
+            case "analyze":
+                return onHostThread ? InsideDoorHttpOnlyRefusal(action) : HandlePowerQueryAnalyzePool(args, body);
+
+            case "outline":
+                return onHostThread ? InsideDoorHttpOnlyRefusal(action) : HandlePowerQueryOutlinePool(args, body);
+
+            case "lineage":
+                return onHostThread ? InsideDoorHttpOnlyRefusal(action) : HandlePowerQueryLineagePool(args);
+
+            case "references":
+                return onHostThread ? InsideDoorHttpOnlyRefusal(action) : HandlePowerQueryReferencesPool(args);
+
+            case "format":
+                return onHostThread ? InsideDoorHttpOnlyRefusal(action) : HandlePowerQueryFormatPool(args, body);
+
+            case "open" when ParseOptionalBool(args, "modal") == true:
+            {
+                if (onHostThread)
+                {
+                    return InsideDoorHttpOnlyRefusal("open (modal=1)");
+                }
+
+                args.TryGetValue("project", out var modalProj);
+                args.TryGetValue("name", out var modalName);
+                var openScript = $"window.xlidePowerQuery ? (window.xlidePowerQuery.openModal({(string.IsNullOrWhiteSpace(modalProj) ? "undefined" : JsonString(modalProj))}, {(string.IsNullOrWhiteSpace(modalName) ? "undefined" : JsonString(modalName))}), {{ ok: true, action: \"open\", detail: \"Opened Power Query modal workbench.\" }}) : {{ ok: false, action: \"open\", refusal: \"Power Query UI is not ready.\" }}";
+                return RunPqPageJson("open", openScript);
+            }
+
+            case "update":
+                return HandlePowerQueryUpdatePool(args, body, onHostThread);
+
+            case "load":
+                if (onHostThread)
+                {
+                    return InsideDoorHttpOnlyRefusal(action);
+                }
+
+                return CrossToHostWithBudget("powerquery", TimeSpan.FromSeconds(30), () => HandlePowerQueryOnHost(args, body));
+
+            case "refresh":
+            case "refreshall":
+                if (onHostThread)
+                {
+                    return InsideDoorHttpOnlyRefusal(action);
+                }
+
+                return CrossToHostWithBudget("powerquery", TimeSpan.FromSeconds(30), () => HandlePowerQueryOnHost(args, body));
+
+            default:
+                return CrossToHostWithBudget("powerquery", TimeSpan.FromSeconds(5), () => HandlePowerQueryOnHost(args, body));
+        }
+    }
+
+    private string InsideDoorHttpOnlyRefusal(string action) =>
+        SerializeMutation(
+            false,
+            action,
+            null,
+            null,
+            null,
+            0,
+            null,
+            $"Power Query action '{action}' requires the HTTP door ({AgentBaseUrl()}/powerquery?action={Uri.EscapeDataString(action)}): it uses the page M engine or a blocking Excel refresh, which cannot wait on the host STA thread. Use '@<pid>/powerquery?...' from another session or call the HTTP URL directly.",
+            null);
+
+    private string RunPqPageJson(string action, string jsExpression, int budgetMs = 8000)
+    {
+        var (answered, _, result, error) = RunPageScript(jsExpression, null, budgetMs);
+        if (!answered || error is not null)
+        {
+            return SerializeMutation(
+                false,
+                action,
+                null,
+                null,
+                null,
+                0,
+                null,
+                error ?? $"Power Query page service did not answer for '{action}'.",
+                null);
+        }
+
+        return result;
+    }
+
+    private PowerQueryListReply? FetchSnapshotOnPool(string? projectArg)
+    {
+        var json = CrossToHostWithBudget(
             "powerquery",
-            isRefresh ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(5),
-            () => HandlePowerQueryOnHost(args, body));
+            TimeSpan.FromSeconds(5),
+            () => JsonSerializer.Serialize(
+                GatherPowerQuerySnapshot(projectArg),
+                PowerQueryJsonContext.Default.PowerQueryListReply));
+        try
+        {
+            return JsonSerializer.Deserialize(json, PowerQueryJsonContext.Default.PowerQueryListReply);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static (PowerQueryWorkbookReply? Workbook, PowerQueryItemReply? Query) FindQueryInSnapshot(
+        PowerQueryListReply? snap,
+        string? projectArg,
+        string? nameArg)
+    {
+        if (snap is null || snap.Workbooks.Length == 0)
+        {
+            return (null, null);
+        }
+
+        var wb = !string.IsNullOrWhiteSpace(projectArg)
+            ? snap.Workbooks.FirstOrDefault(w =>
+                string.Equals(w.Display, projectArg, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(w.ProjectId, projectArg, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        if (wb is not null)
+        {
+            var q = string.IsNullOrWhiteSpace(nameArg)
+                ? null
+                : wb.Queries.FirstOrDefault(item => string.Equals(item.Name, nameArg, StringComparison.OrdinalIgnoreCase));
+            return (wb, q);
+        }
+
+        if (!string.IsNullOrWhiteSpace(nameArg))
+        {
+            foreach (var candidate in snap.Workbooks)
+            {
+                var q = candidate.Queries.FirstOrDefault(item =>
+                    string.Equals(item.Name, nameArg, StringComparison.OrdinalIgnoreCase));
+                if (q is not null)
+                {
+                    return (candidate, q);
+                }
+            }
+        }
+
+        return (snap.Workbooks[0], null);
+    }
+
+    private string HandlePowerQueryGetPool(IReadOnlyDictionary<string, string> args, bool onHostThread)
+    {
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+        var queryName = nameArg?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(queryName))
+        {
+            return JsonSerializer.Serialize(
+                new PowerQueryGetReply(false, projectArg, null, null, null, null, null, "Query name is required (pass name=<query>)."),
+                PowerQueryJsonContext.Default.PowerQueryGetReply);
+        }
+
+        var includeAnalysis = ParseOptionalBool(args, "includeAnalysis") ?? !onHostThread;
+        if (includeAnalysis && onHostThread)
+        {
+            includeAnalysis = false;
+        }
+
+        var snap = onHostThread
+            ? GatherPowerQuerySnapshot(projectArg)
+            : FetchSnapshotOnPool(projectArg);
+
+        var (wb, query) = FindQueryInSnapshot(snap, projectArg, queryName);
+        if (wb is null)
+        {
+            return JsonSerializer.Serialize(
+                new PowerQueryGetReply(false, projectArg, null, null, null, null, null, "Workbook project was not found."),
+                PowerQueryJsonContext.Default.PowerQueryGetReply);
+        }
+
+        if (query is null)
+        {
+            return JsonSerializer.Serialize(
+                new PowerQueryGetReply(false, wb.Display, wb.ProjectId, null, null, null, null, $"Query '{queryName}' was not found in '{wb.Display}'."),
+                PowerQueryJsonContext.Default.PowerQueryGetReply);
+        }
+
+        var group = !string.IsNullOrWhiteSpace(query.GroupId)
+            ? wb.Groups.FirstOrDefault(g => string.Equals(g.Id, query.GroupId, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        JsonElement? analysisEl = null;
+        JsonElement? lineageEl = null;
+
+        if (includeAnalysis)
+        {
+            var queryNamesJson = JsonSerializer.Serialize(
+                wb.Queries.Select(q => q.Name).ToArray(),
+                PowerQueryJsonContext.Default.StringArray);
+            var inputsJson = JsonSerializer.Serialize(
+                wb.Queries.Select(q => new PowerQueryFormulaInput(q.Name, q.Formula)).ToArray(),
+                PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
+            var script = $"window.xlidePowerQuery ? {{ analysis: window.xlidePowerQuery.analyze({JsonString(query.Formula)}, {queryNamesJson}, {JsonString(query.Name)}), lineage: window.xlidePowerQuery.lineage({inputsJson}, {JsonString(query.Name)}) }} : null";
+            var (answered, _, pageJson, err) = RunPageScript(script, null, 8000);
+            if (answered && err is null && !string.IsNullOrWhiteSpace(pageJson) && pageJson != "null")
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(pageJson);
+                    if (doc.RootElement.TryGetProperty("analysis", out var a))
+                    {
+                        analysisEl = a.Clone();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("lineage", out var l))
+                    {
+                        lineageEl = l.Clone();
+                    }
+                }
+                catch
+                {
+                    // Return query without enrichment if page payload could not be parsed.
+                }
+            }
+        }
+
+        return JsonSerializer.Serialize(
+            new PowerQueryGetReply(true, wb.Display, wb.ProjectId, query, group, analysisEl, lineageEl, null),
+            PowerQueryJsonContext.Default.PowerQueryGetReply);
+    }
+
+    private string HandlePowerQueryCatalogPool(Dictionary<string, string> args)
+    {
+        args.TryGetValue("name", out var name);
+        args.TryGetValue("namespace", out var ns);
+        args.TryGetValue("prefix", out var prefix);
+        args.TryGetValue("search", out var search);
+        args.TryGetValue("kind", out var kind);
+        var limit = args.TryGetValue("limit", out var limRaw) && int.TryParse(limRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : 80;
+
+        var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.catalog({{ name: {JsonString(name ?? string.Empty)}, namespace: {JsonString(ns ?? string.Empty)}, prefix: {JsonString(prefix ?? string.Empty)}, search: {JsonString(search ?? string.Empty)}, kind: {JsonString(kind ?? string.Empty)}, limit: {limit} }}) : {{ ok: false, refusal: \"Power Query catalog is not loaded on the editor page.\" }}";
+        return RunPqPageJson("catalog", script);
+    }
+
+    private string HandlePowerQueryAnalyzePool(Dictionary<string, string> args, string body)
+    {
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+
+        string formula;
+        string[] workbookQueryNames = [];
+        string? resolvedName = nameArg;
+
+        var snap = string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase)
+            ? FetchSnapshotOnPool(projectArg)
+            : null;
+        var (wb, found) = FindQueryInSnapshot(snap, projectArg, nameArg);
+        if (wb is not null)
+        {
+            workbookQueryNames = [.. wb.Queries.Select(q => q.Name)];
+        }
+
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            var parsedBody = ParseWriteBody(body);
+            formula = parsedBody?.Formula ?? body;
+            if (string.IsNullOrWhiteSpace(resolvedName))
+            {
+                resolvedName = parsedBody?.Name;
+            }
+        }
+        else if (found is not null)
+        {
+            formula = found.Formula;
+            resolvedName = found.Name;
+        }
+        else
+        {
+            return SerializeMutation(
+                false,
+                "analyze",
+                projectArg,
+                nameArg,
+                null,
+                0,
+                null,
+                string.IsNullOrWhiteSpace(nameArg)
+                    ? "Pass name=<query> or POST an M formula body to analyze."
+                    : $"Query '{nameArg}' was not found.",
+                null);
+        }
+
+        var namesJson = JsonSerializer.Serialize(workbookQueryNames, PowerQueryJsonContext.Default.StringArray);
+        var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.analyze({JsonString(formula)}, {namesJson}, {(resolvedName is null ? "null" : JsonString(resolvedName))}) : {{ ok: false, refusal: \"Power Query analyzer is not loaded on the editor page.\" }}";
+        return RunPqPageJson("analyze", script);
+    }
+
+    private string HandlePowerQueryOutlinePool(Dictionary<string, string> args, string body)
+    {
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+
+        string formula;
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            var parsedBody = ParseWriteBody(body);
+            formula = parsedBody?.Formula ?? body;
+        }
+        else
+        {
+            var snap = FetchSnapshotOnPool(projectArg);
+            var (_, found) = FindQueryInSnapshot(snap, projectArg, nameArg);
+            if (found is null)
+            {
+                return SerializeMutation(
+                    false,
+                    "outline",
+                    projectArg,
+                    nameArg,
+                    null,
+                    0,
+                    null,
+                    string.IsNullOrWhiteSpace(nameArg)
+                        ? "Pass name=<query> or POST an M formula body to outline."
+                        : $"Query '{nameArg}' was not found.",
+                    null);
+            }
+
+            formula = found.Formula;
+        }
+
+        var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.outline({JsonString(formula)}) : {{ ok: false, refusal: \"Power Query parser is not loaded on the editor page.\" }}";
+        return RunPqPageJson("outline", script);
+    }
+
+    private string HandlePowerQueryLineagePool(Dictionary<string, string> args)
+    {
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+
+        var snap = FetchSnapshotOnPool(projectArg);
+        var (wb, _) = FindQueryInSnapshot(snap, projectArg, nameArg);
+        if (wb is null)
+        {
+            return SerializeMutation(false, "lineage", projectArg, nameArg, null, 0, null, "Workbook project was not found.", null);
+        }
+
+        var inputsJson = JsonSerializer.Serialize(
+            wb.Queries.Select(q => new PowerQueryFormulaInput(q.Name, q.Formula)).ToArray(),
+            PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
+        var focusExpr = string.IsNullOrWhiteSpace(nameArg) ? "null" : JsonString(nameArg.Trim());
+        var script = $"window.xlidePowerQuery ? Object.assign({{ project: {JsonString(wb.Display)} }}, window.xlidePowerQuery.lineage({inputsJson}, {focusExpr})) : {{ ok: false, refusal: \"Power Query lineage engine is not loaded on the editor page.\" }}";
+        return RunPqPageJson("lineage", script);
+    }
+
+    private string HandlePowerQueryReferencesPool(Dictionary<string, string> args)
+    {
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+        if (string.IsNullOrWhiteSpace(nameArg))
+        {
+            return SerializeMutation(false, "references", projectArg, null, null, 0, null, "Query name is required (pass name=<query>).", null);
+        }
+
+        var snap = FetchSnapshotOnPool(projectArg);
+        var (wb, _) = FindQueryInSnapshot(snap, projectArg, nameArg);
+        if (wb is null)
+        {
+            return SerializeMutation(false, "references", projectArg, nameArg, null, 0, null, "Workbook project was not found.", null);
+        }
+
+        var inputsJson = JsonSerializer.Serialize(
+            wb.Queries.Select(q => new PowerQueryFormulaInput(q.Name, q.Formula)).ToArray(),
+            PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
+        var script = $"window.xlidePowerQuery ? Object.assign({{ project: {JsonString(wb.Display)} }}, window.xlidePowerQuery.references({inputsJson}, {JsonString(nameArg.Trim())})) : {{ ok: false, refusal: \"Power Query reference engine is not loaded on the editor page.\" }}";
+        return RunPqPageJson("references", script);
+    }
+
+    private string HandlePowerQueryFormatPool(Dictionary<string, string> args, string body)
+    {
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+        var apply = ParseOptionalBool(args, "apply") == true;
+
+        string formula;
+        string? resolvedProject = projectArg;
+        string? resolvedName = nameArg;
+
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            var parsedBody = ParseWriteBody(body);
+            formula = parsedBody?.Formula ?? body;
+            if (string.IsNullOrWhiteSpace(resolvedName))
+            {
+                resolvedName = parsedBody?.Name;
+            }
+        }
+        else
+        {
+            var snap = FetchSnapshotOnPool(projectArg);
+            var (wb, found) = FindQueryInSnapshot(snap, projectArg, nameArg);
+            if (wb is null || found is null)
+            {
+                return SerializeMutation(
+                    false,
+                    "format",
+                    projectArg,
+                    nameArg,
+                    null,
+                    0,
+                    null,
+                    string.IsNullOrWhiteSpace(nameArg)
+                        ? "Pass name=<query> or POST an M formula body to format."
+                        : $"Query '{nameArg}' was not found.",
+                    null);
+            }
+
+            formula = found.Formula;
+            resolvedProject = wb.Display;
+            resolvedName = found.Name;
+        }
+
+        var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.format({JsonString(formula)}) : {{ ok: false, refusal: \"Power Query formatter is not loaded on the editor page.\" }}";
+        var formatJson = RunPqPageJson("format", script);
+        if (!apply)
+        {
+            return formatJson;
+        }
+
+        if (string.IsNullOrWhiteSpace(resolvedName))
+        {
+            return SerializeMutation(false, "format", resolvedProject, null, null, 0, null, "apply=1 requires name=<query>.", null);
+        }
+
+        string? formatted = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(formatJson);
+            if (doc.RootElement.TryGetProperty("formatted", out var f))
+            {
+                formatted = f.GetString();
+            }
+        }
+        catch
+        {
+            // Fall through to refusal.
+        }
+
+        if (formatted is null)
+        {
+            return formatJson;
+        }
+
+        var updateArgs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["action"] = "update",
+            ["name"] = resolvedName,
+        };
+        if (!string.IsNullOrWhiteSpace(resolvedProject))
+        {
+            updateArgs["project"] = resolvedProject;
+        }
+
+        var writeBody = JsonSerializer.Serialize(
+            new PowerQueryWriteBody(resolvedName, null, formatted, null, null, null, null),
+            PowerQueryJsonContext.Default.PowerQueryWriteBody);
+        return CrossToHostWithBudget("powerquery", TimeSpan.FromSeconds(5), () => HandlePowerQueryOnHost(updateArgs, writeBody));
+    }
+
+    private string HandlePowerQueryUpdatePool(Dictionary<string, string> args, string body, bool onHostThread)
+    {
+        var payload = ParseWritePayload(args, body);
+        var rewriteRefs = payload.RewriteReferences ?? false;
+        var hasManualRelated = payload.RelatedUpdates is { Length: > 0 };
+
+        if (rewriteRefs && !hasManualRelated && !string.IsNullOrWhiteSpace(payload.NewName))
+        {
+            if (onHostThread)
+            {
+                return InsideDoorHttpOnlyRefusal("update (rewriteReferences=1)");
+            }
+
+            args.TryGetValue("project", out var projectArg);
+            var queryName = payload.Name?.Trim() ?? string.Empty;
+            var newName = payload.NewName.Trim();
+            if (!string.IsNullOrWhiteSpace(queryName) && !string.Equals(queryName, newName, StringComparison.Ordinal))
+            {
+                var snap = FetchSnapshotOnPool(projectArg);
+                var (wb, _) = FindQueryInSnapshot(snap, projectArg, queryName);
+                if (wb is not null)
+                {
+                    var inputsJson = JsonSerializer.Serialize(
+                        wb.Queries.Select(q => new PowerQueryFormulaInput(q.Name, q.Formula)).ToArray(),
+                        PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
+                    var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.rewriteReferences({inputsJson}, {JsonString(queryName)}, {JsonString(newName)}) : null";
+                    var (answered, _, rewriteJson, err) = RunPageScript(script, null, 8000);
+                    if (answered && err is null && !string.IsNullOrWhiteSpace(rewriteJson) && rewriteJson != "null")
+                    {
+                        try
+                        {
+                            using var doc = JsonDocument.Parse(rewriteJson);
+                            if (doc.RootElement.TryGetProperty("relatedUpdates", out var relEl))
+                            {
+                                var computed = JsonSerializer.Deserialize(
+                                    relEl.GetRawText(),
+                                    PowerQueryJsonContext.Default.PowerQueryRelatedUpdateArray);
+                                if (computed is { Length: > 0 })
+                                {
+                                    var enriched = payload with { RelatedUpdates = computed };
+                                    var enrichedJson = JsonSerializer.Serialize(
+                                        enriched,
+                                        PowerQueryJsonContext.Default.PowerQueryWriteBody);
+                                    return CrossToHostWithBudget(
+                                        "powerquery",
+                                        TimeSpan.FromSeconds(5),
+                                        () => HandlePowerQueryOnHost(args, enrichedJson));
+                                }
+                            }
+                        }
+                        catch
+                        {
+                            // Proceed with rename even if rewrite parsing failed.
+                        }
+                    }
+                }
+            }
+        }
+
+        return CrossToHostWithBudget("powerquery", TimeSpan.FromSeconds(5), () => HandlePowerQueryOnHost(args, body));
     }
 
     private string CrossToHostWithBudget(string routeName, TimeSpan budget, Func<string> work)
@@ -287,11 +845,13 @@ internal sealed partial class AddInSession
             "list" => JsonSerializer.Serialize(
                 GatherPowerQuerySnapshot(projectArg),
                 PowerQueryJsonContext.Default.PowerQueryListReply),
+            "get" => HandlePowerQueryGetPool(args, onHostThread: true),
             "open" => HandlePowerQueryOpen(projectArg, nameArg),
             "close" => HandlePowerQueryClose(projectArg, nameArg),
-            "create" => HandlePowerQueryCreate(projectArg, body),
-            "update" => HandlePowerQueryUpdate(projectArg, nameArg, body),
+            "create" => HandlePowerQueryCreate(projectArg, args, body),
+            "update" => HandlePowerQueryUpdate(projectArg, nameArg, args, body),
             "delete" => HandlePowerQueryDelete(projectArg, nameArg, args, body),
+            "load" => HandlePowerQueryLoad(projectArg, nameArg, args, body),
             "refresh" => HandlePowerQueryRefresh(projectArg, nameArg),
             "refreshall" => HandlePowerQueryRefreshAll(projectArg),
             _ => JsonSerializer.Serialize(
@@ -337,22 +897,22 @@ internal sealed partial class AddInSession
         return SerializeMutation(true, "close", projectArg, nameArg.Trim(), null, 0, "Closed Power Query code tab.", null, null);
     }
 
-    private string HandlePowerQueryCreate(string? projectArg, string body)
+    private string HandlePowerQueryCreate(string? projectArg, IReadOnlyDictionary<string, string> args, string body)
     {
-        var payload = ParseWriteBody(body);
-        var queryName = payload?.Name?.Trim() ?? string.Empty;
+        var payload = ParseWritePayload(args, body);
+        var queryName = payload.Name?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(queryName))
         {
             return SerializeMutation(false, "create", projectArg, null, null, 0, null, "Query name is required.", null);
         }
 
-        var formula = payload?.Formula;
+        var formula = payload.Formula;
         if (string.IsNullOrWhiteSpace(formula))
         {
             formula = "let\r\n    Source = \"\"\r\nin\r\n    Source";
         }
 
-        var description = payload?.Description ?? string.Empty;
+        var description = payload.Description ?? string.Empty;
         var projectId = ResolveProjectIdForPowerQuery(projectArg);
         if (projectId is null)
         {
@@ -404,6 +964,11 @@ internal sealed partial class AddInSession
                 created?.Dispose();
             }
 
+            if (ParseOptionalBool(args, "open") == true)
+            {
+                OpenOrActivatePowerQueryTab(queryName, projectId);
+            }
+
             BumpPowerQueryStamp();
             PublishModules();
             var state = GatherPowerQuerySnapshot(null);
@@ -416,10 +981,14 @@ internal sealed partial class AddInSession
         }
     }
 
-    private string HandlePowerQueryUpdate(string? projectArg, string? nameArg, string body)
+    private string HandlePowerQueryUpdate(
+        string? projectArg,
+        string? nameArg,
+        IReadOnlyDictionary<string, string> args,
+        string body)
     {
-        var payload = ParseWriteBody(body);
-        var queryName = (!string.IsNullOrWhiteSpace(nameArg) ? nameArg : payload?.Name)?.Trim() ?? string.Empty;
+        var payload = ParseWritePayload(args, body);
+        var queryName = (!string.IsNullOrWhiteSpace(nameArg) ? nameArg : payload.Name)?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(queryName))
         {
             return SerializeMutation(false, "update", projectArg, null, null, 0, null, "Query name is required.", null);
@@ -529,15 +1098,14 @@ internal sealed partial class AddInSession
         IReadOnlyDictionary<string, string> args,
         string body)
     {
-        var payload = ParseWriteBody(body);
-        var queryName = (!string.IsNullOrWhiteSpace(nameArg) ? nameArg : payload?.Name)?.Trim() ?? string.Empty;
+        var payload = ParseWritePayload(args, body);
+        var queryName = (!string.IsNullOrWhiteSpace(nameArg) ? nameArg : payload.Name)?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(queryName))
         {
             return SerializeMutation(false, "delete", projectArg, null, null, 0, null, "Query name is required.", null);
         }
 
-        var deleteConnection = payload?.DeleteConnection
-            ?? (args.TryGetValue("deleteConnection", out var dc) && (dc == "1" || string.Equals(dc, "true", StringComparison.OrdinalIgnoreCase)));
+        var deleteConnection = payload.DeleteConnection ?? false;
 
         var projectId = ResolveProjectIdForPowerQuery(projectArg);
         if (projectId is null)
@@ -957,6 +1525,7 @@ internal sealed partial class AddInSession
                     refreshAll,
                     backgroundQuery);
             }
+            MergeWorksheetListObjectRanges(book, map);
         }
         catch (Exception ex)
         {
@@ -964,6 +1533,138 @@ internal sealed partial class AddInSession
         }
 
         return map;
+    }
+
+    private static void MergeWorksheetListObjectRanges(
+        DispatchObject book,
+        Dictionary<string, PowerQueryConnectionReply> map)
+    {
+        try
+        {
+            using var sheets = book.GetObject("Worksheets");
+            if (sheets is null)
+            {
+                return;
+            }
+
+            var sheetCount = sheets.GetInt32("Count");
+            for (var s = 1; s <= sheetCount; s++)
+            {
+                using var sheet = sheets.GetItem(s);
+                if (sheet is null)
+                {
+                    continue;
+                }
+
+                var sheetName = sheet.GetString("Name") ?? string.Empty;
+                using var listObjects = sheet.GetObject("ListObjects");
+                if (listObjects is null)
+                {
+                    continue;
+                }
+
+                var loCount = listObjects.GetInt32("Count");
+                for (var i = 1; i <= loCount; i++)
+                {
+                    using var lo = listObjects.GetItem(i);
+                    if (lo is null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        using var qt = lo.GetObject("QueryTable");
+                        if (qt is null)
+                        {
+                            continue;
+                        }
+
+                        string? queryName = null;
+                        string? connName = null;
+                        string? refreshDate = null;
+                        var backgroundQuery = true;
+
+                        try
+                        {
+                            using var wc = qt.GetObject("WorkbookConnection");
+                            if (wc is not null)
+                            {
+                                connName = wc.GetString("Name");
+                                queryName = TryExtractQueryNameFromConnection(wc, connName ?? string.Empty, out refreshDate, out backgroundQuery);
+                            }
+                        }
+                        catch
+                        {
+                            // Fall back to QueryTable.Connection directly.
+                        }
+
+                        if (string.IsNullOrWhiteSpace(queryName))
+                        {
+                            var connText = qt.GetString("Connection") ?? string.Empty;
+                            if (connText.Contains("Microsoft.Mashup.OleDb", StringComparison.OrdinalIgnoreCase))
+                            {
+                                queryName = ExtractConnectionStringProperty(connText, "Location");
+                            }
+                        }
+
+                        if (string.IsNullOrWhiteSpace(queryName))
+                        {
+                            continue;
+                        }
+
+                        _ = qt.TryGetBool("BackgroundQuery", out backgroundQuery);
+                        string? rangeText = null;
+                        try
+                        {
+                            using var loRange = lo.GetObject("Range");
+                            var addr = loRange?.GetString("Address");
+                            if (!string.IsNullOrWhiteSpace(addr))
+                            {
+                                rangeText = string.IsNullOrWhiteSpace(sheetName) ? addr : $"{sheetName}!{addr}";
+                            }
+                        }
+                        catch
+                        {
+                            // Keep going even if Range cannot be formatted.
+                        }
+
+                        if (map.TryGetValue(queryName, out var existing))
+                        {
+                            var mergedRanges = rangeText is not null && !existing.Ranges.Contains(rangeText, StringComparer.OrdinalIgnoreCase)
+                                ? [.. existing.Ranges, rangeText]
+                                : existing.Ranges;
+                            var target = existing.InModel ? "worksheetAndModel" : "worksheet";
+                            map[queryName] = existing with
+                            {
+                                LoadTarget = target,
+                                Ranges = mergedRanges,
+                            };
+                        }
+                        else
+                        {
+                            map[queryName] = new PowerQueryConnectionReply(
+                                connName ?? $"Query - {queryName}",
+                                "worksheet",
+                                rangeText is not null ? [rangeText] : [],
+                                false,
+                                null,
+                                refreshDate,
+                                true,
+                                backgroundQuery);
+                        }
+                    }
+                    catch
+                    {
+                        // Non-query ListObjects throw when reading QueryTable; skip cleanly.
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"powerquery listobject scan skipped: {ex.Message}");
+        }
     }
 
     private static string? TryExtractQueryNameFromConnection(
@@ -1245,9 +1946,365 @@ internal sealed partial class AddInSession
         }
     }
 
+    private string HandlePowerQueryLoad(
+        string? projectArg,
+        string? nameArg,
+        IReadOnlyDictionary<string, string> args,
+        string body)
+    {
+        var payload = ParseWritePayload(args, body);
+        var queryName = (!string.IsNullOrWhiteSpace(nameArg) ? nameArg : payload.Name)?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(queryName))
+        {
+            return SerializeMutation(false, "load", projectArg, null, null, 0, null, "Query name is required.", null);
+        }
+
+        var target = (payload.Target ?? "worksheet").Trim().ToLowerInvariant();
+        if (target != "worksheet" && target != "table" && target != "model" && target != "connectiononly")
+        {
+            return SerializeMutation(
+                false,
+                "load",
+                projectArg,
+                queryName,
+                null,
+                0,
+                null,
+                $"Unknown load target '{target}'. Use worksheet, model, or connectionOnly.",
+                null);
+        }
+
+        var projectId = ResolveProjectIdForPowerQuery(projectArg);
+        if (projectId is null)
+        {
+            return SerializeMutation(false, "load", projectArg, queryName, null, 0, null, "Workbook project was not found.", null);
+        }
+
+        var display = DisplayFromProjectId(projectId) ?? string.Empty;
+        using var book = FindWorkbookWithRetry(display);
+        if (book is null)
+        {
+            return SerializeMutation(false, "load", display, queryName, null, 0, null, $"Workbook '{display}' could not be reached in Excel.", null);
+        }
+
+        if (book.GetDispId("Queries") == DispId.Unknown)
+        {
+            return SerializeMutation(false, "load", display, queryName, null, 0, null, "This version of Excel does not expose Workbook.Queries.", null);
+        }
+
+        try
+        {
+            using var queries = book.GetObject("Queries");
+            using var existingQuery = queries is not null ? FindQueryByName(queries, queryName) : null;
+            if (existingQuery is null)
+            {
+                return SerializeMutation(false, "load", display, queryName, null, 0, null, $"Query '{queryName}' was not found in '{display}'.", null);
+            }
+
+            var canonicalName = existingQuery.GetString("Name") ?? queryName;
+            var locationValue = canonicalName.Contains(';') || canonicalName.Contains('"')
+                ? "\"" + canonicalName.Replace("\"", "\"\"") + "\""
+                : canonicalName;
+            var connStr = $"OLEDB;Provider=Microsoft.Mashup.OleDb.1;Data Source=$Workbook$;Location={locationValue};Extended Properties=\"\"";
+            var cmdSql = $"SELECT * FROM [{canonicalName.Replace("]", "]]")}]";
+
+            if (target == "connectiononly")
+            {
+                var removedTables = DeleteQueryBackedListObjects(book, canonicalName);
+                TryDeleteMatchingConnection(book, canonicalName);
+                BumpPowerQueryStamp();
+                var state = GatherPowerQuerySnapshot(null);
+                return SerializeMutation(
+                    true,
+                    "load",
+                    display,
+                    canonicalName,
+                    null,
+                    removedTables,
+                    removedTables > 0
+                        ? $"Switched '{canonicalName}' to connectionOnly (removed {removedTables} worksheet table{(removedTables == 1 ? "" : "s")})."
+                        : $"Switched '{canonicalName}' to connectionOnly.",
+                    null,
+                    state);
+            }
+
+            if (target == "model")
+            {
+                using var connections = book.GetObject("Connections");
+                if (connections is null)
+                {
+                    return SerializeMutation(false, "load", display, canonicalName, null, 0, null, "Workbook.Connections returned null.", null);
+                }
+
+                TryDeleteMatchingConnection(book, canonicalName);
+                using var added = connections.CallAddModelConnection(
+                    $"Query - {canonicalName}",
+                    $"Connection to the '{canonicalName}' query in the workbook.",
+                    connStr,
+                    cmdSql,
+                    2,
+                    true,
+                    false);
+                added?.Invoke("Refresh");
+                BumpPowerQueryStamp();
+                var state = GatherPowerQuerySnapshot(null);
+                return SerializeMutation(true, "load", display, canonicalName, null, 0, $"Loaded '{canonicalName}' to the Data Model.", null, state);
+            }
+
+            // target == "worksheet" | "table"
+            var requestedSheet = payload.Sheet?.Trim();
+            var requestedCell = string.IsNullOrWhiteSpace(payload.Cell) ? "A1" : payload.Cell.Trim();
+            var requestedTable = payload.TableName?.Trim();
+
+            using var sheet = FindOrCreateWorksheet(book, requestedSheet, out var sheetName);
+            if (sheet is null)
+            {
+                return SerializeMutation(false, "load", display, canonicalName, null, 0, null, "Could not resolve or create destination worksheet.", null);
+            }
+
+            using var destRange = sheet.CallObject("Range", requestedCell);
+            if (destRange is null)
+            {
+                return SerializeMutation(false, "load", display, canonicalName, null, 0, null, $"Invalid destination cell '{requestedCell}'.", null);
+            }
+
+            using var listObjects = sheet.GetObject("ListObjects");
+            if (listObjects is null)
+            {
+                return SerializeMutation(false, "load", display, canonicalName, null, 0, null, "Worksheet.ListObjects returned null.", null);
+            }
+
+            using var listObj = listObjects.CallAddExternalListObject(0, connStr, 1, destRange);
+            if (listObj is null)
+            {
+                return SerializeMutation(false, "load", display, canonicalName, null, 0, null, "ListObjects.Add returned null.", null);
+            }
+
+            if (!string.IsNullOrWhiteSpace(requestedTable))
+            {
+                listObj.SetString("Name", requestedTable);
+            }
+
+            using var qt = listObj.GetObject("QueryTable");
+            if (qt is not null)
+            {
+                qt.SetInt32("CommandType", 2); // xlCmdSql
+                qt.SetString("CommandText", cmdSql);
+                qt.SetBool("BackgroundQuery", false);
+                qt.Invoke("Refresh", false);
+            }
+
+            BumpPowerQueryStamp();
+            var snapAfter = GatherPowerQuerySnapshot(null);
+            return SerializeMutation(
+                true,
+                "load",
+                display,
+                canonicalName,
+                null,
+                0,
+                $"Loaded '{canonicalName}' to worksheet '{sheetName}' at {requestedCell}.",
+                null,
+                snapAfter);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"powerquery load '{queryName}' ({target}) failed: {ex.Message}");
+            return SerializeMutation(false, "load", display, queryName, null, 0, null, ex.Message, null);
+        }
+    }
+
+    private static DispatchObject? FindOrCreateWorksheet(DispatchObject book, string? requestedSheet, out string sheetName)
+    {
+        sheetName = string.Empty;
+        using var sheets = book.GetObject("Worksheets");
+        if (sheets is null)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(requestedSheet))
+        {
+            var count = sheets.GetInt32("Count");
+            for (var i = 1; i <= count; i++)
+            {
+                var candidate = sheets.GetItem(i);
+                if (candidate is null)
+                {
+                    continue;
+                }
+
+                var transferred = false;
+                try
+                {
+                    var name = candidate.GetString("Name") ?? string.Empty;
+                    if (string.Equals(name, requestedSheet, StringComparison.OrdinalIgnoreCase))
+                    {
+                        sheetName = name;
+                        transferred = true;
+                        return candidate;
+                    }
+                }
+                finally
+                {
+                    if (!transferred)
+                    {
+                        candidate.Dispose();
+                    }
+                }
+            }
+        }
+
+        var added = sheets.CallObject("Add");
+        if (added is null)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(requestedSheet))
+        {
+            try
+            {
+                added.SetString("Name", requestedSheet);
+            }
+            catch
+            {
+                // Keep Excel's default generated sheet name if requested name is invalid/taken.
+            }
+        }
+
+        sheetName = added.GetString("Name") ?? requestedSheet ?? "Sheet";
+        return added;
+    }
+
+    private static int DeleteQueryBackedListObjects(DispatchObject book, string queryName)
+    {
+        var removed = 0;
+        try
+        {
+            using var sheets = book.GetObject("Worksheets");
+            if (sheets is null)
+            {
+                return 0;
+            }
+
+            var sheetCount = sheets.GetInt32("Count");
+            for (var s = 1; s <= sheetCount; s++)
+            {
+                using var sheet = sheets.GetItem(s);
+                if (sheet is null)
+                {
+                    continue;
+                }
+
+                using var listObjects = sheet.GetObject("ListObjects");
+                if (listObjects is null)
+                {
+                    continue;
+                }
+
+                var loCount = listObjects.GetInt32("Count");
+                for (var i = loCount; i >= 1; i--)
+                {
+                    using var lo = listObjects.GetItem(i);
+                    if (lo is null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        using var qt = lo.GetObject("QueryTable");
+                        if (qt is null)
+                        {
+                            continue;
+                        }
+
+                        var matches = false;
+                        using var wc = qt.GetObject("WorkbookConnection");
+                        if (wc is not null)
+                        {
+                            var wcName = wc.GetString("Name") ?? string.Empty;
+                            var matched = TryExtractQueryNameFromConnection(wc, wcName, out _, out _);
+                            matches = string.Equals(matched, queryName, StringComparison.OrdinalIgnoreCase);
+                        }
+
+                        if (!matches)
+                        {
+                            var connText = qt.GetString("Connection") ?? string.Empty;
+                            var extracted = ExtractConnectionStringProperty(connText, "Location");
+                            matches = string.Equals(extracted, queryName, StringComparison.OrdinalIgnoreCase);
+                        }
+
+                        if (matches)
+                        {
+                            lo.Invoke("Delete");
+                            removed++;
+                        }
+                    }
+                    catch
+                    {
+                        // Non-query ListObjects throw when reading QueryTable; skip cleanly.
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore worksheet enumeration issues during best-effort unload.
+        }
+
+        return removed;
+    }
+
+    private static bool? ParseOptionalBool(IReadOnlyDictionary<string, string> args, string key)
+    {
+        if (!args.TryGetValue(key, out var raw) || string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "1" or "true" or "yes" or "on" => true,
+            "0" or "false" or "no" or "off" => false,
+            _ => null,
+        };
+    }
+
+    private static PowerQueryWriteBody ParseWritePayload(IReadOnlyDictionary<string, string> args, string body)
+    {
+        var parsed = ParseWriteBody(body);
+        var trimmed = body.TrimStart();
+        var rawFormula = parsed is null && !string.IsNullOrWhiteSpace(body) && !trimmed.StartsWith('{')
+            ? body
+            : null;
+
+        args.TryGetValue("name", out var qName);
+        args.TryGetValue("newName", out var qNewName);
+        args.TryGetValue("description", out var qDesc);
+        args.TryGetValue("target", out var qTarget);
+        args.TryGetValue("sheet", out var qSheet);
+        args.TryGetValue("cell", out var qCell);
+        args.TryGetValue("tableName", out var qTable);
+
+        return new PowerQueryWriteBody(
+            Name: parsed?.Name ?? qName,
+            NewName: parsed?.NewName ?? qNewName,
+            Formula: parsed?.Formula ?? rawFormula,
+            Description: parsed?.Description ?? qDesc,
+            DeleteConnection: parsed?.DeleteConnection ?? ParseOptionalBool(args, "deleteConnection"),
+            RewriteReferences: parsed?.RewriteReferences ?? ParseOptionalBool(args, "rewriteReferences"),
+            RelatedUpdates: parsed?.RelatedUpdates,
+            Target: parsed?.Target ?? qTarget,
+            Sheet: parsed?.Sheet ?? qSheet,
+            Cell: parsed?.Cell ?? qCell,
+            TableName: parsed?.TableName ?? qTable);
+    }
+
     private static PowerQueryWriteBody? ParseWriteBody(string body)
     {
-        if (string.IsNullOrWhiteSpace(body))
+        if (string.IsNullOrWhiteSpace(body) || !body.TrimStart().StartsWith('{'))
         {
             return null;
         }

@@ -232,16 +232,25 @@ internal static class AgentGuide
             + "message and with nothing to commit; checkout is refused while the project - or "
             + "any open project in the same repository - is dirty, naming it; import and "
             + "restore are refused outside design mode; browse blocks in the folder chooser."),
-        new("powerquery", "GET|POST", "action=list|open|close|create|update|delete|refresh|refreshAll, project=, name=, deleteConnection=0|1",
-            "Excel Power Query management over Workbook.Queries, Workbook.Connections, Model, and "
-            + "read-only DataMashup query groups. Bare or action=list returns all open Excel workbooks' "
-            + "queries, M formulas, descriptions, groups, and connection/load targets. POST action=create, "
-            + "update (with optional newName and relatedUpdates), or delete mutates Workbook.Queries. "
-            + "action=open and close manage Power Query code tabs. action=refresh and refreshAll trigger "
-            + "connection or workbook refresh.",
-            "GET powerquery", true, DoorPolicy.HttpOnly,
-            "Excel only; non-Excel hosts return supported=false. Refresh actions may wait on external "
-            + "data sources or raise Excel dialogs, so the route runs HTTP-only."),
+        new("powerquery", "GET|POST",
+            "action=list|get|create|update|delete|open|close|load|refresh|refreshAll|analyze|outline|lineage|references|format|catalog? project=? name=? newName=? description=? deleteConnection=0|1? rewriteReferences=0|1? includeAnalysis=0|1? open=0|1? modal=0|1? apply=0|1? target=worksheet|model|connectionOnly? sheet=? cell=? tableName=? prefix=? search=? namespace=? kind=? limit=? body:<M_or_JSON>",
+            "Excel Power Query workbench and M language API over Workbook.Queries, Workbook.Connections, "
+            + "Workbook.Model.ModelTables, read-only DataMashup query groups, and Excel's 856-symbol M "
+            + "standard library. Bare or action=list lists all open workbooks' queries, M formulas, groups, "
+            + "and load targets. action=get reads one query (with outline, diagnostics, and lineage on HTTP "
+            + "when includeAnalysis=1). action=create and update accept either a raw M formula body (with "
+            + "name= in query) or JSON; update with newName= and rewriteReferences=1 automatically rewrites "
+            + "downstream query references. action=delete removes a query (and connection with deleteConnection=1). "
+            + "action=open (modal=1 for the 3-pane workbench) and close manage UI tabs. action=load binds a query "
+            + "to a worksheet table (sheet=, cell=, tableName=), Data Model (target=model), or switches back "
+            + "to connectionOnly. action=refresh and refreshAll run live refreshes. action=analyze, outline, "
+            + "lineage, references, format (apply=1 writes back), and catalog expose the full M language engine.",
+            "GET powerquery", true, DoorPolicy.Open,
+            "Workbook actions require Excel (non-Excel hosts return supported=false); action=catalog works "
+            + "everywhere. On the in-process door (GetObject(, \"Xlide.Api\")), core COM actions (list, get "
+            + "with includeAnalysis=0, create, update without rewriteReferences, delete, open without modal, "
+            + "close) run directly, while M page-engine actions (analyze, outline, lineage, references, format, "
+            + "catalog, modal=1, rewriteReferences=1) and blocking load/refresh/refreshAll require the HTTP door."),
         new("file", "POST", "action=close&project=<name>&saveChanges=0|1",
             "Closes one open file, the host's own File Close with the save question answered "
             + "in the request. The ONE safe route for the gesture: an immediate-window line runs "
@@ -450,8 +459,9 @@ internal static class AgentGuide
             Product: "xlide_vbide",
             What: "A VBA IDE that lives inside the Office VBA editor: a modern editor surface, "
                 + "a language service (completions, hover, diagnostics, navigation), module sync, "
-                + "a debugger bridge, and a UserForm designer. This api is a local HTTP door into "
-                + "the one RUNNING session that answered this request.",
+                + "a debugger bridge, a UserForm designer, and (in Excel) a Power Query explorer, "
+                + "editor, and M language service. This api is a local HTTP door into the one "
+                + "RUNNING session that answered this request.",
             Host: host,
             Pid: pid,
             ShimBuiltUtc: shimBuiltUtc,
@@ -477,6 +487,7 @@ internal static class AgentGuide
                 "GET state to see what the session is showing.",
                 "GET projects for the open projects, and GET documents for the modules the editor is holding text for - two different questions.",
                 "GET module?name=<module> to read code; POST the body back to write it.",
+                "GET powerquery to inspect Excel Power Queries, M formulas, groups, and load targets; GET powerquery?action=catalog for Excel's M standard library.",
                 "GET model and GET analyzer for what the language service knows: the host's object model and the diagnostic rules.",
                 "GET agent/examples for full recipes, including the breakpoint round trip.",
             ],
@@ -567,6 +578,29 @@ internal static class AgentGuide
                     ],
                     "The command?name=run timeout is normal, not a failure; the break is the answer."),
                 new DebugAgentExample(
+                    "Read, analyze, create, rename, format, and load Excel Power Queries",
+                    [
+                        "GET powerquery                                                        - list all open workbooks' queries, groups, and load targets",
+                        "GET powerquery?action=get&name=Sales                                  - read one query with M outline steps, diagnostics, and lineage",
+                        "POST powerquery?action=analyze  (body: raw M formula)                 - validate M syntax, case sensitivity, arity, and enum args before writing",
+                        "POST powerquery?action=create&name=SalesClean&open=1  (body: M text)  - create a query from raw M text (or JSON) and open its code tab",
+                        "POST powerquery?action=update&name=SalesClean&newName=Sales_Clean&rewriteReferences=1",
+                        "POST powerquery?action=format&name=Sales_Clean&apply=1                - format M and save back to Workbook.Queries",
+                        "POST powerquery?action=load&name=Sales_Clean&target=worksheet&sheet=Summary&cell=A1",
+                        "POST powerquery?action=refresh&name=Sales_Clean                       - refresh the live query connection",
+                    ],
+                    "M is case-sensitive. Both create and update accept raw M text in the body (with name= in the query string) or JSON."),
+                new DebugAgentExample(
+                    "Inspect Excel Power Query M standard library and workbook lineage",
+                    [
+                        "GET powerquery?action=catalog                                         - inventory of Excel's 856 M functions, types, enums, and namespaces",
+                        "GET powerquery?action=catalog&name=Table.Join                         - exact signature, parameter types, and JoinKind/JoinAlgorithm enum values",
+                        "GET powerquery?action=catalog&namespace=Excel                         - list Excel connectors (Excel.CurrentWorkbook, Excel.Workbook, etc.)",
+                        "GET powerquery?action=lineage                                         - full workbook query dependency DAG and cycle detection",
+                        "GET powerquery?action=references&name=BaseTable                       - shadow-safe reference locations across all queries",
+                    ],
+                    "Querying action=catalog avoids guessing M function names, parameter order, or enum constants."),
+                new DebugAgentExample(
                     "When something looks stuck",
                     [
                         "GET dialogs          - a modal owns the editor until somebody answers it; this route answers regardless",
@@ -589,6 +623,7 @@ internal static class AgentGuide
         ["objectModel"] = $"{baseUrl}/model",
         ["analyzerRules"] = $"{baseUrl}/analyzer",
         ["state"] = $"{baseUrl}/state",
+        ["powerQuery"] = $"{baseUrl}/powerquery",
         ["doctor"] = $"{baseUrl}/doctor",
     };
 }

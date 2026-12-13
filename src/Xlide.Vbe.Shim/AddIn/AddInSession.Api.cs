@@ -1502,7 +1502,23 @@ internal sealed partial class AddInSession
                 request.Query.TryGetValue("action", out _);
                 request.Query.TryGetValue("project", out _);
                 request.Query.TryGetValue("name", out _);
+                request.Query.TryGetValue("newName", out _);
+                request.Query.TryGetValue("description", out _);
                 request.Query.TryGetValue("deleteConnection", out _);
+                request.Query.TryGetValue("rewriteReferences", out _);
+                request.Query.TryGetValue("includeAnalysis", out _);
+                request.Query.TryGetValue("open", out _);
+                request.Query.TryGetValue("modal", out _);
+                request.Query.TryGetValue("apply", out _);
+                request.Query.TryGetValue("target", out _);
+                request.Query.TryGetValue("sheet", out _);
+                request.Query.TryGetValue("cell", out _);
+                request.Query.TryGetValue("tableName", out _);
+                request.Query.TryGetValue("prefix", out _);
+                request.Query.TryGetValue("search", out _);
+                request.Query.TryGetValue("namespace", out _);
+                request.Query.TryGetValue("kind", out _);
+                request.Query.TryGetValue("limit", out _);
                 return ApiServer.ApiReply.Json(HandlePowerQueryApiPool(request));
             }
 
