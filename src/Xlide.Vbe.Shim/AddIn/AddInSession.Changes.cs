@@ -778,6 +778,7 @@ internal sealed partial class AddInSession
         }
 
         // RE-ADDS: a module removed since the boundary comes back, with its recorded kind.
+        var reAddedModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets.Where(one => one.ExistedAtBoundary))
         {
             using var standing = FindComponent(target.Module, projectId, out _);
@@ -819,8 +820,11 @@ internal sealed partial class AddInSession
             var body = log.TextOf(target.TextKey);
             if (body is null)
             {
-                outcomes.Add(new ChangeRestoreOutcome(target.Module, "added",
+                outcomes.Add(new ChangeRestoreOutcome(
+                    target.Module,
+                    target.TextKey is null ? "added" : "skipped",
                     target.TextKey is null ? null : "Its text is no longer held, so it came back empty."));
+                reAddedModules.Add(target.Module);
                 continue;
             }
 
@@ -828,11 +832,17 @@ internal sealed partial class AddInSession
             outcomes.Add(filled is null
                 ? new ChangeRestoreOutcome(target.Module, "added", null)
                 : new ChangeRestoreOutcome(target.Module, "failed", filled));
+            reAddedModules.Add(target.Module);
         }
 
         // WRITES: everything else that existed and changed text since the boundary.
         foreach (var target in targets.Where(one => one.ExistedAtBoundary && one.TextKey is not null))
         {
+            if (reAddedModules.Contains(target.Module))
+            {
+                continue;
+            }
+
             using var standing = FindComponent(target.Module, projectId, out _);
             if (standing is null)
             {
@@ -845,12 +855,6 @@ internal sealed partial class AddInSession
             {
                 outcomes.Add(new ChangeRestoreOutcome(target.Module, "skipped",
                     "The text is no longer held; the log has aged it out."));
-                continue;
-            }
-
-            if (outcomes.Any(one => one.Module.Equals(target.Module, StringComparison.OrdinalIgnoreCase)
-                && one.Did == "added"))
-            {
                 continue;
             }
 

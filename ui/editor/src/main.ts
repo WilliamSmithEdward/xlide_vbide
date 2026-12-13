@@ -2438,6 +2438,7 @@ function boot(): void {
       shell?.currentProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
     files: () => (shell?.currentProjects() ?? []).map((one) => one.name).filter((name) => name.length > 0),
     badge: (count) => shell?.setTabBadge("bookmarks", "Bookmarks", count),
+    focusEditor: () => workspace.activeEditor().focus(),
   });
 
   // The Tags pane: structured comment tags across open non-ignored projects (#352).
@@ -2446,6 +2447,7 @@ function boot(): void {
     request: (refresh) => bridge.requestTags(refresh),
     files: () => (shell?.currentProjects() ?? []).filter((one) => !one.ignored).map((one) => one.name).filter((name) => name.length > 0),
     badge: (count) => shell?.setTabBadge("tags", "Tags", count),
+    focusEditor: () => workspace.activeEditor().focus(),
   });
   bridge.tagsChanged = (tags) => tagsPane?.update(tags);
 
@@ -2810,7 +2812,9 @@ function boot(): void {
     body.className = "pq-prompt-body";
     const lbl = document.createElement("label");
     lbl.textContent = label;
+    lbl.htmlFor = "pq-prompt-input";
     const input = document.createElement("input");
+    input.id = "pq-prompt-input";
     input.type = "text";
     input.className = "modal-text-input";
     input.value = initialValue;
@@ -2829,7 +2833,12 @@ function boot(): void {
     ok.textContent = confirmText;
     const submit = async (): Promise<void> => {
       dlg.dismiss();
-      await onSubmit(input.value);
+      try {
+        await onSubmit(input.value);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        shell?.notify(`Power Query action failed: ${message}`);
+      }
     };
     ok.addEventListener("click", () => { void submit(); });
     input.addEventListener("keydown", (e) => {

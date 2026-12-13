@@ -924,7 +924,13 @@ export class Shell {
         if (!row) {
           return;
         }
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          this.handlers.focusEditor?.();
+          return;
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c"
+          && !(window.getSelection()?.toString().length)) {
           const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
           const val = cells[1]?.textContent?.trim() ?? "";
           if (val) {
@@ -943,6 +949,20 @@ export class Shell {
               event.preventDefault();
               toggle.click();
               return;
+            }
+          }
+          if (event.key === "ArrowLeft") {
+            const depth = Number(row.dataset.depth ?? "0");
+            if (depth > 0) {
+              const rows = [...table.querySelectorAll<HTMLElement>('[role="row"]:not(.locals-header)')];
+              const idx = rows.indexOf(row);
+              for (let i = idx - 1; i >= 0; i--) {
+                if (Number(rows[i]?.dataset.depth ?? "0") === depth - 1) {
+                  event.preventDefault();
+                  rows[i]?.focus();
+                  return;
+                }
+              }
             }
           }
         } else if (event.key === "Enter") {
@@ -1851,14 +1871,16 @@ export class Shell {
     line.className = `immediate-line ${kind}`;
     line.textContent = text;
 
+    // Keep pinned to the bottom only when already near the bottom (or when echoing a command),
+    // coalesced to one layout per frame so Debug.Print bursts do not yank scrolled-up output.
+    const wasAtBottom = kind === "echo"
+      || (this.immediateLog.scrollHeight - this.immediateLog.scrollTop - this.immediateLog.clientHeight <= 24);
     this.immediateLog.appendChild(line);
     while (this.immediateLog.childElementCount > Shell.MAX_IMMEDIATE_LINES) {
       this.immediateLog.firstElementChild?.remove();
     }
 
-    // Kept at the bottom, coalesced to one layout per frame so Debug.Print bursts do not force
-    // a synchronous reflow on every line.
-    if (!this.immediateScrollQueued) {
+    if (wasAtBottom && !this.immediateScrollQueued) {
       this.immediateScrollQueued = true;
       requestAnimationFrame(() => {
         this.immediateScrollQueued = false;
@@ -1955,18 +1977,23 @@ export class Shell {
     }
     fragment.appendChild(header);
 
+    const pathStack: string[] = [];
     for (const [index, row] of rows.entries()) {
-      const localKey = `${row.depth ?? 0}|${index}|${row.expression}`;
+      const depth = row.depth ?? 0;
+      pathStack.length = depth;
+      pathStack[depth] = row.expression;
+      const localKey = pathStack.join("\0");
       const line = document.createElement("div");
       line.className = "locals-row";
       line.tabIndex = 0;
       line.dataset.local = localKey;
+      line.dataset.depth = String(depth);
       line.setAttribute("role", "row");
 
       const nameCell = document.createElement("span");
       nameCell.className = "locals-name";
       nameCell.setAttribute("role", "cell");
-      nameCell.style.paddingLeft = `${Math.min(row.depth ?? 0, 12) * 14}px`;
+      nameCell.style.paddingLeft = `${Math.min(depth, 12) * 14}px`;
       if (row.expandable) {
         const toggle = document.createElement("button");
         toggle.className = "locals-toggle";
@@ -1974,7 +2001,7 @@ export class Shell {
         toggle.textContent = row.expanded ? "▾" : "▸";
         toggle.setAttribute("aria-label", `${row.expanded ? "Collapse" : "Expand"} ${row.expression}`);
         toggle.setAttribute("aria-expanded", String(!!row.expanded));
-        toggle.addEventListener("click", () => this.handlers.toggleLocal(row.nativeIndex ?? index, row.expression, row.depth ?? 0, context));
+        toggle.addEventListener("click", () => this.handlers.toggleLocal(row.nativeIndex ?? index, row.expression, depth, context));
         toggle.dataset.local = localKey;
         nameCell.appendChild(toggle);
       } else {
@@ -1984,7 +2011,6 @@ export class Shell {
       }
       const name = document.createElement("span");
       name.textContent = row.expression;
-      name.title = row.expression;
       nameCell.appendChild(name);
       line.appendChild(nameCell);
 
@@ -1992,7 +2018,6 @@ export class Shell {
         const cell = document.createElement("span");
         cell.setAttribute("role", "cell");
         cell.textContent = text;
-        cell.title = text;
         line.appendChild(cell);
       }
 
@@ -2079,7 +2104,6 @@ export class Shell {
         const cell = document.createElement("span");
         cell.setAttribute("role", "cell");
         cell.textContent = text;
-        cell.title = text;
         line.appendChild(cell);
       }
 
@@ -2505,7 +2529,9 @@ export class Shell {
     this.statusProcedure.textContent = module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
     this.explorer.setPowerQueryCaret(null, null, 1, null);
     this.explorer.setCaret(module, project, line, procedure?.name ?? null);
-    this.outline.setCaretLine(module, project, line, null);
+    if (this.isOutlineVisible()) {
+      this.outline.setCaretLine(module, project, line, null);
+    }
   }
 
   /** Updates status bar, Explorer step highlight, and Outline caret for a Power Query M tab. */
@@ -2523,7 +2549,9 @@ export class Shell {
         : "Power Query M";
     this.explorer.setCaret(null, null, 1, null);
     this.explorer.setPowerQueryCaret(project, queryName, stepLine, stepName);
-    this.outline.setCaretLine(queryName, project, caretLine, "pq");
+    if (this.isOutlineVisible()) {
+      this.outline.setCaretLine(queryName, project, caretLine, "pq");
+    }
   }
 
   /** Exposes the Outline pane for refresh and inspection. */

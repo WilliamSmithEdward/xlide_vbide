@@ -351,9 +351,22 @@ export class Explorer {
       filterInput.type = "search";
       filterInput.placeholder = "Filter modules...";
       filterInput.setAttribute("aria-label", "Filter modules in explorer");
+      let filterTimer: ReturnType<typeof setTimeout> | null = null;
       filterInput.addEventListener("input", () => {
         this.filterText = filterInput.value.trim().toLowerCase();
-        this.render();
+        if (filterTimer !== null) {
+          clearTimeout(filterTimer);
+          filterTimer = null;
+        }
+        const total = this.projects.reduce((sum, p) => sum + p.components.length, 0);
+        if (this.filterText.length === 0 || total <= 120) {
+          this.render();
+        } else {
+          filterTimer = setTimeout(() => {
+            filterTimer = null;
+            this.render();
+          }, 80);
+        }
       });
       filterInput.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
@@ -389,6 +402,33 @@ export class Explorer {
         });
         tabs.appendChild(tab);
       }
+      tabs.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") {
+          return;
+        }
+        const buttons = [...tabs.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+        if (buttons.length < 2) {
+          return;
+        }
+        const currentIdx = buttons.findIndex((b) => b === document.activeElement);
+        if (currentIdx < 0) {
+          return;
+        }
+        event.preventDefault();
+        const nextIdx = event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? buttons.length - 1
+            : (currentIdx + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+        const target = buttons[nextIdx];
+        if (target) {
+          const nextView = target.dataset.view as "tree" | "folders" | undefined;
+          if (nextView && currentSettings().explorerView !== nextView) {
+            this.handlers.changeView(nextView);
+          }
+          target.focus();
+        }
+      });
       this.paintViewTabs();
     }
 
@@ -699,7 +739,7 @@ export class Explorer {
             this.root.querySelector<HTMLElement>(
               `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
             )?.focus();
-          } else {
+          } else if (row.getAttribute("aria-expanded") === "true") {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
             items[idx + 1]?.focus();
@@ -1035,7 +1075,13 @@ export class Explorer {
     }
 
     if (this.expandedModule) {
-      void this.fetchOutline(this.expandedModule);
+      const owner = this.unfoldedProject();
+      if (!owner || !names.has(problemCountKey(owner, this.expandedModule))) {
+        this.expandedModule = null;
+        this.expandedModuleProject = null;
+      } else {
+        void this.fetchOutline(this.expandedModule);
+      }
     }
 
     // THE ACTIVE MODULE IS ANNOUNCED BEFORE THE TREE ARRIVES at a session's start, so the follow
@@ -1521,6 +1567,7 @@ export class Explorer {
       const selected = tab.dataset.view === view;
       tab.classList.toggle("selected", selected);
       tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
     }
   }
 
@@ -1621,6 +1668,8 @@ export class Explorer {
       if (this.expandedModuleProject === asked) {
         this.applyOutline(module, owner, procedures);
       }
+    } catch {
+      // Keep existing outline state on transient bridge/host errors.
     } finally {
       this.outlineFetching.delete(module);
       if (this.outlineRefetch.delete(module) && this.expandedModule === module) {
@@ -1655,8 +1704,12 @@ export class Explorer {
   }
 
   private render(): void {
-    // Rebuilding the rows resets the scroll; a redraw must not read as a jump.
+    // Rebuilding the rows resets the scroll and drops keyboard focus; capture both first.
     const scrollTop = this.root.scrollTop;
+    const focused = document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement)
+      ? document.activeElement.closest<HTMLElement>('[role="treeitem"]')
+      : null;
+    const focusSelector = focused ? this.selectorForTreeItem(focused) : null;
 
     // Built off the page and put in at once: a row appended to the live tree is a row the
     // browser has to account for before the next one is made.
@@ -1683,7 +1736,8 @@ export class Explorer {
               q.name.toLowerCase().includes(needle)
               || q.description.toLowerCase().includes(needle)
               || (q.groupId ? (pqGroupNames?.get(q.groupId)?.includes(needle) ?? false) : false)
-              || loadTargetLabel(q.connection).toLowerCase().includes(needle))
+              || loadTargetLabel(q.connection).toLowerCase().includes(needle)
+              || loadTargetBadge(q.connection).toLowerCase().includes(needle))
           : [];
         if (matching.length === 0 && matchingPq.length === 0) {
           continue;
@@ -1730,6 +1784,37 @@ export class Explorer {
     if (scrollTop !== 0) {
       this.root.scrollTop = scrollTop;
     }
+    if (focusSelector) {
+      this.root.querySelector<HTMLElement>(focusSelector)?.focus({ preventScroll: true });
+    }
+  }
+
+  private selectorForTreeItem(row: HTMLElement): string | null {
+    if (row.dataset.component && row.dataset.inProject) {
+      return `[data-in-project="${CSS.escape(row.dataset.inProject)}"][data-component="${CSS.escape(row.dataset.component)}"]`;
+    }
+    if (row.dataset.project) {
+      return `[data-project="${CSS.escape(row.dataset.project)}"]`;
+    }
+    if (row.dataset.folder !== undefined && row.dataset.folderProject) {
+      return `[data-folder-project="${CSS.escape(row.dataset.folderProject)}"][data-folder="${CSS.escape(row.dataset.folder)}"]`;
+    }
+    if (row.dataset.procModule && row.dataset.procLine) {
+      return `[data-proc-module="${CSS.escape(row.dataset.procModule)}"][data-proc-line="${CSS.escape(row.dataset.procLine)}"]`;
+    }
+    if (row.dataset.pqQuery && row.dataset.pqProject) {
+      return `[data-pq-query="${CSS.escape(row.dataset.pqQuery)}"][data-pq-project="${CSS.escape(row.dataset.pqProject)}"]`;
+    }
+    if (row.dataset.pqStepQuery && row.dataset.pqStepLine) {
+      return `[data-pq-step-query="${CSS.escape(row.dataset.pqStepQuery)}"][data-pq-step-line="${CSS.escape(row.dataset.pqStepLine)}"]`;
+    }
+    if (row.dataset.pqGroup && row.dataset.pqProject) {
+      return `[data-pq-group="${CSS.escape(row.dataset.pqGroup)}"][data-pq-project="${CSS.escape(row.dataset.pqProject)}"]`;
+    }
+    if (row.dataset.pqRoot) {
+      return `[data-pq-root="${CSS.escape(row.dataset.pqRoot)}"]`;
+    }
+    return null;
   }
 
   /** Where a render's rows are gathered before they go into the tree. */

@@ -33,8 +33,8 @@ export function ellipsisHolder(start: Element | null): HTMLElement | null {
   }
 
   let at: Element | null = start;
-  for (let depth = 0; at instanceof HTMLElement && depth < REACH; depth++) {
-    if (getComputedStyle(at).textOverflow === "ellipsis") {
+  for (let depth = 0; at !== null && depth < REACH; depth++) {
+    if (at instanceof HTMLElement && getComputedStyle(at).textOverflow === "ellipsis") {
       return at;
     }
 

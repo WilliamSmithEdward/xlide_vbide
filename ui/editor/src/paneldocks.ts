@@ -782,18 +782,11 @@ export class PanelDocks {
        * Smallest area is the right tie-break: the sections that overlap do so because one
        * extends beneath the other, and the one actually drawn at that point is the smaller.
        */
-      const overlapping = this.groupHosts
-        .map((host) => ({ host, box: host.body.getBoundingClientRect() }))
-        .filter((candidate) => inside(candidate.box))
-        .sort((left, right) =>
-          (left.box.width * left.box.height) - (right.box.width * right.box.height));
-
-      const hovered = overlapping[0];
-
       // Every strip first, each through its reach band rather than its own rectangle, so a
       // reorder survives the vertical drift a real hand makes (see STRIP_DRAG_REACH) - and
       // strips beat bodies, so inside the band the reorder wins over the compass zones the
-      // band overlaps.
+      // band overlaps. Checked before measuring body rects so strip drags do not pay for
+      // body layout reads.
       for (const host of this.groupHosts) {
         const stripBox = host.strip.getBoundingClientRect();
         if (during.clientX >= stripBox.left && during.clientX <= stripBox.right
@@ -808,8 +801,10 @@ export class PanelDocks {
           const before = [...host.strip.querySelectorAll<HTMLElement>(".panel-tab")]
             .filter((one) => one !== tab)[index] ?? null;
           if (before) {
-            host.strip.insertBefore(tab, before);
-          } else {
+            if (tab.parentElement !== host.strip || tab.nextElementSibling !== before) {
+              host.strip.insertBefore(tab, before);
+            }
+          } else if (tab.parentElement !== host.strip || host.strip.lastElementChild !== tab) {
             host.strip.appendChild(tab);
           }
 
@@ -817,6 +812,14 @@ export class PanelDocks {
           return;
         }
       }
+
+      const overlapping = this.groupHosts
+        .map((host) => ({ host, box: host.body.getBoundingClientRect() }))
+        .filter((candidate) => inside(candidate.box))
+        .sort((left, right) =>
+          (left.box.width * left.box.height) - (right.box.width * right.box.height));
+
+      const hovered = overlapping[0];
 
       // Only the group the pointer is actually over, which is the smallest body containing
       // it rather than the first one that happens to.
@@ -1105,6 +1108,7 @@ export class PanelDocks {
     splitter.className = `group-splitter split-${node.direction}`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
+    splitter.setAttribute("aria-label", "Resize panes");
     splitter.tabIndex = 0;
 
     const apply = (deltaPixels: number): void => {

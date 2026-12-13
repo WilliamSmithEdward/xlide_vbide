@@ -46,6 +46,10 @@ internal sealed partial class AddInSession
     /// start a process per status.</summary>
     private long _gitMissedAtTicks = long.MinValue;
 
+    /// <summary>Serializes the initial git.exe probe so concurrent SCM requests do not race
+    /// against an in-flight lookup and return spurious noGit errors.</summary>
+    private readonly object _gitLocateGate = new();
+
     /// <summary>
     /// git.exe, found on the first use and LOOKED FOR AGAIN when it was not there: the noGit
     /// state tells the developer to install Git for Windows and press Refresh, and a lookup made
@@ -59,21 +63,32 @@ internal sealed partial class AddInSession
             return found;
         }
 
-        var now = Environment.TickCount64;
-        var missedAt = Interlocked.Read(ref _gitMissedAtTicks);
-        if (missedAt != long.MinValue && now - missedAt < 5000)
+        lock (_gitLocateGate)
         {
-            return null;
-        }
+            if (Volatile.Read(ref _gitClient) is { } foundLocked)
+            {
+                return foundLocked;
+            }
 
-        Interlocked.Exchange(ref _gitMissedAtTicks, now);
-        var located = GitClient.Locate();
-        if (located is not null)
-        {
-            Volatile.Write(ref _gitClient, located);
-        }
+            var now = Environment.TickCount64;
+            var missedAt = Interlocked.Read(ref _gitMissedAtTicks);
+            if (missedAt != long.MinValue && now - missedAt < 5000)
+            {
+                return null;
+            }
 
-        return located;
+            var located = GitClient.Locate();
+            if (located is not null)
+            {
+                Volatile.Write(ref _gitClient, located);
+            }
+            else
+            {
+                Interlocked.Exchange(ref _gitMissedAtTicks, Environment.TickCount64);
+            }
+
+            return located;
+        }
     }
 
     /// <summary>
@@ -2173,15 +2188,22 @@ internal sealed partial class AddInSession
             case ScmFollowUp.Checkout:
             {
                 var said = new StringBuilder(work.Detail);
-                foreach (var project in work.Projects)
+                if (ProjectModeNow() != DesignMode)
                 {
-                    var (imported, skipped) = ImportFromFolder(
-                        project.ProjectId, project.Display, project.Repository, null,
-                        g.UnwrittenBefore, ImportMode.TrueUpStandardClass);
-                    said.Append("; imported ").Append(imported.Count).Append(" into ").Append(project.Display);
-                    if (skipped.Count > 0)
+                    said.Append("; skipped import because code is running or paused in the debugger");
+                }
+                else
+                {
+                    foreach (var project in work.Projects)
                     {
-                        said.Append(" (").Append(skipped.Count).Append(" skipped)");
+                        var (imported, skipped) = ImportFromFolder(
+                            project.ProjectId, project.Display, project.Repository, null,
+                            g.UnwrittenBefore, ImportMode.TrueUpStandardClass);
+                        said.Append("; imported ").Append(imported.Count).Append(" into ").Append(project.Display);
+                        if (skipped.Count > 0)
+                        {
+                            said.Append(" (").Append(skipped.Count).Append(" skipped)");
+                        }
                     }
                 }
 
@@ -2345,6 +2367,17 @@ internal sealed partial class AddInSession
             return (imported, skipped);
         }
 
+        // Snapshot any edits typed while git ran on the pool thread before FlushEdits clears
+        // the Unwritten flag, so the guard below never overwrites fresh typing.
+        var unwrittenNow = new HashSet<string>(unwrittenBefore, StringComparer.Ordinal);
+        foreach (var doc in _editorSurface?.DocumentTable ?? [])
+        {
+            if (doc.Unwritten)
+            {
+                unwrittenNow.Add($"{(doc.Project ?? string.Empty).ToLowerInvariant()}\0{doc.Module.ToLowerInvariant()}");
+            }
+        }
+
         _editorSurface?.FlushEdits();
         var layout = ModuleSync.FolderLayoutFrom(LoadSyncSettings().For(projectId).FolderLayout);
         var folderFiles = ModuleSyncService.ReadFolder(folder, recursive: layout == FolderLayout.Folders);
@@ -2382,7 +2415,7 @@ internal sealed partial class AddInSession
             (component, text, owner) =>
             {
                 var guardKey = $"{(DisplayFromProjectId(owner) ?? string.Empty).ToLowerInvariant()}\0{component.ToLowerInvariant()}";
-                if (unwrittenBefore.Contains(guardKey)
+                if (unwrittenNow.Contains(guardKey)
                     || _editorSurface?.HasUnwritten(component, DisplayFromProjectId(owner)) == true)
                 {
                     return $"{component} was not imported: it held edits you had not written yet, and importing "

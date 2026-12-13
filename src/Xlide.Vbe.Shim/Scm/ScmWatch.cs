@@ -31,7 +31,36 @@ internal sealed class ScmWatch : IDisposable
         _timer = new Timer(_ => Fire(), null, Timeout.Infinite, Timeout.Infinite);
 
         _folder = TryWatch(folder, includeSubdirectories: true, OnFolderEvent);
-        _git = TryWatch(Path.Combine(root, ".git"), includeSubdirectories: true, OnGitEvent);
+        _git = TryWatch(ResolveGitDirectory(root), includeSubdirectories: true, OnGitEvent);
+    }
+
+    private static string ResolveGitDirectory(string root)
+    {
+        var dotGit = Path.Combine(root, ".git");
+        if (File.Exists(dotGit))
+        {
+            try
+            {
+                var line = File.ReadLines(dotGit).FirstOrDefault()?.Trim();
+                const string prefix = "gitdir:";
+                if (line is not null && line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    var target = line[prefix.Length..].Trim();
+                    if (target.Length > 0)
+                    {
+                        return Path.IsPathRooted(target) ? target : Path.GetFullPath(Path.Combine(root, target));
+                    }
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return dotGit;
     }
 
     public string Root { get; }

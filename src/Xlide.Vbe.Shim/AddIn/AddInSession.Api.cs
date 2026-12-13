@@ -280,13 +280,20 @@ internal sealed partial class AddInSession
         if (mark >= 0)
         {
             route = target[..mark];
-            foreach (var pair in target[(mark + 1)..].Split('&'))
+            try
             {
-                var eq = pair.IndexOf('=', StringComparison.Ordinal);
-                if (eq > 0)
+                foreach (var pair in target[(mark + 1)..].Split('&'))
                 {
-                    query[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
+                    var eq = pair.IndexOf('=', StringComparison.Ordinal);
+                    if (eq > 0)
+                    {
+                        query[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
+                    }
                 }
+            }
+            catch (UriFormatException)
+            {
+                return HostError("Malformed percent-encoding in query string.");
             }
         }
 
@@ -511,7 +518,7 @@ internal sealed partial class AddInSession
     /// <summary><paramref name="Queued"/> is false when the work never reached the host thread's
     /// queue at all - a different thing from work that was queued and did not finish, and the
     /// caller must answer them differently.</summary>
-    private readonly record struct HostCrossing(bool Answered, Task Done, bool Queued, Exception? Error = null);
+    private readonly record struct HostCrossing(bool Answered, Task<Exception?> Done, bool Queued, Exception? Error = null);
 
     /// <summary>The route whose marshaled work is ON the host thread right now - the lane's
     /// current holder - and the tick it took the lane. Written from the host thread, read by
@@ -739,12 +746,12 @@ internal sealed partial class AddInSession
                 inlineError = ex;
             }
 
-            return new HostCrossing(true, Task.CompletedTask, Queued: true, Error: inlineError);
+            return new HostCrossing(true, Task.FromResult(inlineError), Queued: true, Error: inlineError);
         }
 
         // TaskCompletionSource needs no disposal, so a host callback that finishes after a
         // timeout still completes harmlessly instead of throwing ObjectDisposedException.
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Exception? marshaledError = null;
         var began = Environment.TickCount64;
         var queued = host.RunOnHostThread(() =>
@@ -759,7 +766,7 @@ internal sealed partial class AddInSession
             }
             finally
             {
-                done.TrySetResult();
+                done.TrySetResult(marshaledError);
             }
         });
 
@@ -866,7 +873,8 @@ internal sealed partial class AddInSession
             }
         }
 
-        if (crossing.Error is { } error)
+        var hostError = crossing.Error ?? (crossing.Done.IsCompletedSuccessfully ? crossing.Done.Result : null);
+        if (hostError is { } error)
         {
             return ApiError($"{error.GetType().Name}: {error.Message}");
         }
@@ -3975,17 +3983,63 @@ internal sealed partial class AddInSession
             file.Position = since;
         }
 
-        using var reader = new StreamReader(file, System.Text.Encoding.UTF8);
+        // Track exact byte offsets so pagination resumes right after the last returned line
+        // instead of jumping to EOF and skipping unread lines when max is reached.
         var lines = new List<string>();
-        while (reader.ReadLine() is { } line && lines.Count < max)
+        var lineBytes = new List<byte>(256);
+        var buffer = new byte[4096];
+        var nextOffset = file.Position;
+
+        while (lines.Count < max)
         {
-            if (match is null || line.Contains(match, StringComparison.OrdinalIgnoreCase))
+            var chunkStart = file.Position;
+            var read = file.Read(buffer, 0, buffer.Length);
+            if (read == 0)
             {
-                lines.Add(line);
+                if (lineBytes.Count > 0)
+                {
+                    var tail = System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(lineBytes));
+                    if (match is null || tail.Contains(match, StringComparison.OrdinalIgnoreCase))
+                    {
+                        lines.Add(tail);
+                    }
+                    lineBytes.Clear();
+                }
+                nextOffset = file.Position;
+                break;
+            }
+
+            for (var i = 0; i < read; i++)
+            {
+                var b = buffer[i];
+                if (b == (byte)'\n')
+                {
+                    if (lineBytes.Count > 0 && lineBytes[^1] == (byte)'\r')
+                    {
+                        lineBytes.RemoveAt(lineBytes.Count - 1);
+                    }
+
+                    var line = System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(lineBytes));
+                    lineBytes.Clear();
+                    nextOffset = chunkStart + i + 1;
+
+                    if (match is null || line.Contains(match, StringComparison.OrdinalIgnoreCase))
+                    {
+                        lines.Add(line);
+                        if (lines.Count >= max)
+                        {
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    lineBytes.Add(b);
+                }
             }
         }
 
-        return (lines, file.Length);
+        return (lines, nextOffset);
     }
 
     /// <summary>
@@ -4375,11 +4429,6 @@ internal sealed partial class AddInSession
                 {
                     findings.Add($"the host thread has not ticked for {PerfCounters.HeartbeatAgeMs}ms "
                         + "while it should be polling; something is holding it (check the dialogs route)");
-                }
-
-                if (DialogWatch.Dialogs() is { Length: > 0 } standingDialogs)
-                {
-                    findings.Add($"a dialog is standing: \"{standingDialogs[0].Caption}\"");
                 }
 
                 return System.Text.Json.JsonSerializer.Serialize(

@@ -189,16 +189,35 @@ internal sealed class GitClient
             {
                 if (standardInput is not null)
                 {
-                    try
+                    var stdinTask = Task.Run(() =>
                     {
-                        await process.StandardInput.BaseStream.WriteAsync(standardInput, timeout.Token).ConfigureAwait(false);
-                    }
-                    catch (IOException)
-                    {
-                        // Git exited before reading its input; its exit code and stderr say why.
-                    }
-
-                    process.StandardInput.Close();
+                        try
+                        {
+                            process.StandardInput.BaseStream.Write(standardInput);
+                        }
+                        catch (IOException)
+                        {
+                            // Git exited before reading its input; its exit code and stderr say why.
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                            // Process exited or was killed while writing stdin.
+                        }
+                        finally
+                        {
+                            try
+                            {
+                                process.StandardInput.Close();
+                            }
+                            catch (IOException)
+                            {
+                            }
+                            catch (ObjectDisposedException)
+                            {
+                            }
+                        }
+                    });
+                    await stdinTask.WaitAsync(timeout.Token).ConfigureAwait(false);
                 }
 
                 await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);

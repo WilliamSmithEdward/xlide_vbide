@@ -24,6 +24,8 @@ export interface BookmarksPaneHost {
   files(): string[];
   /** The count the pane's tab wears; zero takes it off. */
   badge(count: number): void;
+  /** Returns focus to the active editor when the user presses Escape. */
+  focusEditor?: () => void;
 }
 
 /** What the pane is showing, as the api reads it. */
@@ -86,7 +88,9 @@ export class BookmarksPane {
         return;
       }
       const i = Number(row.dataset.i);
-      if (event.key === "Enter" || event.key === " ") {
+      if (event.key === "Escape") {
+        this.host.focusEditor?.();
+      } else if (event.key === "Enter" || event.key === " ") {
         this.goTo(i);
       } else if (event.key === "Delete") {
         this.removeAt(i);

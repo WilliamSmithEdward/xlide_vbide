@@ -295,8 +295,26 @@ internal static partial class TestRunService
                 switch (key)
                 {
                     case "tags":
-                        tags = [.. value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+                    {
+                        var parsed = value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                        if (tags.Length == 0)
+                        {
+                            tags = parsed;
+                        }
+                        else if (parsed.Length > 0)
+                        {
+                            var merged = new List<string>(tags);
+                            foreach (var tag in parsed)
+                            {
+                                if (!merged.Contains(tag, StringComparer.OrdinalIgnoreCase))
+                                {
+                                    merged.Add(tag);
+                                }
+                            }
+                            tags = [.. merged];
+                        }
                         break;
+                    }
                     case "owner":
                         owner = value;
                         break;
@@ -379,9 +397,13 @@ internal static partial class TestRunService
             multiplier = 1000;
         }
 
-        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
-            ? parsed * multiplier
-            : null;
+        if (!long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+        {
+            return null;
+        }
+
+        var scaled = parsed * multiplier;
+        return scaled > 0 && scaled <= int.MaxValue ? (int)scaled : null;
     }
 
     // ---------------------------------------------------------------- support module
