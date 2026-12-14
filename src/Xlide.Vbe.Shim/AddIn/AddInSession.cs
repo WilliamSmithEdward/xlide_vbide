@@ -2909,8 +2909,8 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         // Clearing all breakpoints clears the editor's; the drawn record must follow, whichever
-        // route asked for it.
-        if (command == VbeCommands.Command.ClearAllBreakpoints)
+        // route asked for it - but only when VBE actually ran the command.
+        if (ran && command == VbeCommands.Command.ClearAllBreakpoints)
         {
             ForgetBreakpoints();
         }
@@ -2931,7 +2931,7 @@ internal sealed partial class AddInSession : IDisposable
         // A save just cleaned the workbook - but the flag flips a beat AFTER the command
         // returns, so one immediate republish read the old value and the dot lingered. The
         // next few polls re-derive it; the change-key keeps the repeats free.
-        if (command == VbeCommands.Command.Save)
+        if (ran && command == VbeCommands.Command.Save)
         {
             PublishModules();
             _resyncPanePolls = Math.Max(_resyncPanePolls, 3);
@@ -2940,7 +2940,7 @@ internal sealed partial class AddInSession : IDisposable
             // last saved workbook, so somebody on the folder with another editor sees an ordinary
             // working tree. Only when the project has a repository; a project under none is left
             // exactly as it was.
-            ExportForSourceControl(_shownProject);
+            ExportForSourceControl(saveProjectId);
         }
 
         WatchDebugState();
@@ -3089,10 +3089,25 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        if (!string.Equals(at.Module, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+        var leavingNonCodeTab = _activeDesignerTab is not null
+            || _activeHistoryTab is not null
+            || _activePqTab is not null;
+        if (leavingNonCodeTab)
+        {
+            _activeDesignerTab = null;
+            _activeHistoryTab = null;
+            _activePqTab = null;
+        }
+
+        if (leavingNonCodeTab
+            || !string.Equals(at.Module, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(at.ProjectId, _shownProject, StringComparison.OrdinalIgnoreCase))
         {
             ShowModuleInSurface(at.Module, at.ProjectId);
+            if (leavingNonCodeTab)
+            {
+                PublishModules();
+            }
         }
 
         // Named with its module, so the page places it once that module is showing: the switch
@@ -5670,9 +5685,9 @@ internal sealed partial class AddInSession : IDisposable
     private DispatchObject? FindPropertiesComponent(string component, out string? foundProject)
     {
         var owner = _propertiesTarget is null ? _shownProject : _propertiesProject ?? _shownProject;
-        if (owner is not null && FindComponent(component, owner, out foundProject) is { } inOwner)
+        if (owner is not null)
         {
-            return inOwner;
+            return FindComponent(component, owner, out foundProject);
         }
 
         return FindComponent(component, null, out foundProject);
@@ -11905,6 +11920,11 @@ internal sealed partial class AddInSession : IDisposable
             return $"{label} did not run: {detail}.";
         }
 
+        if (command is VbeCommands.Command.CallStack or VbeCommands.Command.EditWatch or VbeCommands.Command.QuickWatch)
+        {
+            return null;
+        }
+
         if (command == VbeCommands.Command.Compile && !_inBreak)
         {
             return "Nothing to compile. The project is already compiled.";
@@ -14439,6 +14459,11 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             var projectId = ProjectIdFromDisplay(projectName);
+            if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
+            {
+                _editorSurface?.Notify($"There is no open project named {projectName}.");
+                return;
+            }
             using var doomed = FindComponent(component, projectId, out var foundIn);
             if (doomed is null)
             {
@@ -14521,6 +14546,11 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             var projectId = ProjectIdFromDisplay(projectName);
+            if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
+            {
+                Log.Warn($"project: open project {projectName} was not found for removal of {component}");
+                return $"There is no open project named {projectName}.";
+            }
             using var doomed = FindComponent(component, projectId, out var foundIn);
             if (doomed is null)
             {
@@ -14546,7 +14576,8 @@ internal sealed partial class AddInSession : IDisposable
             // Before the component goes, so the prune that follows finds nothing to write back.
             _editorSurface?.DiscardEdits(removed, owner);
 
-            using var project = FindProjectByDisplayName(owner) ?? _editor.GetObject("ActiveVBProject");
+            var removedProjectId = foundIn ?? projectId;
+            using var project = FindProjectByDisplayName(removedProjectId ?? owner);
             using var components = project?.GetObject("VBComponents");
             if (components is null)
             {
@@ -14574,7 +14605,13 @@ internal sealed partial class AddInSession : IDisposable
             // The bare-name key as well as the workbook-qualified one: a baseline recorded before
             // the workbook could be told is keyed without it, and the same fallback AdoptRename
             // walks for a rename applies to a removal.
-            foreach (var key in new[] { WrittenKey(removed, owner), WrittenKey(removed, null) })
+            var removedProject = foundIn ?? projectId;
+            var removeBareKey = removedProject is null
+                || string.Equals(removedProject, _shownProject, StringComparison.OrdinalIgnoreCase);
+            var keysToRemove = removeBareKey
+                ? new[] { WrittenKey(removed, owner), WrittenKey(removed, null) }
+                : new[] { WrittenKey(removed, owner) };
+            foreach (var key in keysToRemove)
             {
                 _writtenModules.Remove(key);
                 _breakpoints.Remove(key);
@@ -14582,9 +14619,14 @@ internal sealed partial class AddInSession : IDisposable
                 _saidAboutConversion.Remove(key);
             }
 
+            if (owner is not null)
+            {
+                _savedBaselines.Remove(BaselineKey(owner, removed));
+            }
+            DropFindingsFor(removed, owner);
+
             // Purge any queued/deferred breakpoint restores or toggles for the removed module so
             // a later module added with the same name never inherits stale restores.
-            var removedProject = foundIn ?? projectId;
             if (_pendingBreakpointRestores.Count > 0)
             {
                 var keepPending = _pendingBreakpointRestores.Where(entry =>

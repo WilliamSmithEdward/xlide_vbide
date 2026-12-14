@@ -431,8 +431,8 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
     // which is not among the modifiers. A one-line `If ... Then <stmt>` never matches: Then
     // must end the line, give or take a trailing comment.
     increaseIndentPattern: new RegExp(
-      "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+\\w"
-      + "|^[ \\t]*(?:(?:Public|Private|Friend)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+\\w"
+      "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]"
+      + "|^[ \\t]*(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]"
       + "|^[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$"
       + "|^[ \\t]*(?:For[ \\t]+Each[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]+In[ \\t]+\\S.*"
       + "|For[ \\t]+[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*[ \\t]*=.*\\bTo\\b.+)[ \\t]*(?:'.*)?$"
@@ -440,9 +440,9 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
       + "|^[ \\t]*While[ \\t]+\\S.*[ \\t]*(?:'.*)?$"
       + "|^[ \\t]*With[ \\t]+\\S.*[ \\t]*(?:'.*)?$"
       + "|^[ \\t]*Select[ \\t]+Case[ \\t]+\\S.*[ \\t]*(?:'.*)?$"
-      + "|^[ \\t]*(?:Type|Enum)[ \\t]+\\w"
+      + "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]"
       + "|^[ \\t]*#[ \\t]*If[ \\t]+\\S.+\\bThen[ \\t]*(?:'.*)?$",
-      // `u` so the \p{L} in the For rules above is a letter rather than a literal 'p{L}', which
+      // `u` so the \p{L} in the rules above is a letter rather than a literal 'p{L}', which
       // would match nothing and quietly stop the rule firing for every loop, ASCII included.
       "iu",
     ),
@@ -461,10 +461,10 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
   folding: {
     markers: {
       start: new RegExp(
-        "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+\\w"
-        + "|^[ \\t]*(?:(?:Public|Private|Friend)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+\\w"
-        + "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+\\w",
-        "i",
+        "^[ \\t]*(?:(?:Public|Private|Friend|Global|Static)[ \\t]+)*(?:Sub|Function)[ \\t]+[\\p{L}_]"
+        + "|^[ \\t]*(?:(?:Public|Private|Friend|Static)[ \\t]+)*Property[ \\t]+(?:Get|Let|Set)[ \\t]+[\\p{L}_]"
+        + "|^[ \\t]*(?:(?:Public|Private|Global)[ \\t]+)*(?:Type|Enum)[ \\t]+[\\p{L}_]",
+        "iu",
       ),
       end: new RegExp("^[ \\t]*End[ \\t]+(?:Sub|Function|Property|Type|Enum)\\b", "i"),
     },
@@ -492,15 +492,15 @@ export const vbaLanguageConfiguration: monaco.languages.LanguageConfiguration = 
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(?:Sub|Function)[ \t]+\w.*$/i,
+      beforeText: /^[ \t]*(?:(?:Public|Private|Friend|Global|Static)[ \t]+)*(?:Sub|Function)[ \t]+[\p{L}_].*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*(?:(?:Public|Private|Friend)[ \t]+)*Property[ \t]+(?:Get|Let|Set)[ \t]+\w.*$/i,
+      beforeText: /^[ \t]*(?:(?:Public|Private|Friend|Static)[ \t]+)*Property[ \t]+(?:Get|Let|Set)[ \t]+[\p{L}_].*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
-      beforeText: /^[ \t]*(?:Type|Enum)[ \t]+\w.*$/i,
+      beforeText: /^[ \t]*(?:(?:Public|Private|Global)[ \t]+)*(?:Type|Enum)[ \t]+[\p{L}_].*$/iu,
       action: { indentAction: monaco.languages.IndentAction.Indent },
     },
     {
