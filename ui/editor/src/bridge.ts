@@ -971,6 +971,17 @@ export class EditorBridge {
         const key = docKeyOf(id.module, id.project);
         this.revisions.delete(key);
         this.markersByDoc.delete(key);
+        this.hostSeqs.delete(key);
+        const prefix = `${key}@`;
+        for (const k of this.colouringByDoc.keys()) {
+          if (k.startsWith(prefix)) this.colouringByDoc.delete(k);
+        }
+        for (const k of this.outlineByDoc.keys()) {
+          if (k.startsWith(prefix)) this.outlineByDoc.delete(k);
+        }
+        for (const k of this.inFlightOutlines.keys()) {
+          if (k.startsWith(prefix)) this.inFlightOutlines.delete(k);
+        }
       }
       if (this.currentLineDecor?.model === model) {
         this.currentLineDecor = null;
@@ -1051,10 +1062,10 @@ export class EditorBridge {
       }
     };
     window.addEventListener("blur", cancelDragOnBlur);
+    attached.push({ dispose: () => window.removeEventListener("blur", cancelDragOnBlur) });
 
     const disposeSub = editor.onDidDispose(() => {
       disposeSub.dispose();
-      window.removeEventListener("blur", cancelDragOnBlur);
       for (const one of attached) {
         one.dispose();
         const at = this.disposables.indexOf(one);
@@ -1947,16 +1958,13 @@ export class EditorBridge {
   }
 
   requestRenameUndo(): Promise<HostRenameAnswer> {
+    // Clear synchronously before posting so a rapid double Ctrl+Z cannot dispatch a duplicate
+    // undoRename while the first is still in flight, and so a stale reply cannot clear a newer rename.
+    this.renameUndoable = null;
     return this.pendingRenames.ask(
       () => ({ modules: [], replaced: 0, refused: "The undo timed out, so nothing changed." }),
       30000,
-      (id) => this.transport.post({ type: "undoRename", id }))
-      .then((answer) => {
-        // Undone, so there is nothing left for the next Ctrl+Z to take back. Cleared even when
-        // the host refused: whatever it is holding, this page can no longer say it knows.
-        this.renameUndoable = null;
-        return answer;
-      });
+      (id) => this.transport.post({ type: "undoRename", id }));
   }
 
   /**
@@ -2408,6 +2416,10 @@ export class EditorBridge {
   }
 
   dispose(): void {
+    if (this.caretRescanTimer !== undefined) {
+      window.clearTimeout(this.caretRescanTimer);
+      this.caretRescanTimer = undefined;
+    }
     for (const disposable of this.disposables) {
       disposable.dispose();
     }
@@ -3105,6 +3117,11 @@ export class EditorBridge {
   /** Shows the empty workspace: every pane is closed and the editor should say so. */
   private clearDocuments(): void {
     this.markersByDoc.clear();
+    this.colouringByDoc.clear();
+    this.outlineByDoc.clear();
+    this.inFlightOutlines.clear();
+    this.hostSeqs.clear();
+    this.renameUndoable = null;
     this.setCurrentLine(null);
     this.setBreakpoints([]);
 

@@ -47,7 +47,11 @@ export function restoreUiPreferences(
   for (const [key, apply] of listeners) {
     const raw = preferShared ? stored[key] ?? values.get(key)
       : foundOnLoad.has(key) ? values.get(key) : stored[key] ?? values.get(key);
-    if (raw) apply(raw);
+    if (raw) {
+      values.set(key, raw);
+      try { localStorage.setItem(legacyKeys[key], raw); } catch { /* cache optional */ }
+      apply(raw);
+    }
   }
   hydrated = true;
   for (const [key, value] of values) save(key, value);

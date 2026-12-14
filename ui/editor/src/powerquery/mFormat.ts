@@ -198,6 +198,35 @@ export function formatMDocument(source: string, indentUnit = "    ", eol = "\r\n
       continue;
     }
 
+    // Inside a record literal `[let = 1, in = 2]`, keywords used as field keys before `=`
+    // are identifiers, not block-structure keywords.
+    if (
+      tok.kind === "keyword" &&
+      bracketIsSelectorStack.length > 0 &&
+      bracketIsSelectorStack[bracketIsSelectorStack.length - 1] === false
+    ) {
+      let nextCode: MToken | undefined;
+      for (let j = i + 1; j < all.length; j++) {
+        if (all[j]!.kind !== "comment") {
+          nextCode = all[j];
+          break;
+        }
+      }
+      if (nextCode?.kind === "operator" && nextCode.value === "=") {
+        if (
+          currentLine.trim().length > 0 &&
+          !currentLine.endsWith(" ") &&
+          !currentLine.endsWith("[")
+        ) {
+          currentLine += " ";
+        }
+        append(tok.text);
+        lastCodeTok = tok;
+        lastWasUnarySign = false;
+        continue;
+      }
+    }
+
     if (tok.kind === "keyword" && tok.value === "let") {
       if (
         lastCodeTok &&

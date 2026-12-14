@@ -297,9 +297,9 @@ export function bootObjectBrowserPage(): void {
         return;
       }
       done = true;
-      splitter.removeEventListener("pointermove", move);
-      splitter.removeEventListener("pointerup", stop);
-      splitter.removeEventListener("pointercancel", stop);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
       splitter.removeEventListener("lostpointercapture", stop);
       window.removeEventListener("blur", stop);
       if (splitter.hasPointerCapture(pointerId)) {
@@ -310,9 +310,9 @@ export function bootObjectBrowserPage(): void {
         }
       }
     };
-    splitter.addEventListener("pointermove", move);
-    splitter.addEventListener("pointerup", stop);
-    splitter.addEventListener("pointercancel", stop);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
     splitter.addEventListener("lostpointercapture", stop);
     window.addEventListener("blur", stop);
   });
@@ -348,6 +348,8 @@ export function bootObjectBrowserPage(): void {
     if (event.key === "Escape") {
       event.preventDefault();
       if (search.value.length > 0) {
+        window.clearTimeout(searchSettled);
+        cancelQueuedLoads();
         search.value = "";
         renderTypes();
         renderMembers();
@@ -528,10 +530,12 @@ export function bootObjectBrowserPage(): void {
 
           shown++;
           const rowKey = `${library.name}\0${type.name}\0${member.kind}\0${member.name}`;
+          const isSelected = selectedMemberKey === rowKey;
           const item = document.createElement("div");
-          item.className = "objbrowser-row" + (selectedMemberKey === rowKey ? " selected" : "");
+          item.className = "objbrowser-row" + (isSelected ? " selected" : "");
           item.setAttribute("role", "option");
-          item.tabIndex = 0;
+          item.setAttribute("aria-selected", String(isSelected));
+          item.tabIndex = isSelected || (selectedMemberKey === null && shown === 1) ? 0 : -1;
           item.dataset.memberKey = rowKey;
           item.dataset.copyName = member.name;
           item.dataset.copySignature = member.signature || member.name;
@@ -558,10 +562,12 @@ export function bootObjectBrowserPage(): void {
           item.addEventListener("click", () => {
             selectedMemberKey = rowKey;
             describe();
-            for (const other of membersPane.querySelectorAll(".objbrowser-row.selected")) {
-              other.classList.remove("selected");
+            for (const other of membersPane.querySelectorAll<HTMLElement>(".objbrowser-row")) {
+              const chosen = other === item;
+              other.classList.toggle("selected", chosen);
+              other.setAttribute("aria-selected", String(chosen));
+              other.tabIndex = chosen ? 0 : -1;
             }
-            item.classList.add("selected");
           });
 
           if (library.kind === "project" && member.line > 0) {
@@ -590,11 +596,15 @@ export function bootObjectBrowserPage(): void {
     if (shown === 0) {
       const empty = document.createElement("div");
       empty.className = "objbrowser-empty";
-      empty.textContent = !selectedType && !spanTypes
-        ? "Pick a type on the left."
-        : filterMembers
-          ? "Nothing matches among the loaded members."
-          : "No members here.";
+      const isLoading = !spanTypes && scope !== null && selectedType !== null
+        && loadingMembers.has(memberKey(scope.name, selectedType));
+      empty.textContent = isLoading
+        ? "Loading..."
+        : !selectedType && !spanTypes
+          ? "Pick a type on the left."
+          : filterMembers
+            ? "Nothing matches among the loaded members."
+            : "No members here.";
       fragment.appendChild(empty);
     }
 
@@ -693,7 +703,17 @@ export function bootObjectBrowserPage(): void {
     selectedType = name;
     selectedMemberKey = null;
     loadMembers(name, true);
-    renderTypes();
+    let matched = false;
+    for (const row of typesPane.querySelectorAll<HTMLElement>(".objbrowser-row")) {
+      const chosen = row.dataset.copyName === name;
+      if (chosen) matched = true;
+      row.classList.toggle("selected", chosen);
+      row.setAttribute("aria-selected", String(chosen));
+      row.tabIndex = chosen ? 0 : -1;
+    }
+    if (!matched) {
+      renderTypes();
+    }
     renderMembers();
   };
 
@@ -752,16 +772,14 @@ export function bootObjectBrowserPage(): void {
         }
       }
 
+      const isSelected = type.name === selectedType;
       const item = document.createElement("div");
-      item.className = "objbrowser-row";
+      item.className = "objbrowser-row" + (isSelected ? " selected" : "");
       item.setAttribute("role", "option");
-      item.tabIndex = 0;
+      item.setAttribute("aria-selected", String(isSelected));
+      item.tabIndex = isSelected || (selectedType === null && fragment.childElementCount === 0) ? 0 : -1;
       item.dataset.copyName = type.name;
       item.dataset.copySignature = `${type.kind} ${type.name}`;
-
-      if (type.name === selectedType) {
-        item.classList.add("selected");
-      }
 
       const glyph = document.createElement("span");
       glyph.className = `codicon codicon-${TYPE_ICONS[type.kind] ?? "symbol-class"}`;

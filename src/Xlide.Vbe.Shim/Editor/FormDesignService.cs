@@ -1391,7 +1391,9 @@ internal static partial class FormDesignService
 
                     using var owner = spec.Parent is { Length: > 0 }
                         ? (controlsByName.TryGetValue(spec.Parent, out var parentObj)
-                            ? parentObj.GetObject("Controls")
+                            ? (parentObj.GetDispId("Pages") == DispId.Unknown && parentObj.GetDispId("Controls") != DispId.Unknown
+                                ? parentObj.GetObject("Controls")
+                                : null)
                             : FindContainerControls(designer, spec.Parent, 0))
                         : designer.GetObject("Controls");
                     if (owner is null)

@@ -295,7 +295,10 @@ export class Menubar {
       const row = document.createElement("div");
       row.className = "menu-item" + (item.enabled ? "" : " disabled");
       row.dataset.i = String(i);
-      row.setAttribute("role", "menuitem");
+      row.setAttribute("role", item.checked ? "menuitemcheckbox" : "menuitem");
+      if (item.checked) {
+        row.setAttribute("aria-checked", "true");
+      }
       if (!item.enabled) {
         row.setAttribute("aria-disabled", "true");
       }
@@ -305,7 +308,7 @@ export class Menubar {
 
       const check = document.createElement("span");
       check.className = "menu-check codicon codicon-check";
-      check.setAttribute("aria-hidden", String(!item.checked));
+      check.setAttribute("aria-hidden", "true");
       if (!item.checked) {
         check.classList.add("blank");
       }
@@ -331,6 +334,11 @@ export class Menubar {
       }
 
       row.addEventListener("pointerenter", () => this.onItemHover(level, i, row));
+      row.addEventListener("pointerdown", (event) => {
+        if (event.button === 0) {
+          event.preventDefault();
+        }
+      });
       row.addEventListener("pointerup", (event) => {
         if (event.button !== 0) {
           return;
@@ -428,7 +436,11 @@ export class Menubar {
   private setHighlight(level: Level, i: number): void {
     level.highlighted = i;
     for (const row of level.dropdown.querySelectorAll<HTMLElement>(".menu-item")) {
-      row.classList.toggle("highlight", row.dataset.i === String(i));
+      const active = row.dataset.i === String(i);
+      row.classList.toggle("highlight", active);
+      if (active) {
+        row.scrollIntoView({ block: "nearest" });
+      }
     }
   }
 
@@ -559,6 +571,10 @@ export class Menubar {
         return;
 
       case "ArrowRight": {
+        if (level.highlighted < 0 && this.levels.length > 1 && level.items.length > 0) {
+          this.setHighlight(level, 0);
+          return;
+        }
         const item = level.items[level.highlighted];
         if (item?.popup && item.enabled) {
           const row = this.rowOf(level, level.highlighted);

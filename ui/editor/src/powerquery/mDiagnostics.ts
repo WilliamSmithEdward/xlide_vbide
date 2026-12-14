@@ -251,6 +251,7 @@ export function diagnoseMDocument(
             : localCaseMatch.kind === "shared"
               ? "section member"
               : "step";
+      const replacement = formatMIdentifier(localCaseMatch.name);
       diags.push({
         code: "PQ203",
         severity: "error",
@@ -261,8 +262,8 @@ export function diagnoseMDocument(
         endColumn: tok.endColumn,
         start: tok.start,
         end: tok.end,
-        fixTitle: `Change to '${localCaseMatch.rawName}'`,
-        fixReplacement: localCaseMatch.rawName,
+        fixTitle: `Change to '${replacement}'`,
+        fixReplacement: replacement,
       });
       continue;
     }
