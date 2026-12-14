@@ -1753,18 +1753,31 @@ internal sealed class AnalysisService : IAsyncDisposable
                     snapshot.ReferenceProjects, snapshot.Designs?.Path, _stoppingToken)
                     .ConfigureAwait(false);
 
-                if (opened is not null)
+                if (opened is null)
                 {
-                    _seededGenerations[snapshot.ProjectId] = snapshot.Generation;
-                    // An answer without its word lists is still an answer. They arrive as arrays and
-                    // a missing one deserialises to null, which SortedSet.UnionWith throws on - and
-                    // the throw took the whole pass with it, so the Problems pane kept the findings
-                    // it had and never moved again (2026-08-21; the pipe was handing out the wrong
-                    // call's answers, which is fixed in EngineClient, but a pass must survive a
-                    // strange answer rather than end the session's analysis).
-                    factTypes.UnionWith(opened.Types ?? []);
-                    factProcedures.UnionWith(opened.Procedures ?? []);
+                    // The engine refused or dropped project/open; do not waste N DiagnoseAsync calls
+                    // or wipe previously published findings for this project.
+                    _seeded.TryRemove(snapshot.ProjectId, out _);
+                    if (held is not null)
+                    {
+                        everything.AddRange(held.Findings);
+                        factTypes.UnionWith(held.Types);
+                        factProcedures.UnionWith(held.Procedures);
+                    }
+
+                    Log.Warn($"engine: {snapshot.ProjectId} did not open cleanly, so the next pass will do it again");
+                    continue;
                 }
+
+                _seededGenerations[snapshot.ProjectId] = snapshot.Generation;
+                // An answer without its word lists is still an answer. They arrive as arrays and
+                // a missing one deserialises to null, which SortedSet.UnionWith throws on - and
+                // the throw took the whole pass with it, so the Problems pane kept the findings
+                // it had and never moved again (2026-08-21; the pipe was handing out the wrong
+                // call's answers, which is fixed in EngineClient, but a pass must survive a
+                // strange answer rather than end the session's analysis).
+                factTypes.UnionWith(opened.Types ?? []);
+                factProcedures.UnionWith(opened.Procedures ?? []);
 
                 _openProjects.TryAdd(snapshot.ProjectId, 0);
 
@@ -1851,18 +1864,16 @@ internal sealed class AnalysisService : IAsyncDisposable
                 }
 
                 Log.Info($"engine: {snapshot.ProjectId} produced {findings.Count} finding(s)");
-                everything.AddRange(findings);
 
                 // Recorded only now, with the generation this project was actually seeded at: a pass
                 // that seeds nothing must leave the old number standing, because that is the number
                 // the engine will still answer to.
                 //
-                // And only when the seed took AND every module answered. `opened` is null when the
-                // engine refused the seed, and recording that as seeded would let the next pass skip
-                // a project the engine has never been told about, which answers "send project/open
-                // first" to everything for the rest of the session.
-                if (opened is not null && complete)
+                // And only when every module answered. Recording a partial pass would let the next
+                // pass skip unchanged sources and republish a hole forever.
+                if (complete)
                 {
+                    everything.AddRange(findings);
                     _seeded[snapshot.ProjectId] = new SeededProject(
                         snapshot.Generation,
                         snapshot.Modules.ToDictionary(m => m.ModuleName, SeedOf, StringComparer.Ordinal),
@@ -1876,7 +1887,13 @@ internal sealed class AnalysisService : IAsyncDisposable
                 else
                 {
                     // Nothing recorded, so the next pass re-seeds rather than trusting this one.
+                    // Preserve the last complete findings so a partial failure does not clear Problems.
                     _seeded.TryRemove(snapshot.ProjectId, out _);
+                    if (held is not null)
+                    {
+                        everything.AddRange(held.Findings);
+                    }
+
                     Log.Warn($"engine: {snapshot.ProjectId} did not analyse cleanly, so the next pass will do it again");
                 }
             }

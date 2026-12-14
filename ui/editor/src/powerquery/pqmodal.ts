@@ -272,6 +272,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let unsubStore: (() => void) | null = null;
   let unsubSettings: (() => void) | null = null;
   let editTimer: ReturnType<typeof setTimeout> | undefined;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let abortSplitterDrag: (() => void) | null = null;
+  let lastLoadedQueryKey = "";
 
   let selectedProject = "";
   let selectedQuery = "";
@@ -365,10 +368,17 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
   const runBusy = async <T>(fn: () => Promise<T>): Promise<T | undefined> => {
     if (busy) return undefined;
+    const mySeq = openSeq;
     busy = true;
     syncActionDisabled();
     try {
       return await fn();
+    } catch (err) {
+      if (modal && openSeq === mySeq) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatus(msg || "Power Query operation failed.", true);
+      }
+      return undefined;
     } finally {
       busy = false;
       syncActionDisabled();
@@ -505,8 +515,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const proj = selectedProject;
     const qName = selectedQuery;
     const reply = await previewPane.triggerPreview(stepName ? "live" : "auto", stepName);
-    if (!modal || selectedProject !== proj || selectedQuery !== qName) return;
-    if (reply && prevStepName && !host.store.isPreviewStale(proj, qName, prevStepName)) {
+    if (!reply || !modal || selectedProject !== proj || selectedQuery !== qName || previewPane?.getActiveStep() !== stepName) {
+      return;
+    }
+    if (prevStepName && !host.store.isPreviewStale(proj, qName, prevStepName)) {
       const prevCached = host.store.getPreview(proj, qName, prevStepName)?.reply;
       previewPane.setDelta(computePreviewDelta(prevCached, reply));
     } else {
@@ -734,6 +746,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     loadApplyBtn.textContent = "Apply Load Target";
     loadApplyBtn.addEventListener("click", () => {
       void runBusy(async () => {
+        const mySeq = openSeq;
         const proj = wb.display;
         const qName = q.name;
         const target = targetSelect.value as PowerQueryLoadPayload["target"];
@@ -751,7 +764,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         } finally {
           suppressStoreSync = false;
         }
-        if (!modal) return;
+        if (reply.ok) {
+          host.store.invalidatePreview(proj, qName);
+        }
+        if (!modal || openSeq !== mySeq) return;
         setStatus(
           reply.ok ? (reply.detail ?? `Updated load target for '${qName}'.`) : (reply.refusal ?? "Load failed."),
           !reply.ok,
@@ -1006,15 +1022,19 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     const effectiveName = draft?.name ?? q.name;
     lastLoadedHostFormula = q.formula;
 
+    const loadedKey = `${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`;
+    const switchedQuery = loadedKey !== lastLoadedQueryKey;
+    lastLoadedQueryKey = loadedKey;
+
     if (nameInput) {
       nameInput.disabled = false;
-      if (document.activeElement !== nameInput) {
+      if (switchedQuery || document.activeElement !== nameInput) {
         nameInput.value = effectiveName;
       }
     }
     if (descInput) {
       descInput.disabled = false;
-      if (document.activeElement !== descInput) {
+      if (switchedQuery || document.activeElement !== descInput) {
         descInput.value = effectiveDesc;
       }
     }
@@ -1265,6 +1285,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         tabBtns[0]?.setAttribute("aria-selected", String(inspectorTab === "steps"));
         tabBtns[1]?.classList.toggle("active", inspectorTab === "lineage");
         tabBtns[1]?.setAttribute("aria-selected", String(inspectorTab === "lineage"));
+        inspectorBody?.setAttribute(
+          "aria-labelledby",
+          inspectorTab === "steps" ? "pq-insp-tab-steps" : "pq-insp-tab-lineage",
+        );
       }
       if (opts?.project && opts?.queryName) {
         selectQueryInternal(opts.project, opts.queryName);
@@ -1310,10 +1334,17 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       beforeDismiss: () => confirmCloseWithDirtyDrafts(),
       closed: () => {
         openSeq++;
+        abortSplitterDrag?.();
+        abortSplitterDrag = null;
+        if (searchTimer !== undefined) {
+          clearTimeout(searchTimer);
+          searchTimer = undefined;
+        }
         if (editTimer !== undefined) {
           clearTimeout(editTimer);
           editTimer = undefined;
         }
+        lastLoadedQueryKey = "";
         unsubStore?.();
         unsubStore = null;
         unsubSettings?.();
@@ -1454,10 +1485,15 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     refreshAllBtn.title = "Trigger Workbook.RefreshAll in Excel";
     refreshAllBtn.addEventListener("click", () => {
       void runBusy(async () => {
+        const mySeq = openSeq;
         const wb = currentWorkbook();
         if (!wb) return;
         setStatus(`Refreshing all connections in ${wb.display}...`);
         const reply = await host.refreshAll(wb.display);
+        if (reply.ok) {
+          host.store.invalidatePreview(wb.display);
+        }
+        if (!modal || openSeq !== mySeq) return;
         setStatus(reply.ok ? (reply.detail ?? "Refreshed all queries.") : (reply.refusal ?? "RefreshAll failed."), !reply.ok);
       });
     });
@@ -1469,9 +1505,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     syncBtn.title = "Re-read Workbook.Queries from Excel";
     syncBtn.addEventListener("click", () => {
       void runBusy(async () => {
+        const mySeq = openSeq;
         setStatus("Reloading Power Queries from Excel...");
         await host.refreshList();
-        if (!modal) return;
+        if (!modal || openSeq !== mySeq) return;
         syncWorkbooksDropdown();
         renderTree();
         loadSelectedIntoEditor(false);
@@ -1539,7 +1576,18 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     searchInput.dataset.escapeClear = "true";
     searchInput.addEventListener("input", () => {
       filterText = searchInput.value;
-      renderTree();
+      if (searchTimer !== undefined) {
+        clearTimeout(searchTimer);
+        searchTimer = undefined;
+      }
+      if (filterText.length === 0) {
+        renderTree();
+      } else {
+        searchTimer = setTimeout(() => {
+          searchTimer = undefined;
+          if (modal) renderTree();
+        }, 100);
+      }
     });
 
     treeContainer = document.createElement("div");
@@ -1750,6 +1798,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     refreshBtn.textContent = "Refresh";
     refreshBtn.addEventListener("click", () => {
       void runBusy(async () => {
+        const mySeq = openSeq;
         const q = currentQueryItem();
         if (!selectedProject || !selectedQuery || !q) return;
         const proj = selectedProject;
@@ -1760,7 +1809,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           q.connection.loadTarget === "worksheetAndModel";
         setStatus(`Refreshing '${qName}'...`);
         const reply = await host.refreshQuery(proj, qName);
-        if (!modal) return;
+        if (reply.ok) {
+          host.store.invalidatePreview(proj, qName);
+        }
+        if (!modal || openSeq !== mySeq) return;
         setStatus(reply.ok ? (reply.detail ?? `Refreshed '${qName}'.`) : (reply.refusal ?? "Refresh failed."), !reply.ok);
         if (reply.ok && selectedProject === proj && selectedQuery === qName && hasLoaded) {
           void previewPane?.triggerPreview("loaded", null);
@@ -1918,12 +1970,16 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const startHeight = previewPane.root.getBoundingClientRect().height;
       const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
       const onMove = (moveEv: PointerEvent): void => {
+        if (!previewPane) return;
         const nextH = Math.max(110, Math.min(maxH, Math.round(startHeight - (moveEv.clientY - startY))));
-        previewPane!.root.style.flex = `0 0 ${nextH}px`;
-        previewPane!.root.style.maxHeight = "none";
+        previewPane.root.style.flex = `0 0 ${nextH}px`;
+        previewPane.root.style.maxHeight = "none";
         editor?.layout();
       };
       const onUp = (): void => {
+        if (abortSplitterDrag === onUp) {
+          abortSplitterDrag = null;
+        }
         try {
           previewSplitter.releasePointerCapture(ev.pointerId);
         } catch {
@@ -1934,6 +1990,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         window.removeEventListener("pointercancel", onUp);
         previewSplitter.removeEventListener("lostpointercapture", onUp);
       };
+      abortSplitterDrag?.();
+      abortSplitterDrag = onUp;
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onUp);
@@ -2175,6 +2233,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         (!model && Boolean(selectedQuery))
       ) {
         loadSelectedIntoEditor(true);
+      }
+    }).catch((err) => {
+      if (modal && openSeq === myOpenSeq) {
+        setStatus(err instanceof Error ? err.message : String(err), true);
       }
     });
   };

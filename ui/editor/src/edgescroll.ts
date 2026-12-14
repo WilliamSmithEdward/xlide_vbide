@@ -61,9 +61,17 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
   const held = new Set<() => void>();
 
   for (const [button, direction] of [[back, -1], [forward, 1]] as const) {
-    button.addEventListener("click", () => slide(direction));
+    let repeated = false;
+    button.addEventListener("click", () => {
+      if (repeated) {
+        repeated = false;
+        return;
+      }
+      slide(direction);
+    });
     button.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
+      repeated = false;
       let active = true;
       const stop = (): void => {
         if (!active) return;
@@ -79,6 +87,7 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
           stop();
           return;
         }
+        repeated = true;
         slide(direction);
       }, REPEAT_MILLISECONDS);
       window.addEventListener("pointerup", stop);
@@ -109,14 +118,25 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
   // notifications" - the page logged it as uncaught (2026-09-10). One frame is invisible, and
   // the scroll listener and the direct calls still update at once.
   let pendingFrame = 0;
-  const observer = new ResizeObserver(() => {
+  let pendingPinEnd = false;
+  const scheduleUpdate = (pinEnd = false): void => {
+    if (pinEnd) {
+      pendingPinEnd = true;
+    }
     if (pendingFrame === 0) {
       pendingFrame = requestAnimationFrame(() => {
         pendingFrame = 0;
+        if (pendingPinEnd) {
+          pendingPinEnd = false;
+          if (atEnd) {
+            strip.scrollLeft = strip.scrollWidth;
+          }
+        }
         update();
       });
     }
-  });
+  };
+  const observer = new ResizeObserver(() => scheduleUpdate());
   observer.observe(strip);
 
   // WHAT IS IN THE STRIP CHANGES TOO, and the strip's own box does not: a count appearing on a
@@ -124,12 +144,7 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
   // strip scrolled to its end then had its last tab grow past the edge, the new count cut off
   // with no edge to say more was there (the owner, 2026-10-16: the Bookmarks tab's first count).
   // A strip that was at its end stays at its end; any other just has its edges re-read.
-  const contents = new MutationObserver(() => {
-    if (atEnd) {
-      strip.scrollLeft = strip.scrollWidth;
-    }
-    update();
-  });
+  const contents = new MutationObserver(() => scheduleUpdate(true));
   contents.observe(strip, { childList: true, subtree: true, characterData: true });
 
   update();

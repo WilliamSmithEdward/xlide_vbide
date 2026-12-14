@@ -200,7 +200,7 @@ export class Lenses {
 
   private async resolve(model: monaco.editor.ITextModel, lens: PlannedCodeLens): Promise<PlannedCodeLens> {
     const planned = lens.planned;
-    if (!planned || planned.kind !== "references" || lens.command) {
+    if (!this.deps.enabled() || !planned || planned.kind !== "references" || lens.command) {
       return lens;
     }
 
@@ -334,8 +334,9 @@ export class Lenses {
       .filter((one): one is { line: number; top: number } => one.top !== null);
 
     return [...host.querySelectorAll<HTMLElement>(".codelens-decoration")]
-      .filter((node) => node.getBoundingClientRect().height > 0 && node.querySelector("a") !== null)
-      .map((node) => ({ node, top: node.getBoundingClientRect().top - origin.top }))
+      .map((node) => ({ node, rect: node.getBoundingClientRect() }))
+      .filter(({ node, rect }) => rect.height > 0 && node.querySelector("a") !== null)
+      .map(({ node, rect }) => ({ node, top: rect.top - origin.top }))
       .sort((a, b) => a.top - b.top)
       .map(({ node, top }) => ({
         node,

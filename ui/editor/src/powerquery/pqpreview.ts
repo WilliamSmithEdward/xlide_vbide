@@ -786,6 +786,9 @@ export class PqPreviewPane {
       this.maxBtn.setAttribute("aria-label", "Toggle maximize preview pane");
       this.maxBtn.setAttribute("aria-pressed", "false");
       this.maxBtn.addEventListener("click", () => {
+        if (this.collapsed) {
+          this.setCollapsed(false);
+        }
         const maximized = this.callbacks.onToggleMaximize?.() ?? false;
         this.syncMaximizedButton(maximized);
       });
@@ -932,10 +935,21 @@ export class PqPreviewPane {
     this.staleBadge.hidden = !stale;
   }
 
+  private clearFilterInput(): void {
+    if (this.filterTimer !== undefined) {
+      clearTimeout(this.filterTimer);
+      this.filterTimer = undefined;
+    }
+    this.filterQuery = "";
+    this.filterInput.value = "";
+    this.filterClearBtn.hidden = true;
+  }
+
   async triggerPreview(overrideMode?: PreviewMode, overrideStep?: string | null): Promise<PowerQueryPreviewReply | null> {
     if (overrideStep !== undefined) {
       this.activeStep = overrideStep;
       this.drillPath = [];
+      this.clearFilterInput();
     }
     const modeToUse = overrideMode ?? (this.activeStep || this.drillPath.length > 0 ? "live" : this.mode);
     const seq = ++this.requestSeq;
@@ -977,6 +991,7 @@ export class PqPreviewPane {
         refusal: msg,
       };
       this.renderHeader();
+      this.renderCrumbs();
       this.renderBody();
       return this.currentReply;
     } finally {
@@ -1424,6 +1439,9 @@ export class PqPreviewPane {
     const r = this.currentReply;
     const filterable = Boolean(r?.ok && (r.kind === "table" || r.kind === "record" || r.kind === "list"));
     this.filterInput.disabled = !filterable;
+    if (!filterable) {
+      this.filterClearBtn.hidden = true;
+    }
     if (!r) {
       this.profileBar.hidden = true;
       const empty = document.createElement("div");
@@ -1572,7 +1590,10 @@ export class PqPreviewPane {
         ev.preventDefault();
         const cIdx = Number(th.dataset.col);
         const col = cols[cIdx];
-        if (col) this.openColumnContextMenu(ev.clientX, ev.clientY, col, cIdx, cols, allRows);
+        const rect = ev.clientX === 0 && ev.clientY === 0 ? th.getBoundingClientRect() : null;
+        const x = rect ? rect.left : ev.clientX;
+        const y = rect ? rect.bottom : ev.clientY;
+        if (col) this.openColumnContextMenu(x, y, col, cIdx, cols, allRows);
         return;
       }
       const td = target?.closest<HTMLTableCellElement>("td[data-row][data-col]");
@@ -1584,7 +1605,10 @@ export class PqPreviewPane {
         const row = allRows[rIdx];
         if (col && row) {
           const cell = cIdx < row.length ? row[cIdx] : null;
-          this.openCellContextMenu(ev.clientX, ev.clientY, col, cell, row, cols, allRows);
+          const rect = ev.clientX === 0 && ev.clientY === 0 ? td.getBoundingClientRect() : null;
+          const x = rect ? rect.left : ev.clientX;
+          const y = rect ? rect.bottom : ev.clientY;
+          this.openCellContextMenu(x, y, col, cell, row, cols, allRows);
         }
       }
     });
@@ -1929,6 +1953,7 @@ export class PqPreviewPane {
         btn.title = "Click to drill into nested value";
         btn.addEventListener("click", () => {
           this.drillPath = [...this.drillPath, drillHop];
+          this.clearFilterInput();
           void this.triggerPreview("live");
         });
         td.appendChild(btn);

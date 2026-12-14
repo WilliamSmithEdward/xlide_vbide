@@ -107,27 +107,39 @@ export function openReferencesDialog(
     }
     copyAll.disabled = false;
 
-    // Grouped by module, in the order the modules first appear, so the module being worked in -
-    // which is where the answer came from - is usually the group at the top.
-    const byModule = new Map<string, HostLocation[]>();
+    // Grouped by (project, module), in the order first seen, so cross-project modules with
+    // identical names stay distinct rather than merging under one heading.
+    const distinctProjects = new Set(
+      locations.map((loc) => (loc.project ?? "").toLowerCase()).filter(Boolean),
+    );
+    const multiProject = distinctProjects.size > 1;
+    const byGroup = new Map<string, { module: string; project: string | null; items: HostLocation[] }>();
     for (const location of visibleLocations) {
-      const held = byModule.get(location.module);
+      const proj = location.project ?? null;
+      const key = `${(proj ?? "").toLowerCase()}\0${location.module.toLowerCase()}`;
+      const held = byGroup.get(key);
       if (held) {
-        held.push(location);
+        held.items.push(location);
       } else {
-        byModule.set(location.module, [location]);
+        byGroup.set(key, { module: location.module, project: proj, items: [location] });
       }
     }
 
     const fragment = document.createDocumentFragment();
-    for (const [module, inModule] of byModule) {
+    let groupIndex = 0;
+    for (const { module, project, items: inModule } of byGroup.values()) {
       const group = document.createElement("div");
       group.className = "references-group";
       group.dataset.module = module;
+      group.setAttribute("role", "group");
 
       const heading = document.createElement("div");
+      const headingId = `references-group-head-${groupIndex++}`;
+      heading.id = headingId;
       heading.className = "references-module";
-      heading.textContent = `${module}  (${inModule.length})`;
+      const label = multiProject && project ? `${module} (${project})` : module;
+      heading.textContent = `${label}  (${inModule.length})`;
+      group.setAttribute("aria-labelledby", headingId);
       group.appendChild(heading);
 
       for (const location of inModule) {
@@ -136,7 +148,8 @@ export function openReferencesDialog(
         row.className = "references-row";
         row.dataset.module = location.module;
         row.dataset.line = String(location.line);
-        row.dataset.copyText = `${location.module} (${location.line}): ${(location.preview ?? "").trim()}`;
+        const copyPrefix = multiProject && location.project ? `${location.module} [${location.project}]` : location.module;
+        row.dataset.copyText = `${copyPrefix} (${location.line}): ${(location.preview ?? "").trim()}`;
 
         const where = document.createElement("span");
         where.className = "references-line";
@@ -168,10 +181,24 @@ export function openReferencesDialog(
   };
 
   copyAll.addEventListener("click", () => {
+    const distinctProjects = new Set(
+      locations.map((loc) => (loc.project ?? "").toLowerCase()).filter(Boolean),
+    );
+    const multiProject = distinctProjects.size > 1;
     const text = visibleLocations
-      .map((loc) => `${loc.module} (${loc.line}): ${(loc.preview ?? "").trim()}`)
+      .map((loc) => {
+        const prefix = multiProject && loc.project ? `${loc.module} [${loc.project}]` : loc.module;
+        return `${prefix} (${loc.line}): ${(loc.preview ?? "").trim()}`;
+      })
       .join("\n");
-    void navigator.clipboard?.writeText(text).catch(() => {});
+    void navigator.clipboard?.writeText(text).then(() => {
+      copyAll.textContent = "Copied";
+      setTimeout(() => {
+        if (copyAll.isConnected) {
+          copyAll.textContent = "Copy All";
+        }
+      }, 1200);
+    }).catch(() => {});
   });
 
   filterInput.addEventListener("input", renderBody);

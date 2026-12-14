@@ -96,20 +96,27 @@ internal sealed class WatchReader : GhostWindowReader
             return null;
         }
 
+        var valueStart = valueAt + valueHeader.Length;
         var contextAt = text.LastIndexOf(contextHeader, StringComparison.Ordinal);
-        if (contextAt <= valueAt)
+        if (contextAt < valueStart - 1)
         {
             return null;
         }
 
         var typeAt = text.LastIndexOf(typeHeader, contextAt, StringComparison.Ordinal);
-        if (typeAt <= valueAt)
+        if (typeAt < valueStart - 1)
         {
             return null;
         }
 
-        var value = text[(valueAt + valueHeader.Length)..typeAt].TrimEnd();
-        var type = text[(typeAt + typeHeader.Length)..contextAt].TrimEnd();
+        var typeStart = typeAt + typeHeader.Length;
+        if (typeStart - 1 > contextAt)
+        {
+            return null;
+        }
+
+        var value = typeAt >= valueStart ? text[valueStart..typeAt].TrimEnd() : string.Empty;
+        var type = contextAt >= typeStart ? text[typeStart..contextAt].TrimEnd() : string.Empty;
         var context = text[(contextAt + contextHeader.Length)..].TrimEnd();
 
         return new WatchRow(expression, value, type, context);

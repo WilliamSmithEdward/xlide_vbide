@@ -48,6 +48,7 @@ export class PqCodeBar {
   private busy = false;
   private previewMaximized = false;
   private savedDrawerHeight = "";
+  private abortSplitterDrag: (() => void) | null = null;
   private parseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly disposables: monaco.IDisposable[] = [];
   private readonly unsubscribeStore: () => void;
@@ -163,7 +164,10 @@ export class PqCodeBar {
       if (this.activeId?.project) {
         const proj = this.activeId.project;
         const mod = this.activeId.module;
-        runAction(() => this.actions.refreshQuery(proj, mod));
+        runAction(async () => {
+          await this.actions.refreshQuery(proj, mod);
+          this.store.invalidatePreview(proj, mod);
+        });
       }
     });
 
@@ -308,6 +312,9 @@ export class PqCodeBar {
           this.editor.layout();
         };
         const onUp = (): void => {
+          if (this.abortSplitterDrag === onUp) {
+            this.abortSplitterDrag = null;
+          }
           try {
             splitter.releasePointerCapture(ev.pointerId);
           } catch {
@@ -318,6 +325,8 @@ export class PqCodeBar {
           window.removeEventListener("pointercancel", onUp);
           splitter.removeEventListener("lostpointercapture", onUp);
         };
+        this.abortSplitterDrag?.();
+        this.abortSplitterDrag = onUp;
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
         window.addEventListener("pointercancel", onUp);
@@ -372,7 +381,7 @@ export class PqCodeBar {
       this.previewPane.setCollapsed(false);
       this.editor.layout();
     }
-    void this.previewPane.triggerPreview("auto", null);
+    void this.previewPane.triggerPreview();
   }
 
   togglePreviewDrawer(): void {
@@ -386,7 +395,7 @@ export class PqCodeBar {
       this.previewPane.setTargetQuery(this.activeId.module, cached, null);
       this.previewPane.setCollapsed(false);
       if (!cached) {
-        void this.previewPane.triggerPreview("auto", null);
+        void this.previewPane.triggerPreview(undefined, null);
       }
     } else {
       this.previewPane.cancelInFlight();
@@ -543,6 +552,7 @@ export class PqCodeBar {
   }
 
   dispose(): void {
+    this.abortSplitterDrag?.();
     if (this.parseTimer !== undefined) {
       clearTimeout(this.parseTimer);
       this.parseTimer = undefined;

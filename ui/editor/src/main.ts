@@ -960,7 +960,7 @@ function boot(): void {
                 line: r.line,
                 column: r.column,
                 length: r.end - r.start,
-                text: r.preview,
+                preview: r.preview,
               })),
               { navigate: (mod, line) => openPowerQueryCodeTab(proj, mod, line) },
             );
@@ -978,7 +978,7 @@ function boot(): void {
                 line: r.token.startLine,
                 column: r.token.startColumn,
                 length: r.token.end - r.token.start,
-                text: (lines[r.token.startLine - 1] ?? "").trim(),
+                preview: (lines[r.token.startLine - 1] ?? "").trim(),
               })),
               { navigate: (mod, line) => openPowerQueryCodeTab(proj, mod, line) },
             );
@@ -3042,7 +3042,7 @@ function boot(): void {
                 line: r.line,
                 column: r.column,
                 length: r.end - r.start,
-                text: r.preview,
+                preview: r.preview,
               })),
               { navigate: (mod, line) => openPowerQueryCodeTab(project, mod, line) },
             );
