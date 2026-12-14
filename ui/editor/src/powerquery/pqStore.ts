@@ -325,6 +325,7 @@ export class PowerQueryStore {
           this.diagnosticsByKey.delete(key);
           if (formulaChanged) {
             this.analysisCache.delete(key);
+            this.schemaIsFinalByKey.delete(key);
           }
         }
       }
@@ -629,7 +630,7 @@ export class PowerQueryStore {
 
   public isPreviewStale(project: string, queryName: string, step: string | null = null): boolean {
     const entry = this.getPreview(project, queryName, step);
-    if (!entry) return false;
+    if (!entry) return true;
     return entry.formulaHash !== hashFormula(this.getEffectiveFormula(project, queryName));
   }
 }

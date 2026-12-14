@@ -1458,7 +1458,8 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void OpenOrCloseApi(bool open)
     {
-        if (open == (_apiServer is not null))
+        var isOpen = _apiServer is not null || _insideDoorRef is not null || _insideDoorRotTicket != 0;
+        if (open == isOpen)
         {
             return;
         }
@@ -1466,7 +1467,10 @@ internal sealed partial class AddInSession : IDisposable
         if (open)
         {
             _apiServer = ApiServer.Start(AnswerApiRequest);
-            OfferInsideDoor();
+            if (_apiServer is not null)
+            {
+                OfferInsideDoor();
+            }
             return;
         }
 
@@ -15824,73 +15828,102 @@ internal sealed partial class AddInSession : IDisposable
         _pendingBreakpointRestores.Clear();
         _pendingUserBreakpointToggles.Clear();
         _deferredBreakpointRestores.Clear();
-        Sync.ModuleSyncService.InvalidateExportedHeaders();
-        _framePreferences?.Capture(_frame);
+
+        static void RunCleanup(string step, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"session stop: {step} failed ({ex.GetType().Name}: {ex.Message})");
+            }
+        }
+
+        RunCleanup("invalidate exported headers", () => Sync.ModuleSyncService.InvalidateExportedHeaders());
+        RunCleanup("capture frame preferences", () => _framePreferences?.Capture(_frame));
         Log.Info("session stopping");
 
         // A download in flight is abandoned, not finished: the installer it would have started
         // can be fetched again next session, and nothing here outlives the host.
-        StopUpdates();
+        RunCleanup("stop updates", StopUpdates);
 
         // First out: no debug request may land on a session mid-teardown. The inside door goes
         // with it, and BEFORE the automation references below - it hangs on the add-in object,
         // and clearing that property is itself a COM call.
-        RetireInsideDoor();
-        _apiServer?.Dispose();
-        _apiServer = null;
+        RunCleanup("retire inside door", RetireInsideDoor);
+        RunCleanup("dispose api server", () =>
+        {
+            _apiServer?.Dispose();
+            _apiServer = null;
+        });
 
         // Before anything is torn down, and before the engine is stopped: whatever the developer
         // typed last must reach the module, or closing the host loses it.
-        _editorSurface?.FlushEdits();
+        RunCleanup("flush edits", () => _editorSurface?.FlushEdits());
 
         // Order matters. Hooks and subclasses come out first, then windows, then automation
         // references, so nothing can call back into a half-released session.
-        //
-        // The engine goes before any of it. It is a separate process answering on another thread,
-        // and letting it run on would mean a reply arriving after the objects meant to handle it
-        // are gone. The wait is bounded because the host is shutting down and a hung engine must
-        // not hold it there; the job object guarantees the process dies regardless.
         if (_analysis is not null)
         {
             var analysis = _analysis;
             _analysis = null;
-            analysis.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3));
+            RunCleanup("dispose analysis", () => analysis.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3)));
         }
 
-        _frameSubclass?.Dispose();
-        _frameSubclass = null;
+        RunCleanup("dispose frame subclass", () =>
+        {
+            _frameSubclass?.Dispose();
+            _frameSubclass = null;
+        });
 
         // The native menu and toolbar windows come back before the surface goes: a session
         // that stops - shutdown, disconnection, revival teardown - must leave the editor
         // whole, not silently menu-less.
-        SetNativeChromeBands(visible: true);
+        RunCleanup("restore native chrome bands", () => SetNativeChromeBands(visible: true));
 
-        _immediateReader?.Dispose();
-        _immediateReader = null;
+        RunCleanup("dispose immediate reader", () =>
+        {
+            _immediateReader?.Dispose();
+            _immediateReader = null;
+        });
 
         // The reading thread stops before the palettes change back: a reader must not touch a
         // window mid-restoration. Its join is bounded - see GhostReaderThread.Dispose.
-        _ghostReaders?.Dispose();
-        _ghostReaders = null;
+        RunCleanup("dispose ghost readers", () =>
+        {
+            _ghostReaders?.Dispose();
+            _ghostReaders = null;
+        });
 
-        RestoreLocalsPalette();
-        RestoreWatchPalette();
+        RunCleanup("restore locals palette", RestoreLocalsPalette);
+        RunCleanup("restore watch palette", RestoreWatchPalette);
 
         // The windows and toolbars this session hid come back, after the palettes are the
         // editor's again. A host shutting down saves its arrangement after this, so an editor
         // opened without the add-in is the one the developer had (#191).
-        RestoreNativeLayout();
+        RunCleanup("restore native layout", RestoreNativeLayout);
 
-        _typeLibraries?.Dispose();
-        _typeLibraries = null;
+        RunCleanup("dispose type libraries", () =>
+        {
+            _typeLibraries?.Dispose();
+            _typeLibraries = null;
+        });
 
         // The palette owns a browser and a top-level window of its own; both go the same way
         // the surface's do, before the host can unload the library their code lives in.
-        _browserPalette?.Dispose();
-        _browserPalette = null;
+        RunCleanup("dispose browser palette", () =>
+        {
+            _browserPalette?.Dispose();
+            _browserPalette = null;
+        });
 
-        _codePanes?.Dispose();
-        _codePanes = null;
+        RunCleanup("dispose code panes", () =>
+        {
+            _codePanes?.Dispose();
+            _codePanes = null;
+        });
 
         // Cancel any in-flight hover; its worker owns disposal.
         var pendingHover = Interlocked.Exchange(ref _hoverCts, null);
@@ -15906,28 +15939,30 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         // The repository watchers tap the surface, so they go before it does.
-        DisposeScmWatches();
+        RunCleanup("dispose scm watches", DisposeScmWatches);
 
-        // The application reference is held between reads, so by the time a session stops there is
-        // almost always one in hand: WorkbookSaved takes it on every poll tick. Until now it was
-        // released only by the two catch blocks that drop a stale one, which is enough when the
-        // process is dying and nothing when it is not - a watchdog revival and a non-shutdown
-        // disconnection both stop a session inside a living Excel, and the wrapper left behind is
-        // released by the finalizer thread instead. That is the FailFast this codebase has already
-        // paid for: see DispatchObject.Dispose.
-        _hostApp?.Dispose();
-        _hostApp = null;
+        RunCleanup("dispose host app", () =>
+        {
+            _hostApp?.Dispose();
+            _hostApp = null;
+        });
 
         // The window is the host's, and an add-in that unloads should leave its title bar saying
         // what it said before. After the tracker, so nothing is left to put our name back on.
-        _hostChrome?.Dispose();
-        _hostChrome = null;
+        RunCleanup("dispose host chrome", () =>
+        {
+            _hostChrome?.Dispose();
+            _hostChrome = null;
+        });
 
         // Before the editor tears its own windows down. The surface owns a browser and a window
         // parented to the editor frame; leaving them for the host to destroy leaves browser
         // processes with no parent and a window procedure in a library about to be unloaded.
-        _editorSurface?.Dispose();
-        _editorSurface = null;
+        RunCleanup("dispose editor surface", () =>
+        {
+            _editorSurface?.Dispose();
+            _editorSurface = null;
+        });
 
         Log.Info("session stopped");
     }
@@ -15996,10 +16031,32 @@ internal sealed partial class AddInSession : IDisposable
 
     public void Dispose()
     {
-        Stop();
+        try
+        {
+            Stop();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"session dispose: Stop failed ({ex.GetType().Name}: {ex.Message})");
+        }
 
         // Reverse acquisition order: the tool window was obtained from the editor, so it goes first.
-        _addIn?.Dispose();
-        _editor.Dispose();
+        try
+        {
+            _addIn?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"session dispose: _addIn.Dispose failed ({ex.GetType().Name}: {ex.Message})");
+        }
+
+        try
+        {
+            _editor.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"session dispose: _editor.Dispose failed ({ex.GetType().Name}: {ex.Message})");
+        }
     }
 }

@@ -247,7 +247,14 @@ internal static class Log
             Array.Sort(files, static (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
             for (var i = keep; i < files.Length; i++)
             {
-                files[i].Delete();
+                try
+                {
+                    files[i].Delete();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Another live Office host or editor holds this log; continue pruning older ones.
+                }
             }
         }
         catch

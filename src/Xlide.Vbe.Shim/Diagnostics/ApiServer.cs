@@ -107,12 +107,15 @@ internal sealed class ApiServer : IDisposable
             // in Word and PowerPoint as readily as Excel, and an agent about to write VBA needs
             // to know which object model it is writing against), and `agent` is a ready-to-fetch
             // URL whose reply teaches the rest of the api. One file read, one GET, oriented.
-            File.WriteAllText(discoveryPath,
+            var discoveryJson =
                 $"{{\"api\":{ApiVersion},\"port\":{port},\"token\":\"{token}\"," +
                 $"\"devtoolsPort\":{WebView.WebView2Surface.DevToolsPort},\"pid\":{Environment.ProcessId}," +
                 $"\"startedAt\":\"{DateTime.UtcNow:O}\"," +
                 $"\"product\":\"{ProductIdentity.DataFolderName}\",\"host\":\"{Engine.HostApp.Name}\"," +
-                $"\"agent\":\"{server.BaseUrl}/agent\"}}");
+                $"\"agent\":\"{server.BaseUrl}/agent\"}}";
+            var discoveryTemp = $"{discoveryPath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(discoveryTemp, discoveryJson);
+            File.Move(discoveryTemp, discoveryPath, overwrite: true);
 
             _ = Task.Run(server.Loop);
             Log.Info($"xlide api: listening on 127.0.0.1:{port}/{token}");
@@ -223,7 +226,7 @@ internal sealed class ApiServer : IDisposable
             stream.ReadTimeout = 5000;
             stream.WriteTimeout = 15000;
 
-            var (parsed, errorStatus, errorBody) = ReadRequest(stream);
+            var (parsed, errorStatus, errorBody) = ReadRequest(stream, _token);
             if (errorStatus is not null)
             {
                 WriteReply(stream, errorStatus, ApiReply.Json(errorBody ?? """{"error":"bad request"}"""));
@@ -387,7 +390,7 @@ internal sealed class ApiServer : IDisposable
     private const int LargestBody = 32 * 1024 * 1024;
     private const int RequestDeadlineMs = 15_000;
 
-    private static ((string Method, string Target, string Body)? Request, string? ErrorStatus, string? ErrorBody) ReadRequest(NetworkStream stream)
+    private static ((string Method, string Target, string Body)? Request, string? ErrorStatus, string? ErrorBody) ReadRequest(NetworkStream stream, string expectedToken)
     {
         var deadline = Environment.TickCount64 + RequestDeadlineMs;
 
@@ -483,6 +486,21 @@ internal sealed class ApiServer : IDisposable
         }
 
         var contentLength = (int)(declaredLength ?? 0L);
+
+        // Validate method and auth token prefix before allocating and reading up to 32 MB of body.
+        var reqMethod = parts[0];
+        if (reqMethod is not ("GET" or "POST"))
+        {
+            return (null, "405 Method Not Allowed", """{"error":"GET or POST"}""");
+        }
+
+        var reqTarget = parts[1];
+        var qMark = reqTarget.IndexOf('?', StringComparison.Ordinal);
+        var reqPath = qMark >= 0 ? reqTarget[..qMark] : reqTarget;
+        if (!reqPath.StartsWith($"/{expectedToken}/", StringComparison.Ordinal))
+        {
+            return (null, "404 Not Found", """{"error":"unknown"}""");
+        }
 
         // The body gets its own buffer, sized to what was declared, with whatever of it already
         // arrived alongside the headers copied in first.

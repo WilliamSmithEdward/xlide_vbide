@@ -568,6 +568,7 @@ internal static class Program
         }
 
         DeleteKeyIfPresent($@"{RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser)}\{ProductIdentity.AddInProgId}");
+        DeleteKeyIfPresent($@"{RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser)}\{ProductIdentity.ApiProgId}");
     }
 
     private static void WriteUninstallEntry(string target, string uninstaller, long payloadBytes)
