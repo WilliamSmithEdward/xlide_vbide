@@ -320,7 +320,8 @@ class TypingAutomation {
     }
 
     if (!/[\r\n]/.test(change.text)) {
-      this.maybeLoopSync(model, change);
+      const version = model.getVersionId();
+      queueMicrotask(() => this.maybeLoopSync(model, change, version));
     }
   }
 
@@ -353,6 +354,15 @@ class TypingAutomation {
     }
   }
 
+  private cancelRecase(model: monaco.editor.ITextModel, line: number): void {
+    const key = this.lineKey(model, line);
+    const existing = this.timers.get(key);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      this.timers.delete(key);
+    }
+  }
+
   private scheduleRecase(model: monaco.editor.ITextModel, line: number, delayMs: number): void {
     const key = this.lineKey(model, line);
     const existing = this.timers.get(key);
@@ -372,6 +382,7 @@ class TypingAutomation {
     line: number,
     completeHeader: boolean,
   ): Promise<void> {
+    this.cancelRecase(model, line);
     // The host must already hold the edit these offsets belong to; see settled().
     await settled();
     if (this.editor.getModel() !== model
@@ -814,8 +825,18 @@ class TypingAutomation {
     return true;
   }
 
-  /** The paired rename when an edit touches a simple For/Next iterator: local, synchronous. */
-  private maybeLoopSync(model: monaco.editor.ITextModel, change: monaco.editor.IModelContentChange): void {
+  /** The paired rename when an edit touches a simple For/Next iterator: local, deferred out of the content event. */
+  private maybeLoopSync(
+    model: monaco.editor.ITextModel,
+    change: monaco.editor.IModelContentChange,
+    version: number,
+  ): void {
+    if (this.editor.getModel() !== model
+      || model !== this.bridge.hostActiveModel()
+      || model.getVersionId() !== version) {
+      return;
+    }
+
     const line = Math.min(change.range.startLineNumber, model.getLineCount());
     if (!LOOP_LINE.test(model.getLineContent(line))) {
       return;
@@ -831,7 +852,7 @@ class TypingAutomation {
 
     this.applyIfCurrent(
       model,
-      model.getVersionId(),
+      version,
       [{ start: edit.span.start, end: edit.span.end, text: edit.newText }],
       "typing: loop sync");
   }
@@ -858,6 +879,7 @@ class TypingAutomation {
         // A typed closer over the one Smart Enter wrote replaces that line outright, already in
         // the inserted one's spelling, so there is nothing left of it to recase.
         if (this.absorbDuplicateCloser(model, previous.position.lineNumber)) {
+          this.cancelRecase(model, previous.position.lineNumber);
           return;
         }
         void this.recaseLine(model, previous.position.lineNumber, true);

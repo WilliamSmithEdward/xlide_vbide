@@ -302,12 +302,17 @@ export function openSnippetsDialog(closed: () => void): void {
     // An untouched new snippet is not a mistake to report.
     if (editing < 0 && next.keyword.length === 0 && next.body.trim().length === 0) {
       problem.textContent = "";
+      keyword.removeAttribute("aria-invalid");
       return;
     }
 
     const wrong = snippetProblem(next, others);
     problem.textContent = wrong ?? "";
-    keyword.toggleAttribute("aria-invalid", wrong !== null && /keyword/i.test(wrong));
+    if (wrong !== null && /keyword/i.test(wrong)) {
+      keyword.setAttribute("aria-invalid", "true");
+    } else {
+      keyword.removeAttribute("aria-invalid");
+    }
     if (wrong !== null) {
       return;
     }

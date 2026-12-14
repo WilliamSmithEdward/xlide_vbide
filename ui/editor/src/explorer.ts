@@ -371,6 +371,10 @@ export class Explorer {
       filterInput.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
           event.preventDefault();
+          if (filterTimer !== null) {
+            clearTimeout(filterTimer);
+            filterTimer = null;
+          }
           if (filterInput.value.length > 0) {
             filterInput.value = "";
             this.filterText = "";
@@ -1154,9 +1158,9 @@ export class Explorer {
      * The properties panel follows the selection, so this also means it describes the module on
      * screen rather than the last one clicked, which is what every editor does.
      */
+    this.selected = name;
+    this.selectedProject = project ?? null;
     if (name) {
-      this.selected = name;
-      this.selectedProject = project ?? null;
       this.setExpandedModule(name, project);
     }
 
@@ -1925,6 +1929,7 @@ export class Explorer {
       ? 'Grouped by component kind. Add \'@Folder("Name") to modules to define custom folders.'
       : `'@Folder("${folder.path}")`;
     row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", String(depth + 2));
     row.setAttribute("aria-expanded", String(isOpen));
     indent(row, depth);
 
@@ -1977,6 +1982,7 @@ export class Explorer {
       ? (ignored ? `${name} is locked and ignored. Activate to enter its password.` : `${name} is locked. Activate to enter its password.`)
       : (ignored ? `${name} (ignored)` : name);
     row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "1");
     row.setAttribute("aria-expanded", String(isOpen));
     if (locked) {
       row.setAttribute("aria-label", ignored
@@ -2046,6 +2052,7 @@ export class Explorer {
     button.dataset.inProject = project;
     button.dataset.kind = String(component.kind);
     button.setAttribute("role", "treeitem");
+    button.setAttribute("aria-level", String(depth + 2));
     button.setAttribute("aria-selected", String(isSelected));
     button.setAttribute("aria-expanded", String(isUnfolded));
 
@@ -2103,6 +2110,7 @@ export class Explorer {
     button.dataset.designerProject = project;
     button.title = `Open the designer for ${module}`;
     button.setAttribute("role", "treeitem");
+    button.setAttribute("aria-level", String(depth + 3));
 
     const glyph = document.createElement("span");
     glyph.className = "codicon codicon-symbol-color";
@@ -2125,6 +2133,7 @@ export class Explorer {
       button.dataset.procVisibility = procedure.visibility;
     }
     button.setAttribute("role", "treeitem");
+    button.setAttribute("aria-level", String(depth + 3));
     if (isCurrent) {
       // The mark is a colour, and a colour alone says nothing to a reader without one.
       button.setAttribute("aria-current", "location");
@@ -2291,6 +2300,7 @@ export class Explorer {
     row.dataset.pqRoot = project;
     row.tabIndex = 0;
     row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
     row.setAttribute("aria-expanded", String(isOpen));
     row.title = `Power Query (${wb.queries.length} quer${wb.queries.length === 1 ? "y" : "ies"} in ${project})`;
 
@@ -2391,6 +2401,7 @@ export class Explorer {
         gRow.dataset.pqProject = project;
         gRow.tabIndex = 0;
         gRow.setAttribute("role", "treeitem");
+        gRow.setAttribute("aria-level", String(depth + 2));
         gRow.setAttribute("aria-expanded", String(gOpen));
         indent(gRow, depth);
 
@@ -2445,6 +2456,7 @@ export class Explorer {
     row.dataset.pqProject = project;
     row.tabIndex = 0;
     row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", String(depth + 2));
     if (hasSteps) {
       row.setAttribute("aria-expanded", String(isExpanded));
     }
@@ -2509,6 +2521,7 @@ export class Explorer {
       sRow.dataset.pqProject = project;
       sRow.dataset.pqStepLine = String(step.line);
       sRow.setAttribute("role", "treeitem");
+      sRow.setAttribute("aria-level", String(depth + 3));
       indent(sRow, depth);
 
       const glyph = memberGlyphElement(step.kind);

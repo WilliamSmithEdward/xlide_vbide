@@ -87,35 +87,45 @@ public static class FormMarkup
         // duplicate output or infinite recursion.
         var childrenByIndex = new Dictionary<int, List<int>>();
         var roots = new List<int>();
+        var firstIndexByName = new Dictionary<string, int>(form.Controls.Count, StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < form.Controls.Count; i++)
+        {
+            firstIndexByName.TryAdd(form.Controls[i].Name, i);
+        }
+
+        var lastSeenByName = new Dictionary<string, int>(form.Controls.Count, StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < form.Controls.Count; i++)
         {
             var control = form.Controls[i];
             if (control.Parent is null || string.Equals(control.Parent, form.Name, StringComparison.OrdinalIgnoreCase))
             {
                 roots.Add(i);
+                lastSeenByName[control.Name] = i;
                 continue;
             }
 
             // Match the nearest preceding control with that name (matching pre-order nesting),
             // falling back to the first control with that name when constructed out of order.
             var parentIndex = -1;
-            for (var p = i - 1; p >= 0; p--)
+            if (lastSeenByName.TryGetValue(control.Parent, out var preceding))
             {
-                if (string.Equals(form.Controls[p].Name, control.Parent, StringComparison.OrdinalIgnoreCase))
-                {
-                    parentIndex = p;
-                    break;
-                }
+                parentIndex = preceding;
             }
-
-            if (parentIndex < 0)
+            else if (firstIndexByName.TryGetValue(control.Parent, out var first))
             {
-                for (var p = i + 1; p < form.Controls.Count; p++)
+                if (first != i)
                 {
-                    if (string.Equals(form.Controls[p].Name, control.Parent, StringComparison.OrdinalIgnoreCase))
+                    parentIndex = first;
+                }
+                else
+                {
+                    for (var p = i + 1; p < form.Controls.Count; p++)
                     {
-                        parentIndex = p;
-                        break;
+                        if (string.Equals(form.Controls[p].Name, control.Parent, StringComparison.OrdinalIgnoreCase))
+                        {
+                            parentIndex = p;
+                            break;
+                        }
                     }
                 }
             }
@@ -130,6 +140,8 @@ public static class FormMarkup
 
                 siblings.Add(i);
             }
+
+            lastSeenByName[control.Name] = i;
         }
 
         var visiting = new HashSet<int>();

@@ -192,8 +192,8 @@ internal sealed class AnalysisService : IAsyncDisposable
     private readonly SemaphoreSlim _onePass = new(1, 1);
     private int _passWanted;
 
-    /// <summary>Said once per session, not once per keystroke.</summary>
-    private bool _reportedEngineDown;
+    /// <summary>Said once per engine outage, not once per keystroke.</summary>
+    private int _reportedEngineDown;
 
     /// <summary>Whether the engine ever connected, so a slow start is not reported as a death.</summary>
     private bool _engineHasBeenUp;
@@ -449,6 +449,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // it has died - which would greet a developer with "analysis has stopped" as the
                 // editor opened.
                 _engineHasBeenUp = true;
+                Volatile.Write(ref _reportedEngineDown, 0);
                 Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
                 EngineReady?.Invoke();
 
@@ -512,11 +513,7 @@ internal sealed class AnalysisService : IAsyncDisposable
             // Raised HERE rather than from a timer because this is the honest moment: something
             // just changed and nothing analysed it. An idle editor stops polling altogether, so a
             // timer would not have fired at all.
-            if (_engineHasBeenUp && !_reportedEngineDown)
-            {
-                _reportedEngineDown = true;
-                EngineStopped?.Invoke();
-            }
+            NotifyEngineStopped();
 
             return;
         }
@@ -581,6 +578,7 @@ internal sealed class AnalysisService : IAsyncDisposable
         if (healthyRun)
         {
             Volatile.Write(ref _engineRestarts, 0);
+            Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
         }
 
         var attempt = Interlocked.Increment(ref _engineRestarts);
@@ -665,8 +663,13 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // one), and the developer may not write anything for a while afterwards. So the
                 // death is acted on here, as it is found, rather than at their next edit. The new
                 // engine's own start runs the pass this one could not finish.
-                if (_engineHasBeenUp && _engine is { IsRunning: false } && TryRestartEngine())
+                if (_engineHasBeenUp && _engine is { IsRunning: false })
                 {
+                    if (!TryRestartEngine())
+                    {
+                        NotifyEngineStopped();
+                    }
+
                     break;
                 }
             }
@@ -682,6 +685,14 @@ internal sealed class AnalysisService : IAsyncDisposable
         if (Volatile.Read(ref _passWanted) == 1)
         {
             _ = Task.Run(RunPassesAsync);
+        }
+    }
+
+    private void NotifyEngineStopped()
+    {
+        if (_engineHasBeenUp && Interlocked.Exchange(ref _reportedEngineDown, 1) == 0)
+        {
+            EngineStopped?.Invoke();
         }
     }
 
