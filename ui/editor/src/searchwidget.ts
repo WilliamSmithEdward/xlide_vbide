@@ -936,7 +936,9 @@ export class SearchWidget {
     } else if (this.scope() === "module") {
       this.findInModule(false);
     }
-    const focused = options?.withReplace ? this.replaceInput : this.findInput;
+    const focused = options?.withReplace && this.findInput.value.length > 0
+      ? this.replaceInput
+      : this.findInput;
     focused.focus();
     focused.select();
   }

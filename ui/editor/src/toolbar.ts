@@ -97,12 +97,12 @@ export const COMMANDS: ToolbarCommand[] = [
   // native commands are disabled outside a break and a click into silence reads as a defect
   // ("won't appear again", 2026-08-05). Call Stack is the View menu's, rehomed when the menu
   // went: a break-mode dialog belongs beside the stepping it narrates.
-  { id: "runToCursor", target: "host", icon: "debug-continue", label: "Run to cursor", needsBreak: true, group: "stopped" },
+  { id: "runToCursor", target: "host", icon: "debug-continue", label: "Run to cursor (Ctrl+F8)" },
   { id: "setNextStatement", target: "host", icon: "arrow-circle-right", label: "Set next statement (Ctrl+F9)", needsBreak: true, group: "stopped" },
   { id: "showNextStatement", target: "host", icon: "target", label: "Show next statement", needsBreak: true, group: "stopped" },
-  { id: "callStack", target: "host", icon: "list-tree", label: "Call stack", needsBreak: true, group: "stopped" },
+  { id: "callStack", target: "host", icon: "list-tree", label: "Call stack (Ctrl+L)", needsBreak: true, group: "stopped" },
   { id: "toggleBreakpoint", target: "host", icon: "debug-breakpoint", label: "Toggle breakpoint (F9)" },
-  { id: "clearAllBreakpoints", target: "host", icon: "clear-all", label: "Clear all breakpoints" },
+  { id: "clearAllBreakpoints", target: "host", icon: "clear-all", label: "Clear all breakpoints (Ctrl+Shift+F9)" },
 
   // The editing cluster is four faces. Each of these has a key that is used instead of its
   // button, or is pressed several at a time.

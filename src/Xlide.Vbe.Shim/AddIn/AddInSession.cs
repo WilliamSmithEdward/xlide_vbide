@@ -2614,7 +2614,14 @@ internal sealed partial class AddInSession : IDisposable
             _returnAfterDeferredRestore = null;
         }
 
-        SyncCaretToPane();
+        var needsSelection = command is VbeCommands.Command.QuickWatch or VbeCommands.Command.AddWatch;
+        var needsCaret = needsSelection
+            || command is VbeCommands.Command.RunToCursor or VbeCommands.Command.SetNextStatement
+            || (command is VbeCommands.Command.Run or VbeCommands.Command.StepInto && !_inBreak);
+        if (needsCaret)
+        {
+            SyncCaretToPane(useSelection: needsSelection, preserveBreakSelection: needsSelection);
+        }
 
         // Run with a designer tab holding the active slot runs THE FORM - the editor's own F5
         // with a designer window selected. The flush above still matters: the form's
@@ -9350,7 +9357,10 @@ internal sealed partial class AddInSession : IDisposable
             // The item acts on the module and on the editor's own caret, so both are brought
             // current first: compiling, saving and exporting must see what was just typed.
             _editorSurface?.FlushEdits();
-            SyncCaretToPane();
+            if (!_inBreak)
+            {
+                SyncCaretToPane();
+            }
 
             control.Invoke("Execute");
             Log.Info($"menu: [{string.Join(",", path)}] executed ({id})");
@@ -12046,8 +12056,8 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
-    /// <summary>Puts the native pane's caret where the surface's caret is.</summary>
-    private void SyncCaretToPane()
+    /// <summary>Puts the native pane's caret (or selection) where the surface's caret is.</summary>
+    private void SyncCaretToPane(bool useSelection = false, bool preserveBreakSelection = false)
     {
         var surface = _editorSurface;
         if (surface?.Module is not { } module)
@@ -12058,7 +12068,25 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var pane = FindCodePane(module);
-            pane?.Invoke("SetSelection", surface.CaretLine, surface.CaretColumn, surface.CaretLine, surface.CaretColumn);
+            if (pane is null)
+            {
+                return;
+            }
+
+            if (preserveBreakSelection && _inBreak && _selectionToPutBack is null)
+            {
+                Span<int> was = stackalloc int[4];
+                pane.InvokeInt32s("GetSelection", was);
+                if (was[0] >= 1)
+                {
+                    _selectionToPutBack = (module, was[0], was[1], was[2], was[3]);
+                    UpdatePolling();
+                }
+            }
+
+            var endLine = useSelection ? surface.CaretEndLine : surface.CaretLine;
+            var endColumn = useSelection ? surface.CaretEndColumn : surface.CaretColumn;
+            pane.Invoke("SetSelection", surface.CaretLine, surface.CaretColumn, endLine, endColumn);
         }
         catch (Exception ex)
         {

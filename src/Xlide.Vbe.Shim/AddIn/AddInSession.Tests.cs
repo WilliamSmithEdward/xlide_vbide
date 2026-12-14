@@ -26,7 +26,8 @@ internal sealed partial class AddInSession
         string ProjectId,
         string Name,
         string Support,
-        List<TestRunService.TestCase> Tests);
+        List<TestRunService.TestCase> Tests,
+        IReadOnlyList<(string Name, string Source)>? Modules = null);
 
     /// <summary>The latest outcome per (file, test), kept across runs so the pane remembers.</summary>
     private readonly Dictionary<string, TestRunService.TestResult> _testOutcomes = new(StringComparer.OrdinalIgnoreCase);
@@ -168,7 +169,7 @@ internal sealed partial class AddInSession
                 var support = assertModule.Name is not null
                     ? TestRunService.SupportStateOf(assertModule.Source)
                     : TestRunService.SupportState(project);
-                files.Add(new TestFile(id, display, support, tests));
+                files.Add(new TestFile(id, display, support, tests, modules));
             }
             catch (Exception ex)
             {
@@ -1101,7 +1102,7 @@ internal sealed partial class AddInSession
                     }
 
                     _testsCurrentProject = file.ProjectId;
-                    var reads = TestRunService.ReadStandardModules(project);
+                    var reads = file.Modules ?? TestRunService.ReadStandardModules(project);
                     TestRunService.Run(
                         project, reads, tests, new TestRunService.Selection(null, null, []), failFast: false,
                         holdPanes: HoldCodePanes,

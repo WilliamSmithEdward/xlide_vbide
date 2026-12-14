@@ -1023,6 +1023,12 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>Caret column in the surface, one-based.</summary>
     public int CaretColumn { get; private set; } = 1;
 
+    /// <summary>Selection end line in the surface, one-based.</summary>
+    public int CaretEndLine { get; private set; } = 1;
+
+    /// <summary>Selection end column in the surface, one-based.</summary>
+    public int CaretEndColumn { get; private set; } = 1;
+
     /// <summary>
     /// Creates the surface over the editor frame. Returns null when the editing bundle is not
     /// present, which is an ordinary state: the add-in works without it and shows the native pane.
@@ -2625,6 +2631,16 @@ internal sealed partial class EditorSurface : IDisposable
                             && column.TryGetInt32(out var caretColumn)
                             ? caretColumn
                             : 1;
+                        CaretEndLine = document.RootElement.TryGetProperty("endLine", out var endLineProp)
+                            && endLineProp.TryGetInt32(out var endLine)
+                            && endLine >= 1
+                            ? endLine
+                            : CaretLine;
+                        CaretEndColumn = document.RootElement.TryGetProperty("endColumn", out var endColProp)
+                            && endColProp.TryGetInt32(out var endCol)
+                            && endCol >= 1
+                            ? endCol
+                            : CaretColumn;
 
                         // After the properties update, so whatever this triggers reads the
                         // caret as settled, not as it was.

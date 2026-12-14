@@ -199,7 +199,7 @@ export class Bookmarks {
 
   /** Adopts a model: restores held marks if its module was closed before, watches disposal. */
   adopt(model: monaco.editor.ITextModel): void {
-    if (this.watched.has(model)) {
+    if (model.uri.scheme !== LIVE_SCHEME || this.watched.has(model)) {
       return;
     }
 
@@ -260,7 +260,7 @@ export class Bookmarks {
         run: () => {
           const target = editor.getModel();
           const at = editor.getPosition()?.lineNumber;
-          if (!target || at === undefined || target.getLanguageId() === "powerquery") {
+          if (!target || at === undefined || target.uri.scheme !== LIVE_SCHEME || target.getLanguageId() === "powerquery") {
             return;
           }
 
@@ -277,7 +277,7 @@ export class Bookmarks {
         precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
-          if (!target || target.getLanguageId() === "powerquery") {
+          if (!target || target.uri.scheme !== LIVE_SCHEME || target.getLanguageId() === "powerquery") {
             return;
           }
 
@@ -298,7 +298,7 @@ export class Bookmarks {
         precondition: "editorLangId == vba",
         run: () => {
           const target = editor.getModel();
-          if (!target || target.getLanguageId() === "powerquery") {
+          if (!target || target.uri.scheme !== LIVE_SCHEME || target.getLanguageId() === "powerquery") {
             return;
           }
 

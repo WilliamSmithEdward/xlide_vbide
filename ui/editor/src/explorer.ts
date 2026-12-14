@@ -801,14 +801,18 @@ export class Explorer {
           return;
         }
         if (row.classList.contains("tree-pq-group") && row.dataset.pqGroup && row.dataset.pqProject) {
+          event.preventDefault();
+          const gid = row.dataset.pqGroup;
+          const proj = row.dataset.pqProject;
           if (row.getAttribute("aria-expanded") === "true") {
-            event.preventDefault();
-            const gid = row.dataset.pqGroup;
-            const proj = row.dataset.pqProject;
             this.collapsedPqGroups.add(`${proj.toLowerCase()}\0${gid}`);
             this.render();
             this.root.querySelector<HTMLElement>(
               `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
+            )?.focus();
+          } else {
+            this.root.querySelector<HTMLElement>(
+              `[data-pq-root="${CSS.escape(proj)}"]`,
             )?.focus();
           }
           return;
@@ -823,25 +827,30 @@ export class Explorer {
           return;
         }
         if (row.classList.contains("tree-pq-item") && row.dataset.pqQuery && row.dataset.pqProject) {
+          event.preventDefault();
+          const qName = row.dataset.pqQuery;
+          const proj = row.dataset.pqProject;
           if (row.getAttribute("aria-expanded") === "true") {
-            event.preventDefault();
-            const qName = row.dataset.pqQuery;
-            const proj = row.dataset.pqProject;
             this.expandedPqQueries.delete(`${proj.toLowerCase()}\0${qName.toLowerCase()}`);
             this.render();
             this.root.querySelector<HTMLElement>(
               `[data-pq-query="${CSS.escape(qName)}"][data-pq-project="${CSS.escape(proj)}"]`,
             )?.focus();
+          } else {
+            const parent = this.previousAncestorTreeItem(row);
+            parent?.focus();
           }
           return;
         }
         if (row.classList.contains("tree-folder") && row.dataset.folder !== undefined && row.dataset.folderProject) {
+          event.preventDefault();
+          const { folder, folderProject } = row.dataset;
           if (row.getAttribute("aria-expanded") === "true") {
-            event.preventDefault();
-            const { folder, folderProject } = row.dataset;
             this.toggleFolder(folderProject, folder);
             this.root.querySelector<HTMLElement>(
               `[data-folder-project="${CSS.escape(folderProject)}"][data-folder="${CSS.escape(folder)}"]`)?.focus();
+          } else {
+            this.previousAncestorTreeItem(row)?.focus();
           }
           return;
         }
@@ -855,13 +864,17 @@ export class Explorer {
           return;
         }
         const compName = row.dataset.component;
-        if (compName && row.getAttribute("aria-expanded") === "true") {
+        if (compName) {
           event.preventDefault();
-          const proj = row.dataset.inProject;
-          this.toggleModule(compName, proj);
-          const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
-          this.root.querySelector<HTMLElement>(
-            `[data-component="${CSS.escape(compName)}"]${projSel}`)?.focus();
+          if (row.getAttribute("aria-expanded") === "true") {
+            const proj = row.dataset.inProject;
+            this.toggleModule(compName, proj);
+            const projSel = proj ? `[data-in-project="${CSS.escape(proj)}"]` : "";
+            this.root.querySelector<HTMLElement>(
+              `[data-component="${CSS.escape(compName)}"]${projSel}`)?.focus();
+          } else {
+            this.previousAncestorTreeItem(row)?.focus();
+          }
           return;
         }
         return;
@@ -1789,6 +1802,26 @@ export class Explorer {
     }
   }
 
+  private previousAncestorTreeItem(row: HTMLElement): HTMLElement | null {
+    const level = Number(row.getAttribute("aria-level") ?? "1");
+    if (level <= 1) {
+      return null;
+    }
+    const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    const index = items.indexOf(row);
+    for (let i = index - 1; i >= 0; i--) {
+      const candidate = items[i];
+      if (!candidate) {
+        continue;
+      }
+      const candidateLevel = Number(candidate.getAttribute("aria-level") ?? "1");
+      if (candidateLevel < level) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
   private selectorForTreeItem(row: HTMLElement): string | null {
     if (row.dataset.component && row.dataset.inProject) {
       return `[data-in-project="${CSS.escape(row.dataset.inProject)}"][data-component="${CSS.escape(row.dataset.component)}"]`;
@@ -1799,14 +1832,23 @@ export class Explorer {
     if (row.dataset.folder !== undefined && row.dataset.folderProject) {
       return `[data-folder-project="${CSS.escape(row.dataset.folderProject)}"][data-folder="${CSS.escape(row.dataset.folder)}"]`;
     }
+    if (row.dataset.designerModule) {
+      const projSel = row.dataset.designerProject
+        ? `[data-designer-project="${CSS.escape(row.dataset.designerProject)}"]`
+        : "";
+      return `[data-designer-module="${CSS.escape(row.dataset.designerModule)}"]${projSel}`;
+    }
     if (row.dataset.procModule && row.dataset.procLine) {
-      return `[data-proc-module="${CSS.escape(row.dataset.procModule)}"][data-proc-line="${CSS.escape(row.dataset.procLine)}"]`;
+      const projSel = row.dataset.procProject
+        ? `[data-proc-project="${CSS.escape(row.dataset.procProject)}"]`
+        : "";
+      return `[data-proc-module="${CSS.escape(row.dataset.procModule)}"][data-proc-line="${CSS.escape(row.dataset.procLine)}"]${projSel}`;
     }
     if (row.dataset.pqQuery && row.dataset.pqProject) {
       return `[data-pq-query="${CSS.escape(row.dataset.pqQuery)}"][data-pq-project="${CSS.escape(row.dataset.pqProject)}"]`;
     }
-    if (row.dataset.pqStepQuery && row.dataset.pqStepLine) {
-      return `[data-pq-step-query="${CSS.escape(row.dataset.pqStepQuery)}"][data-pq-step-line="${CSS.escape(row.dataset.pqStepLine)}"]`;
+    if (row.dataset.pqStep && row.dataset.pqProject && row.dataset.pqStepLine) {
+      return `[data-pq-step="${CSS.escape(row.dataset.pqStep)}"][data-pq-project="${CSS.escape(row.dataset.pqProject)}"][data-pq-step-line="${CSS.escape(row.dataset.pqStepLine)}"]`;
     }
     if (row.dataset.pqGroup && row.dataset.pqProject) {
       return `[data-pq-group="${CSS.escape(row.dataset.pqGroup)}"][data-pq-project="${CSS.escape(row.dataset.pqProject)}"]`;

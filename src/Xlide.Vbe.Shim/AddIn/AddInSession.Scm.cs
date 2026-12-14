@@ -584,7 +584,7 @@ internal sealed partial class AddInSession
         // THE WHOLE PROJECT ONLY WHEN THE ANSWER NEEDS IT. Pass 1 of commit only checks git
         // identity and conflicts on the pool thread before asking the host to save and export,
         // and Pass 2 reuses the live sources ExportForSourceControl just read when available.
-        var oneModuleAtMost = action is "log" or "diff" or "show" or "blame" or "restore";
+        var oneModuleAtMost = action is "log" or "diff" or "show" or "blame" or "restore" or "open";
         var skipWalkForCommitPreflight = action == "commit" && !commitPrepared;
         var live = new List<ScmLiveModule>();
         if (exportedLive is not null)
@@ -703,7 +703,7 @@ internal sealed partial class AddInSession
     }
 
     private static bool ActionAnswersStatus(string action) => action is "status" or "settings" or "forget"
-        or "browse" or "init" or "identity" or "remote" or "branch" or "export" or "open" or "checkout" or "fetch"
+        or "browse" or "init" or "identity" or "remote" or "branch" or "export" or "checkout" or "fetch"
         or "pull" or "push" or "abort";
 
     private ScmProjectState ScmStateFor(string projectId)
@@ -922,6 +922,9 @@ internal sealed partial class AddInSession
             case "restore":
                 return RestoreWork(g, repo);
 
+            case "open":
+                return OpenWork(g, repo);
+
             case "pull":
                 return PullWork(g, repo);
 
@@ -1021,9 +1024,6 @@ internal sealed partial class AddInSession
         {
             case "undo":
                 return UndoWork(g, repo, status);
-
-            case "open":
-                return OpenWork(g, repo, status);
         }
 
         // A status after an import carries what the import did; after anything else it is the
@@ -1419,10 +1419,23 @@ internal sealed partial class AddInSession
                 commit.Hash, ShortOf(commit.Hash), commit.Author, commit.Email, commit.When, commit.Subject, commit.Body,
                 [.. commit.Files
                     .Where(file => InFolder(repo.Rel, file.Path) && IsModuleSideFile(Path.GetFileName(file.Path)))
-                    .Select(file => new ScmFileRow(
-                        ModuleSync.ModuleNameFromFileName(Path.GetFileName(file.Path)),
-                        Path.GetFileName(file.Path),
-                        StatusWord(file.Status)))]))
+                    .Select(file =>
+                    {
+                        var fileName = Path.GetFileName(file.Path);
+                        return new ScmFileRow(
+                            ModuleSync.ModuleNameFromFileName(fileName),
+                            fileName,
+                            StatusWord(file.Status));
+                    })
+                    .GroupBy(row => row.Module, StringComparer.OrdinalIgnoreCase)
+                    .Select(group => group
+                        .OrderBy(row => Path.GetExtension(row.File).ToLowerInvariant() switch
+                        {
+                            ".bas" or ".cls" or ".frm" => 0,
+                            ".form" => 1,
+                            _ => 2,
+                        })
+                        .First())]))
             .ToArray();
 
         return System.Text.Json.JsonSerializer.Serialize(
@@ -1883,7 +1896,7 @@ internal sealed partial class AddInSession
         return new ScmWork(g, string.Empty, ScmFollowUp.Import, repo.Root, files, [], [.. skipped], null, null, null, string.Empty);
     }
 
-    private static ScmWork OpenWork(ScmGather g, ScmRepo repo, ScmStatusReply status)
+    private static ScmWork OpenWork(ScmGather g, ScmRepo repo)
     {
         if (g.Module is not { Length: > 0 })
         {
@@ -1903,7 +1916,8 @@ internal sealed partial class AddInSession
             return Answer(g, ScmError($"{g.Module} is not in {reference}"), repo.Root);
         }
 
-        var json = ScmStatusJson(status with { Detail = $"opened {g.Module} at {ShortOf(hash)}" });
+        var detailText = $"opened {g.Module} at {ShortOf(hash)}";
+        var json = $"{{\"detail\":\"{System.Text.Json.JsonEncodedText.Encode(detailText)}\"}}";
         return new ScmWork(
             g, json, ScmFollowUp.Open, repo.Root, [], [], [], ModuleSync.BodyForImport(at.Value.Text), null, hash, reference);
     }

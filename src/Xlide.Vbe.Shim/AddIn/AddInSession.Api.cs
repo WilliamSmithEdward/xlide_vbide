@@ -344,6 +344,10 @@ internal sealed partial class AddInSession
         var directory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             Core.ProductIdentity.DataFolderName);
+        if (!Directory.Exists(directory))
+        {
+            return fleet;
+        }
 
         foreach (var file in Directory.EnumerateFiles(directory, "xlide-api-*.json"))
         {
@@ -1012,7 +1016,7 @@ internal sealed partial class AddInSession
             """;
 
         var first = RunPageScriptOnce(wrapper, surface, Math.Min(budgetMs, 10_000));
-        if (first.Error is not null)
+        if (first.Error is not null || !first.Answered)
         {
             return first;
         }
@@ -1066,10 +1070,15 @@ internal sealed partial class AddInSession
                 return poll;
             }
 
+            if (!poll.Answered)
+            {
+                continue;
+            }
+
             var settled = ReadWrapped(poll.Result);
             if (!settled.Pending)
             {
-                return (true, poll.ErrorCode, settled.Payload, null);
+                return (poll.Answered, poll.ErrorCode, settled.Payload, null);
             }
         }
 

@@ -2543,6 +2543,32 @@ body.live-resize .minimap {
   border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
 }
 
+#status-debug {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#status-debug[hidden] {
+  display: none;
+}
+
+#status-debug[data-mode="break"] {
+  background: var(--vscode-statusBar-debuggingBackground, #cc6633);
+  color: var(--vscode-statusBar-debuggingForeground, #ffffff);
+}
+
+#status-debug[data-mode="run"] {
+  background: var(--vscode-badge-background, #007acc);
+  color: var(--vscode-badge-foreground, #ffffff);
+}
+
 /* Vim mode's line (#173): the mode, the : or / prompt while one is open, what Vim last said, and
    the keys of a command still being typed. Leads the bar, where Vim keeps it; absent unless the
    mode is on. */
@@ -5065,8 +5091,11 @@ body.objbrowser-page #objbrowser-card {
    row into a row the developer believes does not exist. */
 .scope-select-pair {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .scope-select {
@@ -5075,7 +5104,9 @@ body.objbrowser-page #objbrowser-card {
      toolbar around beside it (the owner, 2026-08-20). The width is the control's own; the
      title carries any name too long for it. */
   width: 186px;
-  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 auto;
   text-overflow: ellipsis;
   padding: 1px 4px;
   border: 1px solid transparent;
@@ -9512,6 +9543,23 @@ body.objbrowser-page #objbrowser-card {
 
 .explorer-collapse-btn:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(255, 255, 255, 0.1));
+}
+
+.explorer-collapse-btn:focus-visible,
+.search-row:focus-visible,
+.search-group:focus-visible,
+.search-toggle:focus-visible,
+.search-widget-icon:focus-visible,
+.search-widget-run:focus-visible,
+.search-widget-expand:focus-visible,
+.search-collapse-all:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
+}
+
+.search-row:focus-visible,
+.search-group:focus-visible {
+  background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
 }
 
 #explorer-filter {

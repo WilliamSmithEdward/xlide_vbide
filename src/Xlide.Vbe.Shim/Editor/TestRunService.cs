@@ -551,22 +551,35 @@ internal static partial class TestRunService
     /// <summary>The per-run runner: one entry point answering one JSON object per call.</summary>
     internal static string BuildRunnerModule(IReadOnlyList<TestCase> tests)
     {
+        const int ChunkSize = 100;
+        var chunks = new List<List<TestCase>>();
+        for (var i = 0; i < tests.Count; i += ChunkSize)
+        {
+            var count = Math.Min(ChunkSize, tests.Count - i);
+            var chunk = new List<TestCase>(count);
+            for (var j = 0; j < count; j++)
+            {
+                chunk.Add(tests[i + j]);
+            }
+
+            chunks.Add(chunk);
+        }
+
         var body = new StringBuilder();
         body.Append("Option Explicit\r\n\r\n");
         body.Append($"Public Function {RunnerProcedureName}(ByVal testId As String) As String\r\n");
         body.Append($"    {AssertModuleName}.ResetTestState\r\n");
         body.Append("    On Error GoTo Caught\r\n");
-        body.Append("    Select Case testId\r\n");
-        foreach (var test in tests)
+        body.Append("    Dim ran As Boolean\r\n");
+        for (var c = 0; c < chunks.Count; c++)
         {
-            body.Append($"        Case \"{test.Id.Replace("\"", "\"\"", StringComparison.Ordinal)}\"\r\n");
-            body.Append($"            Call {test.Module}.{test.Procedure}\r\n");
+            body.Append($"    If Not ran Then ran = XlideRunChunk{c}(testId)\r\n");
         }
 
-        body.Append("        Case Else\r\n");
-        body.Append($"            {RunnerProcedureName} = FailureJson(5, \"XLIDE.TestRunner\", \"Unknown XLIDE test: \" & testId)\r\n");
-        body.Append("            Exit Function\r\n");
-        body.Append("    End Select\r\n");
+        body.Append("    If Not ran Then\r\n");
+        body.Append($"        {RunnerProcedureName} = FailureJson(5, \"XLIDE.TestRunner\", \"Unknown XLIDE test: \" & testId)\r\n");
+        body.Append("        Exit Function\r\n");
+        body.Append("    End If\r\n");
         body.Append("    On Error GoTo 0\r\n");
         body.Append($"    If Len({AssertModuleName}.LastFailureMessage()) > 0 Then\r\n");
         body.Append($"        {RunnerProcedureName} = FailureJson({AssertModuleName}.AssertionErrorNumber(), \"XLIDE.Assert\", {AssertModuleName}.LastFailureMessage())\r\n");
@@ -584,6 +597,21 @@ internal static partial class TestRunService
         body.Append("    On Error GoTo 0\r\n");
         body.Append($"    {RunnerProcedureName} = FailureJson(actualNumber, actualSource, actualDescription)\r\n");
         body.Append("End Function\r\n\r\n");
+        for (var c = 0; c < chunks.Count; c++)
+        {
+            body.Append($"Private Function XlideRunChunk{c}(ByVal testId As String) As Boolean\r\n");
+            body.Append("    Select Case testId\r\n");
+            foreach (var test in chunks[c])
+            {
+                body.Append($"        Case \"{test.Id.Replace("\"", "\"\"", StringComparison.Ordinal)}\"\r\n");
+                body.Append($"            Call {test.Module}.{test.Procedure}\r\n");
+                body.Append("            XlideRunChunk" + c + " = True\r\n");
+            }
+
+            body.Append("    End Select\r\n");
+            body.Append("End Function\r\n\r\n");
+        }
+
         body.Append("Private Function FailureJson(ByVal Number As Long, ByVal Source As String, ByVal Message As String) As String\r\n");
         body.Append($"    FailureJson = \"{{\"\"outcome\"\":\"\"failed\"\",\"\"number\"\":\" & CStr(Number) & \",\"\"source\"\":\"\"\" & JsonEscape(Source) & \"\"\",\"\"message\"\":\"\"\" & JsonEscape(Message) & \"\"\",\"\"output\"\":\" & {AssertModuleName}.OutputJson() & \"}}\"\r\n");
         body.Append("End Function\r\n\r\n");
@@ -971,6 +999,12 @@ internal static partial class TestRunService
                 failureText = expected == "any"
                     ? "Expected a VBA error, but no error was raised."
                     : $"Expected VBA error {expected}, but no error was raised.";
+            }
+            else if (string.Equals(source, "XLIDE.Assert", StringComparison.Ordinal))
+            {
+                failureText = expected == "any"
+                    ? $"Expected a VBA error, but an assertion failed: {message}"
+                    : $"Expected VBA error {expected}, but an assertion failed: {message}";
             }
             else if (expected == "any"
                 || (long.TryParse(expected, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var wanted) && number == wanted))
