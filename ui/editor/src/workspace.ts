@@ -2102,14 +2102,26 @@ export class Workspace {
         end(new Event("pointercancel"));
       };
 
+      let dragEnded = false;
       const end = (ended?: Event): void => {
         if (ended instanceof PointerEvent && ended.pointerId !== pointerId) {
           return;
         }
+        if (dragEnded) {
+          return;
+        }
+        dragEnded = true;
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
         window.removeEventListener("pointercancel", end);
         window.removeEventListener("blur", onBlur);
+        try {
+          if (tab.hasPointerCapture(pointerId)) {
+            tab.releasePointerCapture(pointerId);
+          }
+        } catch {
+          // Capture already released or never acquired.
+        }
         tab.classList.remove("dragging");
         compass.end();
         this.clearDropIndicator();

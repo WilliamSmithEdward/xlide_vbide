@@ -228,7 +228,13 @@ internal sealed partial class AddInSession
         var scannedProjects = new Dictionary<string, ProjectTagCache>(StringComparer.OrdinalIgnoreCase);
 
         using var projects = _editor.GetObject("VBProjects");
-        var projectCount = projects?.GetInt32("Count") ?? 0;
+        if (projects is null)
+        {
+            return;
+        }
+
+        var hadSkippedProject = false;
+        var projectCount = projects.GetInt32("Count");
         for (var i = 1; i <= projectCount; i++)
         {
             using var project = projects!.GetItem(i);
@@ -291,6 +297,7 @@ internal sealed partial class AddInSession
             }
             catch (Exception ex)
             {
+                hadSkippedProject = true;
                 Log.Verbose($"tags: skipped a project during scan ({ex.GetType().Name}: {ex.Message})");
             }
         }
@@ -298,7 +305,10 @@ internal sealed partial class AddInSession
         _tagsWalked = true;
         lock (_tagsSeen)
         {
-            _tagsSeen.Clear();
+            if (!hadSkippedProject)
+            {
+                _tagsSeen.Clear();
+            }
             foreach (var pair in scannedProjects)
             {
                 _tagsSeen[pair.Key] = pair.Value;

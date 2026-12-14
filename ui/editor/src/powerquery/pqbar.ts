@@ -218,18 +218,19 @@ export class PqCodeBar {
         },
         onInsertStep: (stepName, mExprTemplate) => {
           const model = this.editor.getModel();
-          if (!model) return;
+          if (!model) return false;
           const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
           const inserted = insertStepIntoMFormulaDetailed(model.getValue(), stepName, mExprTemplate, indent);
           if (!inserted) {
             this.actions.onStatus?.("Step insertion requires a top-level 'let ... in <Step>' M query.", true);
-            return;
+            return false;
           }
           this.editor.pushUndoStop();
           this.editor.executeEdits("pq-preview-insert-step", [{ range: model.getFullModelRange(), text: inserted.formula }]);
           this.editor.pushUndoStop();
           this.editor.focus();
           this.actions.onStatus?.(`Inserted step '${inserted.stepName}'.`);
+          return true;
         },
         onStatus: (text, isErr) => this.actions.onStatus?.(text, isErr),
         isStale: () =>

@@ -201,6 +201,7 @@ export class PanelDocks {
         this.pruneUnknown();
       }
       this.render();
+      this.handlers.openPanesChanged?.();
       for (const [name, seat] of this.seats) {
         if (!previouslyVisible.has(name) && this.isVisible(name)) {
           seat.onShown?.();
@@ -470,6 +471,18 @@ export class PanelDocks {
       scroller.dispose();
     }
     this.tabScrollers = [];
+
+    for (const name of this.closed) {
+      const seat = this.seats.get(name);
+      if (!seat) {
+        continue;
+      }
+      seat.tab.remove();
+      for (const element of seat.bodies) {
+        element.hidden = true;
+        this.parking.appendChild(element);
+      }
+    }
 
     for (const side of ["left", "right", "top", "bottom"] as DockSide[]) {
       const dock = this.dockElements[side];

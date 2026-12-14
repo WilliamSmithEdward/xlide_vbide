@@ -261,6 +261,7 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     paint();
     const from = rows.findIndex((row) => row.name === name);
     drag = { name, from, to: from, y: event.clientY, moving: false };
+    window.addEventListener("blur", onWindowBlur);
     try {
       list.setPointerCapture(event.pointerId);
     } catch {
@@ -271,6 +272,11 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
 
   list.addEventListener("pointermove", (event) => {
     if (drag === null) {
+      return;
+    }
+
+    if ((event.buttons & 1) === 0) {
+      endDrag(event, true);
       return;
     }
 
@@ -287,20 +293,27 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
     showMarker(drag.to);
   });
 
-  const endDrag = (event: PointerEvent, cancelled = false): void => {
+  const onWindowBlur = (): void => {
+    endDrag(null, true);
+  };
+
+  const endDrag = (event: PointerEvent | null, cancelled = false): void => {
     if (drag === null) {
       return;
     }
 
+    window.removeEventListener("blur", onWindowBlur);
     const { name, from, to, moving } = drag;
     drag = null;
     marker.hidden = true;
-    try {
-      if (list.hasPointerCapture(event.pointerId)) {
-        list.releasePointerCapture(event.pointerId);
+    if (event !== null) {
+      try {
+        if (list.hasPointerCapture(event.pointerId)) {
+          list.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Nothing was captured, which is the synthesised-pointer case again.
       }
-    } catch {
-      // Nothing was captured, which is the synthesised-pointer case again.
     }
 
     if (cancelled || !moving) {
@@ -323,6 +336,7 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
 
   list.addEventListener("pointerup", (event) => { endDrag(event, false); });
   list.addEventListener("pointercancel", (event) => { endDrag(event, true); });
+  list.addEventListener("lostpointercapture", (event) => { endDrag(event, true); });
 
   up.addEventListener("click", () => { move(selected, -1); });
   down.addEventListener("click", () => { move(selected, 1); });
