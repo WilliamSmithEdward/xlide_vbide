@@ -1,5 +1,5 @@
-import { M_INTRINSIC_BY_LOWER, M_INTRINSIC_MAP, formatMIdentifier, getMLibraryCatalog } from "./mCatalog";
-import { offsetToPosition } from "./mLexer";
+import { M_INTRINSIC_BY_LOWER, M_INTRINSIC_MAP, decodeMEscapes, formatMIdentifier, getMLibraryCatalog } from "./mCatalog";
+import { offsetToPosition, type MToken } from "./mLexer";
 import { resolveBindingCaseInsensitive, resolveBindingInScope, type MBinding, type MDocumentAnalysis, type MScope } from "./mParser";
 
 export type MDiagnosticSeverity = "error" | "warning" | "info";
@@ -499,6 +499,78 @@ function isDescendantScope(scopes: readonly MScope[], scopeId: number, ancestorI
   return false;
 }
 
+function isOffsetInFieldSelector(analysis: MDocumentAnalysis, offset: number): boolean {
+  for (const span of analysis.fieldSelectorSpans) {
+    if (offset >= span.start && offset < span.end) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isInnermostLetScope(scopes: readonly MScope[], scopeId: number, letScopeId: number): boolean {
+  let cur: number | null = scopeId;
+  while (cur !== null) {
+    const sc: MScope | undefined = scopes[cur];
+    if (!sc) return false;
+    if (sc.kind === "let") {
+      return sc.id === letScopeId;
+    }
+    cur = sc.parentId;
+  }
+  return false;
+}
+
+function isShadowedBetween(scopes: readonly MScope[], innerScopeId: number, outerScopeId: number, name: string): boolean {
+  let cur: number | null = innerScopeId;
+  while (cur !== null && cur !== outerScopeId) {
+    const sc: MScope | undefined = scopes[cur];
+    if (!sc) break;
+    if (sc.bindingsByName.has(name)) {
+      return true;
+    }
+    cur = sc.parentId;
+  }
+  return false;
+}
+
+function splitListElements(argTokens: readonly MToken[], openIdx: number): MToken[][] {
+  const elements: MToken[][] = [];
+  let current: MToken[] = [];
+  let paren = 0;
+  let bracket = 0;
+  let brace = 0;
+  for (let i = openIdx + 1; i < argTokens.length; i++) {
+    const t = argTokens[i]!;
+    if (t.text === "(") paren++;
+    else if (t.text === ")") paren = Math.max(0, paren - 1);
+    else if (t.text === "[") bracket++;
+    else if (t.text === "]") bracket = Math.max(0, bracket - 1);
+    else if (t.text === "{") brace++;
+    else if (t.text === "}") {
+      if (paren === 0 && bracket === 0 && brace === 0) {
+        if (current.length > 0) elements.push(current);
+        break;
+      }
+      brace = Math.max(0, brace - 1);
+    } else if (t.text === "," && paren === 0 && bracket === 0 && brace === 0) {
+      elements.push(current);
+      current = [];
+      continue;
+    }
+    current.push(t);
+  }
+  return elements;
+}
+
+function singleStringLiteralValue(elementTokens: readonly MToken[]): { tok: MToken; value: string } | null {
+  if (elementTokens.length !== 1) return null;
+  const tok = elementTokens[0]!;
+  if (tok.kind !== "string") return null;
+  const raw = tok.value.replace(/^"|"$/g, "");
+  return { tok, value: decodeMEscapes(raw) };
+}
+
 function addSemanticAndPerfDiagnostics(
   analysis: MDocumentAnalysis,
   queryExact: ReadonlySet<string>,
@@ -506,26 +578,30 @@ function addSemanticAndPerfDiagnostics(
 ): void {
   const tokens = analysis.tokens;
 
-  // PQ501: Empty `let in ...` block
-  for (let i = 0; i < tokens.length - 1; i++) {
-    const tok = tokens[i]!;
-    const next = tokens[i + 1]!;
-    if (tok.kind === "keyword" && tok.value === "let" && next.kind === "keyword" && next.value === "in") {
+  // PQ501: Empty `let ... in` block (scope-based, avoiding PQ112 duplication and `[let in = 1]` false positives)
+  const hasPq112At = new Set(diags.filter((d) => d.code === "PQ112").map((d) => d.start));
+  for (const scope of analysis.scopes) {
+    if (scope.kind !== "let" || scope.bindings.length > 0) continue;
+    const letTok = tokens.find((t) => t.start >= scope.startOffset && t.kind === "keyword" && t.value === "let");
+    const inTok = letTok
+      ? tokens.find((t) => t.start > letTok.end && t.start <= scope.endOffset && t.kind === "keyword" && t.value === "in")
+      : undefined;
+    if (letTok && inTok && !hasPq112At.has(letTok.start)) {
       diags.push({
         code: "PQ501",
         severity: "error",
         message: "Empty 'let ... in' block has no step bindings.",
-        startLine: tok.startLine,
-        startColumn: tok.startColumn,
-        endLine: next.endLine,
-        endColumn: next.endColumn,
-        start: tok.start,
-        end: next.end,
+        startLine: letTok.startLine,
+        startColumn: letTok.startColumn,
+        endLine: inTok.endLine,
+        endColumn: inTok.endColumn,
+        start: letTok.start,
+        end: inTok.end,
       });
     }
   }
 
-  // PQ505: Literal division by zero (`/ 0`)
+  // PQ505: Literal division by zero (`/ 0`, `/ .0`, `/ 0x0`), skipping field selectors like `[A/0]`
   for (let i = 0; i < tokens.length - 1; i++) {
     const tok = tokens[i]!;
     const next = tokens[i + 1]!;
@@ -533,7 +609,8 @@ function addSemanticAndPerfDiagnostics(
       tok.kind === "operator" &&
       tok.text === "/" &&
       next.kind === "number" &&
-      /^0+(?:\.0+)?(?:e[+-]?\d+)?$/i.test(next.text)
+      !isOffsetInFieldSelector(analysis, tok.start) &&
+      /^(?:0x0+|(?:0+(?:\.0+)?|\.?0+)(?:e[+-]?\d+)?)$/i.test(next.text)
     ) {
       diags.push({
         code: "PQ505",
@@ -574,6 +651,7 @@ function addSemanticAndPerfDiagnostics(
   }
 
   // PQ502 (cyclic let steps) & PQ506 (Table.Buffer before folding operations)
+  const reportedBufferStarts = new Set<number>();
   for (const scope of analysis.scopes) {
     if (scope.kind !== "let") continue;
     const steps = scope.bindings.filter((b) => b.kind === "step");
@@ -592,6 +670,9 @@ function addSemanticAndPerfDiagnostics(
       if (!isDescendantScope(analysis.scopes, ref.scopeId, scope.id)) continue;
       const target = stepByName.get(ref.token.value);
       if (!target) continue;
+
+      // Skip references shadowed by an inner lambda parameter, nested `let` step, record field, or `catch` variable.
+      if (isShadowedBetween(analysis.scopes, ref.scopeId, scope.id, ref.token.value)) continue;
 
       // Find which step in this let scope owns the RHS containing `ref`
       const owner = steps.find(
@@ -671,7 +752,7 @@ function addSemanticAndPerfDiagnostics(
     const bufferedSteps = new Map<string, { call: (typeof analysis.calls)[number]; buffersSort: boolean }>();
     const foldingConsumers = new Map<string, string[]>(); // stepName -> list of folding callees in that step
     for (const call of analysis.calls) {
-      if (!isDescendantScope(analysis.scopes, call.scopeId, scope.id)) continue;
+      if (!isInnermostLetScope(analysis.scopes, call.scopeId, scope.id)) continue;
       const owner = steps.find(
         (s) => call.calleeToken.start > s.token.end && call.calleeToken.start >= s.startOffset && call.calleeToken.end <= s.endOffset,
       );
@@ -711,6 +792,7 @@ function addSemanticAndPerfDiagnostics(
       }
 
       for (const [bufStepName, info] of bufferedSteps) {
+        if (reportedBufferStarts.has(info.call.calleeToken.start)) continue;
         const visited = new Set<string>();
         const queue = [...(reverseDeps.get(bufStepName) ?? [])];
         let foundFoldingOp: string | null = null;
@@ -732,6 +814,7 @@ function addSemanticAndPerfDiagnostics(
           }
         }
         if (foundFoldingOp) {
+          reportedBufferStarts.add(info.call.calleeToken.start);
           diags.push({
             code: "PQ506",
             severity: "warning",
@@ -758,69 +841,57 @@ function addSemanticAndPerfDiagnostics(
       const argTokens = tokens.filter((t) => t.start >= arg0.start && t.end <= arg0.end);
       if (argTokens.length >= 2 && argTokens[0]!.text === "{") {
         const seenCols = new Set<string>();
-        let braceDepth = 0;
-        for (const t of argTokens) {
-          if (t.text === "{") braceDepth++;
-          else if (t.text === "}") braceDepth--;
-          else if (braceDepth === 1 && t.kind === "string") {
-            const colName = t.value.replace(/^"|"$/g, "");
-            if (seenCols.has(colName)) {
-              diags.push({
-                code: "PQ504",
-                severity: "error",
-                message: `Duplicate column name '${colName}' in '#table'.`,
-                startLine: t.startLine,
-                startColumn: t.startColumn,
-                endLine: t.endLine,
-                endColumn: t.endColumn,
-                start: t.start,
-                end: t.end,
-              });
-            } else {
-              seenCols.add(colName);
-            }
+        for (const elem of splitListElements(argTokens, 0)) {
+          const lit = singleStringLiteralValue(elem);
+          if (!lit) continue;
+          if (seenCols.has(lit.value)) {
+            diags.push({
+              code: "PQ504",
+              severity: "error",
+              message: `Duplicate column name '${lit.value}' in '#table'.`,
+              startLine: lit.tok.startLine,
+              startColumn: lit.tok.startColumn,
+              endLine: lit.tok.endLine,
+              endColumn: lit.tok.endColumn,
+              start: lit.tok.start,
+              end: lit.tok.end,
+            });
+          } else {
+            seenCols.add(lit.value);
           }
         }
       }
     } else if (call.callee === "Table.RenameColumns" && call.argRanges.length >= 2) {
       const arg1 = call.argRanges[1]!;
       const argTokens = tokens.filter((t) => t.start >= arg1.start && t.end <= arg1.end);
-      // Extract the 2nd string literal of each inner `{ "old", "new" }` pair
-      const seenNew = new Set<string>();
-      let depth = 0;
-      let pairStrings: (typeof tokens)[number][] = [];
-      for (const t of argTokens) {
-        if (t.text === "{") {
-          depth++;
-          if (depth === 2) pairStrings = [];
-        } else if (t.text === "}") {
-          if (depth === 2 && pairStrings.length >= 2) {
-            const targetTok = pairStrings[1]!;
-            const targetName = targetTok.value.replace(/^"|"$/g, "");
-            if (seenNew.has(targetName)) {
-              diags.push({
-                code: "PQ504",
-                severity: "error",
-                message: `Duplicate target column name '${targetName}' in 'Table.RenameColumns'.`,
-                startLine: targetTok.startLine,
-                startColumn: targetTok.startColumn,
-                endLine: targetTok.endLine,
-                endColumn: targetTok.endColumn,
-                start: targetTok.start,
-                end: targetTok.end,
-              });
-            } else {
-              seenNew.add(targetName);
-            }
+      if (argTokens.length >= 2 && argTokens[0]!.text === "{") {
+        const seenNew = new Set<string>();
+        for (const pairElem of splitListElements(argTokens, 0)) {
+          if (pairElem.length < 2 || pairElem[0]!.text !== "{") continue;
+          const pairParts = splitListElements(pairElem, 0);
+          if (pairParts.length < 2) continue;
+          const targetLit = singleStringLiteralValue(pairParts[1]!);
+          if (!targetLit) continue;
+          if (seenNew.has(targetLit.value)) {
+            diags.push({
+              code: "PQ504",
+              severity: "error",
+              message: `Duplicate target column name '${targetLit.value}' in 'Table.RenameColumns'.`,
+              startLine: targetLit.tok.startLine,
+              startColumn: targetLit.tok.startColumn,
+              endLine: targetLit.tok.endLine,
+              endColumn: targetLit.tok.endColumn,
+              start: targetLit.tok.start,
+              end: targetLit.tok.end,
+            });
+          } else {
+            seenNew.add(targetLit.value);
           }
-          depth--;
-        } else if (depth === 2 && t.kind === "string") {
-          pairStrings.push(t);
         }
       }
     }
 
-    // PQ507: Table.RowCount / List.Count inside `each` (O(N^2) cliff), skipping idiomatic per-row counts
+    // PQ507: Table.RowCount / List.Count inside `each` (O(N^2) cliff), skipping idiomatic per-row expressions
     if ((call.callee === "Table.RowCount" || call.callee === "List.Count") && call.argRanges.length >= 1) {
       let curScope: number | null = call.scopeId;
       let insideEach = false;
@@ -836,9 +907,14 @@ function addSemanticAndPerfDiagnostics(
       }
       if (insideEach) {
         const arg0 = call.argRanges[0]!;
-        const argText = analysis.source.slice(arg0.start, arg0.end).trim();
-        // Suppress idiomatic per-row / per-group counts: `Table.RowCount(_)`, `List.Count([Col])`
-        const isIdiomaticPerRow = argText === "_" || /^\[[^\]]+\]$/.test(argText);
+        const argTokens = tokens.filter((t) => t.start >= arg0.start && t.end <= arg0.end);
+        // Suppress idiomatic per-row / per-group counts referencing `_` or any `[Field]` selector
+        // (e.g. `Table.RowCount(_)`, `List.Count(_[Items])`, `List.Count(Text.Split([Name], ","))`).
+        const isIdiomaticPerRow = argTokens.some(
+          (t) =>
+            (t.kind === "identifier" && t.value === "_") ||
+            isOffsetInFieldSelector(analysis, t.start),
+        );
         if (!isIdiomaticPerRow) {
           diags.push({
             code: "PQ507",
@@ -881,7 +957,7 @@ function addSemanticAndPerfDiagnostics(
     ) {
       const firstTok = call.argRanges[0]!.firstToken;
       const unquotedPath = firstTok?.kind === "string" ? firstTok.value.replace(/^"|"$/g, "") : "";
-      if (firstTok?.kind === "string" && /^[A-Za-z]:\\Users\\/i.test(unquotedPath)) {
+      if (firstTok?.kind === "string" && /^[A-Za-z]:[\\/]Users[\\/]/i.test(unquotedPath)) {
         diags.push({
           code: "PQ509",
           severity: "info",

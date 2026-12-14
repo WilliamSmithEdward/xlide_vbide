@@ -158,6 +158,7 @@ export function openUpdateDialog(options: { check?: boolean } = {}, closed?: () 
 
   const head = document.createElement("div");
   head.id = "update-head";
+  head.className = "modal-head";
 
   const title = document.createElement("div");
   title.id = "update-title";

@@ -19,7 +19,7 @@ export interface PreviewRequestOptions {
 
 export interface PqPreviewCallbacks {
   readonly runPreview: (opts: PreviewRequestOptions) => Promise<PowerQueryPreviewReply>;
-  readonly onInsertStep?: (stepName: string, mExpression: string) => void;
+  readonly onInsertStep?: (stepName: string, mExpression: string) => boolean | void;
   readonly onStatus?: (text: string, isError?: boolean) => void;
   readonly isStale?: () => boolean;
   readonly onStepCleared?: () => void;
@@ -2069,9 +2069,9 @@ export class PqPreviewPane {
     // Only offer top-level M step insertion when viewing the final query output (never when drilled or time-traveling an intermediate step).
     if (this.callbacks.onInsertStep && this.drillPath.length === 0 && !this.activeStep) {
       const insertAndMaybePreview = (stepName: string, expression: string): void => {
-        this.callbacks.onInsertStep?.(stepName, expression);
-        if (this.autoPreview) {
-          void this.triggerPreview();
+        const inserted = this.callbacks.onInsertStep?.(stepName, expression);
+        if (inserted !== false && this.autoPreview) {
+          void this.triggerPreview("live");
         }
       };
       items.push(
@@ -2172,9 +2172,9 @@ export class PqPreviewPane {
 
     if (this.callbacks.onInsertStep && this.drillPath.length === 0 && !this.activeStep && isScalarLike) {
       const insertAndMaybePreview = (stepName: string, expression: string): void => {
-        this.callbacks.onInsertStep?.(stepName, expression);
-        if (this.autoPreview) {
-          void this.triggerPreview();
+        const inserted = this.callbacks.onInsertStep?.(stepName, expression);
+        if (inserted !== false && this.autoPreview) {
+          void this.triggerPreview("live");
         }
       };
       const shortVal = literal.length > 28 ? `${literal.slice(0, 25)}...` : literal;

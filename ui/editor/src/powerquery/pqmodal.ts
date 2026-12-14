@@ -133,8 +133,11 @@ export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
           : `let\r\n    Source = Sql.Database("${server}", "${database}")\r\nin\r\n    Source`,
       };
     case "sqlite": {
-      const sqlitePath = escapeMStringLiteral((spec.filePath ?? "").trim() || "C:\\Data\\app.db");
-      const sqliteConn = `Driver=SQLite3 ODBC Driver;Database=${sqlitePath};`;
+      const rawSqlitePath = (spec.filePath ?? "").trim() || "C:\\Data\\app.db";
+      const odbcSqlitePath = /[;{}]/.test(rawSqlitePath)
+        ? `{${rawSqlitePath.replace(/}/g, "}}")}}`
+        : rawSqlitePath;
+      const sqliteConn = escapeMStringLiteral(`Driver=SQLite3 ODBC Driver;Database=${odbcSqlitePath};`);
       return {
         defaultName: "SqliteQuery1",
         description: "SQLite database query via ODBC.",
@@ -205,6 +208,7 @@ const DB_CONNECTOR_OPTIONS: readonly { kind: DatabaseConnectorKind; label: strin
 
 function openDatabaseWizardModal(
   uniqueName: (base: string) => string,
+  existingNames: ReadonlySet<string>,
 ): Promise<{ name: string; formula: string; description: string } | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -285,6 +289,11 @@ function openDatabaseWizardModal(
     const previewPre = document.createElement("pre");
     previewPre.className = "pq-db-preview";
 
+    const errEl = document.createElement("div");
+    errEl.className = "pq-db-error";
+    errEl.setAttribute("role", "alert");
+    errEl.hidden = true;
+
     const makeRow = (labelText: string, input: HTMLElement): HTMLElement => {
       const row = document.createElement("div");
       row.className = "pq-db-row";
@@ -303,7 +312,7 @@ function openDatabaseWizardModal(
     const fileRow = makeRow("File Path", fileInput);
     const sqlRow = makeRow("SQL Query (optional)", sqlInput);
 
-    form.append(kindRow, nameRow, serverRow, dbRow, connRow, fileRow, sqlRow, previewPre);
+    form.append(kindRow, nameRow, serverRow, dbRow, connRow, fileRow, sqlRow, previewPre, errEl);
 
     const currentSpec = (): DatabaseWizardSpec => ({
       kind: kindSelect.value as DatabaseConnectorKind,
@@ -317,6 +326,7 @@ function openDatabaseWizardModal(
     let nameTouched = false;
     nameInput.addEventListener("input", () => {
       nameTouched = true;
+      errEl.hidden = true;
     });
 
     const syncVisibilityAndPreview = (): void => {
@@ -350,10 +360,36 @@ function openDatabaseWizardModal(
 
     const submit = (): void => {
       const built = buildDatabaseQueryFormula(currentSpec());
-      const chosen = nameInput.value.trim() || uniqueName(built.defaultName);
+      const chosen = nameInput.value.trim();
+      if (!chosen) {
+        errEl.textContent = "Query name cannot be empty.";
+        errEl.hidden = false;
+        nameInput.focus();
+        return;
+      }
+      if (existingNames.has(chosen.toLowerCase())) {
+        errEl.textContent = `A query named '${chosen}' already exists in this workbook.`;
+        errEl.hidden = false;
+        nameInput.focus();
+        nameInput.select();
+        return;
+      }
       finish({ name: chosen, formula: built.formula, description: built.description });
       dlg.dismiss();
     };
+
+    form.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      if (ev.target === sqlInput) {
+        if (ev.ctrlKey || ev.metaKey) {
+          ev.preventDefault();
+          submit();
+        }
+        return;
+      }
+      ev.preventDefault();
+      submit();
+    });
 
     const createBtn = document.createElement("button");
     createBtn.type = "button";
@@ -598,6 +634,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let copyMBtn: HTMLButtonElement | null = null;
   let delBtn: HTMLButtonElement | null = null;
   let newBtn: HTMLButtonElement | null = null;
+  let dbWizardBtn: HTMLButtonElement | null = null;
   let refreshAllBtn: HTMLButtonElement | null = null;
   let syncBtn: HTMLButtonElement | null = null;
   let diagFooter: HTMLElement | null = null;
@@ -632,6 +669,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     copyMBtn = null;
     delBtn = null;
     newBtn = null;
+    dbWizardBtn = null;
     refreshAllBtn = null;
     syncBtn = null;
     diagFooter = null;
@@ -718,6 +756,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     if (copyMBtn) copyMBtn.disabled = busy || !hasQuery;
     if (delBtn) delBtn.disabled = busy || !hasQuery;
     if (newBtn) newBtn.disabled = busy || !hasWb;
+    if (dbWizardBtn) dbWizardBtn.disabled = busy || !hasWb;
     if (refreshAllBtn) refreshAllBtn.disabled = busy || !hasWb;
     if (syncBtn) syncBtn.disabled = busy;
   };
@@ -1763,20 +1802,22 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       });
     });
 
-    const dbWizardBtn = document.createElement("button");
+    dbWizardBtn = document.createElement("button");
     dbWizardBtn.type = "button";
     dbWizardBtn.className = "modal-button";
     dbWizardBtn.textContent = "+ Database";
     dbWizardBtn.title = "Create a Power Query from SQL Server, SQLite, ODBC, OLE DB, Access, PostgreSQL, MySQL, or Oracle";
     dbWizardBtn.addEventListener("click", () => {
       void runBusy(async () => {
+        const mySeq = openSeq;
         const wb = currentWorkbook();
         if (!wb) {
           setStatus("No Excel workbook available.", true);
           return;
         }
-        const chosen = await openDatabaseWizardModal((base) => uniqueNameInWorkbook(wb, base));
-        if (!chosen || !modal) return;
+        const existingNames = new Set(wb.queries.map((q) => q.name.toLowerCase()));
+        const chosen = await openDatabaseWizardModal((base) => uniqueNameInWorkbook(wb, base), existingNames);
+        if (!chosen || !modal || openSeq !== mySeq) return;
         const proj = wb.display;
         setStatus(`Creating '${chosen.name}'...`);
         suppressStoreSync = true;
@@ -1786,7 +1827,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         } finally {
           suppressStoreSync = false;
         }
-        if (!modal) return;
+        if (!modal || openSeq !== mySeq) return;
         if (!reply.ok) {
           setStatus(reply.refusal ?? "Could not create database query.", true);
           return;
@@ -2219,18 +2260,19 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         return reply;
       },
       onInsertStep: (stepName, mExprTemplate) => {
-        if (!editor || !model) return;
+        if (!editor || !model) return false;
         const indent = " ".repeat(Math.max(1, currentSettings().formatIndentSize));
         const inserted = insertStepIntoMFormulaDetailed(model.getValue(), stepName, mExprTemplate, indent);
         if (!inserted) {
           setStatus("Step insertion requires a top-level 'let ... in <Step>' M query.", true);
-          return;
+          return false;
         }
         editor.pushUndoStop();
         editor.executeEdits("pq-preview-insert-step", [{ range: model.getFullModelRange(), text: inserted.formula }]);
         editor.pushUndoStop();
         editor.focus();
         setStatus(`Inserted step '${inserted.stepName}'. Press Ctrl+Enter to preview or Ctrl+S to apply.`);
+        return true;
       },
       onStatus: (text, isErr) => setStatus(text, isErr),
       isStale: () =>

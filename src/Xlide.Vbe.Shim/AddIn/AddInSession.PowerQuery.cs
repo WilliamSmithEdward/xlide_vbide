@@ -409,7 +409,7 @@ internal sealed partial class AddInSession
         // Everything else touches Excel workbooks.
         if (!string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
         {
-            return HandlePowerQueryOnHost(args, body);
+            return NonExcelPowerQueryReply(args);
         }
 
         switch (actionLower)
@@ -1186,7 +1186,14 @@ internal sealed partial class AddInSession
                         null);
                 }
 
-                var inputsJson = JsonSerializer.Serialize(wb.Queries, PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
+                var queriesForRewrite = payload.Formula is not null
+                    ? wb.Queries
+                        .Select(q => string.Equals(q.Name, queryName, StringComparison.OrdinalIgnoreCase)
+                            ? q with { Formula = payload.Formula }
+                            : q)
+                        .ToArray()
+                    : wb.Queries;
+                var inputsJson = JsonSerializer.Serialize(queriesForRewrite, PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
                 var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.rewriteReferences({inputsJson}, {JsonString(queryName)}, {JsonString(newName)}) : null";
                 var (answered, _, rewriteJson, err) = RunPageScript(script, null, 8000);
                 if (!answered || err is not null || string.IsNullOrWhiteSpace(rewriteJson) || rewriteJson == "null")
@@ -1327,6 +1334,39 @@ internal sealed partial class AddInSession
         }
 
         return done.Task.Result;
+    }
+
+    private string NonExcelPowerQueryReply(Dictionary<string, string> args)
+    {
+        args.TryGetValue("action", out var actionRaw);
+        var action = string.IsNullOrWhiteSpace(actionRaw) ? "list" : actionRaw.Trim();
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+        var host = HostApp.Name;
+
+        if (string.Equals(action, "list", StringComparison.OrdinalIgnoreCase))
+        {
+            return JsonSerializer.Serialize(
+                new PowerQueryListReply(
+                    true,
+                    false,
+                    host,
+                    Volatile.Read(ref _pqStamp),
+                    [],
+                    $"Power Query is only available in Excel (current host: {host})."),
+                PowerQueryJsonContext.Default.PowerQueryListReply);
+        }
+
+        return SerializeMutation(
+            false,
+            action,
+            projectArg,
+            nameArg,
+            null,
+            0,
+            null,
+            $"Power Query is only available in Excel (current host: {host}).",
+            null);
     }
 
     private string HandlePowerQueryOnHost(IReadOnlyDictionary<string, string> args, string body)

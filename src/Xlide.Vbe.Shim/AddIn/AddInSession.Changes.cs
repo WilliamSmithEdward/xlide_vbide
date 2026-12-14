@@ -412,9 +412,11 @@ internal sealed partial class AddInSession
                 ChangeJsonContext.Default.ChangeDiffReply);
         }
 
-        var target = log.RestoreTargets(log.AcceptedAt, includeOpen: true).FirstOrDefault(one =>
-            string.Equals(one.NameNow, module, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase));
+        var sinceTargets = log.RestoreTargets(log.AcceptedAt, includeOpen: true);
+        var target = sinceTargets.FirstOrDefault(one =>
+            string.Equals(one.NameNow, module, StringComparison.OrdinalIgnoreCase))
+            ?? sinceTargets.FirstOrDefault(one =>
+                string.Equals(one.Module, module, StringComparison.OrdinalIgnoreCase));
 
         var before = target is null
             ? null
@@ -579,6 +581,7 @@ internal sealed partial class AddInSession
         }
 
         var targets = log.RestoreTargets(boundary);
+        var allTargetsCount = targets.Count;
         if (onlyModule is { Length: > 0 })
         {
             targets = [.. targets.Where(one =>
@@ -621,7 +624,8 @@ internal sealed partial class AddInSession
         // outcome card names the module and the way out - which is the button being right, not
         // stale (the owner's screenshot after a reject that skipped two).
         var landedClean = outcomes.All(one => one.Did is not "skipped" and not "failed");
-        if (acceptAfter && landedClean)
+        var coveredAll = string.IsNullOrEmpty(onlyModule) || targets.Count == allTargetsCount;
+        if (acceptAfter && landedClean && coveredAll)
         {
             log.Accept(DateTimeOffset.UtcNow);
         }
