@@ -691,10 +691,13 @@ internal static class ModuleSyncService
         out bool succeeded)
     {
         succeeded = false;
-        var extension = ModuleSync.ExtensionFor(kind);
-        var temporary = Path.Combine(Path.GetTempPath(), $"xlide-sync-{Guid.NewGuid():N}.{extension}");
+        // Export into a unique temp subdirectory under the real module filename so VBE writes
+        // OleObjectBlob = "<ModuleName>.frx":0000 rather than a random temp GUID.
+        var tempDir = Path.Combine(Path.GetTempPath(), $"xlide-sync-{Guid.NewGuid():N}");
+        var temporary = Path.Combine(tempDir, ModuleSync.FileNameFor(name, kind));
         try
         {
+            Directory.CreateDirectory(tempDir);
             component.Invoke("Export", temporary);
             var exported = File.ReadAllText(temporary, AnsiText.For((int)Interop.Win32.GetACP()));
             var merged = ModuleSync.MergeExportedWithBody(exported, body, name);
@@ -717,10 +720,8 @@ internal static class ModuleSyncService
         finally
         {
             TryDelete(temporary);
-
-            // A UserForm exports its designer beside its code, whatever extension the code was
-            // asked for, and that sidecar is as temporary as the file it belongs to.
             TryDelete(Path.ChangeExtension(temporary, ".frx"));
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
 
@@ -1038,9 +1039,18 @@ internal static class ModuleSyncService
             }
         }
 
-        // A hand-written file need not carry a header at all, and the editor needs at least a name
-        // to import it under.
-        if (!header.Any(line => line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase)))
+        // Ensure VB_Name matches moduleName even if the file on disk was renamed so VBE imports
+        // under the expected component name rather than leaving an orphaned module.
+        var hasVbName = false;
+        for (var idx = 0; idx < header.Count; idx++)
+        {
+            if (header[idx].TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+            {
+                header[idx] = $"Attribute VB_Name = \"{moduleName}\"";
+                hasVbName = true;
+            }
+        }
+        if (!hasVbName)
         {
             header.Add($"Attribute VB_Name = \"{moduleName}\"");
         }

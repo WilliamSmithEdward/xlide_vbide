@@ -879,7 +879,7 @@ public static class ModuleSync
         ArgumentNullException.ThrowIfNull(moduleName);
 
         var exportedLines = SplitLinesTrimOneTrailing(exported);
-        var bodyLines = body.Length == 0 ? [] : SplitLinesTrimOneTrailing(body);
+        var bodyLines = body.Length == 0 ? [] : SplitLines(body);
 
         var merged = new List<string>(exportedLines.Length + 4);
         var scanner = new HeaderPreambleScanner();

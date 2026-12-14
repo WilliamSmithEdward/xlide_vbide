@@ -339,9 +339,18 @@ internal sealed partial class AddInSession
                         continue;
                     }
                 }
+                else if (target.ExistedAtBoundary)
+                {
+                    // Pure rename: the text never changed after the accept mark, only the name did.
+                    if (!string.Equals(target.Module, target.NameNow, StringComparison.OrdinalIgnoreCase))
+                    {
+                        entries.Add(new ChangeSinceEntry(target.NameNow, 0, 0));
+                    }
+                    continue;
+                }
                 else
                 {
-                    // No text at the boundary: it did not exist, or only its name moved.
+                    // Did not exist at the boundary.
                     before = string.Empty;
                 }
 
@@ -425,6 +434,12 @@ internal sealed partial class AddInSession
         var after = component is null
             ? string.Empty
             : ProjectReader.ReadSource(component) ?? string.Empty;
+
+        // Pure rename: existed at the boundary with no text edits, so before == after.
+        if (target.ExistedAtBoundary && target.TextKey is null)
+        {
+            before = after;
+        }
 
         var rows = ModuleSync.Diff(before, after)
             .Select(line => new Sync.SyncDiffRow(

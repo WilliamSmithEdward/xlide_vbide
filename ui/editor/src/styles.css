@@ -5379,7 +5379,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .xlide-breakpoint-refused {
-  color: #e8a04c !important;
+  color: var(--vscode-editorWarning-foreground, #e8a04c) !important;
   font-size: 14px;
   display: flex !important;
   align-items: center;
@@ -6618,7 +6618,7 @@ body.objbrowser-page #objbrowser-card {
   box-sizing: border-box;
   padding: 1px 3px;
   font-size: 10px;
-  color: #cfd6e4;
+  color: var(--vscode-editor-foreground, #cfd6e4);
   background: rgba(74, 106, 157, 0.25);
   border: 1px dashed #4a6a9d;
   overflow: hidden;
