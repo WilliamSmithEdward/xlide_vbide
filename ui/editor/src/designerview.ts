@@ -1051,17 +1051,15 @@ export class DesignerView {
       return false;
     }
 
-    // A value with a quote in it cannot be spelled in this dialect, so the host keeps that one.
-    if (value.includes('"')) {
-      return false;
-    }
-
     const body = text.slice(open, end);
     const selfClosing = body.trimEnd().endsWith("/");
     const inner = selfClosing ? body.slice(0, body.lastIndexOf("/")) : body;
 
-    const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
-    const spelled = this.isDefaultFor(kind, property, value) ? "" : ` ${property}="${value}"`;
+    // Always write the explicit attribute into the draft so resetting a previously non-default
+    // property back to its default is actually applied on Ctrl+S; canonical re-projection omits
+    // defaults once the live control holds them. Escape quotes using VBA doubled quotes (`""`).
+    const escaped = value.replace(/"/g, '""');
+    const spelled = ` ${property}="${escaped}"`;
     const match = scanTagAttributes(inner).find(
       (attr) => attr.name.toLowerCase() === property.toLowerCase());
     const rebuilt = match
@@ -1084,9 +1082,9 @@ export class DesignerView {
     return true;
   }
 
-  /** The GEOMETRY four, which the printer writes itself rather than taking from the vocabulary's
+  /** The header attributes the printer writes itself rather than taking from the vocabulary's
    * property list - so they are spellable without appearing there. */
-  private static readonly PLACEMENT = new Set(["left", "top", "width", "height"]);
+  private static readonly PLACEMENT = new Set(["left", "top", "width", "height", "caption"]);
 
   /**
    * Whether a Properties row about this target is one this document can carry - which is the
@@ -1111,17 +1109,6 @@ export class DesignerView {
     const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
     const known = markupVocabulary().find((row) => row.kind.toLowerCase() === kind.toLowerCase());
     return known?.properties.some((row) => row.name.toLowerCase() === property.toLowerCase()) === true;
-  }
-
-  /** Whether a value is what an untouched control of that kind already holds, as the host
-   * measured it. Only an exact match counts: spelling a default costs a line the canonical print
-   * takes back out at the next save, while dropping a property that was NOT the default would
-   * lose the developer's edit. */
-  private isDefaultFor(kind: string, property: string, value: string): boolean {
-    const known = markupVocabulary().find((row) => row.kind.toLowerCase() === kind.toLowerCase());
-    const shape = known?.properties.find((row) => row.name.toLowerCase() === property.toLowerCase());
-    return shape?.default !== null && shape?.default !== undefined
-      && shape.default.toLowerCase() === value.toLowerCase();
   }
 
   /*
@@ -2499,7 +2486,15 @@ export class DesignerView {
       && Math.abs(event.clientX - this.lastPress.x) < 6
       && Math.abs(event.clientY - this.lastPress.y) < 6) {
       this.lastPress = null;
-      this.deps.eventStub(pressedName === "" ? null : pressedName);
+      let stubTarget: string | null = pressedName === "" ? null : pressedName;
+      if (stubTarget) {
+        const hit = (this.shownPayload?.controls ?? [])
+          .find((row) => row.name.toLowerCase() === stubTarget!.toLowerCase());
+        if (hit && hit.type.toLowerCase() === "page" && hit.parent) {
+          stubTarget = hit.parent;
+        }
+      }
+      this.deps.eventStub(stubTarget);
       return;
     }
     this.lastPress = pressedName === null

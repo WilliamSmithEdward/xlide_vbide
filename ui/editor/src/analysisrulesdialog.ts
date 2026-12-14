@@ -283,10 +283,11 @@ export function openAnalysisRulesDialog(
     draw();
   });
   resetBtn.addEventListener("click", () => {
-    for (const code of [...overrides.keys()]) {
-      overrides.delete(code);
-      access.set(code, "default");
+    if (overrides.size === 0) {
+      return;
     }
+    overrides.clear();
+    access.set("*", "default");
     modifiedOnly = false;
     draw();
   });

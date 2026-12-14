@@ -1642,6 +1642,7 @@ internal sealed partial class AddInSession : IDisposable
             if (OnUpdateAction(action) is { } refused)
             {
                 _editorSurface?.Notify(refused);
+                ShowUpdate(open: false);
             }
         };
         _editorSurface.RenameUndoRequested = id => _editorSurface?.RunOnHostThread(() => UndoRename(id));
@@ -2214,8 +2215,8 @@ internal sealed partial class AddInSession : IDisposable
 
             // An engine that has dropped its mirror of the module being analysed is sent the
             // surface's text again, on the host thread so it goes in order with the typing (#105).
-            _analysis.LiveMirrorMissing = module => _editorSurface?.RunOnHostThread(
-                () => _editorSurface?.RepushLiveText(module, DisplayFromProjectId(_shownProject)));
+            _analysis.LiveMirrorMissing = (projectId, module) => _editorSurface?.RunOnHostThread(
+                () => _editorSurface?.RepushLiveText(module, DisplayFromProjectId(projectId)));
 
             // The engine dying is not a crash: it is a separate process, and the service starts
             // it again a few times (#257). Said either way, because everything else keeps
@@ -2248,37 +2249,30 @@ internal sealed partial class AddInSession : IDisposable
             // The read of the projects belongs to the thread that owns them. The door is the
             // overlay's action timer, and it answers false while there is no surface to carry
             // it - the service retries rather than reading from the wrong thread.
-            _analysis.HostMarshal = action =>
-            {
-                var surface = _editorSurface;
-                if (surface is null)
-                {
-                    return false;
-                }
-
-                surface.RunOnHostThread(action);
-                return true;
-            };
+            _analysis.HostMarshal = action => _editorSurface?.RunOnHostThread(action) == true;
 
             _analysis.LanguageFactsReady += (types, procedures) =>
             {
                 // Unchanged words are not sent: the page rebuilds its tokenizer on arrival,
                 // which re-tokenizes the whole module, and the lists rarely change.
                 var factsKey = string.Join('\n', types) + "\0" + string.Join('\n', procedures);
-                if (factsKey == _lastLanguageFactsKey)
-                {
-                    return;
-                }
-
-                _lastLanguageFactsKey = factsKey;
-                Log.Info($"analysis: language facts, {types.Count} type(s), {procedures.Count} procedure(s)");
+                var typeCopy = types.ToArray();
+                var procCopy = procedures.ToArray();
                 _editorSurface?.RunOnHostThread(() =>
-                    _editorSurface?.SetLanguageFacts([.. types], [.. procedures]));
+                {
+                    if (factsKey == _lastLanguageFactsKey)
+                    {
+                        return;
+                    }
+
+                    _lastLanguageFactsKey = factsKey;
+                    Log.Info($"analysis: language facts, {typeCopy.Length} type(s), {procCopy.Length} procedure(s)");
+                    _editorSurface?.SetLanguageFacts(typeCopy, procCopy);
+                });
             };
 
             _analysis.FindingsReady += findings =>
             {
-                _findings = findings;
                 var seedEdition = _analysis.SeedEdition;
                 Log.Info($"analysis: {findings.Count} finding(s)");
 
@@ -2296,10 +2290,11 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 // This callback arrives on the engine's reader thread, and the browser refuses
-                // any other thread than its own. Without the hop, every mid-typing refresh dies
-                // with UI_E_WRONG_THREAD and the panel goes stale until a module switch.
+                // any other thread than its own. Updating _findings inside RunOnHostThread keeps
+                // all reads and writes on the host UI thread.
                 _editorSurface?.RunOnHostThread(() =>
                 {
+                    _findings = findings;
                     var sentMarkers = PublishMarkersToSurface();
                     PublishFindingsToSurface();
                     if (!sentMarkers && seedEdition != _lastPublishedSeedEdition)
@@ -8904,6 +8899,7 @@ internal sealed partial class AddInSession : IDisposable
                 // the pre-edit text while they are looking at the refusal it earned.
                 if (!outcome.ParseFailed)
                 {
+                    _designerFingerprints.Remove(DesignerFingerprintKey(owner ?? projectId, moduleName));
                     PublishFormMarkup(moduleName, display);
 
                     // The funnel's other mouth: this path publishes directly rather than
@@ -9543,14 +9539,17 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>Answers a completion request from the surface.</summary>
-    private void OnCompletionRequested(int requestId, int offset, string? triggerCharacter) =>
+    private void OnCompletionRequested(int requestId, int offset, string? triggerCharacter)
+    {
+        var projectId = _shownProject;
         AnswerFromEngine<SurfaceCompletionItem[]>(
             "completion",
             $"@{offset}",
             [],
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.CompleteAsync(module, source, offset, token, triggerCharacter: triggerCharacter)
+                var answered = await analysis.CompleteAsync(
+                        module, source, offset, token, triggerCharacter: triggerCharacter, projectId: projectId)
                     .ConfigureAwait(false);
                 return answered is null ? [] : [.. answered.Select(item => new SurfaceCompletionItem(
                     item.Label,
@@ -9563,6 +9562,7 @@ internal sealed partial class AddInSession : IDisposable
             },
             (surface, items) => surface.ShowCompletions(requestId, items),
             items => $"{items.Length} item(s)");
+    }
 
     /// <summary>
     /// Where an Immediate line is set into a module for the engine to answer about it: the module,
@@ -9755,6 +9755,7 @@ internal sealed partial class AddInSession : IDisposable
 
         var hoverCts = new CancellationTokenSource();
         Interlocked.Exchange(ref _hoverCts, hoverCts);
+        var hoverProjectId = _shownProject;
 
         AnswerFromEngine<SurfaceHoverPayload?>(
             "hover",
@@ -9762,7 +9763,7 @@ internal sealed partial class AddInSession : IDisposable
             null,
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.HoverAsync(module, source, offset, token)
+                var answered = await analysis.HoverAsync(module, source, offset, token, projectId: hoverProjectId)
                     .ConfigureAwait(false);
                 return answered is null ? null : new SurfaceHoverPayload(
                     answered.Signature,
@@ -9777,14 +9778,16 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>Answers a call-tip request from the surface, the same way a hover is answered.</summary>
-    private void OnSignatureHelpRequested(int requestId, int offset) =>
+    private void OnSignatureHelpRequested(int requestId, int offset)
+    {
+        var projectId = _shownProject;
         AnswerFromEngine<SurfaceSignatureInfo?>(
             "signature",
             $"@{offset}",
             null,
             async (analysis, module, source, token) =>
             {
-                var answered = await analysis.SignatureHelpAsync(module, source, offset, token)
+                var answered = await analysis.SignatureHelpAsync(module, source, offset, token, projectId: projectId)
                     .ConfigureAwait(false);
                 return answered is null ? null : new SurfaceSignatureInfo(
                     answered.Label,
@@ -9796,6 +9799,7 @@ internal sealed partial class AddInSession : IDisposable
             },
             (surface, payload) => surface.ShowSignatureHelp(requestId, payload),
             payload => payload is null ? "nothing" : payload.Label);
+    }
 
     /// <summary>
     /// Answers a Smart Enter request from the surface: what the Enter that just went in should
@@ -10052,6 +10056,23 @@ internal sealed partial class AddInSession : IDisposable
         if (catalog is null)
         {
             return "the analysis engine is not up, so nothing was changed";
+        }
+
+        if (string.Equals(ruleCode, "*", StringComparison.Ordinal) && wanted == "default")
+        {
+            var existingCount = _settings.AnalysisRuleSeverityOverrides?.Count ?? 0;
+            if (existingCount == 0)
+            {
+                return "All analyzer rules already stand at their defaults on this machine";
+            }
+
+            OnSettingsChanged(_settings with
+            {
+                AnalysisRuleSeverityOverrides = null,
+            });
+            _analysis?.Reanalyse();
+            Log.Info($"analysis: cleared {existingCount} rule override(s) for this machine");
+            return $"Reset {existingCount} rule override{(existingCount == 1 ? "" : "s")} to defaults on this machine";
         }
 
         var rule = catalog.Rules.FirstOrDefault(one =>
@@ -11772,7 +11793,7 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                var findings = await analysis.DiagnoseLiveAsync(module, source, caretOffset, deadline.Token)
+                var findings = await analysis.DiagnoseLiveAsync(module, source, caretOffset, deadline.Token, shownProject)
                     .ConfigureAwait(false);
 
                 if (findings is null)
@@ -11784,7 +11805,9 @@ internal sealed partial class AddInSession : IDisposable
 
                 surface.RunOnHostThread(() =>
                 {
-                    if (surface.Module != module || !ReferenceEquals(surface.Text, source) && surface.Text != source)
+                    if (surface.Module != module
+                        || !string.Equals(_shownProject, shownProject, StringComparison.OrdinalIgnoreCase)
+                        || (!ReferenceEquals(surface.Text, source) && surface.Text != source))
                     {
                         Log.Info($"live: {module} answer was for older text, dropped");
                         return;

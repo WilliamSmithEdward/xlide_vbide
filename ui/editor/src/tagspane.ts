@@ -67,6 +67,7 @@ export class TagsPane {
   private readonly collapsed = new Set<string>();
   private tagSignature = "";
   private requested = false;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(root: HTMLElement, private readonly host: TagsPaneHost) {
     this.list = root.querySelector("#tags-list") as HTMLElement;
@@ -93,28 +94,45 @@ export class TagsPane {
       this.render();
     });
 
-    let searchTimer: ReturnType<typeof setTimeout> | null = null;
     this.searchInput.addEventListener("input", () => {
       this.query = this.searchInput.value;
-      if (searchTimer !== null) {
-        clearTimeout(searchTimer);
-        searchTimer = null;
+      if (this.searchTimer !== null) {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = null;
       }
       if (this.query.length === 0 || this.allItems.length <= 150) {
         this.render();
       } else {
-        searchTimer = setTimeout(() => {
-          searchTimer = null;
+        this.searchTimer = setTimeout(() => {
+          this.searchTimer = null;
           this.render();
         }, 80);
       }
     });
     this.searchInput.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && this.searchInput.value.length > 0) {
+      if (event.key === "Escape") {
         event.preventDefault();
-        this.searchInput.value = "";
-        this.query = "";
-        this.render();
+        if (this.searchTimer !== null) {
+          clearTimeout(this.searchTimer);
+          this.searchTimer = null;
+        }
+        if (this.searchInput.value.length > 0) {
+          this.searchInput.value = "";
+          this.query = "";
+          this.render();
+        } else {
+          this.host.focusEditor?.();
+        }
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (this.searchTimer !== null) {
+          clearTimeout(this.searchTimer);
+          this.searchTimer = null;
+          this.render();
+        }
+        if (this.drawnRows.length > 0) {
+          this.goTo(0);
+        }
       } else if (event.key === "ArrowDown") {
         const first = this.focusableRows()[0];
         if (first) {
@@ -485,6 +503,10 @@ export class TagsPane {
 
   /** Clears all active filters back to showing every tag. */
   resetFilters(): void {
+    if (this.searchTimer !== null) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
     this.selectedTag = null;
     this.tagSelect.value = ALL_TAGS_VALUE;
     this.markTagFilter();

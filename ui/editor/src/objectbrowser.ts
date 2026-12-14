@@ -596,15 +596,33 @@ export function bootObjectBrowserPage(): void {
     if (shown === 0) {
       const empty = document.createElement("div");
       empty.className = "objbrowser-empty";
-      const isLoading = !spanTypes && scope !== null && selectedType !== null
-        && loadingMembers.has(memberKey(scope.name, selectedType));
-      empty.textContent = isLoading
-        ? "Loading..."
-        : !selectedType && !spanTypes
-          ? "Pick a type on the left."
-          : filterMembers
-            ? "Nothing matches among the loaded members."
-            : "No members here.";
+      const currentKey = !spanTypes && scope !== null && selectedType !== null
+        ? memberKey(scope.name, selectedType)
+        : null;
+      const isLoading = currentKey !== null && loadingMembers.has(currentKey);
+      const isFailed = currentKey !== null && failedMembers.has(currentKey);
+      if (isFailed && selectedType) {
+        const retryType = selectedType;
+        empty.append("Could not load members. ");
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "modal-button";
+        retry.textContent = "Retry";
+        retry.addEventListener("click", () => {
+          failedMembers.delete(currentKey);
+          loadMembers(retryType, true);
+          renderMembers();
+        });
+        empty.appendChild(retry);
+      } else {
+        empty.textContent = isLoading
+          ? "Loading..."
+          : !selectedType && !spanTypes
+            ? "Pick a type on the left."
+            : filterMembers
+              ? "Nothing matches among the loaded members."
+              : "No members here.";
+      }
       fragment.appendChild(empty);
     }
 
@@ -627,6 +645,7 @@ export function bootObjectBrowserPage(): void {
 
   /** Requests in flight or queued, so a re-render mid-flight does not ask twice. */
   const loadingMembers = new Set<string>();
+  const failedMembers = new Set<string>();
   let activeLoads = 0;
   let loadGeneration = 0;
   const pendingLoads: { library: ObLibrary; typeName: string; key: string; generation: number }[] = [];
@@ -663,13 +682,20 @@ export function bootObjectBrowserPage(): void {
       void host.members(next.library.name, next.typeName).then((rows) => {
         loadingMembers.delete(next.key);
         if (rows) {
+          failedMembers.delete(next.key);
           membersOf.set(next.key, [...rows].sort(byName));
-          if (scope?.name === next.library.name) {
-            scheduleRepaint();
-          }
+        } else {
+          failedMembers.add(next.key);
+        }
+        if (scope?.name === next.library.name) {
+          scheduleRepaint();
         }
       }).catch(() => {
         loadingMembers.delete(next.key);
+        failedMembers.add(next.key);
+        if (scope?.name === next.library.name) {
+          scheduleRepaint();
+        }
       }).finally(() => {
         activeLoads--;
         pumpMemberLoads();
@@ -923,12 +949,15 @@ export function bootObjectBrowserPage(): void {
    *
    * What is on screen stays until its replacement lands, so a summons never blanks the panes.
    */
-  const refreshProjects = async (): Promise<void> => {
-    if (refreshing) {
+  let lastRefreshAt = 0;
+  const refreshProjects = async (force = false): Promise<void> => {
+    const now = Date.now();
+    if (refreshing || (!force && now - lastRefreshAt < 1500)) {
       return;
     }
 
     refreshing = true;
+    lastRefreshAt = now;
     try {
       const rows = await host.libraries();
       if (!rows || rows.length === 0) {
@@ -981,39 +1010,23 @@ export function bootObjectBrowserPage(): void {
         selectedType = null;
       }
 
-      // The members that were loaded are loaded again with bounded concurrency, each replaced as
-      // its answer lands.
+      // Evict stale cached members for non-selected modules so they reload lazily on selection,
+      // and eagerly refresh only the currently selected type.
       const prefix = `${again.name}\0`;
-      const loaded = [...membersOf.keys()].filter((key) => key.startsWith(prefix));
-      const knownTypes = new Set(types.map((one) => one.name));
-      const toReload: { key: string; typeName: string }[] = [];
-      for (const key of loaded) {
-        const typeName = key.slice(prefix.length);
-        if (!knownTypes.has(typeName)) {
+      const selectedKey = selectedType !== null ? memberKey(again.name, selectedType) : null;
+      for (const key of [...membersOf.keys()]) {
+        if (key.startsWith(prefix) && key !== selectedKey) {
           membersOf.delete(key);
-        } else {
-          toReload.push({ key, typeName });
         }
       }
+      failedMembers.clear();
 
-      let cursor = 0;
-      const workerCount = Math.min(MAX_CONCURRENT_LOADS, toReload.length);
-      const workers = Array.from({ length: workerCount }, async () => {
-        while (cursor < toReload.length) {
-          if (scope !== again) {
-            return;
-          }
-          const item = toReload[cursor++];
-          if (!item) {
-            return;
-          }
-          const members = await host.members(again.name, item.typeName);
-          if (members && scope === again) {
-            membersOf.set(item.key, [...members].sort(byName));
-          }
+      if (selectedType !== null && selectedKey !== null) {
+        const members = await host.members(again.name, selectedType);
+        if (members && scope === again) {
+          membersOf.set(selectedKey, [...members].sort(byName));
         }
-      });
-      await Promise.all(workers);
+      }
 
       if (scope === again) {
         renderTypes();
@@ -1024,10 +1037,10 @@ export function bootObjectBrowserPage(): void {
     }
   };
 
-  window.addEventListener("focus", () => void refreshProjects());
+  window.addEventListener("focus", () => void refreshProjects(false));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
-      void refreshProjects();
+      void refreshProjects(true);
     }
   });
 }

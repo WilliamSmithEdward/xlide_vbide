@@ -938,7 +938,7 @@ internal static partial class FormDesignService
         {
             using var tab = tabs.GetItem(index);
             var name = tab is null ? null : TryText(tab, "Name");
-            if (tab is null || name is null || !seen.Add(name))
+            if (tab is null || name is null || !seen.Add($"{stripName}\0{name}"))
             {
                 continue;
             }
@@ -978,7 +978,7 @@ internal static partial class FormDesignService
 
                 var where = $"{path}.{name}";
 
-                if (seen.Add(name))
+                if (seen.Add($"{multiPageName}\0{name}"))
                 {
                     rows.Add(context.IdentityOnly
                         ? IdentityRow("Page", name, multiPageName)
@@ -1225,15 +1225,22 @@ internal static partial class FormDesignService
                 $"the markup did not parse, so nothing was applied: {refused.Message}", [], true);
         }
 
+        static string ScopedKey(ControlSpec spec) =>
+            string.Equals(spec.Type, "Tab", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(spec.Type, "Page", StringComparison.OrdinalIgnoreCase)
+                ? $"{spec.Parent ?? string.Empty}\0{spec.Name}"
+                : spec.Name;
+
         // Reject duplicate control names before opening the live designer window so an invalid
         // document neither materialises the native designer nor leaves the Toolbox open.
         var clash = wanted.Controls
-            .GroupBy(spec => spec.Name, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(ScopedKey, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault(group => group.Count() > 1);
         if (clash is not null)
         {
+            var clashName = clash.First().Name;
             return new ApplyOutcome(false, [], [], 0,
-                $"the name '{clash.Key}' is used {clash.Count()} times, so nothing was applied"
+                $"the name '{clashName}' is used {clash.Count()} times, so nothing was applied"
                 + " - a name is one control on a form",
                 [], true);
         }
@@ -1253,7 +1260,7 @@ internal static partial class FormDesignService
             new WalkContext(null, default, IdentityOnly: true, IncludeTabs: true));
         var current = walked.Select(row => row.Spec).ToList();
 
-        var currentByName = current.ToDictionary(row => row.Name, StringComparer.OrdinalIgnoreCase);
+        var currentByName = current.ToDictionary(ScopedKey, StringComparer.OrdinalIgnoreCase);
 
         var added = new List<string>();
         var removed = new List<string>();
@@ -1261,7 +1268,7 @@ internal static partial class FormDesignService
         var setCount = 0;
         var notes = new List<string>();
 
-        var wantedByName = wanted.Controls.ToDictionary(spec => spec.Name, StringComparer.OrdinalIgnoreCase);
+        var wantedByName = wanted.Controls.ToDictionary(ScopedKey, StringComparer.OrdinalIgnoreCase);
         var controlsByName = new Dictionary<string, DispatchObject>(StringComparer.OrdinalIgnoreCase);
 
         try
@@ -1296,8 +1303,9 @@ internal static partial class FormDesignService
             // set that disagrees is reported rather than half-applied).
             foreach (var row in current)
             {
+                var rowKey = ScopedKey(row);
                 var isPage = string.Equals(row.Type, "Page", StringComparison.OrdinalIgnoreCase);
-                var match = wantedByName.TryGetValue(row.Name, out var spec) ? spec : null;
+                var match = wantedByName.TryGetValue(rowKey, out var spec) ? spec : null;
                 var stays = match is not null
                     && string.Equals(match.Type, row.Type, StringComparison.OrdinalIgnoreCase)
                     && SameParent(match, row, module);
@@ -1319,7 +1327,7 @@ internal static partial class FormDesignService
                     if (!stays && RemoveTab(designer, row.Parent, row.Name))
                     {
                         removed.Add(row.Name);
-                        removedSet.Add(row.Name);
+                        removedSet.Add(rowKey);
                     }
 
                     continue;
@@ -1330,7 +1338,7 @@ internal static partial class FormDesignService
                     if (RemoveControl(designer, row.Name))
                     {
                         removed.Add(row.Name);
-                        removedSet.Add(row.Name);
+                        removedSet.Add(rowKey);
                     }
                 }
             }
@@ -1342,13 +1350,14 @@ internal static partial class FormDesignService
             // Additions and updates, in document order so containers exist before their children.
             foreach (var spec in wanted.Controls)
             {
+                var specKey = ScopedKey(spec);
                 var isPage = string.Equals(spec.Type, "Page", StringComparison.OrdinalIgnoreCase);
                 var isTab = string.Equals(spec.Type, "Tab", StringComparison.OrdinalIgnoreCase);
-                var match = currentByName.TryGetValue(spec.Name, out var row) ? row : null;
+                var match = currentByName.TryGetValue(specKey, out var row) ? row : null;
                 var survived = match is not null
                     && string.Equals(match.Type, spec.Type, StringComparison.OrdinalIgnoreCase)
                     && SameParent(spec, match, module)
-                    && !removedSet.Contains(match.Name)
+                    && !removedSet.Contains(ScopedKey(match))
                     && (isTab || controlsByName.ContainsKey(spec.Name));
 
                 if (isPage && match is null)

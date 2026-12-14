@@ -51,7 +51,7 @@ export const TOOLBOX: readonly { kind: string; width: number; height: number }[]
 
 /** The kinds that hold children, until the host's vocabulary says otherwise - it carries the
  * same fact, measured, and replaces this the moment it arrives. */
-const CONTAINERS = new Set(["Frame", "MultiPage", "Page"]);
+const CONTAINERS = new Set(["Frame", "MultiPage", "Page", "TabStrip"]);
 
 /* -------------------------------------------------------------- the vocabulary */
 
@@ -515,11 +515,18 @@ export function completionsAt(
 /** Which kinds may open a line inside this owner: a MultiPage holds Pages and nothing else, and
  * a Page belongs to nothing else. The parser refuses the rest; this says so early. */
 function kindsUnder(owner: string): string[] {
-  if (owner.toLowerCase() === "multipage") {
+  const lower = owner.toLowerCase();
+  if (lower === "multipage") {
     return ["Page"];
   }
+  if (lower === "tabstrip") {
+    return ["Tab"];
+  }
 
-  return everyKind().filter((kind) => kind.toLowerCase() !== "page");
+  return everyKind().filter((kind) => {
+    const k = kind.toLowerCase();
+    return k !== "page" && k !== "tab";
+  });
 }
 
 function kindCompletion(
@@ -749,7 +756,7 @@ export function registerMarkupLanguage(): void {
     // as an identifier, which is honest - the apply treats it as foreign too.
     controlKinds: [
       "Form", "Label", "TextBox", "ComboBox", "ListBox", "CheckBox", "OptionButton",
-      "ToggleButton", "Frame", "CommandButton", "TabStrip", "MultiPage", "Page",
+      "ToggleButton", "Frame", "CommandButton", "TabStrip", "Tab", "MultiPage", "Page",
       "ScrollBar", "SpinButton", "Image",
     ],
     tokenizer: {
