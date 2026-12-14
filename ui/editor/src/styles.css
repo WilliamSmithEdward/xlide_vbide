@@ -2542,11 +2542,20 @@ body.live-resize .minimap {
 #status {
   display: flex;
   gap: 16px;
+  min-width: 0;
+  overflow: hidden;
   padding: 2px 10px;
   font-size: 12px;
   opacity: 0.75;
   background: var(--vscode-editorGroupHeader-tabsBackground, rgba(128, 128, 128, 0.08));
   border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+}
+
+#status-position {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #status-debug {
@@ -4210,6 +4219,7 @@ body.live-resize .minimap {
 
 #bookmarks-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 4px 16px 4px 10px;
@@ -4781,6 +4791,7 @@ body.live-resize .minimap {
 
 #watch-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 4px 10px;
@@ -7885,6 +7896,7 @@ body.objbrowser-page #objbrowser-card {
 #changes-full-list {
   flex: 0 0 200px;
   min-width: 0;
+  max-width: 45%;
   overflow: auto;
   padding: 6px 0;
 }
@@ -9406,6 +9418,12 @@ body.objbrowser-page #objbrowser-card {
 
 .status-clickable:hover {
   text-decoration: underline;
+}
+
+.status-clickable:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+  border-radius: 2px;
 }
 
 .problems-text-filter {

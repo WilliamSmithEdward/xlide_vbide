@@ -226,6 +226,8 @@ export class ChangesPane {
     rail: HTMLElement;
     splitter: HTMLElement;
     toggle: HTMLButtonElement;
+    restoreOne: HTMLButtonElement;
+    copyFull: HTMLButtonElement;
     body: HTMLElement;
     diffDivider: HTMLElement;
     syncDiffDivider: () => void;
@@ -921,10 +923,11 @@ export class ChangesPane {
     const waiting = this.growWhenDrawn;
     if (waiting
       && this.showing?.round === waiting.round
-      && this.showing.module === waiting.module
-      && rows.length > 0) {
+      && this.showing.module === waiting.module) {
       this.growWhenDrawn = null;
-      this.expand();
+      if (rows.length > 0) {
+        this.expand();
+      }
     }
   }
 
@@ -1077,6 +1080,8 @@ export class ChangesPane {
       rail,
       splitter,
       toggle,
+      restoreOne,
+      copyFull,
       body,
       diffDivider,
       syncDiffDivider: diffSplit.sync,
@@ -1434,6 +1439,12 @@ export class ChangesPane {
     }
 
     const here = rail.querySelector<HTMLElement>(".changes-full-showing");
+    if (!here) {
+      const firstOption = rail.querySelector<HTMLElement>('[role="option"]');
+      if (firstOption) {
+        firstOption.tabIndex = 0;
+      }
+    }
     if (had && here) {
       here.focus();
     }
@@ -1539,6 +1550,15 @@ export class ChangesPane {
     }
 
     const detail = this.drawn?.detail ?? "";
+    const activeRound = this.showing
+      ? this.state?.rounds.find((r) => r.round === this.showing!.round)
+      : undefined;
+    const activeEntry = activeRound && this.showing
+      ? activeRound.entries.find((e) => e.module === this.showing!.module)
+      : undefined;
+    this.full.restoreOne.disabled = !activeRound || activeRound.open || !activeEntry?.held;
+    this.full.copyFull.disabled = this.showingRows.length === 0;
+
     if (this.renderedFullDiff
       && this.renderedFullDiff.rows === this.showingRows
       && this.renderedFullDiff.title === this.showingTitle
@@ -1687,7 +1707,7 @@ export class ChangesPane {
    * by module, exactly as the host answered them.
    */
   private confirmRestore(args: Record<string, string>, question: string, consequence: string): void {
-    if (this.busy) {
+    if (this.busy || document.getElementById("changes-restore-backdrop")) {
       return;
     }
 

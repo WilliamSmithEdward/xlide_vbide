@@ -52,6 +52,7 @@ export class PqCodeBar {
   private parseTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly disposables: monaco.IDisposable[] = [];
   private readonly unsubscribeStore: () => void;
+  private readonly unsubscribePreview: () => void;
 
   constructor(
     private readonly editor: monaco.editor.IStandaloneCodeEditor,
@@ -369,6 +370,11 @@ export class PqCodeBar {
         this.previewPane?.refreshStaleIndicator();
       }
     });
+    this.unsubscribePreview = this.store.onPreviewChanged(() => {
+      if (!this.root.hidden) {
+        this.previewPane?.refreshStaleIndicator();
+      }
+    });
   }
 
   runOrOpenPreview(): void {
@@ -559,6 +565,7 @@ export class PqCodeBar {
       this.parseTimer = undefined;
     }
     this.unsubscribeStore();
+    this.unsubscribePreview();
     this.previewPane?.dispose();
     for (const d of this.disposables) {
       d.dispose();

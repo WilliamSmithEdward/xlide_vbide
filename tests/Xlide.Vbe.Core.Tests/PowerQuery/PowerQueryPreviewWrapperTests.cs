@@ -157,4 +157,37 @@ public sealed class PowerQueryPreviewWrapperTests
             out var err2));
         Assert.NotNull(err2);
     }
+
+    [Fact]
+    public void TryRewriteForStepIgnoresLetAndInInsideFieldSelectors()
+    {
+        var formula = """
+            let
+                Source = #table({"let", "in"}, {{1, 2}}),
+                Filtered = Table.SelectRows(Source, each [let] = 1 and [in] = 2),
+                Done = Filtered
+            in
+                Done
+            """;
+
+        var ok = PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Filtered", out var rewritten, out var error);
+        Assert.True(ok, error);
+        Assert.EndsWith("in\n    Filtered", rewritten.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void TryRewriteForStepIgnoresLetAndInRecordKeysWhileTrackingNestedLetValues()
+    {
+        var formula = """
+            let
+                Rec = [let = 1, in = 2, nested = let y = 3 in y],
+                Done = Rec
+            in
+                Done
+            """;
+
+        var ok = PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Rec", out var rewritten, out var error);
+        Assert.True(ok, error);
+        Assert.EndsWith("in\n    Rec", rewritten.Replace("\r\n", "\n"));
+    }
 }

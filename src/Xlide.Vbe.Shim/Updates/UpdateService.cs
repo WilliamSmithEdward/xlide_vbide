@@ -29,7 +29,18 @@ internal sealed class UpdateService : IDisposable
 
     private const int BufferSize = 1 << 16;
 
-    private readonly Lazy<HttpClient> _http = new(CreateClient);
+    private readonly object _httpGate = new();
+    private HttpClient? _http;
+    private bool _disposed;
+
+    private HttpClient GetHttpClient()
+    {
+        lock (_httpGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _http ??= CreateClient();
+        }
+    }
 
     private static HttpClient CreateClient()
     {
@@ -64,7 +75,7 @@ internal sealed class UpdateService : IDisposable
 
         try
         {
-            using var response = await _http.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+            using var response = await GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
 
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
@@ -133,7 +144,7 @@ internal sealed class UpdateService : IDisposable
 
         Directory.CreateDirectory(folder);
         var final = Path.Combine(folder, ReleaseFeed.DownloadFileName(release.Version));
-        var partial = final + ".partial";
+        var partial = $"{final}.{Environment.ProcessId}.{Guid.NewGuid():N}.partial";
 
         if (File.Exists(final) && await MatchesAsync(final, release.Installer, cancellation).ConfigureAwait(false))
         {
@@ -149,7 +160,7 @@ internal sealed class UpdateService : IDisposable
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, release.Installer.DownloadUrl);
-            using var response = await _http.Value.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+            using var response = await GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
@@ -314,9 +325,14 @@ internal sealed class UpdateService : IDisposable
 
     public void Dispose()
     {
-        if (_http.IsValueCreated)
+        HttpClient? client;
+        lock (_httpGate)
         {
-            _http.Value.Dispose();
+            _disposed = true;
+            client = _http;
+            _http = null;
         }
+
+        client?.Dispose();
     }
 }

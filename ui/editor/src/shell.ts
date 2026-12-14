@@ -424,8 +424,14 @@ export class Shell {
 
     this.statusProcedure.title = "Go to Symbol in Module (Ctrl+Shift+O)";
     this.statusProcedure.classList.add("status-clickable");
-    this.statusProcedure.addEventListener("click", () => this.showOutline(true));
-    bindStatusKey(this.statusProcedure, () => this.showOutline(true));
+    this.statusProcedure.hidden = true;
+    this.statusModule.hidden = true;
+    this.statusProcedure.addEventListener("click", () => {
+      if (this.statusProcedure.textContent) this.showOutline(true);
+    });
+    bindStatusKey(this.statusProcedure, () => {
+      if (this.statusProcedure.textContent) this.showOutline(true);
+    });
 
     this.explorer = new Explorer(root.querySelector("#sidebar-tree") as HTMLElement, {
       select: (name, project) => handlers.selectComponent(name, project),
@@ -1066,7 +1072,11 @@ export class Shell {
         return;
       }
       if (event.key === "ArrowUp") {
-        const prev = active ? active.previousElementSibling : this.panelList.lastElementChild;
+        let prev: Element | null = active ? active.previousElementSibling : null;
+        if (!active) {
+          const rows = this.panelList.querySelectorAll<HTMLElement>(".row[data-line]");
+          prev = rows[rows.length - 1] ?? null;
+        }
         if (prev instanceof HTMLElement && prev.dataset.line) {
           event.preventDefault();
           prev.focus();
@@ -1154,6 +1164,7 @@ export class Shell {
     const nextFace = face ?? null;
     const isPq = nextFace === "pq";
     this.statusModule.textContent = active ? (isPq ? `${active} [PQ]` : active) : "";
+    this.statusModule.hidden = !this.statusModule.textContent;
     if (isPq) {
       this.explorer.setActive(null);
       this.explorer.setActivePowerQuery(activeProject, active);
@@ -1243,7 +1254,10 @@ export class Shell {
     this.workspaceEmpty = empty;
     this.shell.classList.toggle("empty", empty);
     this.statusModule.textContent = empty ? "" : this.statusModule.textContent;
+    this.statusModule.hidden = !this.statusModule.textContent;
     if (empty) {
+      this.statusPosition.textContent = "";
+      this.statusPosition.hidden = true;
       this.setCaret(null, null, 1, null);
       this.explorer.setActivePowerQuery(null, null);
       this.explorer.setPowerQueryCaret(null, null, 1, null);
@@ -2571,6 +2585,7 @@ export class Shell {
         ? ` (${selectedLines} lines, ${selectedChars} selected)`
         : ` (${selectedChars} selected)`
       : "";
+    this.statusPosition.hidden = false;
     this.statusPosition.textContent = `Ln ${line}, Col ${column}${sel}`;
   }
 
@@ -2581,6 +2596,7 @@ export class Shell {
    */
   setCaret(module: string | null, project: string | null, line: number, procedure: ProcedureRange | null): void {
     this.statusProcedure.textContent = module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
+    this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setPowerQueryCaret(null, null, 1, null);
     this.explorer.setCaret(module, project, line, procedure?.name ?? null);
     if (this.isOutlineVisible()) {
@@ -2601,6 +2617,7 @@ export class Shell {
       : stepName
         ? `Step: ${stepName}`
         : "Power Query M";
+    this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setCaret(null, null, 1, null);
     this.explorer.setPowerQueryCaret(project, queryName, stepLine, stepName);
     if (this.isOutlineVisible()) {

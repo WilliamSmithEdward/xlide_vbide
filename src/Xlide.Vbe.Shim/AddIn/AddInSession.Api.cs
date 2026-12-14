@@ -149,6 +149,7 @@ internal sealed partial class AddInSession
                 return;
             }
 
+            RetireInsideDoor();
             _insideDoor = door;
             _insideDoorRef = wrapper;
 

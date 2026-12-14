@@ -63,6 +63,41 @@ public static class PowerQueryPreviewWrapper
     /// Rewrites a top-level <c>let ... in ...</c> M formula so it evaluates and returns
     /// <paramref name="stepName"/> instead of the final <c>in</c> expression.
     /// </summary>
+    private static bool IsRecordLiteralOpen(List<Tok> tokens, int openIdx)
+    {
+        var paren = 0;
+        var bracket = 0;
+        var brace = 0;
+        for (var j = openIdx + 1; j < tokens.Count; j++)
+        {
+            var tok = tokens[j];
+            if (tok.Kind != TokKind.Symbol)
+            {
+                continue;
+            }
+
+            switch (tok.Text)
+            {
+                case "(": paren++; break;
+                case ")": if (paren > 0) paren--; break;
+                case "[": bracket++; break;
+                case "]":
+                    if (paren == 0 && bracket == 0 && brace == 0)
+                    {
+                        return false;
+                    }
+                    if (bracket > 0) bracket--;
+                    break;
+                case "{": brace++; break;
+                case "}": if (brace > 0) brace--; break;
+                case "=" when paren == 0 && bracket == 0 && brace == 0:
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     public static bool TryRewriteForStep(
         string formula,
         string stepName,
@@ -78,28 +113,20 @@ public static class PowerQueryPreviewWrapper
             return false;
         }
 
-        var headTokens = Tokenize(formula);
-        var headIdx = 0;
-        if (headTokens.Count > 0 && headTokens[0].Kind == TokKind.Symbol && headTokens[0].Text == "[")
-        {
-            headIdx = SkipBalanced(headTokens, 0, "[", "]");
-        }
-
-        if (headIdx < headTokens.Count && headTokens[headIdx].Kind == TokKind.Word && headTokens[headIdx].Text == "section")
-        {
-            error = "Power Query 'section' documents cannot be evaluated as a single expression.";
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(stepName))
-        {
-            return true;
-        }
-
-        var target = stepName;
-        var targetTrimmed = stepName.Trim();
-
         var tokens = Tokenize(formula);
+        return TryRewriteForStepCore(formula, tokens, stepName, out rewritten, out error);
+    }
+
+    private static bool TryRewriteForStepCore(
+        string formula,
+        List<Tok> tokens,
+        string? stepName,
+        out string rewritten,
+        out string? error)
+    {
+        rewritten = formula;
+        error = null;
+
         if (tokens.Count == 0)
         {
             error = "Formula contains no M tokens.";
@@ -119,6 +146,14 @@ public static class PowerQueryPreviewWrapper
             return false;
         }
 
+        if (string.IsNullOrWhiteSpace(stepName))
+        {
+            return true;
+        }
+
+        var target = stepName;
+        var targetTrimmed = stepName.Trim();
+
         if (i >= tokens.Count || tokens[i].Kind != TokKind.Word || tokens[i].Text != "let")
         {
             error = $"Formula does not begin with a top-level 'let' block, so step '{targetTrimmed}' cannot be isolated.";
@@ -132,6 +167,10 @@ public static class PowerQueryPreviewWrapper
         var expectStep = true;
         var steps = new List<(string Name, string RawIdent)>();
         var inTokenIndex = -1;
+        // Track whether each open `[` is a field selector (`[let]`, `[in]`) or a record literal
+        // (`[let = 1, x = let y = 2 in y]`), so `let`/`in` inside field selectors or record keys
+        // do not corrupt `letDepth`.
+        var bracketStack = new Stack<(bool IsRecord, bool InRecordKey, int ParenDepth, int BraceDepth)>();
 
         for (var idx = i + 1; idx < tokens.Count; idx++)
         {
@@ -142,10 +181,42 @@ public static class PowerQueryPreviewWrapper
                 {
                     case "(": parenDepth++; break;
                     case ")": if (parenDepth > 0) parenDepth--; break;
-                    case "[": bracketDepth++; break;
-                    case "]": if (bracketDepth > 0) bracketDepth--; break;
+                    case "[":
+                    {
+                        var isRecord = IsRecordLiteralOpen(tokens, idx);
+                        bracketStack.Push((isRecord, isRecord, parenDepth, braceDepth));
+                        bracketDepth++;
+                        break;
+                    }
+                    case "]":
+                        if (bracketStack.Count > 0)
+                        {
+                            bracketStack.Pop();
+                        }
+                        if (bracketDepth > 0) bracketDepth--;
+                        break;
                     case "{": braceDepth++; break;
                     case "}": if (braceDepth > 0) braceDepth--; break;
+                    case "=" when bracketStack.Count > 0:
+                    {
+                        var top = bracketStack.Peek();
+                        if (top.IsRecord && top.InRecordKey && parenDepth == top.ParenDepth && braceDepth == top.BraceDepth)
+                        {
+                            bracketStack.Pop();
+                            bracketStack.Push((true, false, top.ParenDepth, top.BraceDepth));
+                        }
+                        break;
+                    }
+                    case "," when bracketStack.Count > 0:
+                    {
+                        var top = bracketStack.Peek();
+                        if (top.IsRecord && parenDepth == top.ParenDepth && braceDepth == top.BraceDepth)
+                        {
+                            bracketStack.Pop();
+                            bracketStack.Push((true, true, top.ParenDepth, top.BraceDepth));
+                        }
+                        break;
+                    }
                     case "," when letDepth == 1 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0:
                         expectStep = true;
                         break;
@@ -154,13 +225,16 @@ public static class PowerQueryPreviewWrapper
                 continue;
             }
 
-            if (t.Kind == TokKind.Word && t.Text == "let")
+            var ignoreKeywords = bracketStack.Count > 0
+                && (!bracketStack.Peek().IsRecord || bracketStack.Peek().InRecordKey);
+
+            if (!ignoreKeywords && t.Kind == TokKind.Word && t.Text == "let")
             {
                 letDepth++;
                 continue;
             }
 
-            if (t.Kind == TokKind.Word && t.Text == "in")
+            if (!ignoreKeywords && t.Kind == TokKind.Word && t.Text == "in")
             {
                 if (letDepth == 1 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0)
                 {
@@ -270,26 +344,10 @@ public static class PowerQueryPreviewWrapper
             return false;
         }
 
-        var headTokens = Tokenize(formula);
-        var headIdx = 0;
-        if (headTokens.Count > 0 && headTokens[0].Kind == TokKind.Symbol && headTokens[0].Text == "[")
+        var tokens = Tokenize(formula);
+        if (!TryRewriteForStepCore(formula, tokens, stepName, out var effectiveFormula, out error))
         {
-            headIdx = SkipBalanced(headTokens, 0, "[", "]");
-        }
-
-        if (headIdx < headTokens.Count && headTokens[headIdx].Kind == TokKind.Word && headTokens[headIdx].Text == "section")
-        {
-            error = "Power Query 'section' documents cannot be evaluated as a single expression.";
             return false;
-        }
-
-        var effectiveFormula = formula;
-        if (!string.IsNullOrWhiteSpace(stepName))
-        {
-            if (!TryRewriteForStep(formula, stepName, out effectiveFormula, out error))
-            {
-                return false;
-            }
         }
 
         var clampedRows = Math.Clamp(maxRows <= 0 ? DefaultMaxRows : maxRows, MinMaxRows, MaxMaxRows);

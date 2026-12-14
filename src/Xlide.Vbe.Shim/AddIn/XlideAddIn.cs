@@ -121,6 +121,9 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
         catch (Exception ex)
         {
             Log.Error("OnConnection failed", ex);
+            try { _session?.Dispose(); } catch { }
+            _session = null;
+            ReleaseHostPointers();
 
             // Returning a failure would make the editor disable the add-in for the user. Report
             // success and stay inert instead, so the log is reachable and the host is unaffected.
@@ -266,6 +269,8 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
         catch (Exception ex)
         {
             Log.Error("watchdog: revival failed", ex);
+            try { _session?.Dispose(); } catch { }
+            _session = null;
             RetireWatchdog();
         }
     }
