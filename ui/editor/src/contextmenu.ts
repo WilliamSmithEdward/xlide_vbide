@@ -23,13 +23,15 @@ export interface ContextMenuItem {
 let openMenu: HTMLElement | null = null;
 let highlighted = -1;
 let closeListeners: (() => void) | null = null;
+let justClosedByPointer = false;
 
 /** What to run when the menu goes, whichever way it goes. See showContextMenu. */
 let dismissed: (() => void) | null = null;
 
-/** True while a shell context menu dropdown is open on top of the page. */
+/** True while a shell context menu dropdown is open on top of the page, or was just dismissed
+ * by the current pointer gesture (so a modal backdrop mousedown on the same click ignores it). */
 export function hasOpenContextMenu(): boolean {
-  return openMenu !== null;
+  return openMenu !== null || justClosedByPointer;
 }
 
 /** Closes the open context menu, if any. */
@@ -77,6 +79,15 @@ export function showContextMenu(
   const menu = document.createElement("div");
   menu.className = "menu-dropdown";
   menu.setAttribute("role", "menu");
+  let pointerDownInMenu = false;
+  menu.addEventListener("pointerdown", (event) => {
+    if (event.button === 0) {
+      pointerDownInMenu = true;
+    }
+  });
+  menu.addEventListener("pointerleave", () => {
+    setHighlight(menu, -1);
+  });
 
   const ticked = rows.some((item) => item.checked !== undefined);
 
@@ -112,8 +123,10 @@ export function showContextMenu(
       check.className = "menu-check codicon codicon-check" + (item.checked ? "" : " blank");
       check.setAttribute("aria-hidden", "true");
       row.appendChild(check);
-      row.setAttribute("role", "menuitemradio");
-      row.setAttribute("aria-checked", String(item.checked === true));
+      if (item.checked !== undefined) {
+        row.setAttribute("role", "menuitemradio");
+        row.setAttribute("aria-checked", String(item.checked === true));
+      }
     }
 
     const caption = document.createElement("span");
@@ -122,10 +135,10 @@ export function showContextMenu(
     row.appendChild(caption);
 
     row.addEventListener("pointerenter", () => {
-      if (enabled) setHighlight(menu, Number(row.dataset.i));
+      setHighlight(menu, enabled ? Number(row.dataset.i) : -1);
     });
     row.addEventListener("pointerup", (event) => {
-      if (event.button !== 0) {
+      if (event.button !== 0 || !pointerDownInMenu) {
         return;
       }
       if (enabled) {
@@ -148,6 +161,10 @@ export function showContextMenu(
 
   const onPointerDown = (event: PointerEvent) => {
     if (!(event.target instanceof Element) || !event.target.closest(".menu-dropdown")) {
+      justClosedByPointer = true;
+      setTimeout(() => {
+        justClosedByPointer = false;
+      }, 0);
       closeContextMenu();
     }
   };

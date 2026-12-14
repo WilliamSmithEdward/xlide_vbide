@@ -68,12 +68,13 @@ export function hasOpenModal(): boolean {
 function focusRing(card: HTMLElement): HTMLElement[] {
   return [...card.querySelectorAll<HTMLElement>(
     'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-  )].filter(
-    (one) =>
-      !one.hasAttribute("disabled") &&
-      (one.offsetParent !== null || getComputedStyle(one).position === "fixed") &&
-      getComputedStyle(one).visibility !== "hidden",
-  );
+  )].filter((one) => {
+    if (one.tabIndex < 0 || one.matches(":disabled")) {
+      return false;
+    }
+    const style = getComputedStyle(one);
+    return (one.offsetParent !== null || style.position === "fixed") && style.visibility !== "hidden";
+  });
 }
 
 /**

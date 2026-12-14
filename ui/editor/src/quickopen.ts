@@ -146,6 +146,10 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   input.placeholder = hasPq
     ? "Go to module or Power Query by name, sheet caption, or folder..."
     : "Go to module by name, sheet caption, or folder...";
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-controls", "quickopen-list");
+  input.setAttribute("aria-expanded", "true");
+  input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-label", hasPq ? "Go to module or Power Query" : "Go to module");
   input.dataset.escapeClear = "true";
 
@@ -187,6 +191,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       return;
     }
     const clamped = Math.max(0, Math.min(renderedRows.length - 1, nextIndex));
+    if (clamped === selectedIndex && !scroll) {
+      return;
+    }
     if (selectedIndex >= 0 && selectedIndex < renderedRows.length && selectedIndex !== clamped) {
       const prev = renderedRows[selectedIndex]!;
       prev.classList.remove("selected");

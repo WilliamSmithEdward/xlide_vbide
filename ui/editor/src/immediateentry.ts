@@ -72,12 +72,23 @@ export class ImmediateEntry {
     // ONE LINE. A newline typed or pasted becomes a space: the native window runs one line per
     // Enter, and a line broken in two would be two statements the developer never typed.
     this.model.onDidChangeContent(() => {
-      const text = this.model.getValue();
-      if (/[\r\n]/.test(text)) {
-        const position = this.editor.getPosition();
-        this.model.setValue(text.replace(/\r?\n|\r/g, " "));
-        if (position) {
-          this.editor.setPosition({ lineNumber: 1, column: this.model.getLineMaxColumn(1) });
+      if (!this.programmaticEdit) {
+        this.historyIndex = this.history.length;
+      }
+      if (this.model.getLineCount() > 1) {
+        const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
+        for (let line = 1; line < this.model.getLineCount(); line++) {
+          const endCol = this.model.getLineMaxColumn(line);
+          edits.push({
+            range: new monaco.Range(line, endCol, line + 1, 1),
+            text: " ",
+          });
+        }
+        this.programmaticEdit = true;
+        try {
+          this.editor.executeEdits("immediate-single-line", edits);
+        } finally {
+          this.programmaticEdit = false;
         }
       }
     });
@@ -103,11 +114,17 @@ export class ImmediateEntry {
       }
       this.draft = "";
       this.historyIndex = this.history.length;
-      this.model.setValue("");
+      this.programmaticEdit = true;
+      try {
+        this.model.setValue("");
+      } finally {
+        this.programmaticEdit = false;
+      }
     }, listClosed);
   }
 
   private draft = "";
+  private programmaticEdit = false;
 
   /** The line as typed. */
   get value(): string {
@@ -116,8 +133,13 @@ export class ImmediateEntry {
 
   /** Puts text on the line with the caret at its end. */
   setValue(text: string): void {
-    this.model.setValue(text.replace(/\r?\n|\r/g, " "));
-    this.editor.setPosition({ lineNumber: 1, column: this.model.getLineMaxColumn(1) });
+    this.programmaticEdit = true;
+    try {
+      this.model.setValue(text.replace(/\r?\n|\r/g, " "));
+      this.editor.setPosition({ lineNumber: 1, column: this.model.getLineMaxColumn(1) });
+    } finally {
+      this.programmaticEdit = false;
+    }
   }
 
   focus(): void {
@@ -145,7 +167,12 @@ export class ImmediateEntry {
     }
     this.historyIndex = this.history.length;
     this.draft = "";
-    this.model.setValue("");
+    this.programmaticEdit = true;
+    try {
+      this.model.setValue("");
+    } finally {
+      this.programmaticEdit = false;
+    }
     this.onSubmit(text);
   }
 

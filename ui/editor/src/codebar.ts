@@ -146,10 +146,11 @@ export class CodeBar {
       return false;
     }
     this.objectSelect.value = object;
-    this.objectPicked();
     if (procedure === undefined) {
+      this.objectPicked();
       return true;
     }
+    this.paint(object);
     if (![...this.procedureSelect.options].some((one) => one.value === procedure)) {
       return false;
     }
@@ -171,7 +172,12 @@ export class CodeBar {
       return;
     }
     const ticket = ++this.objectsTicket;
-    const objects = await this.deps.objects(id, this.editor.getModel()?.getValue() ?? "");
+    let objects: HostCodeObject[] | null;
+    try {
+      objects = await this.deps.objects(id, this.editor.getModel()?.getValue() ?? "");
+    } catch {
+      return;
+    }
     if (
       this.disposed
       || ticket !== this.objectsTicket
@@ -236,7 +242,9 @@ export class CodeBar {
 
   /** The lists say where the caret is: the handler's object and event, or (General) and the procedure. */
   private followCaret(): void {
-    if (this.root.hidden) {
+    if (this.root.hidden
+      || document.activeElement === this.objectSelect
+      || document.activeElement === this.procedureSelect) {
       return;
     }
     const line = this.editor.getPosition()?.lineNumber ?? 1;
@@ -267,15 +275,17 @@ export class CodeBar {
       const filled = this.filledFrom;
       if (filled === null || filled.object !== this.objectSelect.value
         || filled.procedures !== this.procedures || filled.objects !== this.objects) {
-        const handled = new Set(this.procedures.map((one) => one.name.toLowerCase()));
         const entries: HTMLOptionElement[] = object
-          ? object.events.map((event) => {
-            const entry = option(event.name, event.name);
-            if (handled.has(`${object.name}_${event.name}`.toLowerCase())) {
-              entry.style.fontWeight = "bold";
-            }
-            return entry;
-          })
+          ? (() => {
+            const handled = new Set(this.procedures.map((one) => one.name.toLowerCase()));
+            return object.events.map((event) => {
+              const entry = option(event.name, event.name);
+              if (handled.has(`${object.name}_${event.name}`.toLowerCase())) {
+                entry.style.fontWeight = "bold";
+              }
+              return entry;
+            });
+          })()
           : [
             option(DECLARATIONS, DECLARATIONS),
             ...this.procedures

@@ -644,6 +644,11 @@ class EditorGroup {
     }
 
     this.strip.replaceChildren(fragment);
+    const activeTab = this.strip.querySelector<HTMLElement>(".tab.active");
+    if (activeTab) {
+      activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    this.scroller.update();
   }
 
   dispose(): void {
@@ -964,6 +969,8 @@ export class Workspace {
       }
     }
 
+    this.setEmpty(open.length === 0);
+
     if (active) {
       this.reveal(active);
     }
@@ -999,8 +1006,6 @@ export class Workspace {
     for (const group of this.groups) {
       group.renderTabs();
     }
-
-    this.setEmpty(open.length === 0);
 
     this.handlers.designerRetain(new Set(
       open.filter((id) => isDesignFace(id) || isHistoryFace(id))
@@ -1370,6 +1375,7 @@ export class Workspace {
     splitter.className = `group-splitter split-${node.direction}`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
+    splitter.setAttribute("aria-label", "Resize editor groups");
     splitter.tabIndex = 0;
 
     const apply = (deltaPixels: number): void => {
@@ -1629,8 +1635,11 @@ export class Workspace {
           this.clearDropIndicator();
           const after = this.tabAfter(source.strip, during.clientX, source.tab);
           if (after === null) {
-            source.strip.appendChild(source.tab);
-          } else if (after !== source.tab) {
+            if (source.tab.parentElement !== source.strip || source.strip.lastElementChild !== source.tab) {
+              source.strip.appendChild(source.tab);
+            }
+          } else if (after !== source.tab
+            && (source.tab.parentElement !== source.strip || source.tab.nextElementSibling !== after)) {
             source.strip.insertBefore(source.tab, after);
           }
           return { strip: candidate, index: -1 };
@@ -1668,8 +1677,10 @@ export class Workspace {
     }
 
     if (before) {
-      strip.insertBefore(this.dropIndicator, before);
-    } else {
+      if (this.dropIndicator.parentElement !== strip || this.dropIndicator.nextElementSibling !== before) {
+        strip.insertBefore(this.dropIndicator, before);
+      }
+    } else if (this.dropIndicator.parentElement !== strip || strip.lastElementChild !== this.dropIndicator) {
       strip.appendChild(this.dropIndicator);
     }
   }

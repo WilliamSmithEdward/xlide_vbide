@@ -30,6 +30,8 @@ export interface TagsPaneHost {
   files(): string[];
   /** The count the pane's tab wears; zero takes it off. */
   badge(count: number): void;
+  /** Returns focus to the active editor when the user presses Escape. */
+  focusEditor?: () => void;
 }
 
 /** Drawn state of the Tags pane, exposed to devsurface and harnesses. */
@@ -91,9 +93,21 @@ export class TagsPane {
       this.render();
     });
 
+    let searchTimer: ReturnType<typeof setTimeout> | null = null;
     this.searchInput.addEventListener("input", () => {
       this.query = this.searchInput.value;
-      this.render();
+      if (searchTimer !== null) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+      }
+      if (this.query.length === 0 || this.allItems.length <= 150) {
+        this.render();
+      } else {
+        searchTimer = setTimeout(() => {
+          searchTimer = null;
+          this.render();
+        }, 80);
+      }
     });
     this.searchInput.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && this.searchInput.value.length > 0) {
@@ -136,6 +150,12 @@ export class TagsPane {
     this.list.addEventListener("keydown", (event) => {
       const focused = (event.target as HTMLElement).closest<HTMLElement>("[data-group-key], [data-i]");
       if (!focused) {
+        return;
+      }
+
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.host.focusEditor?.();
         return;
       }
 

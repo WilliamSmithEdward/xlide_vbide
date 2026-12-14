@@ -392,7 +392,7 @@ export class OutlinePane {
       || (projectName !== null && this.projectName !== null && projectName.toLowerCase() !== this.projectName.toLowerCase())) {
       return;
     }
-    if (line === this.caretLine && this.activeKey !== null) {
+    if (line === this.caretLine) {
       return;
     }
     this.caretLine = line;
@@ -780,6 +780,12 @@ export class OutlinePane {
         event.preventDefault();
         this.toggleExpand(key);
         this.list.querySelector<HTMLElement>(`.outline-row[data-outline-key="${CSS.escape(key)}"]`)?.focus();
+      } else if (active.getAttribute("aria-expanded") === "true") {
+        const next = active.nextElementSibling;
+        if (next instanceof HTMLElement && next.classList.contains("outline-child")) {
+          event.preventDefault();
+          next.focus();
+        }
       }
     } else if (event.key === "ArrowLeft" && active) {
       const key = active.dataset.outlineKey;

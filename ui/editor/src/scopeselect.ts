@@ -165,8 +165,9 @@ export class ScopeSelect {
     }
 
     const current = this.currentInScope();
+    const keepEmptyCurrent = current === null && this.modules.value === SCOPE_CURRENT;
     const signature = JSON.stringify([
-      file, total, current?.key ?? "", current?.name ?? "", current?.count ?? -1,
+      file, total, keepEmptyCurrent, current?.key ?? "", current?.name ?? "", current?.count ?? -1,
       mine.map((entry) => [entry.key, entry.name, entry.file, entry.count]),
     ]);
     if (signature === this.moduleSignature && !reset) {

@@ -113,6 +113,7 @@ export class Blame {
     for (const model of monaco.editor.getModels()) {
       const key = this.keyOf(model);
       if (key !== null && this.on.has(key)) {
+        this.clearTimer(model);
         void this.fetch(model);
       }
     }

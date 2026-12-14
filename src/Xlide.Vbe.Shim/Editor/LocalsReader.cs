@@ -580,13 +580,14 @@ internal sealed class LocalsReader : GhostWindowReader
             return null;
         }
 
+        var valueStart = valueAt + valueHeader.Length;
         var typeAt = text.LastIndexOf(typeHeader, StringComparison.Ordinal);
-        if (typeAt <= valueAt)
+        if (typeAt < valueStart - 1)
         {
             return null;
         }
 
-        var value = text[(valueAt + valueHeader.Length)..typeAt];
+        var value = typeAt >= valueStart ? text[valueStart..typeAt] : string.Empty;
         var type = text[(typeAt + typeHeader.Length)..].TrimEnd();
 
         return new LocalRow(expression, value.TrimEnd(), type);

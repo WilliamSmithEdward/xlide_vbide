@@ -80,9 +80,10 @@ internal sealed class ApiServer : IDisposable
 
     public static ApiServer? Start(Func<ApiRequest, ApiReply> answer)
     {
+        TcpListener? listener = null;
         try
         {
-            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
 
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -119,6 +120,15 @@ internal sealed class ApiServer : IDisposable
         }
         catch (Exception ex)
         {
+            try
+            {
+                listener?.Stop();
+            }
+            catch
+            {
+                // Ignore cleanup failure when startup already failed.
+            }
+
             Log.Info($"xlide api: could not start ({ex.GetType().Name}: {ex.Message})");
             return null;
         }
@@ -237,13 +247,21 @@ internal sealed class ApiServer : IDisposable
             var mark = path.IndexOf('?', StringComparison.Ordinal);
             if (mark >= 0)
             {
-                foreach (var pair in path[(mark + 1)..].Split('&'))
+                try
                 {
-                    var eq = pair.IndexOf('=', StringComparison.Ordinal);
-                    if (eq > 0)
+                    foreach (var pair in path[(mark + 1)..].Split('&'))
                     {
-                        query[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
+                        var eq = pair.IndexOf('=', StringComparison.Ordinal);
+                        if (eq > 0)
+                        {
+                            query[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
+                        }
                     }
+                }
+                catch (UriFormatException)
+                {
+                    WriteReply(stream, "400 Bad Request", ApiReply.Json("""{"error":"malformed query string"}"""));
+                    return;
                 }
 
                 path = path[..mark];

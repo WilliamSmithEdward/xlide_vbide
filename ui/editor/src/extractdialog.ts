@@ -71,6 +71,7 @@ export function openExtractDialog(
   name.id = "extract-name";
   name.spellcheck = false;
   name.autocomplete = "off";
+  name.setAttribute("aria-describedby", "extract-problem");
   name.value = suggested;
 
   // Empty until something is refused, and present the whole time so a reader's live region is
@@ -124,6 +125,7 @@ export function openExtractDialog(
     }
 
     busy = true;
+    name.readOnly = true;
     extract.disabled = true;
     extract.textContent = "Extracting...";
 
@@ -141,6 +143,7 @@ export function openExtractDialog(
     }
 
     busy = false;
+    name.readOnly = false;
     extract.disabled = false;
     extract.textContent = "Extract";
 

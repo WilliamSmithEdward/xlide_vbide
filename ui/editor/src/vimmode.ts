@@ -292,7 +292,14 @@ export class VimModeController {
 
     // Before the adapter's own listener, which is registered when the mode goes on: see
     // keyBeingHandled.
-    editor.onKeyDown((event) => { keyBeingHandled = event.browserEvent; });
+    editor.onKeyDown((event) => {
+      keyBeingHandled = event.browserEvent;
+      queueMicrotask(() => {
+        if (keyBeingHandled === event.browserEvent) {
+          keyBeingHandled = null;
+        }
+      });
+    });
     editor.onDidFocusEditorText(() => {
       this.shown = editor;
       this.paint();
@@ -481,21 +488,26 @@ export class VimModeController {
     callback: ((value: string) => void) | null,
     options: PromptOptions,
   ): () => void {
-    const close = (): void => this.closePrompt(true);
     this.notice.textContent = "";
     if (content === undefined) {
-      return close;
+      return () => {};
     }
 
     this.closePrompt(false);
     if (content === null || content === "") {
-      return close;
+      return () => {};
     }
 
     this.promptSlot.append(content);
     const input = this.promptSlot.querySelector("input");
     const listeners = new AbortController();
-    this.prompt = { owner, input, listeners };
+    const entry = { owner, input, listeners };
+    this.prompt = entry;
+    const close = (): void => {
+      if (this.prompt === entry) {
+        this.closePrompt(true);
+      }
+    };
     if (!input) {
       return close;
     }
@@ -527,6 +539,7 @@ export class VimModeController {
       const value = input.value;
       const enter = event.key === "Enter";
       if (event.key === "Escape" || (enter && options.closeOnEnter !== false)) {
+        event.preventDefault();
         event.stopPropagation();
         close();
       }
