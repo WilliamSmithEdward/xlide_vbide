@@ -518,6 +518,7 @@ export class SearchWidget {
 
     this.findInput.addEventListener("input", () => this.queryChanged());
     this.scopeSelect.addEventListener("change", () => this.scopeChanged());
+    this.syncScopeControls();
 
     this.previousButton.addEventListener("click", () => this.previous());
     this.nextButton.addEventListener("click", () => this.next());
@@ -988,8 +989,16 @@ export class SearchWidget {
     }
   }
 
+  private syncScopeControls(): void {
+    const moduleOnlyDisabled = this.scope() !== "module";
+    this.previousButton.disabled = moduleOnlyDisabled;
+    this.nextButton.disabled = moduleOnlyDisabled;
+    this.replaceButton.disabled = moduleOnlyDisabled;
+  }
+
   private scopeChanged(): void {
     this.cancelPendingModuleWork();
+    this.syncScopeControls();
     // A result belongs to the scope it was asked in.
     this.scopedResult = null;
 

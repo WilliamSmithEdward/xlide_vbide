@@ -2592,6 +2592,7 @@ body.live-resize .minimap {
   gap: 8px;
   align-items: baseline;
   min-width: 0;
+  overflow: hidden;
   white-space: pre;
 }
 
@@ -2600,7 +2601,14 @@ body.live-resize .minimap {
 }
 
 #status-vim-mode {
+  flex: 0 0 auto;
   font-weight: 600;
+}
+
+#status-vim-notice {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #status-vim-prompt:empty,
@@ -2634,6 +2642,7 @@ body.live-resize .minimap {
 }
 
 #status-vim-keys {
+  flex: 0 0 auto;
   font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
 }
 
@@ -5627,7 +5636,13 @@ body.objbrowser-page #objbrowser-card {
   opacity: 0.75;
 }
 
-.search-widget-icon:hover {
+.search-widget-run:disabled,
+.search-widget-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.search-widget-icon:hover:not(:disabled) {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }

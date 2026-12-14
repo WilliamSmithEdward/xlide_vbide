@@ -70,12 +70,14 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
   // two are not the same thing.
   let rows = [...options.controls].sort((a, b) => a.tabIndex - b.tabIndex);
   let selected = rows[0]?.name ?? "";
+  let cancelDrag: (() => void) | null = null;
 
   const modal = openModal({
     backdropId: "taborder-backdrop",
     cardId: "taborder-card",
     label: `Tab order for ${options.container === "" ? "the form" : options.container}`,
     closed: () => {
+      cancelDrag?.();
       standing = null;
       options.closed?.();
     },
@@ -296,6 +298,7 @@ export function showTabOrder(options: TabOrderOptions): OpenTabOrder {
   const onWindowBlur = (): void => {
     endDrag(null, true);
   };
+  cancelDrag = onWindowBlur;
 
   const endDrag = (event: PointerEvent | null, cancelled = false): void => {
     if (drag === null) {

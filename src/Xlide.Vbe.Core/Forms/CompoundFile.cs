@@ -206,7 +206,7 @@ public sealed class CompoundFile
         var miniSectors = new List<uint>();
         var seen = new HashSet<uint>();
         var sector = entry.Start;
-        var maxMiniSectors = (entry.Size + miniSize - 1) / miniSize;
+        var maxMiniSectors = ((long)entry.Size + miniSize - 1) / miniSize;
         for (var n = 0; n < MostSectors && miniSectors.Count < maxMiniSectors && sector != EndOfChain && sector != FreeSector && seen.Add(sector); n++)
         {
             var from = (long)sector * miniSize;

@@ -580,7 +580,7 @@ public sealed class SavedDesign
             }
 
             var cb = (int)(data & 0x7FFFFFFF);
-            if (cb <= 0 || p + cb > end)
+            if (cb <= 0 || cb > end - p)
             {
                 p = end;
                 return null;

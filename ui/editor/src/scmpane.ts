@@ -395,7 +395,7 @@ export class ScmPane {
   private commits: ScmCommit[] = [];
   private showing: Showing | null = null;
   private busy = false;
-  private inFlightRun: Promise<Record<string, unknown> | null> | null = null;
+  private inFlightRun: Promise<unknown> | null = null;
   private renderedDiffKey = "";
   private renderedDiffRows: SyncDiffLine[] | null = null;
 
@@ -1217,6 +1217,7 @@ export class ScmPane {
 
     if (name === "Changes" && count > 1 && this.state) {
       const toggle = document.createElement("button");
+      toggle.id = "scm-changes-toggle";
       toggle.type = "button";
       toggle.className = "scm-section-act";
       const allSelected = this.allChangesSelected();
@@ -1990,9 +1991,9 @@ export class ScmPane {
     live(false);
     card.error.textContent = "";
 
-    // Serialize behind any in-flight run() and hold `busy` so a background stamp read cannot
-    // race and overwrite the new branch's status with a pre-branch snapshot.
-    if (this.inFlightRun) {
+    // Serialize behind any in-flight git operation and hold `busy` + `inFlightRun` so a
+    // background stamp read or concurrent modal action cannot overlap with the branch switch.
+    while (this.inFlightRun) {
       await this.inFlightRun;
       if (!card.input.isConnected || this.file.value !== askedProject) {
         return;
@@ -2000,26 +2001,38 @@ export class ScmPane {
     }
 
     const asOf = this.hostStamp;
-    this.busy = true;
-    this.enable();
+    const task = (async (): Promise<Record<string, unknown>> => {
+      this.busy = true;
+      this.enable();
+      try {
+        return await this.ask(this.withProject({ action: "branch", name }));
+      } catch (failed) {
+        return { error: failed instanceof Error ? failed.message : String(failed) };
+      } finally {
+        this.busy = false;
+        this.enable();
+      }
+    })();
+    this.inFlightRun = task;
     let answer: Record<string, unknown>;
     try {
-      answer = await this.ask(this.withProject({ action: "branch", name }));
-    } catch (failed) {
-      answer = { error: failed instanceof Error ? failed.message : String(failed) };
+      answer = await task;
     } finally {
-      this.busy = false;
-      this.enable();
+      if (this.inFlightRun === task) {
+        this.inFlightRun = null;
+      }
     }
 
-    if (!card.input.isConnected || this.file.value !== askedProject) {
+    if (this.file.value !== askedProject) {
       return;
     }
 
     if (typeof answer.error === "string") {
-      card.error.textContent = answer.error;
-      live(true);
-      card.input.focus();
+      if (card.input.isConnected) {
+        card.error.textContent = answer.error;
+        live(true);
+        card.input.focus();
+      }
       return;
     }
 
@@ -2029,7 +2042,9 @@ export class ScmPane {
       this.drawnStamp = asOf;
     }
     this.setNotice(asString(answer.detail), false);
-    card.dismiss();
+    if (card.input.isConnected) {
+      card.dismiss();
+    }
     this.draw();
     if (this.state?.state === "ready") {
       try {
@@ -2105,21 +2120,31 @@ export class ScmPane {
 
   private async runRestore(
     showing: Showing & { kind: "file" }, askedProject: string, card: HTMLElement, dismiss: () => void): Promise<void> {
-    while (this.busy && this.inFlightRun) {
+    while (this.inFlightRun) {
       await this.inFlightRun;
     }
 
-    this.busy = true;
-    this.enable();
+    const task = (async (): Promise<Record<string, unknown>> => {
+      this.busy = true;
+      this.enable();
+      try {
+        const args: Record<string, string> = { action: "restore", module: showing.module, ref: showing.hash };
+        return await this.ask(askedProject ? { project: askedProject, ...args } : args);
+      } catch (failed) {
+        return { error: failed instanceof Error ? failed.message : String(failed) };
+      } finally {
+        this.busy = false;
+        this.enable();
+      }
+    })();
+    this.inFlightRun = task;
     let outcome: Record<string, unknown>;
     try {
-      const args: Record<string, string> = { action: "restore", module: showing.module, ref: showing.hash };
-      outcome = await this.ask(askedProject ? { project: askedProject, ...args } : args);
-    } catch (failed) {
-      outcome = { error: failed instanceof Error ? failed.message : String(failed) };
+      outcome = await task;
     } finally {
-      this.busy = false;
-      this.enable();
+      if (this.inFlightRun === task) {
+        this.inFlightRun = null;
+      }
     }
 
     // The rows are stale the moment the restore lands, so they are re-read before the outcome
