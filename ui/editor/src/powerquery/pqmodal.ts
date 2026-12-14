@@ -82,6 +82,291 @@ export interface PowerQueryModalController {
   readonly resolveModalContext: (model: monaco.editor.ITextModel) => { project: string; queryName: string } | null;
 }
 
+export type DatabaseConnectorKind =
+  | "sqlserver"
+  | "sqlite"
+  | "odbc"
+  | "oledb"
+  | "access"
+  | "postgresql"
+  | "mysql"
+  | "oracle";
+
+export interface DatabaseWizardSpec {
+  readonly kind: DatabaseConnectorKind;
+  readonly server?: string;
+  readonly database?: string;
+  readonly connectionString?: string;
+  readonly filePath?: string;
+  readonly sqlQuery?: string;
+}
+
+function escapeMStringLiteral(raw: string): string {
+  return raw
+    .replace(/#\(/g, "#(#)(")
+    .replace(/"/g, '""')
+    .replace(/\r/g, "#(cr)")
+    .replace(/\n/g, "#(lf)")
+    .replace(/\t/g, "#(tab)");
+}
+
+/** Builds a ready-to-run Power Query M database connector formula with safe M string escaping. */
+export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
+  readonly formula: string;
+  readonly description: string;
+  readonly defaultName: string;
+} {
+  const server = escapeMStringLiteral((spec.server ?? "").trim() || "localhost");
+  const database = escapeMStringLiteral((spec.database ?? "").trim() || "MyDatabase");
+  const connStr = escapeMStringLiteral((spec.connectionString ?? "").trim() || "dsn=MyDSN");
+  const filePath = escapeMStringLiteral((spec.filePath ?? "").trim() || "C:\\Data\\Database.accdb");
+  const sql = (spec.sqlQuery ?? "").trim();
+  const sqlEsc = escapeMStringLiteral(sql);
+
+  switch (spec.kind) {
+    case "sqlserver":
+      return {
+        defaultName: "SqlServerQuery1",
+        description: "SQL Server database query.",
+        formula: sql
+          ? `let\r\n    Source = Sql.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
+          : `let\r\n    Source = Sql.Database("${server}", "${database}")\r\nin\r\n    Source`,
+      };
+    case "sqlite": {
+      const sqlitePath = escapeMStringLiteral((spec.filePath ?? "").trim() || "C:\\Data\\app.db");
+      const sqliteConn = `Driver=SQLite3 ODBC Driver;Database=${sqlitePath};`;
+      return {
+        defaultName: "SqliteQuery1",
+        description: "SQLite database query via ODBC.",
+        formula: sql
+          ? `let\r\n    Source = Odbc.Query("${sqliteConn}", "${sqlEsc}")\r\nin\r\n    Source`
+          : `let\r\n    Source = Odbc.DataSource("${sqliteConn}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
+      };
+    }
+    case "odbc":
+      return {
+        defaultName: "OdbcQuery1",
+        description: "ODBC data source query.",
+        formula: sql
+          ? `let\r\n    Source = Odbc.Query("${connStr}", "${sqlEsc}")\r\nin\r\n    Source`
+          : `let\r\n    Source = Odbc.DataSource("${connStr}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
+      };
+    case "oledb":
+      return {
+        defaultName: "OleDbQuery1",
+        description: "OLE DB data source query.",
+        formula: sql
+          ? `let\r\n    Source = OleDb.Query("${connStr}", "${sqlEsc}")\r\nin\r\n    Source`
+          : `let\r\n    Source = OleDb.DataSource("${connStr}")\r\nin\r\n    Source`,
+      };
+    case "access":
+      return {
+        defaultName: "AccessQuery1",
+        description: "Microsoft Access database query.",
+        formula: `let\r\n    Source = Access.Database(File.Contents("${filePath}"), [CreateNavigationProperties=true])\r\nin\r\n    Source`,
+      };
+    case "postgresql":
+      return {
+        defaultName: "PostgresQuery1",
+        description: "PostgreSQL database query.",
+        formula: sql
+          ? `let\r\n    Source = PostgreSQL.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
+          : `let\r\n    Source = PostgreSQL.Database("${server}", "${database}")\r\nin\r\n    Source`,
+      };
+    case "mysql":
+      return {
+        defaultName: "MySqlQuery1",
+        description: "MySQL database query.",
+        formula: sql
+          ? `let\r\n    Source = MySQL.Database("${server}", "${database}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
+          : `let\r\n    Source = MySQL.Database("${server}", "${database}")\r\nin\r\n    Source`,
+      };
+    case "oracle":
+      return {
+        defaultName: "OracleQuery1",
+        description: "Oracle database query.",
+        formula: sql
+          ? `let\r\n    Source = Oracle.Database("${server}", [Query="${sqlEsc}"])\r\nin\r\n    Source`
+          : `let\r\n    Source = Oracle.Database("${server}", [HierarchicalNavigation=true])\r\nin\r\n    Source`,
+      };
+  }
+}
+
+const DB_CONNECTOR_OPTIONS: readonly { kind: DatabaseConnectorKind; label: string }[] = [
+  { kind: "sqlserver", label: "SQL Server" },
+  { kind: "sqlite", label: "SQLite (ODBC)" },
+  { kind: "odbc", label: "ODBC (DSN / Connection String)" },
+  { kind: "oledb", label: "OLE DB" },
+  { kind: "access", label: "Microsoft Access" },
+  { kind: "postgresql", label: "PostgreSQL" },
+  { kind: "mysql", label: "MySQL" },
+  { kind: "oracle", label: "Oracle" },
+];
+
+function openDatabaseWizardModal(
+  uniqueName: (base: string) => string,
+): Promise<{ name: string; formula: string; description: string } | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: { name: string; formula: string; description: string } | null): void => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    const dlg = openModal({
+      backdropId: "pq-db-wizard-backdrop",
+      cardId: "pq-db-wizard-card",
+      label: "New Database Power Query",
+      role: "dialog",
+      closed: () => finish(null),
+    });
+
+    const head = document.createElement("div");
+    head.className = "modal-head";
+    const title = document.createElement("h3");
+    title.className = "modal-title";
+    title.textContent = "New Database Query";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "modal-close codicon codicon-close";
+    closeBtn.setAttribute("aria-label", "Close");
+    closeBtn.addEventListener("click", () => dlg.dismiss());
+    head.append(title, closeBtn);
+
+    const form = document.createElement("div");
+    form.className = "pq-db-wizard-body";
+
+    const kindSelect = document.createElement("select");
+    kindSelect.id = "pq-db-kind";
+    kindSelect.className = "pq-template-select";
+    for (const opt of DB_CONNECTOR_OPTIONS) {
+      const el = document.createElement("option");
+      el.value = opt.kind;
+      el.textContent = opt.label;
+      kindSelect.appendChild(el);
+    }
+
+    const nameInput = document.createElement("input");
+    nameInput.id = "pq-db-name";
+    nameInput.type = "text";
+    nameInput.className = "modal-text-input";
+
+    const serverInput = document.createElement("input");
+    serverInput.id = "pq-db-server";
+    serverInput.type = "text";
+    serverInput.className = "modal-text-input";
+    serverInput.placeholder = "localhost";
+
+    const dbInput = document.createElement("input");
+    dbInput.id = "pq-db-database";
+    dbInput.type = "text";
+    dbInput.className = "modal-text-input";
+    dbInput.placeholder = "MyDatabase";
+
+    const connInput = document.createElement("input");
+    connInput.id = "pq-db-conn";
+    connInput.type = "text";
+    connInput.className = "modal-text-input";
+    connInput.placeholder = "dsn=MyDSN";
+
+    const fileInput = document.createElement("input");
+    fileInput.id = "pq-db-file";
+    fileInput.type = "text";
+    fileInput.className = "modal-text-input";
+    fileInput.placeholder = "C:\\Data\\Database.accdb";
+
+    const sqlInput = document.createElement("textarea");
+    sqlInput.id = "pq-db-sql";
+    sqlInput.className = "modal-text-input pq-db-sql";
+    sqlInput.rows = 3;
+    sqlInput.placeholder = "Optional native SQL query (leave blank to browse tables)";
+
+    const previewPre = document.createElement("pre");
+    previewPre.className = "pq-db-preview";
+
+    const makeRow = (labelText: string, input: HTMLElement): HTMLElement => {
+      const row = document.createElement("div");
+      row.className = "pq-db-row";
+      const lbl = document.createElement("label");
+      lbl.textContent = labelText;
+      if (input.id) lbl.htmlFor = input.id;
+      row.append(lbl, input);
+      return row;
+    };
+
+    const kindRow = makeRow("Connector", kindSelect);
+    const nameRow = makeRow("Query Name", nameInput);
+    const serverRow = makeRow("Server / Host", serverInput);
+    const dbRow = makeRow("Database", dbInput);
+    const connRow = makeRow("Connection String", connInput);
+    const fileRow = makeRow("File Path", fileInput);
+    const sqlRow = makeRow("SQL Query (optional)", sqlInput);
+
+    form.append(kindRow, nameRow, serverRow, dbRow, connRow, fileRow, sqlRow, previewPre);
+
+    const currentSpec = (): DatabaseWizardSpec => ({
+      kind: kindSelect.value as DatabaseConnectorKind,
+      server: serverInput.value,
+      database: dbInput.value,
+      connectionString: connInput.value,
+      filePath: fileInput.value,
+      sqlQuery: sqlInput.value,
+    });
+
+    let nameTouched = false;
+    nameInput.addEventListener("input", () => {
+      nameTouched = true;
+    });
+
+    const syncVisibilityAndPreview = (): void => {
+      const kind = kindSelect.value as DatabaseConnectorKind;
+      serverRow.hidden = !(kind === "sqlserver" || kind === "postgresql" || kind === "mysql" || kind === "oracle");
+      dbRow.hidden = !(kind === "sqlserver" || kind === "postgresql" || kind === "mysql");
+      connRow.hidden = !(kind === "odbc" || kind === "oledb");
+      fileRow.hidden = !(kind === "sqlite" || kind === "access");
+      sqlRow.hidden = kind === "access";
+      fileInput.placeholder = kind === "sqlite" ? "C:\\Data\\app.db" : "C:\\Data\\Database.accdb";
+      const built = buildDatabaseQueryFormula(currentSpec());
+      if (!nameTouched) {
+        nameInput.value = uniqueName(built.defaultName);
+      }
+      previewPre.textContent = built.formula;
+    };
+
+    kindSelect.addEventListener("change", syncVisibilityAndPreview);
+    for (const inp of [serverInput, dbInput, connInput, fileInput, sqlInput]) {
+      inp.addEventListener("input", syncVisibilityAndPreview);
+    }
+    syncVisibilityAndPreview();
+
+    const buttons = document.createElement("div");
+    buttons.className = "modal-buttons";
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "modal-button";
+    cancelBtn.textContent = "Cancel";
+    cancelBtn.addEventListener("click", () => dlg.dismiss());
+
+    const submit = (): void => {
+      const built = buildDatabaseQueryFormula(currentSpec());
+      const chosen = nameInput.value.trim() || uniqueName(built.defaultName);
+      finish({ name: chosen, formula: built.formula, description: built.description });
+      dlg.dismiss();
+    };
+
+    const createBtn = document.createElement("button");
+    createBtn.type = "button";
+    createBtn.className = "modal-button primary";
+    createBtn.textContent = "Create Query";
+    createBtn.addEventListener("click", submit);
+
+    buttons.append(cancelBtn, createBtn);
+    dlg.card.append(head, form, buttons);
+    kindSelect.focus();
+  });
+}
+
 const TEMPLATES: readonly { id: string; label: string; defaultName: string; formula: string; description: string }[] = [
   {
     id: "blank",
@@ -1478,6 +1763,40 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       });
     });
 
+    const dbWizardBtn = document.createElement("button");
+    dbWizardBtn.type = "button";
+    dbWizardBtn.className = "modal-button";
+    dbWizardBtn.textContent = "+ Database";
+    dbWizardBtn.title = "Create a Power Query from SQL Server, SQLite, ODBC, OLE DB, Access, PostgreSQL, MySQL, or Oracle";
+    dbWizardBtn.addEventListener("click", () => {
+      void runBusy(async () => {
+        const wb = currentWorkbook();
+        if (!wb) {
+          setStatus("No Excel workbook available.", true);
+          return;
+        }
+        const chosen = await openDatabaseWizardModal((base) => uniqueNameInWorkbook(wb, base));
+        if (!chosen || !modal) return;
+        const proj = wb.display;
+        setStatus(`Creating '${chosen.name}'...`);
+        suppressStoreSync = true;
+        let reply: PowerQueryMutationReply;
+        try {
+          reply = await host.createQuery(proj, chosen.name, chosen.formula, chosen.description);
+        } finally {
+          suppressStoreSync = false;
+        }
+        if (!modal) return;
+        if (!reply.ok) {
+          setStatus(reply.refusal ?? "Could not create database query.", true);
+          return;
+        }
+        setStatus(reply.detail ?? `Created '${chosen.name}'.`);
+        syncWorkbooksDropdown();
+        selectQueryInternal(proj, chosen.name);
+      });
+    });
+
     refreshAllBtn = document.createElement("button");
     refreshAllBtn.type = "button";
     refreshAllBtn.className = "modal-button";
@@ -1537,7 +1856,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     closeBtn.setAttribute("aria-label", "Close Power Query Explorer");
     closeBtn.addEventListener("click", () => modal?.dismiss());
 
-    headActions.append(templateSelect, newBtn, refreshAllBtn, syncBtn, inspectorToggleBtn, closeBtn);
+    headActions.append(templateSelect, newBtn, dbWizardBtn, refreshAllBtn, syncBtn, inspectorToggleBtn, closeBtn);
     head.append(titleWrap, headActions);
 
     // --- 3-Pane Body ---

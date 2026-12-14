@@ -582,6 +582,8 @@ export class PqPreviewPane {
   private readonly filterClearBtn: HTMLButtonElement;
   private readonly modeSelect: HTMLSelectElement;
   private readonly rowsSelect: HTMLSelectElement;
+  private readonly wrapBtn: HTMLButtonElement;
+  private readonly autoPreviewBtn: HTMLButtonElement;
   private readonly exportBtn: HTMLButtonElement;
   private readonly runBtn: HTMLButtonElement;
   private readonly maxBtn: HTMLButtonElement | null;
@@ -603,6 +605,8 @@ export class PqPreviewPane {
   private selectedProfileCol: number | null = null;
   private sortColIdx: number | null = null;
   private sortDir: "asc" | "desc" | null = null;
+  private wrapText = false;
+  private autoPreview = false;
   private inspectedError: PowerQueryPreviewError | null = null;
   private collapsed = false;
   private busy = false;
@@ -756,6 +760,34 @@ export class PqPreviewPane {
       }
     });
 
+    this.wrapBtn = document.createElement("button");
+    this.wrapBtn.type = "button";
+    this.wrapBtn.className = "pq-icon-btn codicon codicon-word-wrap";
+    this.wrapBtn.title = "Toggle wrap text in preview cells";
+    this.wrapBtn.setAttribute("aria-label", "Toggle wrap text in preview cells");
+    this.wrapBtn.setAttribute("aria-pressed", "false");
+    this.wrapBtn.addEventListener("click", () => {
+      this.wrapText = !this.wrapText;
+      this.wrapBtn.setAttribute("aria-pressed", String(this.wrapText));
+      this.wrapBtn.classList.toggle("active", this.wrapText);
+      this.bodyEl.classList.toggle("pq-grid-wrap-text", this.wrapText);
+    });
+
+    this.autoPreviewBtn = document.createElement("button");
+    this.autoPreviewBtn.type = "button";
+    this.autoPreviewBtn.className = "pq-icon-btn codicon codicon-debug-rerun";
+    this.autoPreviewBtn.title = "Auto-preview after grid transforms (off)";
+    this.autoPreviewBtn.setAttribute("aria-label", "Toggle auto-preview after grid transforms");
+    this.autoPreviewBtn.setAttribute("aria-pressed", "false");
+    this.autoPreviewBtn.addEventListener("click", () => {
+      this.autoPreview = !this.autoPreview;
+      this.autoPreviewBtn.setAttribute("aria-pressed", String(this.autoPreview));
+      this.autoPreviewBtn.classList.toggle("active", this.autoPreview);
+      this.autoPreviewBtn.title = this.autoPreview
+        ? "Auto-preview after grid transforms (on)"
+        : "Auto-preview after grid transforms (off)";
+    });
+
     this.exportBtn = document.createElement("button");
     this.exportBtn.type = "button";
     this.exportBtn.className = "modal-button pq-preview-export";
@@ -776,7 +808,7 @@ export class PqPreviewPane {
       void this.triggerPreview();
     });
 
-    right.append(filterWrap, this.modeSelect, this.rowsSelect, this.exportBtn, this.runBtn);
+    right.append(filterWrap, this.modeSelect, this.rowsSelect, this.wrapBtn, this.autoPreviewBtn, this.exportBtn, this.runBtn);
 
     if (this.callbacks.onToggleMaximize) {
       this.maxBtn = document.createElement("button");
@@ -2036,34 +2068,40 @@ export class PqPreviewPane {
 
     // Only offer top-level M step insertion when viewing the final query output (never when drilled or time-traveling an intermediate step).
     if (this.callbacks.onInsertStep && this.drillPath.length === 0 && !this.activeStep) {
+      const insertAndMaybePreview = (stepName: string, expression: string): void => {
+        this.callbacks.onInsertStep?.(stepName, expression);
+        if (this.autoPreview) {
+          void this.triggerPreview();
+        }
+      };
       items.push(
         {},
         {
           label: `Insert Step: Filter Non-Empty ${selector}`,
           run: () => {
             const snip = buildInsertedStepSnippet("filterNotNull", "__PREV__", col.name);
-            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+            insertAndMaybePreview(snip.stepName, snip.expression);
           },
         },
         {
           label: `Insert Step: Sort Ascending by "${col.name}"`,
           run: () => {
             const snip = buildInsertedStepSnippet("sortAsc", "__PREV__", col.name);
-            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+            insertAndMaybePreview(snip.stepName, snip.expression);
           },
         },
         {
           label: `Insert Step: Sort Descending by "${col.name}"`,
           run: () => {
             const snip = buildInsertedStepSnippet("sortDesc", "__PREV__", col.name);
-            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+            insertAndMaybePreview(snip.stepName, snip.expression);
           },
         },
         {
           label: `Insert Step: Remove Column "${col.name}"`,
           run: () => {
             const snip = buildInsertedStepSnippet("removeColumn", "__PREV__", col.name);
-            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+            insertAndMaybePreview(snip.stepName, snip.expression);
           },
         },
         {},
@@ -2071,7 +2109,7 @@ export class PqPreviewPane {
           label: `Insert Step: Change Type -> ${target.label}`,
           run: () => {
             const snip = buildInsertedStepSnippet("changeType", "__PREV__", col.name, target.mType);
-            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+            insertAndMaybePreview(snip.stepName, snip.expression);
           },
         })),
       );
@@ -2133,6 +2171,12 @@ export class PqPreviewPane {
     ];
 
     if (this.callbacks.onInsertStep && this.drillPath.length === 0 && !this.activeStep && isScalarLike) {
+      const insertAndMaybePreview = (stepName: string, expression: string): void => {
+        this.callbacks.onInsertStep?.(stepName, expression);
+        if (this.autoPreview) {
+          void this.triggerPreview();
+        }
+      };
       const shortVal = literal.length > 28 ? `${literal.slice(0, 25)}...` : literal;
       items.push(
         {},
@@ -2140,14 +2184,14 @@ export class PqPreviewPane {
           label: `Insert Step: Filter ${selector} = ${shortVal}`,
           run: () => {
             const snip = buildInsertedStepSnippet("filterEquals", "__PREV__", col.name, literal);
-            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+            insertAndMaybePreview(snip.stepName, snip.expression);
           },
         },
         {
           label: `Insert Step: Exclude ${selector} = ${shortVal}`,
           run: () => {
             const snip = buildInsertedStepSnippet("filterNotEquals", "__PREV__", col.name, literal);
-            this.callbacks.onInsertStep?.(snip.stepName, snip.expression);
+            insertAndMaybePreview(snip.stepName, snip.expression);
           },
         },
       );
