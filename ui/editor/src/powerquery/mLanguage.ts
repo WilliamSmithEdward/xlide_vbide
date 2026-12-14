@@ -636,7 +636,7 @@ function matchFieldSelectorCompletion(
   linePrefix: string,
   lineSuffix: string,
 ): { partial: string; consumeCloseBracket: boolean } | null {
-  const m = /\[([^[\]=,"]*)$/.exec(linePrefix);
+  const m = /\[(#"(?:[^"]|"")*|[^[\]=,"]*)$/.exec(linePrefix);
   if (!m) return null;
   const openBracketIdx = m.index;
   const beforeBracket = linePrefix.slice(0, openBracketIdx).trimEnd();
@@ -1209,7 +1209,7 @@ export function registerPowerQueryLanguage(): void {
       const local = resolveBindingInScope(analysis.scopes, active.call.scopeId, callee, active.call.excludeBindingStarts);
       if (local) {
         const paramBindings = local.children.filter((c) => c.kind === "param");
-        if (paramBindings.length > 0 || local.operation === "Function") {
+        if (paramBindings.length > 0 || local.operation === "function") {
           const sig = `${local.rawName}(${paramBindings.map((p) => p.preview).join(", ")})`;
           return {
             value: {
@@ -1258,7 +1258,7 @@ export function registerPowerQueryLanguage(): void {
       }
 
       const intr = M_INTRINSIC_MAP.get(callee);
-      if (intr) {
+      if (intr && intr.callable) {
         const paramSection = /\(([^)]*)\)/.exec(intr.signature)?.[1] ?? "";
         const params = paramSection
           ? paramSection.split(",").map((p) => ({ label: p.trim() }))
@@ -1365,7 +1365,7 @@ export function registerPowerQueryLanguage(): void {
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
       const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
       if (binding) {
         if (binding.kind === "field") {
           return {
@@ -1444,7 +1444,7 @@ export function registerPowerQueryLanguage(): void {
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
       const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
       if (binding) {
         return {
           uri: model.uri,
@@ -1498,7 +1498,7 @@ export function registerPowerQueryLanguage(): void {
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
       const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
       if (!binding || binding.kind === "field" || binding.name === "_") {
         return {
           range,
@@ -1524,7 +1524,7 @@ export function registerPowerQueryLanguage(): void {
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
       const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
       if (!binding || binding.kind === "field" || binding.name === "_") return null;
 
       // Prevent silent duplicate step/parameter collisions in the same scope,
@@ -1537,13 +1537,21 @@ export function registerPowerQueryLanguage(): void {
         };
       }
       if (trimmed !== binding.name) {
+        const isStrictDescendantScope = (candidateId: number, ancestorId: number): boolean => {
+          let cur = analysis.scopes[candidateId]?.parentId ?? null;
+          while (cur !== null) {
+            if (cur === ancestorId) return true;
+            cur = analysis.scopes[cur]?.parentId ?? null;
+          }
+          return false;
+        };
         for (const ref of analysis.identifierRefs) {
           if (ref.token.value !== binding.name) continue;
           const refExclude = ref.excludeBindingStarts ?? ref.excludeBindingStart;
           const resolved = resolveBindingInScope(analysis.scopes, ref.scopeId, binding.name, refExclude);
           if (!resolved || resolved.token.start !== binding.token.start) continue;
           const capturedBy = resolveBindingInScope(analysis.scopes, ref.scopeId, trimmed, refExclude);
-          if (capturedBy && capturedBy.scopeId !== binding.scopeId) {
+          if (capturedBy && isStrictDescendantScope(capturedBy.scopeId, binding.scopeId)) {
             return {
               edits: [],
               rejectReason: `Renaming to '${trimmed}' would be shadowed by an inner binding at line ${capturedBy.token.startLine}.`,
@@ -1725,7 +1733,8 @@ export function registerPowerQueryLanguage(): void {
       const openRegions: number[] = [];
       const pairs: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
-      for (const tok of analysis.allTokens) {
+      for (let i = 0; i < analysis.allTokens.length; i++) {
+        const tok = analysis.allTokens[i]!;
         if (tok.kind === "comment") {
           if (tok.text.startsWith("/*") && tok.endLine > tok.startLine) {
             ranges.push({ start: tok.startLine, end: tok.endLine, kind: monaco.languages.FoldingRangeKind.Comment });
@@ -1740,9 +1749,17 @@ export function registerPowerQueryLanguage(): void {
           continue;
         }
         if (tok.kind === "keyword") {
+          if (tok.value !== "let" && tok.value !== "in") continue;
           if (isInsideFieldSelector(analysis, tok.start)) continue;
-          // Skip record literal keys like `[in = 1]` or `[let = 2]`.
-          const nextNonComment = analysis.tokens.find((t) => t.start >= tok.end);
+          // Skip record literal keys like `[in = 1]` or `[let = 2]` in O(1) amortized time.
+          let nextNonComment: (typeof analysis.allTokens)[number] | undefined;
+          for (let j = i + 1; j < analysis.allTokens.length; j++) {
+            const candidate = analysis.allTokens[j]!;
+            if (candidate.kind !== "comment") {
+              nextNonComment = candidate;
+              break;
+            }
+          }
           if (nextNonComment?.kind === "operator" && nextNonComment.value === "=") continue;
           if (tok.value === "let") {
             openLets.push(tok.startLine);
@@ -1790,7 +1807,7 @@ export function registerPowerQueryLanguage(): void {
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
       const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
 
       const highlights: monaco.languages.DocumentHighlight[] = [];
       if (binding && binding.name !== "_") {
@@ -1868,7 +1885,7 @@ export function registerPowerQueryLanguage(): void {
       const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
       const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
       const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, scope.id, logicalName, exclude);
+      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
       if (!binding || binding.name === "_") return null;
 
       const locations: monaco.languages.Location[] = [];

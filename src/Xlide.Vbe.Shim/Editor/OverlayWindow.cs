@@ -864,7 +864,12 @@ internal sealed unsafe class OverlayWindow : IDisposable
         if (handle != 0 && Win32.IsWindow(handle))
         {
             // Destroying the window frees the handle to this object from its own message handler.
-            Win32.DestroyWindow(handle);
+            // If DestroyWindow fails, clear GWLP_USERDATA before freeing the GCHandle so a live
+            // window cannot dereference a freed handle.
+            if (!Win32.DestroyWindow(handle))
+            {
+                Win32.SetWindowLongPtr(handle, Win32.GwlpUserData, 0);
+            }
         }
 
         // Drain once more in case a background thread enqueued just before seeing _handle == 0.

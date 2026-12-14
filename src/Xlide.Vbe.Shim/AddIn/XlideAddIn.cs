@@ -91,7 +91,16 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
                 Marshal.AddRef(addInInstance);
             }
 
-            _session = new AddInSession(editor, addIn);
+            try
+            {
+                _session = new AddInSession(editor, addIn);
+            }
+            catch
+            {
+                editor.Dispose();
+                addIn?.Dispose();
+                throw;
+            }
             _session.Start();
 
             // LOADED INTO A HOST THAT HAS ALREADY STARTED, which is the Add-In Manager's Loaded
@@ -241,7 +250,16 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
 
             var addIn = _addInInstance != 0 ? DispatchObject.AttachBorrowed(_addInInstance) : null;
 
-            _session = new AddInSession(editor, addIn);
+            try
+            {
+                _session = new AddInSession(editor, addIn);
+            }
+            catch
+            {
+                editor.Dispose();
+                addIn?.Dispose();
+                throw;
+            }
             _session.Start();
             _session.HostStartupComplete();
         }

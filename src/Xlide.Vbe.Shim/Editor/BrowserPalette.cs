@@ -450,7 +450,10 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
         if (handle != 0 && Win32.IsWindow(handle))
         {
-            Win32.DestroyWindow(handle);
+            if (!Win32.DestroyWindow(handle))
+            {
+                Win32.SetWindowLongPtr(handle, Win32.GwlpUserData, 0);
+            }
         }
 
         var self = _self;

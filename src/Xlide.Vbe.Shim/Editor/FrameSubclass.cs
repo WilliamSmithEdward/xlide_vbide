@@ -98,6 +98,16 @@ internal sealed unsafe class FrameSubclass : IDisposable
         }
 
         var result = Win32.DefSubclassProc(window, message, wParam, lParam);
+        if (message == Win32.WmNcDestroy && _current is { } destroyed && window == destroyed._frame)
+        {
+            Win32.RemoveWindowSubclass(
+                window,
+                (nint)(delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint>)&OnMessage,
+                SubclassId);
+            destroyed._frame = 0;
+            _current = null;
+            return result;
+        }
         try
         {
             if (_current is { } current && window == current._frame)

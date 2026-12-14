@@ -1123,6 +1123,24 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           // Field access `[Col]` or projection `[[A],[B]]`
           const endOff = closeBracket < endIdx ? tokens[closeBracket]!.end : (tokens[endIdx - 1]?.end ?? source.length);
           fieldSelectorSpans.push({ start: tok.start, end: endOff });
+          // Also record inner `[Col]` spans inside projections `[[A], [B]]` so hover resolves individual columns.
+          for (let k = i + 1; k < closeBracket; k++) {
+            const inner = tokens[k]!;
+            if (inner.kind === "punct" && inner.value === "[") {
+              let depth = 1;
+              let innerClose = k + 1;
+              while (innerClose < closeBracket && depth > 0) {
+                const ct = tokens[innerClose]!;
+                if (ct.kind === "punct" && ct.value === "[") depth++;
+                else if (ct.kind === "punct" && ct.value === "]") depth--;
+                if (depth > 0) innerClose++;
+              }
+              if (depth === 0 && innerClose < closeBracket) {
+                fieldSelectorSpans.push({ start: inner.start, end: tokens[innerClose]!.end });
+                k = innerClose;
+              }
+            }
+          }
         }
         i = closeBracket + 1;
         continue;

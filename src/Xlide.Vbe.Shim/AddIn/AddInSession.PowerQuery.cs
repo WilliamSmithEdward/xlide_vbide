@@ -3399,15 +3399,26 @@ internal sealed partial class AddInSession
                         2,
                         true,
                         false);
-                    if (added is not null)
+                    if (added is null)
                     {
-                        RefreshConnectionSynchronously(added);
+                        return SerializeMutation(
+                            false,
+                            "load",
+                            display,
+                            canonicalName,
+                            null,
+                            0,
+                            null,
+                            "Workbook.Connections.Add2 returned null; existing load targets were kept.",
+                            null);
                     }
 
-                    var actualAddedName = added?.GetString("Name") ?? stagingName;
+                    RefreshConnectionSynchronously(added);
+
+                    var actualAddedName = added.GetString("Name") ?? stagingName;
                     removedTables = DeleteQueryBackedListObjects(book, canonicalName);
                     TryDeleteMatchingConnections(book, canonicalName, excludeConnectionName: actualAddedName);
-                    if (added is not null && !string.Equals(actualAddedName, desiredName, StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(actualAddedName, desiredName, StringComparison.OrdinalIgnoreCase))
                     {
                         try { added.SetString("Name", desiredName); } catch { }
                     }

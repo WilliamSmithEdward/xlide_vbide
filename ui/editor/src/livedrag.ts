@@ -41,12 +41,14 @@ export function installSplitterDrag(splitter: HTMLElement, drag: {
     settle: () => void;
     persist?: () => void;
 }): void {
+    let activeFinish: (() => void) | null = null;
     splitter.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) {
             return;
         }
 
         event.preventDefault();
+        activeFinish?.();
 
         // Capture keeps the drag alive when the pointer outruns a few pixels of divider, but it
         // is a nicety: it throws for a pointer that is not down - a synthetic press from the dev
@@ -67,6 +69,10 @@ export function installSplitterDrag(splitter: HTMLElement, drag: {
             if (moved.pointerId !== pointerId) {
                 return;
             }
+            if ((moved.buttons & 1) === 0) {
+                finish();
+                return;
+            }
             const position = drag.positionOf(moved);
             drag.apply(position - last);
             last = position;
@@ -77,6 +83,9 @@ export function installSplitterDrag(splitter: HTMLElement, drag: {
                 return;
             }
             finished = true;
+            if (activeFinish === finish) {
+                activeFinish = null;
+            }
             try {
                 splitter.releasePointerCapture(pointerId);
             } catch {
@@ -98,6 +107,7 @@ export function installSplitterDrag(splitter: HTMLElement, drag: {
             finish();
         };
 
+        activeFinish = finish;
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", onPointerEnd);
         window.addEventListener("pointercancel", onPointerEnd);

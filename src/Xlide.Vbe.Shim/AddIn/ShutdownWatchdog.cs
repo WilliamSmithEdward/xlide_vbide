@@ -182,8 +182,12 @@ internal sealed unsafe class ShutdownWatchdog : IDisposable
         if (handle != 0 && Win32.IsWindow(handle))
         {
             Win32.KillTimer(handle, TickTimerId);
-            Win32.DestroyWindow(handle);
-            return;
+            if (Win32.DestroyWindow(handle))
+            {
+                return;
+            }
+
+            Win32.SetWindowLongPtr(handle, Win32.GwlpUserData, 0);
         }
 
         var self = _self;

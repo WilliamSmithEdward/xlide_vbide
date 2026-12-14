@@ -1220,7 +1220,14 @@ internal sealed partial class AddInSession
                     catch
                     {
                         tempSheet.SetInt32("Visible", -1);
-                        tempSheet.Invoke("Delete");
+                        try
+                        {
+                            tempSheet.Invoke("Delete");
+                        }
+                        catch
+                        {
+                            try { tempSheet.SetInt32("Visible", 2); } catch { }
+                        }
                     }
                 }
                 catch
