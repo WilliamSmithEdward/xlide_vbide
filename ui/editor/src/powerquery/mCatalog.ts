@@ -1,4 +1,12 @@
-import { RAW_M_CONSTANTS, RAW_M_FUNCTIONS } from "./mCatalogData";
+import { RAW_M_CONSTANTS, RAW_M_FUNCTIONS, type RawMFunction } from "./mCatalogData";
+
+/** Cloud database connectors supplementing the generated Excel M runtime catalog. */
+const EXTRA_M_FUNCTIONS: readonly RawMFunction[] = [
+  ["AmazonRedshift.Database", "Accessing data", "table", 2, [["server", "text", 0], ["database", "text", 0], ["options", "record", 3]]],
+  ["Databricks.Catalogs", "Accessing data", "table", 2, [["host", "text", 0], ["httpPath", "text", 0], ["options", "record", 3]]],
+  ["GoogleBigQuery.Database", "Accessing data", "table", 0, [["options", "record", 3]]],
+  ["Snowflake.Databases", "Accessing data", "table", 2, [["server", "text", 0], ["warehouse", "text", 0], ["options", "record", 3]]],
+];
 
 export interface MParamInfo {
   readonly name: string;
@@ -301,8 +309,9 @@ export function getMLibraryCatalog(): MLibraryCatalog {
     }
   }
 
-  for (const raw of RAW_M_FUNCTIONS) {
+  for (const raw of [...RAW_M_FUNCTIONS, ...EXTRA_M_FUNCTIONS]) {
     const [name, category, returnType, minArgs, rawParams] = raw;
+    if (byName.has(name)) continue;
     const { namespace, member } = splitName(name);
     const params: MParamInfo[] = rawParams.map((rp) => {
       const base: MParamInfo = {

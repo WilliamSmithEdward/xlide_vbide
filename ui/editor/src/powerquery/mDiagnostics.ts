@@ -472,5 +472,428 @@ export function diagnoseMDocument(
     }
   }
 
+  // 6. Semantic & performance static analysis rules (PQ501-PQ509)
+  addSemanticAndPerfDiagnostics(analysis, queryExact, diags);
+
   return diags;
+}
+
+const FOLDING_OPERATIONS = new Set<string>([
+  "Table.SelectRows",
+  "Table.Sort",
+  "Table.Group",
+  "Table.FirstN",
+  "Table.Skip",
+  "Table.Range",
+  "Table.NestedJoin",
+  "Table.Join",
+  "Table.Distinct",
+]);
+
+function isDescendantScope(scopes: readonly MScope[], scopeId: number, ancestorId: number): boolean {
+  let cur: number | null = scopeId;
+  while (cur !== null) {
+    if (cur === ancestorId) return true;
+    cur = scopes[cur]?.parentId ?? null;
+  }
+  return false;
+}
+
+function addSemanticAndPerfDiagnostics(
+  analysis: MDocumentAnalysis,
+  queryExact: ReadonlySet<string>,
+  diags: MDiagnostic[],
+): void {
+  const tokens = analysis.tokens;
+
+  // PQ501: Empty `let in ...` block
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const tok = tokens[i]!;
+    const next = tokens[i + 1]!;
+    if (tok.kind === "keyword" && tok.value === "let" && next.kind === "keyword" && next.value === "in") {
+      diags.push({
+        code: "PQ501",
+        severity: "error",
+        message: "Empty 'let ... in' block has no step bindings.",
+        startLine: tok.startLine,
+        startColumn: tok.startColumn,
+        endLine: next.endLine,
+        endColumn: next.endColumn,
+        start: tok.start,
+        end: next.end,
+      });
+    }
+  }
+
+  // PQ505: Literal division by zero (`/ 0`)
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const tok = tokens[i]!;
+    const next = tokens[i + 1]!;
+    if (
+      tok.kind === "operator" &&
+      tok.text === "/" &&
+      next.kind === "number" &&
+      /^0+(?:\.0+)?(?:e[+-]?\d+)?$/i.test(next.text)
+    ) {
+      diags.push({
+        code: "PQ505",
+        severity: "warning",
+        message: "Division by literal zero produces Infinity or NaN in Power Query M.",
+        startLine: tok.startLine,
+        startColumn: tok.startColumn,
+        endLine: next.endLine,
+        endColumn: next.endColumn,
+        start: tok.start,
+        end: next.end,
+      });
+    }
+  }
+
+  // PQ503: Duplicate record field keys in record literals
+  for (const scope of analysis.scopes) {
+    if (scope.kind !== "record") continue;
+    const seen = new Set<string>();
+    for (const b of scope.bindings) {
+      if (b.kind !== "field") continue;
+      if (seen.has(b.name)) {
+        diags.push({
+          code: "PQ503",
+          severity: "error",
+          message: `Duplicate record field '${b.name}'. Record field names must be unique.`,
+          startLine: b.token.startLine,
+          startColumn: b.token.startColumn,
+          endLine: b.token.endLine,
+          endColumn: b.token.endColumn,
+          start: b.token.start,
+          end: b.token.end,
+        });
+      } else {
+        seen.add(b.name);
+      }
+    }
+  }
+
+  // PQ502 (cyclic let steps) & PQ506 (Table.Buffer before folding operations)
+  for (const scope of analysis.scopes) {
+    if (scope.kind !== "let") continue;
+    const steps = scope.bindings.filter((b) => b.kind === "step");
+    if (steps.length === 0) continue;
+
+    const stepByName = new Map<string, MBinding>();
+    for (const s of steps) stepByName.set(s.name, s);
+
+    // Map each step -> steps in this same `let` scope referenced inside its RHS (without `@`)
+    const deps = new Map<string, Set<string>>();
+    const selfRefToken = new Map<string, (typeof tokens)[number]>();
+    for (const s of steps) deps.set(s.name, new Set());
+
+    for (const ref of analysis.identifierRefs) {
+      if (ref.isRecursiveSelf) continue;
+      if (!isDescendantScope(analysis.scopes, ref.scopeId, scope.id)) continue;
+      const target = stepByName.get(ref.token.value);
+      if (!target) continue;
+
+      // Find which step in this let scope owns the RHS containing `ref`
+      const owner = steps.find(
+        (s) => ref.token.start > s.token.end && ref.token.start >= s.startOffset && ref.token.end <= s.endOffset,
+      );
+      if (!owner) continue;
+
+      if (owner.name === target.name) {
+        // Non-recursive self-shadowing is valid when an outer scope or sibling query defines the same name.
+        const outerShadow =
+          (scope.parentId !== null && resolveBindingInScope(analysis.scopes, scope.parentId, owner.name) !== null) ||
+          queryExact.has(owner.name);
+        if (!outerShadow && !selfRefToken.has(owner.name)) {
+          selfRefToken.set(owner.name, ref.token);
+          deps.get(owner.name)!.add(target.name);
+        }
+      } else {
+        deps.get(owner.name)!.add(target.name);
+      }
+    }
+
+    // DFS cycle detection within this let scope
+    const state = new Map<string, 0 | 1 | 2>(); // 0=unvisited, 1=visiting, 2=done
+    const reportedCycle = new Set<string>();
+    const visit = (name: string, stack: string[]): void => {
+      state.set(name, 1);
+      stack.push(name);
+      for (const next of deps.get(name) ?? []) {
+        const st = state.get(next) ?? 0;
+        if (st === 1) {
+          if (!reportedCycle.has(next)) {
+            reportedCycle.add(next);
+            const binding = stepByName.get(next)!;
+            const selfTok = next === name ? selfRefToken.get(next) : undefined;
+            const cycleStart = stack.indexOf(next);
+            const chain = [...stack.slice(cycleStart), next].join(" -> ");
+            diags.push({
+              code: "PQ502",
+              severity: "error",
+              message: selfTok
+                ? `Cyclic reference: step '${next}' references itself without '@'. Use '@${selfTok.text}' for explicit recursion.`
+                : `Cyclic step dependency detected: ${chain}.`,
+              startLine: (selfTok ?? binding.token).startLine,
+              startColumn: (selfTok ?? binding.token).startColumn,
+              endLine: (selfTok ?? binding.token).endLine,
+              endColumn: (selfTok ?? binding.token).endColumn,
+              start: (selfTok ?? binding.token).start,
+              end: (selfTok ?? binding.token).end,
+              ...(selfTok
+                ? {
+                    fixTitle: `Prefix recursive reference with '@'`,
+                    fixReplacement: `@${selfTok.text}`,
+                    fixRange: {
+                      startLine: selfTok.startLine,
+                      startColumn: selfTok.startColumn,
+                      endLine: selfTok.endLine,
+                      endColumn: selfTok.endColumn,
+                    },
+                  }
+                : {}),
+            });
+          }
+        } else if (st === 0) {
+          visit(next, stack);
+        }
+      }
+      stack.pop();
+      state.set(name, 2);
+    };
+    for (const s of steps) {
+      if ((state.get(s.name) ?? 0) === 0) {
+        visit(s.name, []);
+      }
+    }
+
+    // PQ506: Table.Buffer called before downstream folding operations in this let scope
+    const bufferedSteps = new Map<string, { call: (typeof analysis.calls)[number]; buffersSort: boolean }>();
+    const foldingConsumers = new Map<string, string[]>(); // stepName -> list of folding callees in that step
+    for (const call of analysis.calls) {
+      if (!isDescendantScope(analysis.scopes, call.scopeId, scope.id)) continue;
+      const owner = steps.find(
+        (s) => call.calleeToken.start > s.token.end && call.calleeToken.start >= s.startOffset && call.calleeToken.end <= s.endOffset,
+      );
+      if (!owner) continue;
+      if (call.callee === "Table.Buffer") {
+        const arg0 = call.argRanges[0];
+        const arg0Slice = arg0 ? analysis.source.slice(arg0.start, arg0.end) : "";
+        const buffersSort =
+          /\bTable\.Sort\b/.test(arg0Slice) ||
+          [...(deps.get(owner.name) ?? [])].some((depName) => {
+            const depStep = stepByName.get(depName);
+            return depStep?.operation === "Table.Sort";
+          });
+        bufferedSteps.set(owner.name, { call, buffersSort });
+      } else if (FOLDING_OPERATIONS.has(call.callee)) {
+        let list = foldingConsumers.get(owner.name);
+        if (!list) {
+          list = [];
+          foldingConsumers.set(owner.name, list);
+        }
+        list.push(call.callee);
+      }
+    }
+
+    if (bufferedSteps.size > 0 && foldingConsumers.size > 0) {
+      // Build reverse dependency map (step -> downstream dependents)
+      const reverseDeps = new Map<string, Set<string>>();
+      for (const [from, targets] of deps) {
+        for (const t of targets) {
+          let r = reverseDeps.get(t);
+          if (!r) {
+            r = new Set();
+            reverseDeps.set(t, r);
+          }
+          r.add(from);
+        }
+      }
+
+      for (const [bufStepName, info] of bufferedSteps) {
+        const visited = new Set<string>();
+        const queue = [...(reverseDeps.get(bufStepName) ?? [])];
+        let foundFoldingOp: string | null = null;
+        while (queue.length > 0 && !foundFoldingOp) {
+          const cur = queue.shift()!;
+          if (visited.has(cur)) continue;
+          visited.add(cur);
+          const ops = foldingConsumers.get(cur);
+          if (ops) {
+            for (const op of ops) {
+              // Allow the idiomatic Table.Buffer(Table.Sort(...)) + Table.Distinct pattern.
+              if (op === "Table.Distinct" && info.buffersSort) continue;
+              foundFoldingOp = op;
+              break;
+            }
+          }
+          for (const nxt of reverseDeps.get(cur) ?? []) {
+            if (!visited.has(nxt)) queue.push(nxt);
+          }
+        }
+        if (foundFoldingOp) {
+          diags.push({
+            code: "PQ506",
+            severity: "warning",
+            message: `'Table.Buffer' in step '${bufStepName}' runs before '${foundFoldingOp}', which can break query folding.`,
+            startLine: info.call.calleeToken.startLine,
+            startColumn: info.call.calleeToken.startColumn,
+            endLine: info.call.calleeToken.endLine,
+            endColumn: info.call.calleeToken.endColumn,
+            start: info.call.calleeToken.start,
+            end: info.call.calleeToken.end,
+          });
+        }
+      }
+    }
+  }
+
+  // Call-based semantic/perf checks: PQ504, PQ507, PQ508, PQ509
+  for (const call of analysis.calls) {
+    if (!call.closeParen) continue;
+
+    // PQ504: Duplicate table column names in #table({...}, ...) or Table.RenameColumns(t, {...})
+    if (call.callee === "#table" && call.argRanges.length >= 1) {
+      const arg0 = call.argRanges[0]!;
+      const argTokens = tokens.filter((t) => t.start >= arg0.start && t.end <= arg0.end);
+      if (argTokens.length >= 2 && argTokens[0]!.text === "{") {
+        const seenCols = new Set<string>();
+        let braceDepth = 0;
+        for (const t of argTokens) {
+          if (t.text === "{") braceDepth++;
+          else if (t.text === "}") braceDepth--;
+          else if (braceDepth === 1 && t.kind === "string") {
+            const colName = t.value.replace(/^"|"$/g, "");
+            if (seenCols.has(colName)) {
+              diags.push({
+                code: "PQ504",
+                severity: "error",
+                message: `Duplicate column name '${colName}' in '#table'.`,
+                startLine: t.startLine,
+                startColumn: t.startColumn,
+                endLine: t.endLine,
+                endColumn: t.endColumn,
+                start: t.start,
+                end: t.end,
+              });
+            } else {
+              seenCols.add(colName);
+            }
+          }
+        }
+      }
+    } else if (call.callee === "Table.RenameColumns" && call.argRanges.length >= 2) {
+      const arg1 = call.argRanges[1]!;
+      const argTokens = tokens.filter((t) => t.start >= arg1.start && t.end <= arg1.end);
+      // Extract the 2nd string literal of each inner `{ "old", "new" }` pair
+      const seenNew = new Set<string>();
+      let depth = 0;
+      let pairStrings: (typeof tokens)[number][] = [];
+      for (const t of argTokens) {
+        if (t.text === "{") {
+          depth++;
+          if (depth === 2) pairStrings = [];
+        } else if (t.text === "}") {
+          if (depth === 2 && pairStrings.length >= 2) {
+            const targetTok = pairStrings[1]!;
+            const targetName = targetTok.value.replace(/^"|"$/g, "");
+            if (seenNew.has(targetName)) {
+              diags.push({
+                code: "PQ504",
+                severity: "error",
+                message: `Duplicate target column name '${targetName}' in 'Table.RenameColumns'.`,
+                startLine: targetTok.startLine,
+                startColumn: targetTok.startColumn,
+                endLine: targetTok.endLine,
+                endColumn: targetTok.endColumn,
+                start: targetTok.start,
+                end: targetTok.end,
+              });
+            } else {
+              seenNew.add(targetName);
+            }
+          }
+          depth--;
+        } else if (depth === 2 && t.kind === "string") {
+          pairStrings.push(t);
+        }
+      }
+    }
+
+    // PQ507: Table.RowCount / List.Count inside `each` (O(N^2) cliff), skipping idiomatic per-row counts
+    if ((call.callee === "Table.RowCount" || call.callee === "List.Count") && call.argRanges.length >= 1) {
+      let curScope: number | null = call.scopeId;
+      let insideEach = false;
+      while (curScope !== null) {
+        const sc: MScope | undefined = analysis.scopes[curScope];
+        if (!sc) break;
+        if (sc.kind === "each") {
+          insideEach = true;
+          break;
+        }
+        if (sc.kind === "function") break;
+        curScope = sc.parentId;
+      }
+      if (insideEach) {
+        const arg0 = call.argRanges[0]!;
+        const argText = analysis.source.slice(arg0.start, arg0.end).trim();
+        // Suppress idiomatic per-row / per-group counts: `Table.RowCount(_)`, `List.Count([Col])`
+        const isIdiomaticPerRow = argText === "_" || /^\[[^\]]+\]$/.test(argText);
+        if (!isIdiomaticPerRow) {
+          diags.push({
+            code: "PQ507",
+            severity: "warning",
+            message: `'${call.callee}' inside 'each' re-evaluates on every row and can cause O(N^2) slowdowns. Pre-compute it in a separate step.`,
+            startLine: call.calleeToken.startLine,
+            startColumn: call.calleeToken.startColumn,
+            endLine: call.closeParen.endLine,
+            endColumn: call.closeParen.endColumn,
+            start: call.calleeToken.start,
+            end: call.closeParen.end,
+          });
+        }
+      }
+    }
+
+    // PQ508: Dynamic URL concatenation (`&`) in Web.Contents 1st argument
+    if (call.callee === "Web.Contents" && call.argRanges.length >= 1) {
+      const arg0 = call.argRanges[0]!;
+      const amp = tokens.find((t) => t.start >= arg0.start && t.end <= arg0.end && t.kind === "operator" && t.text === "&");
+      if (amp) {
+        diags.push({
+          code: "PQ508",
+          severity: "warning",
+          message: "Dynamic URL concatenation in 'Web.Contents' can break scheduled refresh and privacy checks. Use a static base URL with 'RelativePath' and 'Query' options.",
+          startLine: amp.startLine,
+          startColumn: amp.startColumn,
+          endLine: amp.endLine,
+          endColumn: amp.endColumn,
+          start: amp.start,
+          end: amp.end,
+        });
+      }
+    }
+
+    // PQ509: Hardcoded local user path in File.Contents / Folder.Files / Folder.Contents
+    if (
+      (call.callee === "File.Contents" || call.callee === "Folder.Files" || call.callee === "Folder.Contents") &&
+      call.argRanges.length >= 1
+    ) {
+      const firstTok = call.argRanges[0]!.firstToken;
+      const unquotedPath = firstTok?.kind === "string" ? firstTok.value.replace(/^"|"$/g, "") : "";
+      if (firstTok?.kind === "string" && /^[A-Za-z]:\\Users\\/i.test(unquotedPath)) {
+        diags.push({
+          code: "PQ509",
+          severity: "info",
+          message: "Hardcoded user-profile path will break on other machines. Consider using a parameter or relative workbook path.",
+          startLine: firstTok.startLine,
+          startColumn: firstTok.startColumn,
+          endLine: firstTok.endLine,
+          endColumn: firstTok.endColumn,
+          start: firstTok.start,
+          end: firstTok.end,
+        });
+      }
+    }
+  }
 }

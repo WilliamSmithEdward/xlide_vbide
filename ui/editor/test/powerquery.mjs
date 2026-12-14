@@ -747,4 +747,67 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   );
 });
 
+test('VS Code PQ parity: 18 database connectors and PQ501-PQ509 semantic/perf diagnostics', () => {
+  const cat = catalogMod.getMLibraryCatalog();
+  for (const fn of [
+    'Odbc.DataSource', 'Odbc.Query', 'OleDb.DataSource', 'OleDb.Query',
+    'PostgreSQL.Database', 'MySQL.Database', 'Oracle.Database', 'Snowflake.Databases',
+    'AnalysisServices.Database', 'AnalysisServices.Databases', 'GoogleBigQuery.Database',
+    'AmazonRedshift.Database', 'Databricks.Catalogs', 'SapHana.Database',
+    'DB2.Database', 'Teradata.Database', 'Sybase.Database', 'Informix.Database',
+  ]) {
+    assert.ok(cat.byName.has(fn), `Expected database connector '${fn}' in M catalog`);
+  }
+
+  const diag = (src) => diagMod.diagnoseMDocument(parserMod.parseMDocument(src));
+
+  // PQ501: Empty let ... in
+  const dEmptyLet = diag('let in 1');
+  assert.ok(dEmptyLet.some((d) => d.code === 'PQ501' && d.severity === 'error'));
+
+  // PQ502: Cyclic let step + @ quick fix on direct self-reference (while allowing explicit @Self)
+  const dSelf = diag('let Fact = (n) => if n <= 1 then 1 else n * Fact(n - 1) in Fact(5)');
+  const selfDiag = dSelf.find((d) => d.code === 'PQ502' && d.severity === 'error');
+  assert.ok(selfDiag, 'Expected PQ502 for unprefixed self-recursion');
+  assert.equal(selfDiag.fixReplacement, '@Fact');
+  const dSelfOk = diag('let Fact = (n) => if n <= 1 then 1 else n * @Fact(n - 1) in Fact(5)');
+  assert.ok(!dSelfOk.some((d) => d.code === 'PQ502'), 'Explicit @Fact recursion must not flag PQ502');
+  const dMutual = diag('let A = B + 1, B = A + 1 in A');
+  assert.ok(dMutual.some((d) => d.code === 'PQ502' && d.severity === 'error'));
+
+  // PQ503: Duplicate record key
+  const dDupRec = diag('[a = 1, b = 2, a = 3]');
+  assert.ok(dDupRec.some((d) => d.code === 'PQ503' && d.severity === 'error'));
+
+  // PQ504: Duplicate table column in #table and Table.RenameColumns
+  const dDupTbl = diag('#table({"A", "B", "A"}, {{1, 2, 3}})');
+  assert.ok(dDupTbl.some((d) => d.code === 'PQ504' && d.severity === 'error'));
+  const dDupRen = diag('let S = #table({"A", "B"}, {{1, 2}}), R = Table.RenameColumns(S, {{"A", "X"}, {"B", "X"}}) in R');
+  assert.ok(dDupRen.some((d) => d.code === 'PQ504' && d.severity === 'error'));
+
+  // PQ505: Literal division by zero
+  const dDivZero = diag('let X = 10 / 0 in X');
+  assert.ok(dDivZero.some((d) => d.code === 'PQ505' && d.severity === 'warning'));
+
+  // PQ506: Table.Buffer before folding op (allowing Table.Buffer(Table.Sort(...)) + Table.Distinct)
+  const dBufEarly = diag('let S = Excel.CurrentWorkbook(), B = Table.Buffer(S), F = Table.SelectRows(B, each [Name] <> null) in F');
+  assert.ok(dBufEarly.some((d) => d.code === 'PQ506' && d.severity === 'warning'));
+  const dBufSortDistinct = diag('let S = Excel.CurrentWorkbook(), B = Table.Buffer(Table.Sort(S, {"Name"})), D = Table.Distinct(B) in D');
+  assert.ok(!dBufSortDistinct.some((d) => d.code === 'PQ506'), 'Table.Buffer(Table.Sort(...)) + Table.Distinct idiom must not flag PQ506');
+
+  // PQ507: Table.RowCount / List.Count inside each (skipping idiomatic _ and [Col])
+  const dCountEach = diag('let S = Excel.CurrentWorkbook(), A = Table.AddColumn(S, "N", each Table.RowCount(S)) in A');
+  assert.ok(dCountEach.some((d) => d.code === 'PQ507' && d.severity === 'warning'));
+  const dCountIdiomatic = diag('let S = Excel.CurrentWorkbook(), A = Table.AddColumn(S, "N", each List.Count([Items])) in A');
+  assert.ok(!dCountIdiomatic.some((d) => d.code === 'PQ507'), 'Idiomatic List.Count([Col]) must not flag PQ507');
+
+  // PQ508: Dynamic URL concatenation in Web.Contents
+  const dWebDyn = diag('let id = "42", R = Web.Contents("https://api.example.com/items/" & id) in R');
+  assert.ok(dWebDyn.some((d) => d.code === 'PQ508' && d.severity === 'warning'));
+
+  // PQ509: Hardcoded local user path
+  const dLocalPath = diag('File.Contents("C:\\Users\\Alice\\Desktop\\data.csv")');
+  assert.ok(dLocalPath.some((d) => d.code === 'PQ509' && d.severity === 'info'));
+});
+
 console.log(`powerquery: ${passed}/${passed} passed`);

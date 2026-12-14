@@ -10727,6 +10727,64 @@ body.objbrowser-page #objbrowser-card {
 }
 
 /* Live Data Preview Pane (embedded in modal + Code View drawer) */
+.pq-preview-body.pq-grid-wrap-text .pq-grid td {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-width: 340px;
+}
+
+.pq-icon-btn.active {
+  background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.25));
+  color: var(--vscode-inputOption-activeForeground, #ffffff);
+}
+
+#pq-db-wizard-card {
+  width: min(540px, calc(100vw - 32px));
+  padding: 16px;
+}
+
+.pq-db-wizard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pq-db-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pq-db-row[hidden] {
+  display: none;
+}
+
+.pq-db-row label {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.pq-db-sql {
+  font-family: var(--monaco-monospace-font, Consolas, monospace);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.pq-db-preview {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.3));
+  border-radius: 3px;
+  background: var(--vscode-editor-background, #1e1e1e);
+  font-family: var(--monaco-monospace-font, Consolas, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
 .pq-preview-pane {
   display: flex;
   flex-direction: column;
