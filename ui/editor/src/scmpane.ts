@@ -1638,7 +1638,7 @@ export class ScmPane {
         const emailLabel = document.createElement("label");
         emailLabel.append("Email", email);
         box.append(nameLabel, emailLabel);
-        acts.appendChild(button("scm-identity-save", "Save", () => {
+        const submitIdentity = (): void => {
           const askedName = name.value.trim();
           const askedEmail = email.value.trim();
           if (!askedName || !askedEmail) {
@@ -1646,7 +1646,24 @@ export class ScmPane {
             return;
           }
           void this.run({ action: "identity", name: askedName, email: askedEmail });
-        }));
+        };
+        name.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (!email.value.trim()) {
+              email.focus();
+            } else {
+              submitIdentity();
+            }
+          }
+        });
+        email.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            submitIdentity();
+          }
+        });
+        acts.appendChild(button("scm-identity-save", "Save", submitIdentity));
         break;
       }
       case "conflicted": {
@@ -1835,7 +1852,17 @@ export class ScmPane {
       open.id = "scm-open-version";
       open.textContent = "Open this version";
       open.title = `${showing.module} @ ${showing.short} in a read-only tab`;
-      open.addEventListener("click", () => void this.run({ action: "open", module: showing.module, ref: showing.hash }));
+      open.addEventListener("click", () => {
+        void this.ask(this.withProject({ action: "open", module: showing.module, ref: showing.hash }))
+          .then((answer) => {
+            if (answer && typeof answer.error === "string" && answer.error.length > 0) {
+              this.setNotice(answer.error, true);
+            }
+          })
+          .catch((error: unknown) => {
+            this.setNotice(error instanceof Error ? error.message : String(error), true);
+          });
+      });
 
       const restore = document.createElement("button");
       restore.type = "button";

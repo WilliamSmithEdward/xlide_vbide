@@ -333,7 +333,8 @@ internal sealed partial class ImmediateEvaluator
 
     private static string Compose(string body, bool wantsValue)
     {
-        var work = wantsValue ? $"    {ScratchProcedure} = ({body})\r\n" : $"    {body}\r\n";
+        // Avoid wrapping body in outer parentheses so trailing VBA comments (`'`) do not comment out a closing `)`.
+        var work = wantsValue ? $"    {ScratchProcedure} = {body}\r\n" : $"    {body}\r\n";
 
         return $"Public Function {ScratchProcedure}() As Variant\r\n"
             + "    On Error GoTo Failed\r\n"

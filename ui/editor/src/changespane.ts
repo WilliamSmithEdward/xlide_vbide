@@ -719,7 +719,7 @@ export class ChangesPane {
         {},
         {
           label: `Restore ${entry.module} to Round ${round.round}...`,
-          enabled: entry.held,
+          enabled: entry.held && !round.open,
           run: () => this.confirmRestore(
             { action: "restore", round: String(round.round), module: entry.module },
             `Restore ${entry.module} to after round ${round.round}?`,

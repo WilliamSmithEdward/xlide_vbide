@@ -77,12 +77,22 @@ function focusRing(card: HTMLElement): HTMLElement[] {
   });
 }
 
+const beforeOpenCallbacks: (() => void)[] = [];
+
+/** Registers a hook invoked whenever a modal opens (for example, to dismiss an open menubar). */
+export function registerModalBeforeOpen(callback: () => void): void {
+  beforeOpenCallbacks.push(callback);
+}
+
 /**
  * Opens an empty modal and hands back its card for the caller to fill. The caller focuses its
  * own first control once the content is in; the trap keeps the cycle inside from then on.
  */
 export function openModal(options: ModalOptions): OpenModal {
   closeContextMenu();
+  for (const callback of beforeOpenCallbacks) {
+    callback();
+  }
   const backdrop = document.createElement("div");
   backdrop.id = options.backdropId;
   backdrop.className = "modal-backdrop";

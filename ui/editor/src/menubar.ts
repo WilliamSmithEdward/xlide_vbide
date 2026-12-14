@@ -8,7 +8,7 @@
  * chain, never by identifier, because identifiers repeat across the menus and positions do not.
  */
 
-import { hasOpenModal } from "./modal.js";
+import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 
 export interface MenuItem {
   /** The item's real position in the host's control collection, one-based. */
@@ -120,6 +120,7 @@ export class Menubar {
     document.addEventListener("pointerdown", (event) => this.onPointerDownAnywhere(event), true);
     document.addEventListener("keydown", (event) => this.onKeyDown(event), true);
     window.addEventListener("blur", () => this.closeAll(true, true));
+    registerModalBeforeOpen(() => this.closeAll(true, true));
   }
 
   /** True while any menu is dropped down. */

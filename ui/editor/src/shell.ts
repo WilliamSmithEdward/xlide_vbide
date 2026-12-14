@@ -880,9 +880,29 @@ export class Shell {
         }
         const cells = [...row.querySelectorAll<HTMLElement>('[role="cell"]')];
         const firstCell = cells[0];
-        const expr = (firstCell?.querySelector<HTMLElement>("span:last-child")?.textContent
+        let expr = (firstCell?.querySelector<HTMLElement>("span:last-child")?.textContent
           ?? firstCell?.textContent
           ?? "").trim();
+        const localPath = row.dataset.local;
+        if (localPath && localPath.includes("\0")) {
+          const parts = localPath.split("\0").map((part) => part.trim()).filter(Boolean);
+          const root = parts[0];
+          if (root) {
+            let qualified = root;
+            for (const seg of parts.slice(1)) {
+              if (seg.toLowerCase().startsWith(`${qualified.toLowerCase()}(`)) {
+                qualified = seg;
+              } else if (seg.startsWith("(")) {
+                qualified += seg;
+              } else if (/^[A-Za-z_][A-Za-z0-9_]*$/i.test(seg)) {
+                qualified += `.${seg}`;
+              } else {
+                qualified = seg;
+              }
+            }
+            expr = qualified;
+          }
+        }
         const val = cells[1]?.textContent?.trim() ?? "";
         if (!expr && !val) {
           return;
@@ -1018,7 +1038,8 @@ export class Shell {
         handlers.focusEditor?.();
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && active) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c" && active
+        && !(window.getSelection()?.toString().length)) {
         const m = active.dataset.moduleName ?? "";
         const l = active.dataset.line ?? "1";
         const c = active.dataset.column ?? "1";
@@ -2049,6 +2070,33 @@ export class Shell {
     const stopped = mode === "break";
     for (const button of this.toolbarRoot.querySelectorAll<HTMLButtonElement>("[data-needs-break]")) {
       button.disabled = !stopped;
+    }
+
+    const runButton = this.toolbarRoot.querySelector<HTMLButtonElement>('button[data-command="run"]');
+    if (runButton) {
+      const label = stopped ? "Continue (F5)" : "Run (F5)";
+      runButton.title = label;
+      runButton.setAttribute("aria-label", label);
+    }
+
+    const badge = document.getElementById("status-debug");
+    if (badge) {
+      if (stopped) {
+        badge.hidden = false;
+        badge.dataset.mode = "break";
+        badge.textContent = "Paused";
+        badge.title = "Debugger paused in break mode (F5 to continue, Shift+F5 to reset)";
+      } else if (mode === "run") {
+        badge.hidden = false;
+        badge.dataset.mode = "run";
+        badge.textContent = "Running";
+        badge.title = "VBA project is running (Ctrl+F5 to break, Shift+F5 to reset)";
+      } else {
+        badge.hidden = true;
+        badge.textContent = "";
+        delete badge.dataset.mode;
+        badge.removeAttribute("title");
+      }
     }
 
     // Rows opened at a break do not outlive it.

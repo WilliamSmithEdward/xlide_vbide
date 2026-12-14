@@ -516,9 +516,13 @@ export class TestsPane {
     });
 
     // The run buttons say what the scope has made them: Run All means all of what is showing.
+    const installedFiles = new Set(
+      this.state.files.filter((file) => file.support === "installed").map((file) => file.file.toLowerCase()),
+    );
     const kind = this.scope.scopeKind();
     const only = this.scope.scopeName();
-    const canRun = standing === "installed" && !state.running && shown.length > 0;
+    const shownInstalled = shown.length > 0 && shown.every((row) => installedFiles.has(row.file.toLowerCase()));
+    const canRun = shownInstalled && !state.running;
     const howMany = `${shown.length} test${shown.length === 1 ? "" : "s"}`;
     this.runAll.disabled = !canRun;
     this.runAllLabel.textContent = kind === "all" ? "Run All" : kind === "file" ? "Run File" : "Run Module";
@@ -534,7 +538,8 @@ export class TestsPane {
     const narrowingTags = this.tags.active();
     const narrowingChips = GROUP_ORDER.some((group) => !this.filters[group]);
     const showing = `${visible.length} test${visible.length === 1 ? "" : "s"}`;
-    this.runShown.disabled = standing !== "installed" || state.running || visible.length === 0;
+    const visibleInstalled = visible.length > 0 && visible.every((row) => installedFiles.has(row.file.toLowerCase()));
+    this.runShown.disabled = !visibleInstalled || state.running;
     this.runShownLabel.textContent = `Run Displayed (${visible.length})`;
     this.runShown.title = narrowingTags || narrowingChips
       ? `Run the ${showing} the filters are showing: ${[
@@ -624,9 +629,6 @@ export class TestsPane {
     // Two headings, and the outer one only when it is telling the developer something: with one
     // file's tests on screen every row would carry the same file name, which is noise.
     const fragment = document.createDocumentFragment();
-    const installedFiles = new Set(
-      this.state.files.filter((file) => file.support === "installed").map((file) => file.file.toLowerCase()),
-    );
     const manyFiles = new Set(visible.map((row) => row.file.toLowerCase())).size > 1;
     let lastFile = "";
     let lastModule = "";

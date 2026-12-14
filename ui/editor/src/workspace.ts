@@ -922,7 +922,7 @@ export class Workspace {
 
         if (hint) {
           hint.group.tabs.splice(Math.min(hint.index, hint.group.tabs.length), 0, { id, dirty: initialDirty });
-          this.placement = null;
+          this.clearPlacement(false);
         } else {
           this.activeGroup.tabs.push({ id, dirty: initialDirty });
         }
@@ -1812,10 +1812,12 @@ export class Workspace {
       if (holder) {
         this.moveTab(id, holder, { group: target, index });
       } else {
+        this.clearPlacement(true);
         this.placement = { key: docKeyOf(id.module, id.project, id.face), group: target, index };
         target.pending = id;
         this.activeGroup = target;
         this.markActiveGroup();
+        this.placementTimer = setTimeout(() => this.clearPlacement(true), 3000);
       }
 
       hooks.open();
@@ -1828,6 +1830,23 @@ export class Workspace {
   }
 
   /* ------------------------------------------------------------------ strip wiring */
+
+  private placementTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private clearPlacement(dissolve: boolean): void {
+    if (this.placementTimer !== null) {
+      clearTimeout(this.placementTimer);
+      this.placementTimer = null;
+    }
+    const previous = this.placement;
+    this.placement = null;
+    if (previous) {
+      previous.group.pending = null;
+      if (dissolve) {
+        this.dissolveEmptyGroups();
+      }
+    }
+  }
 
   /** Installs every strip behaviour on a group. Called once per group, from its constructor. */
   installStrip(group: EditorGroup): void {

@@ -518,6 +518,7 @@ internal static class VbeCommands
             VirtualKey.F8 => Command.StepInto,
             VirtualKey.F9 when control && shift => Command.ClearAllBreakpoints,
             VirtualKey.F9 when control => Command.SetNextStatement,
+            VirtualKey.F9 when shift => Command.QuickWatch,
             VirtualKey.F9 => Command.ToggleBreakpoint,
 
             // Saving belongs to the host: the workbook is what gets written, not the module.

@@ -2201,7 +2201,7 @@ export class EditorBridge {
    * execution resumes, because a value from a frame that has gone is worse than no value: it
    * looks current and is not.
    */
-  private stoppedLocals: { expression: string; value: string; kind: string }[] = [];
+  private stoppedLocals: { expression: string; value: string; kind: string; depth?: number }[] = [];
 
   /**
    * What the debugger says this name is worth right now, or null when nothing is stopped, the
@@ -2218,7 +2218,9 @@ export class EditorBridge {
     }
 
     const wanted = name.toLowerCase();
-    const found = this.stoppedLocals.find((row) => row.expression.toLowerCase() === wanted);
+    const found = this.stoppedLocals.find(
+      (row) => (row.depth ?? 0) === 0 && row.expression.toLowerCase() === wanted,
+    );
 
     // A row with no value is a parent node in the panel's tree, not a reading.
     return found && found.value.length > 0 ? { value: found.value, kind: found.kind } : null;

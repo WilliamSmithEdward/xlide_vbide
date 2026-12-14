@@ -47,6 +47,12 @@ export class Blame {
   /** Latest blame fetch sequence per model URI, so a pre-commit reply cannot overwrite a newer one. */
   private readonly fetchSeq = new Map<string, number>();
 
+  /** Attached code editors, so stamped() only refetches models currently on screen. */
+  private readonly editors = new Set<monaco.editor.IStandaloneCodeEditor>();
+
+  /** Model URIs marked stale while off-screen; refetched lazily when focused again. */
+  private readonly stale = new Set<string>();
+
   /** Told whenever a document's on/off flag moves, so the pane's button can follow. */
   onChanged: (() => void) | null = null;
 
@@ -108,13 +114,27 @@ export class Blame {
     return key !== null && this.setOn(model, !this.on.has(key));
   }
 
-  /** The host says the repository or the folder moved: every painted model is read again. */
+  /** The host says the repository or the folder moved: refetch visible models now, defer hidden ones. */
   stamped(): void {
+    const visibleUris = new Set<string>();
+    for (const editor of this.editors) {
+      const shown = editor.getModel();
+      if (shown) {
+        visibleUris.add(shown.uri.toString());
+      }
+    }
+
     for (const model of monaco.editor.getModels()) {
       const key = this.keyOf(model);
       if (key !== null && this.on.has(key)) {
+        const uri = model.uri.toString();
         this.clearTimer(model);
-        void this.fetch(model);
+        if (visibleUris.size === 0 || visibleUris.has(uri)) {
+          this.stale.delete(uri);
+          void this.fetch(model);
+        } else {
+          this.stale.add(uri);
+        }
       }
     }
   }
@@ -155,20 +175,30 @@ export class Blame {
       this.readings.delete(uri);
       this.refusals.delete(uri);
       this.fetchSeq.delete(uri);
+      this.stale.delete(uri);
     });
   }
 
   /** Wires the blame action into one editor. Called once per editor group. */
   attach(editor: monaco.editor.IStandaloneCodeEditor): void {
+    this.editors.add(editor);
     const model = editor.getModel();
     if (model) {
       this.adopt(model);
     }
     const disposables: monaco.IDisposable[] = [
+      editor.onDidDispose(() => {
+        this.editors.delete(editor);
+      }),
       editor.onDidChangeModel(() => {
         const next = editor.getModel();
         if (next) {
           this.adopt(next);
+          const nextUri = next.uri.toString();
+          const nextKey = this.keyOf(next);
+          if (this.stale.delete(nextUri) && nextKey !== null && this.on.has(nextKey)) {
+            void this.fetch(next);
+          }
         }
       }),
       editor.addAction({
