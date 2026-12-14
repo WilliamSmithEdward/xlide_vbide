@@ -331,6 +331,11 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
     text.disabled = !state.on;
     copy.disabled = !state.on || busy;
     paste.classList.toggle("agent-paste-shut", !state.on);
+    if (state.error) {
+      said.textContent = state.error;
+    } else if (said.textContent && said.textContent !== "Copied to clipboard.") {
+      said.textContent = "";
+    }
   };
 
   const refresh = async (action: "state" | "on" | "off"): Promise<void> => {

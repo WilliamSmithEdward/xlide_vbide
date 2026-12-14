@@ -31,8 +31,38 @@ export interface ProcedureRange {
 
 // A letter of any script, then letters, digits, marks and underscores: VBA names are not ASCII.
 const HEADER = /^\s*(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function|Property\s+(?:Get|Let|Set))\s+(\p{L}[\p{L}\p{N}\p{M}_]*)/iu;
-const END = /^\s*End\s+(?:Sub|Function|Property)\b/i;
+const END = /(?:^|:)\s*(?:(?:\d+|[\p{L}_][\p{L}\p{N}\p{M}_]*:)\s*)?End\s+(?:Sub|Function|Property)\b/iu;
 const BLANK_OR_COMMENT = /^\s*(?:'|Rem\b|$)/i;
+
+/** Strips string literals and trailing VBA comments so inline `End Sub` checks ignore them. */
+function stripStringsAndComments(line: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (inString) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          i++;
+        } else {
+          inString = false;
+        }
+      }
+      out += " ";
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += " ";
+      continue;
+    }
+    if (ch === "'") {
+      break;
+    }
+    out += ch;
+  }
+  return out;
+}
 
 /** Splits on any line ending, the way the editor counts lines. */
 function linesOf(text: string): string[] {
@@ -75,11 +105,16 @@ export function scanProceduresLines(
       const header = HEADER.exec(line);
       if (header) {
         open = openAt(header, number);
+        const tail = stripStringsAndComments(line.slice(header.index + header[0].length));
+        if (END.test(tail)) {
+          open.end = number;
+          open = null;
+        }
       }
       continue;
     }
 
-    if (END.test(line)) {
+    if (END.test(stripStringsAndComments(line))) {
       open.end = number;
       open = null;
       continue;
@@ -91,6 +126,11 @@ export function scanProceduresLines(
     if (header) {
       open.end = number - 1;
       open = openAt(header, number);
+      const tail = stripStringsAndComments(line.slice(header.index + header[0].length));
+      if (END.test(tail)) {
+        open.end = number;
+        open = null;
+      }
     }
   }
 

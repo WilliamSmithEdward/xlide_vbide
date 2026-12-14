@@ -116,7 +116,9 @@ export function onColourPickerClosed(hook: () => void): void {
   afterClose = hook;
 }
 
-export function closeColourPicker(): void {
+const onWindowClose = (): void => closeColourPicker();
+
+export function closeColourPicker(runAfterClose = true): void {
   if (open === null) {
     return;
   }
@@ -131,9 +133,11 @@ export function closeColourPicker(): void {
   }
   document.removeEventListener("pointerdown", onPointerDown, true);
   document.removeEventListener("keydown", onKeyDown, true);
-  window.removeEventListener("blur", closeColourPicker);
-  window.removeEventListener("resize", closeColourPicker);
-  afterClose?.();
+  window.removeEventListener("blur", onWindowClose);
+  window.removeEventListener("resize", onWindowClose);
+  if (runAfterClose) {
+    afterClose?.();
+  }
 }
 
 function onPointerDown(event: PointerEvent): void {
@@ -302,8 +306,8 @@ export function openColourPicker(options: {
   };
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKeyDown, true);
-  window.addEventListener("blur", closeColourPicker);
-  window.addEventListener("resize", closeColourPicker);
+  window.addEventListener("blur", onWindowClose);
+  window.addEventListener("resize", onWindowClose);
 
   // Opened from the keyboard, the grid takes focus at whatever is currently set, so the arrows
   // start where the eye already is. Opened by a click, focus stays with the hand.
@@ -332,7 +336,8 @@ export function openColourPicker(options: {
 
   function choose(spelling: string): void {
     const picked = open;
-    closeColourPicker();
+    closeColourPicker(false);
     picked?.choose(spelling);
+    afterClose?.();
   }
 }

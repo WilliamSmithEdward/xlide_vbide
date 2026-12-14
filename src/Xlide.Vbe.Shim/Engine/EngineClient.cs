@@ -1570,23 +1570,27 @@ internal sealed class EngineClient : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _quick, null) is { } quickLane)
-        {
-            await quickLane.DisposeAsync().ConfigureAwait(false);
-        }
+        var quickTask = Interlocked.Exchange(ref _quick, null) is { } quickLane
+            ? quickLane.DisposeAsync().AsTask()
+            : Task.CompletedTask;
 
-        try
+        var mainShutdown = Task.Run(async () =>
         {
-            if (IsRunning)
+            try
             {
-                using var quick = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                await CallAsync("shutdown", new Dictionary<string, object>(), quick.Token).ConfigureAwait(false);
+                if (IsRunning)
+                {
+                    using var quick = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+                    await CallAsync("shutdown", new Dictionary<string, object>(), quick.Token).ConfigureAwait(false);
+                }
             }
-        }
-        catch (Exception)
-        {
-            // Shutting down politely is a courtesy. The job object below is the guarantee.
-        }
+            catch (Exception)
+            {
+                // Shutting down politely is a courtesy. The job object below is the guarantee.
+            }
+        });
+
+        await Task.WhenAll(quickTask, mainShutdown).ConfigureAwait(false);
 
         _disposed = true;
 

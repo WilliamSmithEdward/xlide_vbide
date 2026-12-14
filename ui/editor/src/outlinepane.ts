@@ -91,7 +91,10 @@ function formatParamSignature(param: ExplorerProcedure): string {
   // Detail from engine/src/outline.ts is e.g. "Optional ByVal As Double = 0.1" or "ByVal As Long".
   const asMatch = /\bAs\b/i.exec(detail);
   const eqMatch = /\s*=\s*/.exec(detail);
-  const splitAt = asMatch ? asMatch.index : eqMatch ? eqMatch.index : detail.length;
+  const splitAt = Math.min(
+    asMatch ? asMatch.index : detail.length,
+    eqMatch ? eqMatch.index : detail.length,
+  );
   const modifiers = detail.slice(0, splitAt).trim();
   const tail = detail.slice(splitAt).trim();
   const parts: string[] = [];

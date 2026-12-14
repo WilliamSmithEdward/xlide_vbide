@@ -23,7 +23,7 @@ internal static class FormMarkupVocabulary
     /// a control belongs to anything that holds one. The parser is the authority on this and
     /// refuses the rest; this is the same rule said early, as a suggestion.</summary>
     private static readonly HashSet<string> Containers =
-        new(StringComparer.OrdinalIgnoreCase) { "Frame", "MultiPage", "Page" };
+        new(StringComparer.OrdinalIgnoreCase) { "Frame", "MultiPage", "Page", "TabStrip" };
 
     /// <summary>
     /// What each kind IS, in a line - the sentence a hover leads with (the owner, 2026-08-16:
@@ -239,6 +239,10 @@ internal static class FormMarkupVocabulary
             }
 
             described.TryGetValue(name, out var meaning);
+            if (meaning is { Settable: false })
+            {
+                continue;
+            }
             string? value = null;
             try
             {

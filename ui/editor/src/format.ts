@@ -356,8 +356,8 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
       continue;
     }
 
-    if (LABEL.test(code) || DIRECTIVE.test(code)) {
-      // Labels and directives sit at the margin, and neither changes the depth.
+    if (DIRECTIVE.test(code)) {
+      // Preprocessor directives sit at the margin and do not change indentation depth.
       formatted.push(respelled);
       continuing = continues(code);
       continuedCode = "";
@@ -365,8 +365,37 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
       continue;
     }
 
-    const closes = CLOSES.some((pattern) => pattern.test(code));
-    const middle = MIDDLES.some((pattern) => pattern.test(code));
+    const isSingleLineColonIf = (segment: string, full: string): boolean =>
+      /^if\b/i.test(segment) && /\bthen\s*:/i.test(full);
+
+    if (LABEL.test(code)) {
+      // Labels sit at the margin, but any statements following the colon (e.g. `Done: End Sub`
+      // or `LoopStart: For i = 1 To 5`) still update indentation depth for subsequent lines.
+      formatted.push(respelled);
+      const afterLabel = code.replace(LABEL, "").trim();
+      if (afterLabel.length > 0) {
+        const parts = afterLabel.split(/:(?!=)/).map((s) => s.trim()).filter(Boolean);
+        for (const part of parts) {
+          const partCloses = CLOSES.some((pattern) => pattern.test(part));
+          const partMiddle = MIDDLES.some((pattern) => pattern.test(part));
+          if (partCloses || partMiddle) {
+            depth = Math.max(0, depth - 1);
+          }
+          if (partMiddle || (!isSingleLineColonIf(part, afterLabel) && OPENS.some((pattern) => pattern.test(part)))) {
+            depth += 1;
+          }
+        }
+      }
+      continuing = continues(code);
+      continuedCode = "";
+      continuedSkipOpen = true;
+      continue;
+    }
+
+    const statements = code.split(/:(?!=)/).map((s) => s.trim()).filter(Boolean);
+    const first = statements[0] ?? code;
+    const closes = CLOSES.some((pattern) => pattern.test(first));
+    const middle = MIDDLES.some((pattern) => pattern.test(first));
 
     if (closes || middle) {
       depth = Math.max(0, depth - 1);
@@ -374,15 +403,32 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
 
     formatted.push(unit.repeat(depth) + respelled);
 
-    const opened = middle || OPENS.some((pattern) => pattern.test(code));
+    const opened = middle || (!isSingleLineColonIf(first, code) && OPENS.some((pattern) => pattern.test(first)));
     if (opened) {
       depth += 1;
+    }
+
+    // Balance any additional colon-separated statements on the same physical line
+    // (e.g. `For i = 1 To 10: s = s + i: Next i`, `Sub Foo(): x = 1: End Sub`).
+    let tailChanged = false;
+    for (let i = 1; i < statements.length; i++) {
+      const part = statements[i]!;
+      const partCloses = CLOSES.some((pattern) => pattern.test(part));
+      const partMiddle = MIDDLES.some((pattern) => pattern.test(part));
+      if (partCloses || partMiddle) {
+        depth = Math.max(0, depth - 1);
+        tailChanged = true;
+      }
+      if (partMiddle || (!isSingleLineColonIf(part, code) && OPENS.some((pattern) => pattern.test(part)))) {
+        depth += 1;
+        tailChanged = true;
+      }
     }
 
     continuing = continues(code);
     if (continuing) {
       continuedCode = withoutContinuation(code);
-      continuedSkipOpen = opened || closes;
+      continuedSkipOpen = opened || closes || tailChanged;
     } else {
       continuedCode = "";
       continuedSkipOpen = false;

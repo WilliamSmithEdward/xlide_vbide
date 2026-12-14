@@ -2203,20 +2203,21 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     /// <summary>Raised, off the host thread, when the engine says it holds no mirror of a module the
     /// surface is analysing: the surface sends it the text again.</summary>
-    public Action<string>? LiveMirrorMissing { get; set; }
+    public Action<string, string>? LiveMirrorMissing { get; set; }
 
     public async Task<IReadOnlyList<Finding>?> DiagnoseLiveAsync(
         string moduleName,
         string source,
         int caretOffset,
-        CancellationToken cancellation)
+        CancellationToken cancellation,
+        string? projectId = null)
     {
         if (_engine is not { IsRunning: true } engine)
         {
             return null;
         }
 
-        if (ResolveHome(moduleName) is not { } home)
+        if (ResolveNamedHome(moduleName, projectId) is not { } home)
         {
             return null;
         }
@@ -2262,7 +2263,7 @@ internal sealed class AnalysisService : IAsyncDisposable
             // its last pass read it, and drops every edit until it is sent the text again (#105).
             if (result?.LiveHeld == false)
             {
-                LiveMirrorMissing?.Invoke(moduleName);
+                LiveMirrorMissing?.Invoke(home.ProjectId, moduleName);
             }
 
             return result is null ? null : [.. Convert(home.ProjectId, moduleName, source, result.Diagnostics)];

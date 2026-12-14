@@ -260,18 +260,23 @@ export function openSnippetsDialog(closed: () => void): void {
       return;
     }
     items.push(next);
-    saveSnippets(items);
+    commitSnippets();
     show(items.length - 1);
     keyword.focus();
     keyword.select();
   });
 
   let pendingSaveTimer: number | undefined;
-  const flushSnippetSave = (): void => {
+  const commitSnippets = (): void => {
     if (pendingSaveTimer !== undefined) {
       window.clearTimeout(pendingSaveTimer);
       pendingSaveTimer = undefined;
-      saveSnippets(items);
+    }
+    saveSnippets(items);
+  };
+  const flushSnippetSave = (): void => {
+    if (pendingSaveTimer !== undefined) {
+      commitSnippets();
     }
   };
   flushOnClose = flushSnippetSave;
@@ -366,7 +371,7 @@ export function openSnippetsDialog(closed: () => void): void {
         }
 
         items = items.filter((_, index) => index !== editing);
-        saveSnippets(items);
+        commitSnippets();
         show(Math.min(editing, items.length - 1));
         keyword.focus();
       },

@@ -489,7 +489,8 @@ export function openSettingsDialog(
         // dialog, and the editor window on a real machine is not always tall: 640x409 on the
         // developer's own. Measured after showing rather than guessed from the row's position,
         // because the height depends on how the words wrap at this width.
-        if (open && detail.getBoundingClientRect().bottom > window.innerHeight - 8) {
+        const limitBottom = Math.min(window.innerHeight, card.getBoundingClientRect().bottom) - 8;
+        if (open && detail.getBoundingClientRect().bottom > limitBottom) {
           detail.classList.add("above");
         }
       };

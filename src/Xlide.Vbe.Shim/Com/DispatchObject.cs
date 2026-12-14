@@ -1607,8 +1607,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     public void Dispose()
     {
         var pointer = Interlocked.Exchange(ref _pointer, 0);
-        var dispatch = _dispatch;
-        _dispatch = null;
+        var dispatch = Interlocked.Exchange(ref _dispatch, null);
 
         // The wrapper's reference first: releasing ours while the wrapper still holds one is safe,
         // the reverse ordering reads as if the wrapper could outlive the object.

@@ -300,6 +300,13 @@ export function openSyncDialog(
     folder = folderInput.value.trim();
     void refresh();
   });
+  folderInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      folder = folderInput.value.trim();
+      void refresh();
+    }
+  });
 
   const browse = document.createElement("button");
   browse.type = "button";
@@ -860,7 +867,7 @@ export function openSyncDialog(
     selectNone.disabled = locked;
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(): Promise<boolean> {
     drawDirection();
 
     // A REFRESH ASKED FOR WHILE ONE IS IN FLIGHT IS REMEMBERED, NOT DROPPED.
@@ -874,7 +881,7 @@ export function openSyncDialog(
     // not that every intermediate state is rendered on the way.
     if (busy) {
       wanted = true;
-      return;
+      return true;
     }
 
     busy = true;
@@ -898,7 +905,7 @@ export function openSyncDialog(
     }
 
     if (disposed) {
-      return;
+      return false;
     }
 
     // AN ANSWER TO A QUESTION THAT HAS SINCE CHANGED IS NOT APPLIED. It names the folder it was
@@ -907,8 +914,7 @@ export function openSyncDialog(
     // against the old one's files, and Apply would have written or deleted them.
     if (wanted) {
       wanted = false;
-      await refresh();
-      return;
+      return await refresh();
     }
 
     if (typeof answer.error === "string") {
@@ -921,7 +927,7 @@ export function openSyncDialog(
       drawList();
       drawDiff();
       say(answer.error, "error");
-      return;
+      return false;
     }
 
     plan = answer as unknown as SyncPlan;
@@ -956,8 +962,9 @@ export function openSyncDialog(
 
     if (wanted) {
       wanted = false;
-      await refresh();
+      return await refresh();
     }
+    return true;
   }
 
   async function chooseFolder(): Promise<void> {
@@ -1172,9 +1179,9 @@ export function openSyncDialog(
     // Straight back to a fresh plan, which is the honest confirmation: everything that was applied
     // now reads as "same", and anything that did not is still sitting there saying so.
     wanted = false;
-    await refresh();
+    const refreshedOk = await refresh();
     if (!disposed) {
-      if (status.dataset.tone === "error") {
+      if (!refreshedOk) {
         // Keep the post-apply refresh error visible rather than overwriting it with "good".
       } else if (failed.length > 0) {
         say(`${summary}: ${failed.join("; ")}`, "error");

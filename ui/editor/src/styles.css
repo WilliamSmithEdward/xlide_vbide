@@ -1144,7 +1144,8 @@ span.prop-value.readonly {
 }
 
 .code-bar option,
-.explorer-sort option {
+.explorer-sort option,
+#outline-actions .outline-select option {
   background: var(--vscode-menu-background, #252526);
   color: var(--vscode-menu-foreground, #f0f0f0);
 }
@@ -1424,6 +1425,7 @@ span.prop-value.readonly {
   background: var(--vscode-dropdown-background, #3c3c3c);
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 2px;
+  text-overflow: ellipsis;
 }
 
 #outline-actions .outline-filter {
@@ -2381,6 +2383,7 @@ body.live-resize .minimap {
   color: inherit;
   font: inherit;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2519,6 +2522,7 @@ body.live-resize .minimap {
   color: inherit;
   font: inherit;
   font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2993,6 +2997,10 @@ body.live-resize .minimap {
 .settings-list-empty {
   opacity: 0.65;
   font-size: 12px;
+}
+
+#settings-card > .settings-list-empty {
+  padding: 10px 14px 14px;
 }
 
 #sync-folder-mismatch-card {
@@ -3521,6 +3529,7 @@ body.live-resize .minimap {
 
 .modal-buttons {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
@@ -3533,6 +3542,7 @@ body.live-resize .minimap {
   color: var(--vscode-button-secondaryForeground, #cccccc);
   font: inherit;
   padding: 4px 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -4884,7 +4894,8 @@ body.objbrowser-page #objbrowser-card {
 
 #objbrowser-modules,
 #objbrowser-members {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 6px 0;
 }
 
@@ -4921,10 +4932,14 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .objbrowser-context {
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: auto;
   padding-left: 12px;
   opacity: 0.55;
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .objbrowser-empty {
@@ -5814,9 +5829,18 @@ body.objbrowser-page #objbrowser-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 14px;
   font-weight: 600;
   border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+}
+
+#sync-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #sync-close {
@@ -5928,6 +5952,7 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-button-secondaryBackground, #3a3d41);
   color: var(--vscode-button-secondaryForeground, #cccccc);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -5978,6 +6003,10 @@ body.objbrowser-page #objbrowser-card {
 
 .sync-counts {
   flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   opacity: 0.7;
 }
 
@@ -6037,6 +6066,10 @@ body.objbrowser-page #objbrowser-card {
 /* 0.75: it also sits on a PICKED row, whose blue is lighter than the card, and 0.65 read 4.3:1
    there. */
 .sync-item-detail {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   opacity: 0.75;
 }
@@ -9611,8 +9644,11 @@ body.objbrowser-page #objbrowser-card {
   font-size: var(--ui-font-size, 12px);
 }
 
-.quickopen-row.selected,
 .quickopen-row:hover {
+  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.14));
+}
+
+.quickopen-row.selected {
   background: var(--vscode-list-activeSelectionBackground, #094771);
   color: var(--vscode-list-activeSelectionForeground, #ffffff);
 }

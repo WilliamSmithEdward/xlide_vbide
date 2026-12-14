@@ -1874,6 +1874,12 @@ export class Shell {
     // the next setProperties echo still repaints the real value instead of skipping DOM updates.
     property.value = input.value;
     input.dataset.committedValue = input.value;
+    if (/^#[0-9a-f]{6}$/i.test(input.value.trim())) {
+      const swatch = input.parentElement?.querySelector<HTMLElement>(".prop-swatch");
+      if (swatch) {
+        swatch.style.background = input.value.trim();
+      }
+    }
     this.lastCommittedProperty = {
       component: this.propertiesComponent,
       name: property.name,

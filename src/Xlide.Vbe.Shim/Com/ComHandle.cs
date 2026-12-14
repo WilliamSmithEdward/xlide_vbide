@@ -97,8 +97,7 @@ internal sealed class ComHandle<TInterface> : IDisposable
     public void Dispose()
     {
         var pointer = Interlocked.Exchange(ref _pointer, 0);
-        var wrapper = _wrapper;
-        _wrapper = null;
+        var wrapper = Interlocked.Exchange(ref _wrapper, null);
 
         // The wrapper's reference goes first: releasing ours while the wrapper still holds one is
         // safe, but the reverse ordering reads as if the wrapper could outlive the object.

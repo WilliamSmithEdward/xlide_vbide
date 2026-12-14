@@ -538,7 +538,9 @@ export class VimModeController {
 
       const value = input.value;
       const enter = event.key === "Enter";
-      if (event.key === "Escape" || (enter && options.closeOnEnter !== false)) {
+      const escape = event.key === "Escape"
+        || (event.ctrlKey && !event.altKey && !event.metaKey && event.key === "[");
+      if (escape || (enter && options.closeOnEnter !== false)) {
         event.preventDefault();
         event.stopPropagation();
         close();
