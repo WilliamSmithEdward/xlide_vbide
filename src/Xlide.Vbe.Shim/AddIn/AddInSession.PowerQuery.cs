@@ -37,6 +37,9 @@ internal sealed partial class AddInSession
     /// <summary>True while the Power Query modal workbench is open in the UI so Ctrl+S applies modal drafts.</summary>
     private bool _pqModalOpen;
 
+    /// <summary>True while the UI holds at least one unapplied Power Query draft (even if no PQ tab is open).</summary>
+    private bool _pqHasDirtyDrafts;
+
     /// <summary>Monotonic stamp bumped on Power Query mutations for lightweight UI invalidation.</summary>
     private int _pqStamp;
 
@@ -1854,6 +1857,7 @@ internal sealed partial class AddInSession
             var stamp = AdvancePowerQueryStamp();
             var state = GatherPowerQuerySnapshot(null);
             BroadcastPowerQueryStamp(stamp);
+            Log.Info($"powerquery update '{finalName}' in '{display}' succeeded (stamp {stamp})");
             return SerializeMutation(
                 true,
                 "update",

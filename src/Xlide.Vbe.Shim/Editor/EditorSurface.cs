@@ -330,6 +330,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>Notifies the host whether the Power Query modal workbench is currently open so Ctrl+S routes to it.</summary>
     public Action<bool>? PowerQueryModalStateChanged { get; set; }
 
+    /// <summary>Notifies the host whether any Power Query drafts have unapplied edits so Save flushes them first.</summary>
+    public Action<bool>? PowerQueryDirtyStateChanged { get; set; }
+
     /// <summary>The agent card asking about the api door, or asking it to move.</summary>
     public Action<int, IReadOnlyDictionary<string, string>>? ApiRequested { get; set; }
 
@@ -2591,6 +2594,7 @@ internal sealed partial class EditorSurface : IDisposable
                     _lastFindings = null;
                     _lastMarkers.Clear();
                     PowerQueryModalStateChanged?.Invoke(false);
+                    PowerQueryDirtyStateChanged?.Invoke(false);
                     Log.Info($"editor surface: ready{DescribeTimings(document.RootElement)}");
                     PageBuildStamp = document.RootElement.TryGetProperty("timings", out var readyTimings)
                         && readyTimings.ValueKind == JsonValueKind.Object
@@ -3804,6 +3808,15 @@ internal sealed partial class EditorSurface : IDisposable
 
                     break;
 
+                case "pqDirtyState":
+                    if (document.RootElement.TryGetProperty("dirty", out var pqDirtyEl)
+                        && pqDirtyEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        PowerQueryDirtyStateChanged?.Invoke(pqDirtyEl.GetBoolean());
+                    }
+
+                    break;
+
                 case "outline":
                     if (document.RootElement.TryGetProperty("id", out var outlineId)
                         && outlineId.TryGetInt32(out var outlineRequestId)
@@ -4335,6 +4348,7 @@ internal sealed partial class EditorSurface : IDisposable
         _activeKey = null;
         _loaded = false;
         PowerQueryModalStateChanged?.Invoke(false);
+        PowerQueryDirtyStateChanged?.Invoke(false);
         _pending.Clear();
         _pendingOrder.Clear();
     }

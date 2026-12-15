@@ -482,8 +482,10 @@ export class PqCodeBar {
 
   private syncDirtyState(): void {
     const id = this.activeId;
-    if (!id?.project) return;
-    const dirty = this.store.isDirty(id.project, id.module);
+    if (!id) return;
+    const proj = id.project ?? this.store.getSnapshot().workbooks[0]?.display;
+    if (!proj) return;
+    const dirty = this.store.isDirty(proj, id.module);
     this.applyBtn.classList.toggle("dirty", dirty);
     this.applyBtn.disabled = this.busy || !dirty;
     this.discardBtn.hidden = !dirty || !this.actions.discardQuery;

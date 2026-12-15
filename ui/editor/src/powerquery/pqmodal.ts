@@ -76,7 +76,7 @@ export interface PowerQueryModalController {
   readonly open: (opts?: PowerQueryModalOpenOptions) => void;
   readonly close: () => void;
   readonly selectQuery: (project: string, queryName: string) => void;
-  readonly applyCurrent: () => Promise<void>;
+  readonly applyCurrent: () => Promise<boolean>;
   readonly isOpen: () => boolean;
   readonly state: () => { open: boolean; project: string | null; queryName: string | null };
   readonly resolveModalContext: (model: monaco.editor.ITextModel) => { project: string; queryName: string } | null;
@@ -1443,11 +1443,15 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     loadSelectedIntoEditor(true);
   };
 
-  const applyCurrentDraft = async (): Promise<void> => {
+  const applyCurrentDraft = async (): Promise<boolean> => {
+    let appliedOk = false;
     await runBusy(async () => {
       const wb = currentWorkbook();
       const q = currentQueryItem();
-      if (!wb || !q || !model) return;
+      if (!wb || !q || !model) {
+        appliedOk = true;
+        return;
+      }
       const proj = wb.display;
       const origName = q.name;
 
@@ -1456,6 +1460,11 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const requestedName = (nameInput?.value ?? origName).trim();
       if (!requestedName) {
         setStatus("Query name cannot be empty.", true);
+        return;
+      }
+
+      if (!host.store.isDirty(proj, origName)) {
+        appliedOk = true;
         return;
       }
 
@@ -1497,6 +1506,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         return;
       }
 
+      appliedOk = true;
+      const liveFormula = model && !model.isDisposed() ? model.getValue() : newFormula;
+      const liveDesc = descInput?.value ?? newDesc;
+      const liveName = (nameInput?.value ?? requestedName).trim();
+      const editedWhileSaving =
+        liveFormula !== newFormula || liveDesc !== newDesc || liveName !== requestedName;
+
       host.store.clearDraft(proj, origName);
       host.setCodeTabDirty?.(proj, origName, false);
 
@@ -1512,8 +1528,14 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       if (isRename) {
         selectedQuery = requestedName;
       }
-      host.syncOpenCodeModel(proj, selectedQuery, formulaToSave);
-      host.setCodeTabDirty?.(proj, selectedQuery, false);
+      if (editedWhileSaving) {
+        const stillDirty = host.store.setDraft(proj, selectedQuery, liveFormula, liveDesc, liveName);
+        host.syncOpenCodeModel(proj, selectedQuery, liveFormula);
+        host.setCodeTabDirty?.(proj, selectedQuery, stillDirty);
+      } else {
+        host.syncOpenCodeModel(proj, selectedQuery, formulaToSave);
+        host.setCodeTabDirty?.(proj, selectedQuery, false);
+      }
 
       const refNote = reply.updatedReferences && reply.updatedReferences > 0
         ? ` (updated ${reply.updatedReferences} dependent quer${reply.updatedReferences === 1 ? "y" : "ies"})`
@@ -1521,8 +1543,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       setStatus(`${reply.detail ?? `Applied '${selectedQuery}'.`}${refNote}`);
       syncWorkbooksDropdown();
       renderTree();
-      loadSelectedIntoEditor(false);
+      if (!editedWhileSaving) {
+        loadSelectedIntoEditor(false);
+      } else {
+        syncActionDisabled();
+      }
     });
+    return appliedOk;
   };
 
   const syncWorkbooksDropdown = (): void => {
@@ -1597,6 +1624,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     keepDraftsCloseBtn.className = "modal-button primary";
     keepDraftsCloseBtn.textContent = "Keep Drafts & Close";
     keepDraftsCloseBtn.addEventListener("click", () => {
+      // Sync kept modal drafts into any open Code View tabs so switching back or saving
+      // from a code tab never sees stale pre-modal text and overwrites the draft.
+      for (const item of dirtyList) {
+        host.syncOpenCodeModel(item.project, item.queryName, item.draft.formula);
+        host.setCodeTabDirty?.(item.project, item.queryName, true);
+      }
       dlg.forceDismiss();
       modal?.forceDismiss();
     });
