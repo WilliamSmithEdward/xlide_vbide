@@ -174,13 +174,15 @@ export class Menubar {
       button.dataset.index = String(item.index);
       button.setAttribute("role", "menuitem");
       button.setAttribute("aria-haspopup", "true");
+      button.setAttribute("aria-expanded", "false");
 
       if (item.icon) {
         // The glyph carries no meaning to anything that cannot see it, so the caption becomes the
         // name and the icon is marked decorative - otherwise this is a button called "button".
+        const cleanCaption = item.caption.replace(/&(.)/g, "$1");
         button.classList.add("menu-top-icon");
-        button.setAttribute("aria-label", item.caption);
-        button.title = item.caption;
+        button.setAttribute("aria-label", cleanCaption);
+        button.title = cleanCaption;
         const glyph = document.createElement("span");
         glyph.className = `codicon codicon-${item.icon}`;
         glyph.setAttribute("aria-hidden", "true");
@@ -188,6 +190,14 @@ export class Menubar {
       } else {
         renderCaption(button, item.caption);
       }
+
+      button.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.openTop(item, button, true);
+        }
+      });
 
       // pointerdown rather than click, so the menu opens on press the way native menus do, and
       // the default is prevented so focus stays wherever the developer was working.
@@ -472,6 +482,7 @@ export class Menubar {
     if (depth === 0) {
       for (const button of this.root.querySelectorAll(".menu-top.open")) {
         button.classList.remove("open");
+        button.setAttribute("aria-expanded", "false");
       }
     }
   }

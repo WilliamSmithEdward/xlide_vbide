@@ -46,7 +46,7 @@ export interface ToolbarCommand {
 
 /** The face of each command group: the icon on the strip, and the name it is announced by. */
 export const GROUPS: Record<string, { icon: string; label: string }> = {
-  stopped: { icon: "debug-alt", label: "While stopped: run to cursor, next statement, call stack" },
+  stopped: { icon: "debug-alt", label: "While stopped: next statement, call stack" },
   find: { icon: "search", label: "Find, replace and go to" },
   lines: { icon: "comment", label: "Comment, indent and format" },
   bookmarks: { icon: "bookmark", label: "Bookmarks" },

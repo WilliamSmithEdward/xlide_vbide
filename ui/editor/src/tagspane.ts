@@ -541,11 +541,11 @@ export class TagsPane {
     return [...this.list.querySelectorAll<HTMLElement>("[data-group-key], [data-i]")];
   }
 
-  private focusGroup(key: string): void {
+  private focusGroup(key: string, preventScroll = false): void {
     const rows = this.list.querySelectorAll<HTMLElement>("[data-group-key]");
     for (const row of rows) {
       if (row.dataset.groupKey === key) {
-        row.focus();
+        row.focus(preventScroll ? { preventScroll: true } : undefined);
         return;
       }
     }
@@ -681,7 +681,7 @@ export class TagsPane {
 
   private restoreListFocus(groupKey: string | null, item: CodeTagItem | null): void {
     if (groupKey !== null) {
-      this.focusGroup(groupKey);
+      this.focusGroup(groupKey, true);
       return;
     }
     if (!item) {
@@ -695,7 +695,7 @@ export class TagsPane {
         && one.tag === item.tag,
     );
     if (idx >= 0) {
-      this.list.querySelector<HTMLElement>(`[data-i="${idx}"]`)?.focus();
+      this.list.querySelector<HTMLElement>(`[data-i="${idx}"]`)?.focus({ preventScroll: true });
     }
   }
 

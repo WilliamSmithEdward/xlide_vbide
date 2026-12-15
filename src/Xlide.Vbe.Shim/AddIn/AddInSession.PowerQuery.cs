@@ -932,37 +932,64 @@ internal sealed partial class AddInSession
         return RunPqPageJson("catalog", script);
     }
 
-    private string HandlePowerQueryEngineAnalyzePool(Dictionary<string, string> args, string body)
+    private string HandlePowerQueryEngineAnalyzePool(Dictionary<string, string> args, string body, string actionName = "engineAnalyze")
     {
         if (_analysis?.Engine is not { } pqEngine)
         {
-            return SerializeMutation(false, "engineAnalyze", null, null, null, 0, null, "The analysis engine is not running.", null);
+            return SerializeMutation(false, actionName, null, null, null, 0, null, "The analysis engine is not running.", null);
         }
 
         args.TryGetValue("project", out var projectArg);
         args.TryGetValue("name", out var nameArg);
         var trimmedName = nameArg?.Trim();
         string? formula = null;
+        string? rawObjectBody = null;
         var hasBody = !string.IsNullOrWhiteSpace(body);
 
         if (hasBody)
         {
-            var (parsedBody, bodyErr) = ParseWriteBodyStrict(body);
-            if (bodyErr is not null)
+            var trimmedBody = body.Trim();
+            if (trimmedBody.StartsWith('{'))
             {
-                return SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, bodyErr, null);
+                try
+                {
+                    using var doc = JsonDocument.Parse(trimmedBody);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object
+                        && (doc.RootElement.TryGetProperty("queries", out _)
+                            || doc.RootElement.TryGetProperty("graph", out _)))
+                    {
+                        rawObjectBody = trimmedBody;
+                    }
+                }
+                catch
+                {
+                    // Fall through to strict parser below for a clear syntax refusal.
+                }
             }
 
-            formula = parsedBody is null ? body : parsedBody.Formula;
-            if (string.IsNullOrWhiteSpace(trimmedName))
+            if (rawObjectBody is null)
             {
-                trimmedName = parsedBody?.Name?.Trim();
+                var (parsedBody, bodyErr) = ParseWriteBodyStrict(body);
+                if (bodyErr is not null)
+                {
+                    return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, bodyErr, null);
+                }
+
+                formula = parsedBody is null ? body : parsedBody.Formula;
+                if (string.IsNullOrWhiteSpace(trimmedName))
+                {
+                    trimmedName = parsedBody?.Name?.Trim();
+                }
             }
         }
 
-        if (formula is null && !string.IsNullOrWhiteSpace(trimmedName)
-            && string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+        if (rawObjectBody is null && formula is null && !string.IsNullOrWhiteSpace(trimmedName))
         {
+            if (!string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+            {
+                return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, "Workbook Power Query lookup requires Excel.", null);
+            }
+
             var fetched = FetchLightweightFormulasOnPool(projectArg, trimmedName);
             var found = fetched.Value?.Queries.FirstOrDefault(q =>
                 string.Equals(q.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
@@ -970,7 +997,7 @@ internal sealed partial class AddInSession
             {
                 return SerializeMutation(
                     false,
-                    "engineAnalyze",
+                    actionName,
                     projectArg,
                     trimmedName,
                     null,
@@ -983,29 +1010,36 @@ internal sealed partial class AddInSession
             formula = found.Formula;
         }
 
-        if (string.IsNullOrWhiteSpace(formula))
+        if (rawObjectBody is null && string.IsNullOrWhiteSpace(formula))
         {
-            return SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, "Pass name=<query> or POST an M formula body to analyze.", null);
+            return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, "Pass name=<query> or POST an M formula body to analyze.", null);
         }
 
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var result = pqEngine.PowerQueryAnalyzeAsync(formula, deadline.Token).GetAwaiter().GetResult();
-            return result is { } json
-                ? json.GetRawText()
-                : SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, "The engine did not answer the Power Query analysis request.", null);
+            var result = rawObjectBody is not null
+                ? pqEngine.PowerQueryAnalyzeRawJsonAsync(rawObjectBody, deadline.Token).GetAwaiter().GetResult()
+                : pqEngine.PowerQueryAnalyzeAsync(formula, deadline.Token).GetAwaiter().GetResult();
+            if (result is not { } json)
+            {
+                return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, "The engine did not answer the Power Query analysis request.", null);
+            }
+
+            var raw = json.GetRawText();
+            // Preserve the standard HTTP API contract (`ok: true`) on success payloads.
+            return raw.StartsWith('{') ? "{\"ok\":true," + raw[1..] : raw;
         }
         catch (Exception ex)
         {
-            Log.Error($"powerquery engineAnalyze failed: {ex.Message}");
-            return SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, ex.Message, null);
+            Log.Error($"powerquery {actionName} failed: {ex.Message}");
+            return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, ex.Message, null);
         }
     }
 
     private string HandlePowerQueryAnalyzePool(Dictionary<string, string> args, string body)
     {
-        return HandlePowerQueryEngineAnalyzePool(args, body);
+        return HandlePowerQueryEngineAnalyzePool(args, body, "analyze");
     }
 
     private string HandlePowerQueryOutlinePool(Dictionary<string, string> args, string body)

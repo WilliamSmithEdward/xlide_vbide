@@ -209,6 +209,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
     }
   };
 
+  const nameCollator = new Intl.Collator(undefined, { sensitivity: "base" });
   const render = (): void => {
     const raw = input.value.trim().toLowerCase();
     const terms = raw.length > 0 ? raw.split(/\s+/).filter(Boolean) : [];
@@ -217,7 +218,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
         if (a.openRank !== b.openRank) {
           return a.openRank - b.openRank;
         }
-        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+        return nameCollator.compare(a.name, b.name);
       })
       : entries
         .filter((entry) => terms.every((t) => entry.haystack.includes(t)))
@@ -230,7 +231,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
           if (a.openRank !== b.openRank) {
             return a.openRank - b.openRank;
           }
-          return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+          return nameCollator.compare(a.name, b.name);
         });
 
     if (shown.length === 0) {

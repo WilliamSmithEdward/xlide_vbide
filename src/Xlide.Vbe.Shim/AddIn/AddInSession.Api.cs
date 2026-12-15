@@ -4916,8 +4916,18 @@ internal sealed partial class AddInSession
                 request.Query.TryGetValue("module", out var vocabularyModule);
                 request.Query.TryGetValue("project", out var vocabularyProject);
 
+                string? vocabularyProjectId = null;
+                if (vocabularyModule is { Length: > 0 })
+                {
+                    vocabularyProjectId = ResolveNamedProject(vocabularyProject, out var vocabularyUnknown);
+                    if (vocabularyUnknown is not null)
+                    {
+                        return HostError(vocabularyUnknown);
+                    }
+                }
+
                 using var vocabularyForm = vocabularyModule is { Length: > 0 }
-                    ? FindComponent(vocabularyModule, ResolveNamedProject(vocabularyProject, out _), out _)
+                    ? FindComponent(vocabularyModule, vocabularyProjectId, out _)
                     : null;
                 return System.Text.Json.JsonSerializer.Serialize(
                     new FormMarkupVocabularyMessage(

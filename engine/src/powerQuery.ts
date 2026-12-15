@@ -29,7 +29,7 @@ export function analyzePowerQuery(params: PowerQueryAnalyzeParams): PowerQueryAn
 
     let byQuery: Record<string, PowerQueryAnalyzeResult['diagnostics']> | undefined;
     if (Array.isArray(params.queries) && params.queries.length > 0) {
-        byQuery = {};
+        byQuery = Object.create(null) as Record<string, PowerQueryAnalyzeResult['diagnostics']>;
         for (const item of params.queries) {
             if (!item || typeof item.name !== 'string') continue;
             const text = typeof item.formula === 'string' ? item.formula : '';
@@ -45,8 +45,17 @@ export function analyzePowerQuery(params: PowerQueryAnalyzeParams): PowerQueryAn
         }
     }
 
-    const cycles = Array.isArray(params.graph) && params.graph.length > 0
-        ? analyzePowerQueryGraph(params.graph).map((c) => ({
+    const sanitizedGraph = Array.isArray(params.graph)
+        ? params.graph
+            .filter((g) => g && typeof g.name === 'string' && Array.isArray(g.dependencies))
+            .map((g) => ({
+                name: g.name,
+                dependencies: g.dependencies.filter((d): d is string => typeof d === 'string'),
+            }))
+        : [];
+
+    const cycles = sanitizedGraph.length > 0
+        ? analyzePowerQueryGraph(sanitizedGraph).map((c) => ({
             queryName: c.queryName,
             cycle: [...c.cycle],
             message: c.message,

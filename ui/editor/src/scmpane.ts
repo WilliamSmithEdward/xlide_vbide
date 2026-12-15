@@ -576,7 +576,7 @@ export class ScmPane {
 
     this.followTimer = setTimeout(() => {
       this.followTimer = undefined;
-      if (this.root.hidden) {
+      if (this.root.hidden || this.hostStamp <= this.drawnStamp) {
         return;
       }
       if (this.busy) {
@@ -618,7 +618,7 @@ export class ScmPane {
 
     this.fileSignature = signature;
     const chosen = this.file.value;
-    const keep = names.some((name) => name.toLowerCase() === chosen.toLowerCase());
+    const kept = names.find((name) => name.toLowerCase() === chosen.toLowerCase());
 
     this.file.replaceChildren();
     for (const name of names) {
@@ -632,7 +632,7 @@ export class ScmPane {
     // exactly once either way.
     this.file.hidden = names.length < 2;
     this.title.hidden = !this.file.hidden;
-    this.file.value = keep ? chosen : current ?? names[0] ?? "";
+    this.file.value = kept ?? current ?? names[0] ?? "";
 
     if (this.file.value !== chosen) {
       this.forgetProject();
