@@ -36,6 +36,11 @@ internal static class NativeProjectUnlock
         var palette = explorerCaption.Length == 0
             ? 0
             : CodePaneTracker.FindTopLevelByCaption(explorerCaption);
+        if (palette == 0 && frame == 0)
+        {
+            return false;
+        }
+
         var trees = palette != 0
             ? CodePaneTracker.FindChildrenByClass(palette, "SysTreeView32")
             : CodePaneTracker.FindChildrenByClass(frame, "SysTreeView32");
@@ -63,6 +68,7 @@ internal static class NativeProjectUnlock
                     continue;
                 }
 
+                buffer[511] = '\0';
                 var caption = new string(buffer);
                 if (caption.EndsWith($"({workbookName})", StringComparison.OrdinalIgnoreCase))
                 {

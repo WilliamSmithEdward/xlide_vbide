@@ -473,12 +473,13 @@ internal sealed unsafe class OverlayWindow : IDisposable
             return;
         }
 
-        _cutouts = holes.ToArray();
-        _cutoutsPlacedAt = _placed;
-
         if (holes.IsEmpty)
         {
-            _ = Win32.SetWindowRgn(_handle, 0, true);
+            if (Win32.SetWindowRgn(_handle, 0, true) != 0)
+            {
+                _cutouts = [];
+                _cutoutsPlacedAt = _placed;
+            }
             return;
         }
 
@@ -509,7 +510,11 @@ internal sealed unsafe class OverlayWindow : IDisposable
         {
             // The window only owns the region on success.
             Win32.DeleteObject(region);
+            return;
         }
+
+        _cutouts = holes.ToArray();
+        _cutoutsPlacedAt = _placed;
     }
 
     private static bool EnsureClassRegistered()
@@ -691,9 +696,10 @@ internal sealed unsafe class OverlayWindow : IDisposable
                 }
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // Nothing may escape into the window procedure.
+            Log.Error($"overlay: WndProc failed for message 0x{message:X}", ex);
         }
 
         return Win32.DefWindowProc(window, message, wParam, lParam);

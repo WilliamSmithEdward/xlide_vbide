@@ -127,7 +127,12 @@ export function dressWithPicture(box: HTMLElement, picture: FormMarkupPicture): 
     }
 
     // The top-left pixel is the key, which is the corner MSForms takes it from.
+    // Skip keying when the top-left pixel is already transparent (PNG/ICO with alpha),
+    // or RGB (0, 0, 0) would punch out opaque black pixels across the icon.
     const pixels = field.data;
+    if (pixels[3] === 0) {
+      return;
+    }
     const [red, green, blue] = [pixels[0], pixels[1], pixels[2]];
     for (let at = 0; at < pixels.length; at += 4) {
       if (pixels[at] === red && pixels[at + 1] === green && pixels[at + 2] === blue) {

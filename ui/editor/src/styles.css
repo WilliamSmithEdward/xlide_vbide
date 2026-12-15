@@ -10959,10 +10959,12 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-preview-head-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 .pq-filter-wrap {

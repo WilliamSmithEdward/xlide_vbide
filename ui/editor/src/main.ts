@@ -85,14 +85,17 @@ import type { ExplorerProcedure } from "./explorer.js";
 import {
   POWER_QUERY_LANGUAGE_ID,
   applyPowerQueryDiagnostics,
-  getModelMAnalysis,
   getModelMParse,
   registerPowerQueryLanguage,
   setPowerQueryLanguageCallbacks,
 } from "./powerquery/mLanguage.js";
 import { formatMDocument } from "./powerquery/mFormat.js";
 import { findQueryReferences, rewriteQueryReferences } from "./powerquery/mLineage.js";
-import type { MOutlineItem } from "./powerquery/mParser.js";
+import {
+  findInnermostScopeAtOffset,
+  resolveBindingInScope,
+  type MOutlineItem,
+} from "./powerquery/mParser.js";
 import { unquoteMIdentifier } from "./powerquery/mCatalog.js";
 import { PqCodeBar } from "./powerquery/pqbar.js";
 import { confirmDeletePowerQuery, createPowerQueryModal, type PowerQueryLoadPayload } from "./powerquery/pqmodal.js";
@@ -945,8 +948,59 @@ function boot(): void {
         const docId = documents.idOf(m);
         const proj = docId?.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "";
         const word = unquoteMIdentifier(m.getWordAtPosition(pos)?.word ?? "");
+        if (!word) return true;
+
+        // Check local let-step / parameter bindings first so a local symbol sharing a name with
+        // a workbook query resolves to its lexical scope instead of cross-query matches.
+        if (docId) {
+          const offset = m.getOffsetAt(pos);
+          const analysis = getModelMParse(m);
+          const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
+          const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
+          const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
+          const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, word, exclude);
+          if (binding && binding.name !== "_") {
+            const lines = m.getLinesContent();
+            const hits: { module: string; project: string; line: number; column: number; length: number; preview: string }[] = [
+              {
+                module: docId.module,
+                project: proj,
+                line: binding.token.startLine,
+                column: binding.token.startColumn,
+                length: binding.token.end - binding.token.start,
+                preview: (lines[binding.token.startLine - 1] ?? "").trim(),
+              },
+            ];
+            for (const r of analysis.identifierRefs) {
+              if (r.token.value !== binding.name) continue;
+              const resolved = resolveBindingInScope(
+                analysis.scopes,
+                r.scopeId,
+                r.token.value,
+                r.excludeBindingStarts ?? r.excludeBindingStart,
+              );
+              if (resolved?.token.start === binding.token.start) {
+                hits.push({
+                  module: docId.module,
+                  project: proj,
+                  line: r.token.startLine,
+                  column: r.token.startColumn,
+                  length: r.token.end - r.token.start,
+                  preview: (lines[r.token.startLine - 1] ?? "").trim(),
+                });
+              }
+            }
+            openReferencesDialog(
+              binding.name,
+              hits,
+              { navigate: (mod, line, col) => openPowerQueryCodeTab(proj, mod, line, col) },
+            );
+            return true;
+          }
+        }
+
         const wb = pqStore.findWorkbook(proj);
-        if (word && wb) {
+        if (wb) {
           const matches = findQueryReferences(
             wb.queries.map((q) => ({ name: q.name, formula: pqStore.getEffectiveFormula(proj, q.name) })),
             word,
@@ -962,25 +1016,7 @@ function boot(): void {
                 length: r.end - r.start,
                 preview: r.preview,
               })),
-              { navigate: (mod, line) => openPowerQueryCodeTab(proj, mod, line) },
-            );
-            return true;
-          }
-          const { analysis } = getModelMAnalysis(m);
-          const localRefs = analysis.identifierRefs.filter((r) => r.token.value === word);
-          if (localRefs.length > 0 && docId) {
-            const lines = m.getLinesContent();
-            openReferencesDialog(
-              word,
-              localRefs.map((r) => ({
-                module: docId.module,
-                project: proj,
-                line: r.token.startLine,
-                column: r.token.startColumn,
-                length: r.token.end - r.token.start,
-                preview: (lines[r.token.startLine - 1] ?? "").trim(),
-              })),
-              { navigate: (mod, line) => openPowerQueryCodeTab(proj, mod, line) },
+              { navigate: (mod, line, col) => openPowerQueryCodeTab(proj, mod, line, col) },
             );
             return true;
           }
@@ -1691,6 +1727,7 @@ function boot(): void {
   const applyPowerQueryTabDraft = async (project: string, queryName: string, thenSaveWorkbook: boolean): Promise<boolean> => {
     const canonProj = pqStore.canonicalProject(project);
     const model = documents.get(queryName, canonProj, POWER_QUERY_FACE);
+    const hadOpenTab = model !== undefined;
     const formula = model ? model.getValue() : pqStore.getEffectiveFormula(canonProj, queryName);
     const draft = pqStore.getDraft(canonProj, queryName);
     const requestedName = draft?.name?.trim();
@@ -1722,6 +1759,7 @@ function boot(): void {
       shell?.notify(reply.refusal ?? `Could not apply '${queryName}'.`);
       return false;
     }
+    clearPqDiagTimer(canonProj, queryName);
     pqStore.clearDraft(canonProj, queryName);
     workspace.setFaceDirty({ module: queryName, project: canonProj, face: POWER_QUERY_FACE }, false);
     if (relatedUpdates) {
@@ -1730,7 +1768,14 @@ function boot(): void {
         syncOpenCodeModel(canonProj, dep.name, dep.formula);
       }
     }
-    syncOpenCodeModel(canonProj, isRename && requestedName ? requestedName : queryName, finalFormula);
+    if (isRename && requestedName) {
+      if (hadOpenTab) {
+        openPowerQueryCodeTab(canonProj, requestedName);
+      }
+      syncOpenCodeModel(canonProj, requestedName, finalFormula);
+    } else {
+      syncOpenCodeModel(canonProj, queryName, finalFormula);
+    }
     shell?.notify(reply.detail ?? `Applied '${requestedName || queryName}'.`);
     if (thenSaveWorkbook) {
       bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });

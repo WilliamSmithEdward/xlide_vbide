@@ -67,7 +67,7 @@ internal sealed class ScmWatch : IDisposable
 
     public string Folder { get; }
 
-    private static FileSystemWatcher? TryWatch(string path, bool includeSubdirectories, FileSystemEventHandler handler)
+    private FileSystemWatcher? TryWatch(string path, bool includeSubdirectories, FileSystemEventHandler handler)
     {
         FileSystemWatcher? watcher = null;
         try
@@ -81,13 +81,22 @@ internal sealed class ScmWatch : IDisposable
             watcher = new FileSystemWatcher(path)
             {
                 IncludeSubdirectories = includeSubdirectories,
+                InternalBufferSize = 64 * 1024,
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
             };
             watcher.Changed += handler;
             watcher.Created += handler;
             watcher.Deleted += handler;
             watcher.Renamed += (sender, e) => handler(sender, e);
-            watcher.Error += (_, e) => Log.Warn($"scm: the watcher on {path} stopped ({e.GetException().Message.Trim()})");
+            watcher.Error += (_, e) =>
+            {
+                var ex = e.GetException();
+                Log.Warn($"scm: the watcher on {path} reported an error ({ex?.Message.Trim() ?? "unknown"})");
+                if (ex is InternalBufferOverflowException)
+                {
+                    Touch();
+                }
+            };
             watcher.EnableRaisingEvents = true;
             return watcher;
         }

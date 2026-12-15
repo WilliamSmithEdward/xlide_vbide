@@ -145,6 +145,7 @@ internal sealed partial class AddInSession
 
 #if DEBUG
             case "reset":
+                _updateRound++;
                 CancelUpdateWork();
                 _update = new UpdateProgress();
                 ShowUpdate(open: false);
@@ -208,7 +209,7 @@ internal sealed partial class AddInSession
             }
             finally
             {
-                work.Dispose();
+                DisposeUpdateWork(work);
             }
 
             surface?.RunOnHostThread(() => CompleteUpdateCheck(round, manual, json, failure));
@@ -319,7 +320,7 @@ internal sealed partial class AddInSession
                     lastShown.Restart();
                     surface?.RunOnHostThread(() =>
                     {
-                        if (round == _updateRound && _update.Phase == "downloading")
+                        if (round == _updateRound && !_stopped && _update.Phase == "downloading")
                         {
                             _update.Received = received;
                             ShowUpdate(open: false);
@@ -331,7 +332,7 @@ internal sealed partial class AddInSession
             {
                 surface?.RunOnHostThread(() =>
                 {
-                    if (round == _updateRound)
+                    if (round == _updateRound && !_stopped && _update.Phase == "downloading")
                     {
                         Log.Info("update: the download was cancelled");
                         _update.Phase = "available";
@@ -349,7 +350,7 @@ internal sealed partial class AddInSession
             }
             finally
             {
-                work.Dispose();
+                DisposeUpdateWork(work);
             }
 
             surface?.RunOnHostThread(() => OfferDownloadedInstaller(round, release, path));
@@ -446,6 +447,17 @@ internal sealed partial class AddInSession
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
+                var reason = ex.Message.Trim();
+                surface?.RunOnHostThread(() =>
+                {
+                    if (round != _updateRound || _stopped)
+                    {
+                        return;
+                    }
+
+                    _editorSurface?.Hold(string.Empty);
+                    FailUpdate(round, $"Could not watch the installer process: {reason}");
+                });
                 return;
             }
             finally
@@ -566,51 +578,74 @@ internal sealed partial class AddInSession
         return null;
     }
 
+    private readonly Lock _updateWorkGate = new();
+
     private void CancelUpdateWork()
     {
-        if (_updateWork is { } work)
+        lock (_updateWorkGate)
         {
-            try
+            if (_updateWork is { } work)
             {
-                work.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
+                try
+                {
+                    work.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         }
     }
 
     private CancellationTokenSource ReplaceUpdateWork()
     {
-        var previous = _updateWork;
-        _updateWork = new CancellationTokenSource();
-        if (previous is not null)
+        lock (_updateWorkGate)
         {
-            try
+            var previous = _updateWork;
+            _updateWork = new CancellationTokenSource();
+            if (previous is not null)
             {
-                previous.Cancel();
+                try
+                {
+                    previous.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
-            catch (ObjectDisposedException)
-            {
-            }
+            return _updateWork;
         }
-        return _updateWork;
+    }
+
+    private void DisposeUpdateWork(CancellationTokenSource work)
+    {
+        lock (_updateWorkGate)
+        {
+            if (ReferenceEquals(_updateWork, work))
+            {
+                _updateWork = null;
+            }
+            work.Dispose();
+        }
     }
 
     /// <summary>Stops any download and releases the client, as the session goes down.</summary>
     private void StopUpdates()
     {
         _updateRound++;
-        var previous = _updateWork;
-        _updateWork = null;
-        if (previous is not null)
+        lock (_updateWorkGate)
         {
-            try
+            var previous = _updateWork;
+            _updateWork = null;
+            if (previous is not null)
             {
-                previous.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
+                try
+                {
+                    previous.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         }
         _updateService?.Dispose();

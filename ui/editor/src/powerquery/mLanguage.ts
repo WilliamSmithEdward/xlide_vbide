@@ -943,7 +943,9 @@ export function registerPowerQueryLanguage(): void {
       if (fieldSel) {
         const schemaCols = collectSchemaColumnsForModel(ctx, analysis);
         if (schemaCols.length > 0) {
-          const tailMatch = /^([^[\]=,"]*)/.exec(lineSuffix);
+          const tailMatch = isUnclosedQuotedIdentPrefix(fieldSel.partial)
+            ? /^([^"]*"?)/.exec(lineSuffix)
+            : /^([^[\]=,"]*)/.exec(lineSuffix);
           const tailLen = tailMatch ? tailMatch[1]!.length : 0;
           const replaceRange: monaco.IRange = {
             startLineNumber: position.lineNumber,

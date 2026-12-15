@@ -91,7 +91,20 @@ internal static unsafe class DialogWatch
     public static IDisposable ExpectingConfirmation(int forMs = 5000)
     {
         Interlocked.Increment(ref _expecting);
-        Volatile.Write(ref _expectingUntil, Environment.TickCount64 + forMs);
+        var deadline = Environment.TickCount64 + forMs;
+        while (true)
+        {
+            var current = Volatile.Read(ref _expectingUntil);
+            if (current >= deadline)
+            {
+                break;
+            }
+
+            if (Interlocked.CompareExchange(ref _expectingUntil, deadline, current) == current)
+            {
+                break;
+            }
+        }
 
         var expectation = new Expectation();
 

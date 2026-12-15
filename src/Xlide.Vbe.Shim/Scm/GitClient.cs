@@ -79,8 +79,8 @@ internal sealed class GitClient
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
-        var found = candidates.FirstOrDefault(File.Exists);
-        if (found is null)
+        var existing = candidates.Where(File.Exists).ToList();
+        if (existing.Count == 0)
         {
             Log.Info($"scm: git was not found ({candidates.Count} places looked)");
             return null;
@@ -91,25 +91,36 @@ internal sealed class GitClient
         // 7 of every 18 milliseconds (measured 2026-09-09). The real binary is started with the
         // PATH the launcher would have given it, so ssh and the credential manager are found
         // exactly as before.
-        var real = GitLocator.RealBinary(found, File.Exists);
-        var exe = real ?? found;
-        var prefix = real is null ? [] : GitLocator.WrapperPath(real);
+        foreach (var found in existing)
+        {
+            var real = GitLocator.RealBinary(found, File.Exists);
+            var exe = real ?? found;
+            var prefix = real is null ? [] : GitLocator.WrapperPath(real);
 
-        var probe = new GitClient(exe, string.Empty, prefix);
-        try
-        {
-            var version = probe.RunAsync(Path.GetTempPath(), ["--version"], TimeSpan.FromSeconds(20))
-                .GetAwaiter().GetResult();
-            var words = version.StdOut.Trim();
-            Log.Info($"scm: git at {exe} ({(words.Length > 0 ? words : "version unknown")})"
-                + (real is null ? string.Empty : $", started directly rather than through {found}"));
-            return new GitClient(exe, words.Length > 0 ? words : "git", prefix);
+            var probe = new GitClient(exe, string.Empty, prefix);
+            try
+            {
+                var version = probe.RunAsync(Path.GetTempPath(), ["--version"], TimeSpan.FromSeconds(20))
+                    .GetAwaiter().GetResult();
+                if (!version.Ok)
+                {
+                    var why = version.TimedOut ? "timed out" : $"exit {version.ExitCode}";
+                    Log.Warn($"scm: git at {exe} failed --version ({why}); trying next candidate");
+                    continue;
+                }
+
+                var words = version.StdOut.Trim();
+                Log.Info($"scm: git at {exe} ({(words.Length > 0 ? words : "version unknown")})"
+                    + (real is null ? string.Empty : $", started directly rather than through {found}"));
+                return new GitClient(exe, words.Length > 0 ? words : "git", prefix);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"scm: git at {exe} would not run ({ex.Message.Trim()})");
+            }
         }
-        catch (Exception ex)
-        {
-            Log.Warn($"scm: git at {exe} would not run ({ex.Message.Trim()})");
-            return null;
-        }
+
+        return null;
     }
 
     /// <summary>

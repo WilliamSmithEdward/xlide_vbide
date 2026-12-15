@@ -95,6 +95,10 @@ export function currentUpdateState(): UpdateState {
  */
 export function applyUpdateState(next: UpdateState, open: boolean): void {
   state = next;
+  const helpStatus = document.getElementById("help-update-status");
+  if (helpStatus) {
+    helpStatus.textContent = describeUpdateState();
+  }
   if (open && !document.getElementById("update-card")) {
     openUpdateDialog();
     return;

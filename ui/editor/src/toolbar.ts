@@ -10,6 +10,7 @@
  */
 
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
+import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 
 export type CommandTarget = "host" | "editor";
 
@@ -286,6 +287,8 @@ let closeTimer = 0;
 /** Set while Escape hands the focus back to a group's face, so that focus does not reopen it. */
 let returningFocus = false;
 
+registerModalBeforeOpen(() => closeGroup());
+
 function buildGroup(name: string, items: ToolbarCommand[], run: (command: ToolbarCommand) => void): HTMLButtonElement {
   const face = GROUPS[name] ?? { icon: items[0]?.icon ?? "ellipsis", label: name };
 
@@ -374,7 +377,7 @@ function markRow(row: HTMLButtonElement): void {
 
 function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   const group = groups.get(button);
-  if (!group || button.disabled) {
+  if (!group || button.disabled || hasOpenModal()) {
     return;
   }
 
