@@ -50,7 +50,7 @@ internal sealed class ApiServer : IDisposable
 
     private const int MaxConcurrentConnections = 32;
     private readonly TcpListener _listener;
-    private readonly SemaphoreSlim _concurrency = new(MaxConcurrentConnections, MaxConcurrentConnections);
+    private int _activeConnections;
     private readonly Func<ApiRequest, ApiReply> _answer;
     private readonly string _token;
     private readonly string _discoveryPath;
@@ -188,8 +188,9 @@ internal sealed class ApiServer : IDisposable
                 return;
             }
 
-            if (!_concurrency.Wait(0))
+            if (Interlocked.Increment(ref _activeConnections) > MaxConcurrentConnections)
             {
+                Interlocked.Decrement(ref _activeConnections);
                 try
                 {
                     client.Dispose();
@@ -210,7 +211,7 @@ internal sealed class ApiServer : IDisposable
                 }
                 finally
                 {
-                    _concurrency.Release();
+                    Interlocked.Decrement(ref _activeConnections);
                 }
             });
         }

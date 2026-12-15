@@ -1333,30 +1333,39 @@ internal sealed partial class EditorSurface : IDisposable
         // page concerns. The display half - fonts, colours, real client areas - comes from
         // the SAME walk (FormDesignService leaves it beside the spec), so the canvas's
         // parity truths and the document describe one moment of the form.
-        var rows = FormDesignService.lastWalkRows;
-        var form = spec is null ? null : new FormMarkupBox(
-            spec.Caption, spec.Width, spec.Height,
-            FormDesignService.lastWalkFormBack is { } fb ? FormDesignService.OleColorToCss(fb) : null,
-            FormDesignService.lastWalkFormFore is { } ff ? FormDesignService.OleColorToCss(ff) : null,
-            FormDesignService.lastWalkFormInsideWidth,
-            FormDesignService.lastWalkFormInsideHeight,
-            Painted(FormDesignService.lastWalkFormPicture));
-        var controls = spec is null ? null : spec.Controls
-            .Select(control =>
-            {
-                var row = rows?.FirstOrDefault(r => ReferenceEquals(r.Spec, control));
-                return new FormMarkupControl(
-                    control.Type, control.Name, control.Caption,
-                    control.Left, control.Top, control.Width, control.Height, control.Parent,
-                    row?.FontName, row?.FontSize, row?.FontBold, row?.FontItalic,
-                    row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null,
-                    row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null,
-                    row?.InsideWidth, row?.InsideHeight,
-                    row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null,
-                    row?.TabIndex,
-                    Painted(row?.Picture));
-            })
-            .ToArray();
+        FormMarkupBox? form;
+        FormMarkupControl[]? controls;
+        try
+        {
+            var rows = FormDesignService.lastWalkRows;
+            form = spec is null ? null : new FormMarkupBox(
+                spec.Caption, spec.Width, spec.Height,
+                FormDesignService.lastWalkFormBack is { } fb ? FormDesignService.OleColorToCss(fb) : null,
+                FormDesignService.lastWalkFormFore is { } ff ? FormDesignService.OleColorToCss(ff) : null,
+                FormDesignService.lastWalkFormInsideWidth,
+                FormDesignService.lastWalkFormInsideHeight,
+                Painted(FormDesignService.lastWalkFormPicture));
+            controls = spec is null ? null : spec.Controls
+                .Select(control =>
+                {
+                    var row = rows?.FirstOrDefault(r => ReferenceEquals(r.Spec, control));
+                    return new FormMarkupControl(
+                        control.Type, control.Name, control.Caption,
+                        control.Left, control.Top, control.Width, control.Height, control.Parent,
+                        row?.FontName, row?.FontSize, row?.FontBold, row?.FontItalic,
+                        row?.BackColor is { } bc ? FormDesignService.OleColorToCss(bc) : null,
+                        row?.ForeColor is { } fc ? FormDesignService.OleColorToCss(fc) : null,
+                        row?.InsideWidth, row?.InsideHeight,
+                        row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null,
+                        row?.TabIndex,
+                        Painted(row?.Picture));
+                })
+                .ToArray();
+        }
+        finally
+        {
+            FormDesignService.ClearLastWalk();
+        }
 
         Post(JsonSerializer.Serialize(
             new FormMarkupMessage("formMarkup", moduleName, project, markup, reason, form, controls),

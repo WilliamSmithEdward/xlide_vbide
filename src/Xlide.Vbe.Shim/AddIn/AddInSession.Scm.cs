@@ -1073,6 +1073,10 @@ internal sealed partial class AddInSession
         }
 
         var root = Path.GetFullPath(answered.StdOut.Trim().Replace('/', '\\'));
+        if (_scmRoots.Count >= 64)
+        {
+            _scmRoots.Clear();
+        }
         _scmRoots[folder] = root;
         return root;
     }
@@ -2283,6 +2287,7 @@ internal sealed partial class AddInSession
         {
             state.Dispose();
         }
+        _scmRoots.Clear();
     }
 
     /// <summary>

@@ -1224,6 +1224,14 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       frag.appendChild(btn);
     };
 
+    const liveGroupIds = new Set<string>();
+    for (const oneWb of host.store.getSnapshot().workbooks) {
+      for (const g of oneWb.groups) liveGroupIds.add(g.id);
+    }
+    for (const id of [...collapsedGroups]) {
+      if (!liveGroupIds.has(id)) collapsedGroups.delete(id);
+    }
+
     if (!groupedView || needle || wb.groups.length === 0) {
       for (const q of filtered) {
         appendQueryRow(q, 0);

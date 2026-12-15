@@ -139,7 +139,17 @@ internal sealed partial class AddInSession
         }
 
         var entered = Environment.TickCount64;
-        if (!_immediateAwayGate.Wait(budgetMilliseconds))
+        bool acquired;
+        try
+        {
+            acquired = _immediateAwayGate.Wait(budgetMilliseconds);
+        }
+        catch (ObjectDisposedException)
+        {
+            return new ImmediateAnswer(false, "The editor is closing.", true);
+        }
+
+        if (!acquired)
         {
             return new ImmediateAnswer(false, "Another Immediate line is still being evaluated.", true);
         }
@@ -155,7 +165,7 @@ internal sealed partial class AddInSession
         }
         finally
         {
-            _immediateAwayGate.Release();
+            try { _immediateAwayGate.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
