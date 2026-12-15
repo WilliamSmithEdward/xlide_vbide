@@ -16,6 +16,8 @@
  * panel underneath it, and every choice commits through the same path a typed value takes.
  */
 
+import { registerModalBeforeOpen } from "./modal.js";
+
 /** One system colour as the host measured it: what it is called, the value a property takes, and
  * what this machine resolves it to right now. */
 export interface SystemColour {
@@ -118,6 +120,8 @@ export function onColourPickerClosed(hook: () => void): void {
 
 const onWindowClose = (): void => closeColourPicker();
 
+registerModalBeforeOpen(() => closeColourPicker());
+
 export function closeColourPicker(runAfterClose = true): void {
   if (open === null) {
     return;
@@ -150,7 +154,7 @@ function onPointerDown(event: PointerEvent): void {
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key === "Escape" && open) {
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     closeColourPicker();
   }
 }

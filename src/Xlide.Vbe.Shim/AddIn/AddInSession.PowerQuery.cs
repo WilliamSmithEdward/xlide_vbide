@@ -874,7 +874,7 @@ internal sealed partial class AddInSession
         args.TryGetValue("name", out var nameArg);
         var trimmedName = nameArg?.Trim();
 
-        string formula;
+        string? formula = null;
         string[] workbookQueryNames = [];
         string? resolvedName = trimmedName;
 
@@ -900,30 +900,44 @@ internal sealed partial class AddInSession
                 return SerializeMutation(false, "analyze", projectArg, trimmedName, null, 0, null, bodyErr, null);
             }
 
-            formula = parsedBody?.Formula ?? body;
             if (string.IsNullOrWhiteSpace(resolvedName))
             {
                 resolvedName = parsedBody?.Name?.Trim();
             }
+
+            formula = parsedBody is null ? body : parsedBody.Formula;
         }
-        else
+
+        if (formula is null)
         {
+            var lookupName = resolvedName;
+            if ((wb is null || hasBody) && !string.IsNullOrWhiteSpace(lookupName))
+            {
+                var fetched = FetchLightweightFormulasOnPool(projectArg, lookupName);
+                wb = fetched.Value;
+                fetchRefusal = fetched.Refusal ?? wb?.Refusal;
+                if (wb is not null && wb.Refusal is null)
+                {
+                    workbookQueryNames = [.. wb.Queries.Select(q => q.Name)];
+                }
+            }
+
             var found = wb?.Queries.FirstOrDefault(q =>
-                !string.IsNullOrWhiteSpace(trimmedName)
-                && string.Equals(q.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+                !string.IsNullOrWhiteSpace(lookupName)
+                && string.Equals(q.Name, lookupName, StringComparison.OrdinalIgnoreCase));
             if (found is null)
             {
                 return SerializeMutation(
                     false,
                     "analyze",
                     projectArg,
-                    trimmedName,
+                    lookupName,
                     null,
                     0,
                     null,
-                    fetchRefusal ?? (string.IsNullOrWhiteSpace(trimmedName)
+                    fetchRefusal ?? (string.IsNullOrWhiteSpace(lookupName)
                         ? "Pass name=<query> or POST an M formula body to analyze."
-                        : $"Query '{trimmedName}' was not found."),
+                        : $"Query '{lookupName}' was not found."),
                     null);
             }
 
@@ -942,7 +956,8 @@ internal sealed partial class AddInSession
         args.TryGetValue("name", out var nameArg);
         var trimmedName = nameArg?.Trim();
 
-        string formula;
+        string? formula = null;
+        var resolvedName = trimmedName;
         if (!string.IsNullOrWhiteSpace(body))
         {
             var (parsedBody, parseError) = ParseWriteBodyStrict(body);
@@ -951,15 +966,21 @@ internal sealed partial class AddInSession
                 return SerializeMutation(false, "outline", projectArg, trimmedName, null, 0, null, parseError, null);
             }
 
-            formula = parsedBody?.Formula ?? body;
+            if (string.IsNullOrWhiteSpace(resolvedName))
+            {
+                resolvedName = parsedBody?.Name?.Trim();
+            }
+
+            formula = parsedBody is null ? body : parsedBody.Formula;
         }
-        else
+
+        if (formula is null)
         {
-            var fetched = FetchLightweightFormulasOnPool(projectArg, trimmedName);
+            var fetched = FetchLightweightFormulasOnPool(projectArg, resolvedName);
             var wb = fetched.Value;
             var found = wb?.Queries.FirstOrDefault(q =>
-                !string.IsNullOrWhiteSpace(trimmedName)
-                && string.Equals(q.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+                !string.IsNullOrWhiteSpace(resolvedName)
+                && string.Equals(q.Name, resolvedName, StringComparison.OrdinalIgnoreCase));
             if (found is null)
             {
                 return SerializeMutation(
@@ -1031,7 +1052,7 @@ internal sealed partial class AddInSession
         var trimmedName = nameArg?.Trim();
         var apply = ParseOptionalBool(args, "apply") == true;
 
-        string formula;
+        string? formula = null;
         string? resolvedProject = projectArg?.Trim();
         string? resolvedName = trimmedName;
 
@@ -1043,19 +1064,21 @@ internal sealed partial class AddInSession
                 return SerializeMutation(false, "format", projectArg, trimmedName, null, 0, null, parseError, null);
             }
 
-            formula = parsedBody?.Formula ?? body;
             if (string.IsNullOrWhiteSpace(resolvedName))
             {
                 resolvedName = parsedBody?.Name?.Trim();
             }
+
+            formula = parsedBody is null ? body : parsedBody.Formula;
         }
-        else
+
+        if (formula is null)
         {
-            var fetched = FetchLightweightFormulasOnPool(projectArg, trimmedName);
+            var fetched = FetchLightweightFormulasOnPool(projectArg, resolvedName);
             var wb = fetched.Value;
             var found = wb?.Queries.FirstOrDefault(q =>
-                !string.IsNullOrWhiteSpace(trimmedName)
-                && string.Equals(q.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+                !string.IsNullOrWhiteSpace(resolvedName)
+                && string.Equals(q.Name, resolvedName, StringComparison.OrdinalIgnoreCase));
             if (wb is null || wb.Refusal is not null || found is null)
             {
                 return SerializeMutation(
@@ -1303,7 +1326,7 @@ internal sealed partial class AddInSession
             }
 
             _laneHolder = routeName;
-            _laneHeldSince = Environment.TickCount64;
+            Interlocked.Exchange(ref _laneHeldSince, Environment.TickCount64);
             try
             {
                 PerfCounters.Marshal(Environment.TickCount64 - began);

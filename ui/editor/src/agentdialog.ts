@@ -333,12 +333,16 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
     paste.classList.toggle("agent-paste-shut", !state.on);
     if (state.error) {
       said.textContent = state.error;
-    } else if (said.textContent && said.textContent !== "Copied to clipboard.") {
+    } else if (!copied && said.textContent) {
       said.textContent = "";
     }
   };
 
   const refresh = async (action: "state" | "on" | "off"): Promise<void> => {
+    window.clearTimeout(copiedTimer);
+    copiedTimer = 0;
+    copied = false;
+    copyWord.textContent = "Copy";
     busy = true;
     draw();
     try {
@@ -399,7 +403,9 @@ export function openAgentDialog(ask: ApiRequest, closed?: () => void): void {
         return;
       }
       copied = false;
-      said.textContent = "";
+      if (!state.error) {
+        said.textContent = "";
+      }
       copyWord.textContent = "Copy";
     }, 4000);
   };

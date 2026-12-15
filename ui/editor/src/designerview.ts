@@ -37,6 +37,7 @@ import {
   SURFACE_PICTURE_TYPES, type PictureLayer,
 } from "./formpicture.js";
 import { showTabOrder, type OpenTabOrder } from "./taborderdialog.js";
+import { openModal } from "./modal.js";
 
 /** Points to CSS pixels at 96dpi: the designer's own unit, made visible at 100%. */
 /** Markup editors made so far, so each one's Ctrl+S context key has a name of its own. */
@@ -3217,14 +3218,22 @@ export class DesignerView {
         .map((el) => el.dataset.control ?? "")
         .filter((name) => name.length > 0);
       if (all.length > 0) {
-        event.preventDefault();
         const currentIndex = this.selectedName
           ? all.findIndex((name) => name.toLowerCase() === this.selectedName!.toLowerCase())
           : -1;
+        // Let Tab at the last control and Shift+Tab at the first control move focus out of the
+        // canvas instead of trapping keyboard navigation forever.
+        if (!event.shiftKey && currentIndex === all.length - 1) {
+          return;
+        }
+        if (event.shiftKey && currentIndex === 0) {
+          return;
+        }
+        event.preventDefault();
         const delta = event.shiftKey ? -1 : 1;
         const nextIndex = currentIndex < 0
           ? (event.shiftKey ? all.length - 1 : 0)
-          : (currentIndex + delta + all.length) % all.length;
+          : currentIndex + delta;
         const next = all[nextIndex];
         if (next) {
           this.select(next);
@@ -4628,7 +4637,7 @@ export class DesignerView {
     send(window, "pointerup", to.x, to.y);
 
     const added = this.model.getLinesContent().find((line) => !before.has(line));
-    const named = added ? /^\s+\S+\s+(\S+)/.exec(added)?.[1] : undefined;
+    const named = added ? /\bName="([^"]*)"/.exec(added)?.[1] : undefined;
     if (named) {
       return `added ${named}`;
     }
@@ -5041,12 +5050,7 @@ export class DesignerView {
     if (!isForm && !isTab) {
       items.push({
         label: `Rename ${name}...`,
-        run: () => {
-          const wanted = window.prompt(`Rename ${name} to:`, name)?.trim();
-          if (wanted && wanted !== name) {
-            this.deps.setProperty(name, "Name", wanted);
-          }
-        },
+        run: () => this.openRenameControlDialog(name),
       });
     }
 
@@ -5055,6 +5059,65 @@ export class DesignerView {
     }
 
     showContextMenu(event.event.posx, event.event.posy, items);
+  }
+
+  private openRenameControlDialog(name: string): void {
+    const { card, dismiss } = openModal({
+      backdropId: "designer-rename-backdrop",
+      cardId: "designer-rename-card",
+      label: `Rename ${name}`,
+      role: "dialog",
+    });
+
+    const title = document.createElement("h2");
+    title.className = "modal-title";
+    title.textContent = `Rename ${name}`;
+
+    const field = document.createElement("label");
+    field.className = "designer-rename-field";
+    const fieldLabel = document.createElement("span");
+    fieldLabel.textContent = "New control name";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "modal-input";
+    input.value = name;
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    field.append(fieldLabel, input);
+
+    const buttons = document.createElement("div");
+    buttons.className = "modal-buttons";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "modal-button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => dismiss());
+
+    const submit = (): void => {
+      const wanted = input.value.trim();
+      dismiss();
+      if (wanted && wanted !== name) {
+        this.deps.setProperty(name, "Name", wanted);
+      }
+    };
+
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "modal-button primary";
+    ok.textContent = "Rename";
+    ok.addEventListener("click", submit);
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      }
+    });
+
+    buttons.append(ok, cancel);
+    card.append(title, field, buttons);
+    input.focus();
+    input.select();
   }
 
   private async paintHandlers(): Promise<void> {

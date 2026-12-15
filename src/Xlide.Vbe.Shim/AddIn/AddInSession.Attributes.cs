@@ -63,11 +63,29 @@ internal sealed partial class AddInSession
     private static string DriftKey(string projectId, string module) => $"{projectId}\0{module}";
 
     /// <summary>Every attribute finding, for the Problems pane and the problems route.</summary>
-    private IEnumerable<Finding> AttributeFindings()
+    private List<Finding> AttributeFindings()
     {
+        var filterByKnownProjects = !_projectNames.IsEmpty;
         lock (_attributeFindings)
         {
-            return [.. _attributeFindings.Values.SelectMany(list => list)];
+            var results = new List<Finding>();
+            foreach (var (projectId, list) in _attributeFindings)
+            {
+                if (filterByKnownProjects && !_projectNames.ContainsKey(projectId))
+                {
+                    continue;
+                }
+
+                var display = DisplayFromProjectId(projectId);
+                if (IsProjectIgnored(projectId, display, _projectVbaNames.GetValueOrDefault(projectId)))
+                {
+                    continue;
+                }
+
+                results.AddRange(list);
+            }
+
+            return results;
         }
     }
 
@@ -158,6 +176,12 @@ internal sealed partial class AddInSession
     /// </summary>
     private void RememberAttributeDrift(string projectId, IReadOnlyList<EngineModule> modules)
     {
+        if ((!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
+            || IsProjectIgnored(projectId, DisplayFromProjectId(projectId), _projectVbaNames.GetValueOrDefault(projectId)))
+        {
+            return;
+        }
+
         var findings = new List<Finding>();
         var saved = SavedModules.For(projectId);
         var shapes = new Dictionary<string, (string Kind, bool AnnotatedPredeclared)>(StringComparer.OrdinalIgnoreCase);
@@ -178,6 +202,12 @@ internal sealed partial class AddInSession
                     findings.Add(finding);
                 }
             }
+        }
+
+        if ((!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
+            || IsProjectIgnored(projectId, DisplayFromProjectId(projectId), _projectVbaNames.GetValueOrDefault(projectId)))
+        {
+            return;
         }
 
         var prefix = DriftKey(projectId, string.Empty);
@@ -987,6 +1017,28 @@ internal sealed partial class AddInSession
                             UpdatePolling();
                         }
                     }
+                    else
+                    {
+                        if (wasOpen)
+                        {
+                            GoTo(module, caretLine, caretColumn, display);
+                            if (shownBefore is not null)
+                            {
+                                GoTo(shownBefore, shownLineBefore, shownColumnBefore, shownProjectBefore);
+                            }
+                        }
+
+                        if (breakpoints.Length > 0)
+                        {
+                            _deferredBreakpointRestores.RemoveAll(entry =>
+                                string.Equals(entry.Component, module, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(entry.ProjectId, owner, StringComparison.OrdinalIgnoreCase));
+                            foreach (var line in breakpoints.OrderBy(line => line))
+                            {
+                                _deferredBreakpointRestores.Add((module, owner, line));
+                            }
+                        }
+                    }
 
                     ComponentsChanged();
                     return $"{module} could not take its attributes ({ex.Message}). Its code was put back as it was.";
@@ -1105,7 +1157,7 @@ internal sealed partial class AddInSession
                     Directory.Delete(staging, recursive: true);
                 }
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // A temp folder that would not go is not worth failing the developer over.
             }
@@ -1152,7 +1204,13 @@ internal sealed partial class AddInSession
         List<string> pending;
         lock (_attributeDrift)
         {
-            var prefix = DriftKey(projectId, string.Empty);
+            if ((!_projectNames.IsEmpty && !_projectNames.ContainsKey(projectId))
+            || IsProjectIgnored(projectId, DisplayFromProjectId(projectId), _projectVbaNames.GetValueOrDefault(projectId)))
+        {
+            return;
+        }
+
+        var prefix = DriftKey(projectId, string.Empty);
             pending = [.. _attributeDrift
                 .Where(pair => pair.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                     && pair.Value.Any(item => item.Kind == DriftKind.AnnotationNotApplied))

@@ -12276,6 +12276,9 @@ internal sealed partial class AddInSession : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _projectNames =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _projectVbaNames =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Puts the current workbook, module and mode on the title bar.
     ///
@@ -13064,6 +13067,10 @@ internal sealed partial class AddInSession : IDisposable
                 var projectName = project.GetString("Name");
                 var ignored = IsProjectIgnored(identity, display, projectName);
                 _projectNames[identity] = display;
+                if (!string.IsNullOrWhiteSpace(projectName))
+                {
+                    _projectVbaNames[identity] = projectName;
+                }
                 live.Add(identity);
 
                 // The protected project's components cannot be read, but its name and Protection
@@ -13184,6 +13191,7 @@ internal sealed partial class AddInSession : IDisposable
             foreach (var stale in _projectNames.Keys.Where(id => !live.Contains(id)).ToList())
             {
                 _projectNames.TryRemove(stale, out _);
+                _projectVbaNames.TryRemove(stale, out _);
             }
 
             // The tree is where a file opening or closing is noticed, so it is where the Tests

@@ -74,58 +74,64 @@ internal static partial class FormDesignService
             return null;
         }
 
-        var rows = new List<DesignRow>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        // A control's FONT is inherited from the form rather than defaulted per kind, so the
-        // walk compares against the form's own: a bare Label answers "MS Sans Serif" and every
-        // control on a Tahoma form would otherwise print a FontName it never chose.
-        // The SAVED baseline narrows what the walk asks each control - see ChangedProperties.
-        // Only worth fetching when there is an inventory to compare against, because a walk
-        // without one prints identity alone and would pay for an answer it cannot use.
-        var saved = defaults is null ? null : Core.Forms.SavedDesign.For(WorkbookOf(component));
-
-        var baseline = FormBaselineOf(component, designer);
-        Walk(designer, null, string.Empty, rows, seen, 0,
-            new WalkContext(defaults, baseline, saved, module));
-        var controls = rows.Select(row => row.Spec).ToList();
-
-        // The form's own properties, from the component's Properties collection FIRST - the
-        // native Properties window's slot, and the one the real surface paints; the designer
-        // dispatch holds a copy that reads back happily without ever reaching the form frame
-        // (measured 2026-08-14). Printed only when NOT the default, because the dialect's
-        // rule is that an unspoken property is one an apply can never erase - so a document
-        // without the line leaves a custom colour standing, and printing defaults on every
-        // form would bury the real choices.
-        var formBack = baseline.BackColor;
-        var formFore = baseline.ForeColor;
-        var properties = new List<PropertySpec>();
-        if (formBack is { } backColor && backColor != DefaultFormBackColor)
+        try
         {
-            properties.Add(new PropertySpec("BackColor", backColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
-        }
+            var rows = new List<DesignRow>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        if (formFore is { } foreColor && foreColor != DefaultFormForeColor)
+            // A control's FONT is inherited from the form rather than defaulted per kind, so the
+            // walk compares against the form's own: a bare Label answers "MS Sans Serif" and every
+            // control on a Tahoma form would otherwise print a FontName it never chose.
+            // The SAVED baseline narrows what the walk asks each control - see ChangedProperties.
+            // Only worth fetching when there is an inventory to compare against, because a walk
+            // without one prints identity alone and would pay for an answer it cannot use.
+            var saved = defaults is null ? null : Core.Forms.SavedDesign.For(WorkbookOf(component));
+
+            var baseline = FormBaselineOf(component, designer);
+            Walk(designer, null, string.Empty, rows, seen, 0,
+                new WalkContext(defaults, baseline, saved, module));
+            var controls = rows.Select(row => row.Spec).ToList();
+
+            // The form's own properties, from the component's Properties collection FIRST - the
+            // native Properties window's slot, and the one the real surface paints; the designer
+            // dispatch holds a copy that reads back happily without ever reaching the form frame
+            // (measured 2026-08-14). Printed only when NOT the default, because the dialect's
+            // rule is that an unspoken property is one an apply can never erase - so a document
+            // without the line leaves a custom colour standing, and printing defaults on every
+            // form would bury the real choices.
+            var formBack = baseline.BackColor;
+            var formFore = baseline.ForeColor;
+            var properties = new List<PropertySpec>();
+            if (formBack is { } backColor && backColor != DefaultFormBackColor)
+            {
+                properties.Add(new PropertySpec("BackColor", backColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
+            }
+
+            if (formFore is { } foreColor && foreColor != DefaultFormForeColor)
+            {
+                properties.Add(new PropertySpec("ForeColor", foreColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
+            }
+
+            var spec = new FormSpec(
+                module,
+                PropertyText(component, "Caption") ?? TryText(designer, "Caption"),
+                PropertyNumber(component, "Width") ?? TryNumber(designer, "Width"),
+                PropertyNumber(component, "Height") ?? TryNumber(designer, "Height"),
+                properties,
+                controls);
+
+            lastWalkRows = rows;
+            lastWalkFormBack = formBack;
+            lastWalkFormFore = formFore;
+            lastWalkFormInsideWidth = TryNumber(designer, "InsideWidth");
+            lastWalkFormInsideHeight = TryNumber(designer, "InsideHeight");
+            lastWalkFormPicture = PictureFaceOf(designer);
+            return spec;
+        }
+        finally
         {
-            properties.Add(new PropertySpec("ForeColor", foreColor.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyValueKind.Colour));
+            try { KeepDesignerDown(component); } catch { /* best-effort teardown */ }
         }
-
-        var spec = new FormSpec(
-            module,
-            PropertyText(component, "Caption") ?? TryText(designer, "Caption"),
-            PropertyNumber(component, "Width") ?? TryNumber(designer, "Width"),
-            PropertyNumber(component, "Height") ?? TryNumber(designer, "Height"),
-            properties,
-            controls);
-
-        KeepDesignerDown(component);
-        lastWalkRows = rows;
-        lastWalkFormBack = formBack;
-        lastWalkFormFore = formFore;
-        lastWalkFormInsideWidth = TryNumber(designer, "InsideWidth");
-        lastWalkFormInsideHeight = TryNumber(designer, "InsideHeight");
-        lastWalkFormPicture = PictureFaceOf(designer);
-        return spec;
     }
 
     /*
@@ -1348,17 +1354,26 @@ internal static partial class FormDesignService
             CollectControlsByName(designer, controlsByName, 0);
 
             // Additions and updates, in document order so containers exist before their children.
+            // Track the most recently visited Page key by its short name so children added under
+            // MultiPage2's Page1 resolve to MultiPage2\0Page1 instead of MultiPage1\0Page1.
+            var activePageKeyByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var spec in wanted.Controls)
             {
                 var specKey = ScopedKey(spec);
                 var isPage = string.Equals(spec.Type, "Page", StringComparison.OrdinalIgnoreCase);
                 var isTab = string.Equals(spec.Type, "Tab", StringComparison.OrdinalIgnoreCase);
+                if (isPage)
+                {
+                    activePageKeyByName[spec.Name] = specKey;
+                }
+
+                var lookupKey = isPage ? specKey : spec.Name;
                 var match = currentByName.TryGetValue(specKey, out var row) ? row : null;
                 var survived = match is not null
                     && string.Equals(match.Type, spec.Type, StringComparison.OrdinalIgnoreCase)
                     && SameParent(spec, match, module)
                     && !removedSet.Contains(ScopedKey(match))
-                    && (isTab || controlsByName.ContainsKey(spec.Name));
+                    && (isTab || controlsByName.ContainsKey(lookupKey));
 
                 if (isPage && match is null)
                 {
@@ -1398,8 +1413,18 @@ internal static partial class FormDesignService
                         continue;
                     }
 
+                    DispatchObject? parentObj = null;
+                    if (spec.Parent is { Length: > 0 })
+                    {
+                        if (!activePageKeyByName.TryGetValue(spec.Parent, out var scopedParent)
+                            || !controlsByName.TryGetValue(scopedParent, out parentObj))
+                        {
+                            controlsByName.TryGetValue(spec.Parent, out parentObj);
+                        }
+                    }
+
                     using var owner = spec.Parent is { Length: > 0 }
-                        ? (controlsByName.TryGetValue(spec.Parent, out var parentObj)
+                        ? (parentObj is not null
                             ? (parentObj.GetDispId("Pages") == DispId.Unknown && parentObj.GetDispId("Controls") != DispId.Unknown
                                 ? parentObj.GetObject("Controls")
                                 : null)
@@ -1422,14 +1447,14 @@ internal static partial class FormDesignService
                 }
                 else
                 {
-                    if (!controlsByName.TryGetValue(spec.Name, out target))
+                    if (!controlsByName.TryGetValue(lookupKey, out target))
                     {
                         target = FindControlNamed(designer, spec.Name, 0);
                         if (target is null)
                         {
                             throw new InvalidOperationException($"no control named {spec.Name}");
                         }
-                        controlsByName[spec.Name] = target;
+                        controlsByName[lookupKey] = target;
                     }
 
                     if (spec.Left is { } left) { SetPropertyOnTarget(component, designer, target, "Left", FormatNumber(left), "number", readBack: false); setCount++; }
@@ -1663,48 +1688,52 @@ internal static partial class FormDesignService
             return (null, null, $"{module} has no designer to measure");
         }
 
-        using var found = FindControlNamed(designer, control, 0);
-        if (found is null)
-        {
-            KeepDesignerDown(component);
-            return (null, null, $"{module} has no control named {control}");
-        }
-
-        var wasWidth = TryNumber(found, "Width");
-        var wasHeight = TryNumber(found, "Height");
-        var wasAuto = TryFlag(found, "AutoSize");
-        if (wasAuto is null)
-        {
-            KeepDesignerDown(component);
-            return (null, null, $"{control} has no AutoSize, so it has no natural size to fit to");
-        }
-
-        double? width = null;
-        double? height = null;
         try
         {
-            found.SetBool("AutoSize", true);
-            width = TryNumber(found, "Width");
-            height = TryNumber(found, "Height");
-        }
-        catch (Exception ex)
-        {
-            Log.Info($"designer: {control} would not autosize ({ex.GetType().Name}: {ex.Message.Trim()})");
+            using var found = FindControlNamed(designer, control, 0);
+            if (found is null)
+            {
+                return (null, null, $"{module} has no control named {control}");
+            }
+
+            var wasWidth = TryNumber(found, "Width");
+            var wasHeight = TryNumber(found, "Height");
+            var wasAuto = TryFlag(found, "AutoSize");
+            if (wasAuto is null)
+            {
+                return (null, null, $"{control} has no AutoSize, so it has no natural size to fit to");
+            }
+
+            double? width = null;
+            double? height = null;
+            try
+            {
+                found.SetBool("AutoSize", true);
+                width = TryNumber(found, "Width");
+                height = TryNumber(found, "Height");
+            }
+            catch (Exception ex)
+            {
+                Log.Info($"designer: {control} would not autosize ({ex.GetType().Name}: {ex.Message.Trim()})");
+            }
+            finally
+            {
+                // PUT BACK IN THE OPPOSITE ORDER IT WAS TAKEN, and unconditionally: AutoSize first,
+                // because while it is on the control refuses a size, and the geometry after it. A
+                // measurement that leaves the form changed is not a measurement.
+                try { found.SetBool("AutoSize", wasAuto.Value); } catch { /* nothing left to undo */ }
+                if (wasWidth is { } backWidth) { try { found.SetDouble("Width", backWidth); } catch { } }
+                if (wasHeight is { } backHeight) { try { found.SetDouble("Height", backHeight); } catch { } }
+            }
+
+            return width is null || height is null
+                ? (null, null, $"{control} did not answer a size with AutoSize on")
+                : (width, height, null);
         }
         finally
         {
-            // PUT BACK IN THE OPPOSITE ORDER IT WAS TAKEN, and unconditionally: AutoSize first,
-            // because while it is on the control refuses a size, and the geometry after it. A
-            // measurement that leaves the form changed is not a measurement.
-            try { found.SetBool("AutoSize", wasAuto.Value); } catch { /* nothing left to undo */ }
-            if (wasWidth is { } backWidth) { try { found.SetDouble("Width", backWidth); } catch { } }
-            if (wasHeight is { } backHeight) { try { found.SetDouble("Height", backHeight); } catch { } }
+            try { KeepDesignerDown(component); } catch { /* best-effort teardown */ }
         }
-
-        KeepDesignerDown(component);
-        return width is null || height is null
-            ? (null, null, $"{control} did not answer a size with AutoSize on")
-            : (width, height, null);
     }
 
     private static string InferKind(
@@ -2055,9 +2084,12 @@ internal static partial class FormDesignService
                             try
                             {
                                 var pageName = TryText(page, "Name");
-                                if (pageName is { Length: > 0 } && !map.ContainsKey(pageName))
+                                var pageKey = pageName is { Length: > 0 }
+                                    ? (name is { Length: > 0 } ? $"{name}\0{pageName}" : pageName)
+                                    : null;
+                                if (pageKey is not null && !map.ContainsKey(pageKey))
                                 {
-                                    map[pageName] = page;
+                                    map[pageKey] = page;
                                     keptPage = true;
                                 }
 

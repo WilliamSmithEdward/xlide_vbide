@@ -955,28 +955,35 @@ internal static partial class TestRunService
         {
             using var parsed = JsonDocument.Parse(answer);
             var root = parsed.RootElement;
-            outcome = root.TryGetProperty("outcome", out var outcomeValue) ? outcomeValue.GetString() ?? "" : "";
-            if (root.TryGetProperty("number", out var numberValue))
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                number = numberValue.GetInt64();
+                throw new JsonException("Runner result is not a JSON object.");
             }
 
-            if (root.TryGetProperty("source", out var sourceValue))
+            outcome = root.TryGetProperty("outcome", out var outcomeValue) && outcomeValue.ValueKind == JsonValueKind.String
+                ? outcomeValue.GetString() ?? ""
+                : "";
+            if (root.TryGetProperty("number", out var numberValue) && numberValue.TryGetInt64(out var parsedNumber))
+            {
+                number = parsedNumber;
+            }
+
+            if (root.TryGetProperty("source", out var sourceValue) && sourceValue.ValueKind == JsonValueKind.String)
             {
                 source = sourceValue.GetString() ?? string.Empty;
             }
 
-            if (root.TryGetProperty("message", out var messageValue))
+            if (root.TryGetProperty("message", out var messageValue) && messageValue.ValueKind == JsonValueKind.String)
             {
                 message = messageValue.GetString() ?? string.Empty;
             }
 
             if (root.TryGetProperty("output", out var outputValue) && outputValue.ValueKind == JsonValueKind.Array)
             {
-                output = [.. outputValue.EnumerateArray().Select(one => one.GetString() ?? string.Empty)];
+                output = [.. outputValue.EnumerateArray().Select(one => one.ValueKind == JsonValueKind.String ? one.GetString() ?? string.Empty : one.GetRawText())];
             }
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
             return Resolve(test, "error",
                 answer.Length == 0

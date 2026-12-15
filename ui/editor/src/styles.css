@@ -3268,6 +3268,19 @@ body.live-resize .minimap {
   padding: 16px;
 }
 
+#designer-rename-card {
+  width: 380px;
+  padding: 16px;
+}
+
+.designer-rename-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
 #close-confirm-card {
   max-width: min(460px, calc(100vw - 40px));
   padding: 16px;

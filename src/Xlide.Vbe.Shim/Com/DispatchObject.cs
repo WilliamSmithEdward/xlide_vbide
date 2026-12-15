@@ -1405,6 +1405,8 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         }
     }
 
+    private static readonly Guid DispatchIid = new("00020400-0000-0000-C000-000000000046");
+
     private static DispatchObject? FromVariant(in ComVariant value)
     {
         if (value.VarType is not (VarEnum.VT_DISPATCH or VarEnum.VT_UNKNOWN))
@@ -1416,6 +1418,14 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         if (pointer == 0)
         {
             return null;
+        }
+
+        if (value.VarType == VarEnum.VT_UNKNOWN)
+        {
+            var iid = DispatchIid;
+            return Marshal.QueryInterface(pointer, in iid, out var dispatchPtr) >= 0 && dispatchPtr != 0
+                ? Attach(dispatchPtr)
+                : null;
         }
 
         // The variant still owns its reference and will release on dispose, so take our own.
@@ -1497,7 +1507,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     /// The strings in the block belong to the caller once it has been filled in, so they are freed
     /// here whether or not they are used.
     /// </summary>
-    private static void Throw(int hr, ref ExcepInfo exception)
+    private static unsafe void Throw(int hr, ref ExcepInfo exception)
     {
         try
         {
@@ -1505,6 +1515,16 @@ internal sealed unsafe partial class DispatchObject : IDisposable
             {
                 Marshal.ThrowExceptionForHR(hr);
                 return;
+            }
+
+            if (exception.DeferredFillIn != 0)
+            {
+                var fillIn = (delegate* unmanaged[Stdcall]<ExcepInfo*, int>)exception.DeferredFillIn;
+                exception.DeferredFillIn = 0;
+                fixed (ExcepInfo* pException = &exception)
+                {
+                    _ = fillIn(pException);
+                }
             }
 
             var description = exception.Description == 0 ? null : Marshal.PtrToStringBSTR(exception.Description);

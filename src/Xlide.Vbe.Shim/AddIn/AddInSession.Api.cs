@@ -3927,7 +3927,7 @@ internal sealed partial class AddInSession
 
             case "problemFree":
             {
-                var total = _findings.Count + AttributeFindings().Count();
+                var total = _findings.Count + AttributeFindings().Count;
                 return (total == 0, total == 0 ? "none" : $"{total} finding(s)");
             }
 
