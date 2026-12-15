@@ -67,14 +67,22 @@ internal sealed partial class AddInSession
         string? publishedFingerprint = null;
         lock (_tagsSeen)
         {
+            var vbaName = _projectVbaNames.GetValueOrDefault(projectId);
             if (!_tagsSeen.TryGetValue(projectId, out var project))
             {
-                project = new ProjectTagCache(display);
+                project = new ProjectTagCache(display) { ProjectName = vbaName };
                 _tagsSeen[projectId] = project;
             }
-            else if (!string.IsNullOrWhiteSpace(display))
+            else
             {
-                project.DisplayName = display;
+                if (!string.IsNullOrWhiteSpace(display))
+                {
+                    project.DisplayName = display;
+                }
+                if (!string.IsNullOrWhiteSpace(vbaName))
+                {
+                    project.ProjectName = vbaName;
+                }
             }
 
             project.Modules.Clear();
@@ -130,14 +138,22 @@ internal sealed partial class AddInSession
         SurfaceCodeTag[]? toPublish = null;
         lock (_tagsSeen)
         {
+            var vbaName = _projectVbaNames.GetValueOrDefault(projectId);
             if (!_tagsSeen.TryGetValue(projectId, out var project))
             {
-                project = new ProjectTagCache(display);
+                project = new ProjectTagCache(display) { ProjectName = vbaName };
                 _tagsSeen[projectId] = project;
             }
-            else if (!string.IsNullOrWhiteSpace(display))
+            else
             {
-                project.DisplayName = display;
+                if (!string.IsNullOrWhiteSpace(display))
+                {
+                    project.DisplayName = display;
+                }
+                if (!string.IsNullOrWhiteSpace(vbaName))
+                {
+                    project.ProjectName = vbaName;
+                }
             }
 
             project.Modules.TryGetValue(module, out var existing);
@@ -404,7 +420,8 @@ internal sealed partial class AddInSession
             }
 
             var display = DisplayFromProjectId(projectId) ?? project.DisplayName;
-            if (IsProjectIgnored(projectId, display, project.ProjectName))
+            var vbaName = project.ProjectName ?? _projectVbaNames.GetValueOrDefault(projectId);
+            if (IsProjectIgnored(projectId, display, vbaName))
             {
                 continue;
             }

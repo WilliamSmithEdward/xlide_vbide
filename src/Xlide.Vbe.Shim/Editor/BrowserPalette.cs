@@ -96,7 +96,10 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
         if (handle == 0)
         {
-            palette._self.Free();
+            if (palette._self.IsAllocated)
+            {
+                palette._self.Free();
+            }
             return null;
         }
 

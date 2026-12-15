@@ -69,8 +69,8 @@ export class CodeBar {
     const onEscape = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         event.preventDefault();
-        this.followCaret();
         this.editor.focus();
+        this.followCaret();
       }
     };
     this.objectSelect.addEventListener("keydown", onEscape);

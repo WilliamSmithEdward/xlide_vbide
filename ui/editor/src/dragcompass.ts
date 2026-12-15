@@ -121,9 +121,12 @@ export class DragCompass {
     this.compass.style.left = `${bounds.x + bounds.width / 2}px`;
     this.compass.style.top = `${bounds.y + bounds.height / 2}px`;
 
-    let found: DropZone | null = null;
     for (const [zone, petal] of this.petals) {
       petal.hidden = !allowed.includes(zone);
+    }
+
+    let found: DropZone | null = null;
+    for (const [zone, petal] of this.petals) {
       if (petal.hidden) {
         continue;
       }

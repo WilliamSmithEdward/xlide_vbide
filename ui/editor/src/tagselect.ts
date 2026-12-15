@@ -14,6 +14,8 @@
  * hidden filter is how a pane lies about an empty list.
  */
 
+import { registerModalBeforeOpen } from "./modal.js";
+
 /** One tag the facet can press, with how many scoped tests wear it right now. */
 export interface TagEntry {
   name: string;
@@ -83,6 +85,14 @@ export class TagSelect {
         this.setOpen(false);
       }
     });
+    const closeIfOpen = (): void => {
+      if (!this.popup.hidden) {
+        this.setOpen(false);
+      }
+    };
+    window.addEventListener("resize", closeIfOpen);
+    window.addEventListener("blur", closeIfOpen);
+    registerModalBeforeOpen(closeIfOpen);
 
     this.element.append(this.button, this.popup);
     this.setEntries([], 0);
@@ -108,6 +118,9 @@ export class TagSelect {
     this.entries = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
     this.untaggedCount = untaggedCount;
     this.element.hidden = this.entries.length === 0 && !this.untaggedChosen;
+    if (this.element.hidden && !this.popup.hidden) {
+      this.setOpen(false);
+    }
 
     const signature = JSON.stringify([
       this.entries.map((entry) => [entry.name, entry.count]),
