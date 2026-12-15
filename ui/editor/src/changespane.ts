@@ -335,7 +335,7 @@ export class ChangesPane {
       clearTimeout(this.followTimer);
       this.followTimer = setTimeout(() => {
         this.followTimer = undefined;
-        if (!this.root.hidden || this.full !== null) {
+        if ((!this.root.hidden || this.full !== null) && this.hostStamp > this.drawnStamp) {
           void this.reload();
         }
       }, 1500);
@@ -375,7 +375,7 @@ export class ChangesPane {
 
     this.fileSignature = signature;
     const chosen = this.file.value;
-    const keep = names.some((name) => name.toLowerCase() === chosen.toLowerCase());
+    const kept = names.find((name) => name.toLowerCase() === chosen.toLowerCase());
 
     this.file.replaceChildren();
     for (const name of names) {
@@ -389,7 +389,7 @@ export class ChangesPane {
     // name beside it goes the other way, so the project is said exactly once either way.
     this.file.hidden = names.length < 2;
     this.title.hidden = !this.file.hidden;
-    this.file.value = keep ? chosen : current ?? names[0] ?? "";
+    this.file.value = kept ?? current ?? names[0] ?? "";
 
     // Read back, so what is drawn and what is sent cannot disagree: assigning a value the list
     // does not hold leaves a select showing its first option and reports nothing about it.
@@ -402,6 +402,8 @@ export class ChangesPane {
   }
 
   private resetProjectView(): void {
+    clearTimeout(this.followTimer);
+    this.followTimer = undefined;
     this.diffSeq++;
     this.showing = null;
     this.state = null;
@@ -436,6 +438,8 @@ export class ChangesPane {
   private inFlightReload: Promise<void> | null = null;
 
   private async reloadCore(args: Record<string, string> = {}): Promise<void> {
+    clearTimeout(this.followTimer);
+    this.followTimer = undefined;
     this.busy = true;
     this.setBusy(true);
     this.reloadWanted = false;
@@ -456,15 +460,14 @@ export class ChangesPane {
           this.state = answer as unknown as ChangeLogState;
           this.loadError = null;
           this.drawnStamp = asOf;
+          // A round the developer just closed is gone from the list as a running one, so a diff
+          // opened from it would be pointing at a row that has moved.
+          if (args.action) {
+            this.showing = null;
+          }
         } else {
           this.loadError = "The change log could not be read.";
         }
-      }
-
-      // A round the developer just closed is gone from the list as a running one, so a diff
-      // opened from it would be pointing at a row that has moved.
-      if (args.action) {
-        this.showing = null;
       }
     } catch (failed) {
       if (this.file.value === asked) {
@@ -834,6 +837,13 @@ export class ChangesPane {
     this.diff.replaceChildren();
 
     if (rows === undefined) {
+      if (this.showing !== null) {
+        const loading = document.createElement("div");
+        loading.className = "changes-empty";
+        loading.textContent = "Comparing...";
+        this.diff.appendChild(loading);
+        return;
+      }
       // The idle strip says what is actually on offer, and nothing when nothing is (the owner,
       // 2026-08-30: "this is misleading, if there's nothing to show"). A log whose rounds hold
       // no clickable change gets silence, not an instruction pointing at rows that cannot answer.
@@ -1799,7 +1809,9 @@ export class ChangesPane {
     summary.id = "changes-restore-summary";
     summary.className = "modal-title";
     summary.setAttribute("role", "status");
-    summary.textContent = String(outcome.detail ?? "");
+    summary.textContent = typeof outcome.error === "string" && outcome.error
+      ? outcome.error
+      : String(outcome.detail ?? "Done.");
 
     const list = document.createElement("div");
     list.id = "changes-restore-outcomes";

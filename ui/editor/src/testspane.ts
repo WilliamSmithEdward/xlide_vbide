@@ -498,7 +498,7 @@ export class TestsPane {
       const many = !scopedFile && needing.length > 1;
       this.install.textContent = `${verb} XlideAssert${many ? ` (${needing.length} files)` : ""}`;
       this.install.title = many
-        ? `${spelt}. Press to do both.`
+        ? `${spelt}. ${needing.length === 2 ? "Press to do both." : "Press to fix all."}`
         : standing === "missing"
           ? `Tests call the XlideAssert module; install it into ${wheres} to run them.`
           : `The XlideAssert in ${wheres} is older than this product's; update it to run tests.`;
@@ -636,7 +636,10 @@ export class TestsPane {
       if (manyFiles && row.file !== lastFile) {
         const fileHeading = document.createElement("div");
         fileHeading.className = "tests-file";
-        fileHeading.textContent = row.file;
+        const fileName = document.createElement("span");
+        fileName.className = "tests-file-name";
+        fileName.textContent = row.file;
+        fileHeading.appendChild(fileName);
         fragment.appendChild(fileHeading);
       }
 

@@ -152,6 +152,7 @@ export class CodeBar {
     }
     this.paint(object);
     if (![...this.procedureSelect.options].some((one) => one.value === procedure)) {
+      this.followCaret();
       return false;
     }
     this.procedureSelect.value = procedure;

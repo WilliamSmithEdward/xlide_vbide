@@ -180,6 +180,7 @@ export function openReferencesDialog(
     body.replaceChildren(fragment);
   };
 
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
   copyAll.addEventListener("click", () => {
     const distinctProjects = new Set(
       locations.map((loc) => (loc.project ?? "").toLowerCase()).filter(Boolean),
@@ -193,7 +194,8 @@ export function openReferencesDialog(
       .join("\n");
     void navigator.clipboard?.writeText(text).then(() => {
       copyAll.textContent = "Copied";
-      setTimeout(() => {
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
         if (copyAll.isConnected) {
           copyAll.textContent = "Copy All";
         }

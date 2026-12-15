@@ -461,8 +461,13 @@ internal sealed class EngineClient : IAsyncDisposable
     /// <summary>Runs upstream xlide_vscode Power Query M static analysis using a pre-serialized JSON params object (formula, queries, and/or graph).</summary>
     public async Task<JsonElement?> PowerQueryAnalyzeRawJsonAsync(string paramsJson, CancellationToken cancellation)
     {
-        // Compact and validate JSON so embedded newlines cannot break newline-framed JSON-RPC transport.
+        // Compact and validate JSON object so embedded newlines or non-object roots cannot break newline-framed JSON-RPC transport.
         using var parsed = JsonDocument.Parse(paramsJson);
+        if (parsed.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("Power Query analyze params must be a JSON object.", nameof(paramsJson));
+        }
+
         var compact = JsonSerializer.Serialize(parsed.RootElement, EngineJsonContext.Default.JsonElement);
         var shared = new Lazy<Task<string>>(() => Task.FromResult(compact));
         if (QuickLane() is { } quick)

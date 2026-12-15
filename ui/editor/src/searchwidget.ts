@@ -330,10 +330,9 @@ export class SearchWidget {
           if (chev) {
             chev.className = `search-group-chevron codicon codicon-chevron-${anyOpen ? "right" : "down"}`;
           }
-          const groupRows = this.results.querySelectorAll<HTMLElement>(`.search-row[data-group="${CSS.escape(h.dataset.group ?? "")}"]`);
-          for (const r of groupRows) {
-            r.hidden = anyOpen;
-          }
+        }
+        for (const r of this.results.querySelectorAll<HTMLElement>(".search-row")) {
+          r.hidden = anyOpen;
         }
         syncToggleAll();
       });
@@ -607,6 +606,23 @@ export class SearchWidget {
         if (first) {
           event.preventDefault();
           first.focus();
+          return;
+        }
+      }
+
+      // Handle Ctrl+F / Ctrl+H / Ctrl+Shift+F while focus is inside the search widget itself.
+      if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+        const k = event.key.toLowerCase();
+        if (k === "f") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.open(event.shiftKey ? { scope: "project" } : undefined);
+          return;
+        }
+        if (k === "h" && !event.shiftKey) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.open({ withReplace: true });
           return;
         }
       }
@@ -913,6 +929,7 @@ export class SearchWidget {
       this.scopeSelect.value = options.scope;
     }
 
+    const prevQuery = this.findInput.value;
     // A selected run of text is what the developer wants found; multi-line selections
     // keep the previous query, the way every editor treats them.
     const selection = this.editor.getSelection();
@@ -922,6 +939,7 @@ export class SearchWidget {
       this.findInput.value = model.getValueInRange(selection);
       this.fitInput(this.findInput);
     }
+    const queryChanged = this.findInput.value !== prevQuery;
 
     if (options?.withReplace) {
       this.setReplaceShown(true);
@@ -936,6 +954,8 @@ export class SearchWidget {
       this.scopeChanged();
     } else if (this.scope() === "module") {
       this.findInModule(false);
+    } else if (queryChanged) {
+      this.runScoped(false);
     }
     const focused = options?.withReplace && this.findInput.value.length > 0
       ? this.replaceInput
@@ -1372,8 +1392,11 @@ export class SearchWidget {
     const end = positionAfterReplacement(start.lineNumber, start.column, replacement);
     const afterEnd = new monaco.Position(end.lineNumber, end.column);
     this.editor.pushUndoStop();
-    this.editor.executeEdits("xlide-search", [{ range, text: replacement }]);
+    const applied = this.editor.executeEdits("xlide-search", [{ range, text: replacement }]);
     this.editor.pushUndoStop();
+    if (!applied) {
+      return;
+    }
     window.clearTimeout(this.refindTimer);
     this.refindTimer = undefined;
     this.vouchForPattern();
@@ -1405,9 +1428,12 @@ export class SearchWidget {
     // didChange path as typing; the host and engine learn of it the ordinary way.
     const count = this.matches.length;
     this.editor.pushUndoStop();
-    this.editor.executeEdits("xlide-search",
+    const applied = this.editor.executeEdits("xlide-search",
       this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })));
     this.editor.pushUndoStop();
+    if (!applied) {
+      return;
+    }
     window.clearTimeout(this.refindTimer);
     this.refindTimer = undefined;
     this.vouchForPattern();

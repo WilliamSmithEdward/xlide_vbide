@@ -440,6 +440,11 @@ internal sealed class AnalysisService : IAsyncDisposable
 
                 if (started is null)
                 {
+                    if (restarting)
+                    {
+                        NotifyEngineStopped();
+                    }
+
                     return;
                 }
 
@@ -467,6 +472,10 @@ internal sealed class AnalysisService : IAsyncDisposable
             catch (Exception ex)
             {
                 Log.Error("engine: start-up failed", ex);
+                if (restarting)
+                {
+                    NotifyEngineStopped();
+                }
             }
         });
     }
@@ -1521,7 +1530,13 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         var tokens = result.Tokens ?? [];
-        _colouring[key] = (generation, liveVersion, tokens);
+        _colouring.AddOrUpdate(
+            key,
+            (generation, liveVersion, tokens),
+            (_, existing) => (generation > existing.Generation
+                || (generation == existing.Generation && liveVersion >= existing.LiveVersion))
+                ? (generation, liveVersion, tokens)
+                : existing);
         return tokens;
     }
 

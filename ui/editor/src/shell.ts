@@ -1567,9 +1567,7 @@ export class Shell {
     }
 
     this.propertiesList.replaceChildren(fragment);
-    if (scrollTop !== 0) {
-      this.propertiesList.scrollTop = scrollTop;
-    }
+    this.propertiesList.scrollTop = scrollTop;
   }
 
   /**
@@ -1913,8 +1911,9 @@ export class Shell {
     line.textContent = text;
 
     // Keep pinned to the bottom only when already near the bottom (or when echoing a command),
-    // coalesced to one layout per frame so Debug.Print bursts do not yank scrolled-up output.
+    // coalesced to one layout per frame so Debug.Print bursts do not force O(N^2) synchronous reflows.
     const wasAtBottom = kind === "echo"
+      || this.immediateScrollQueued
       || (this.immediateLog.scrollHeight - this.immediateLog.scrollTop - this.immediateLog.clientHeight <= 24);
     this.immediateLog.appendChild(line);
     while (this.immediateLog.childElementCount > Shell.MAX_IMMEDIATE_LINES) {
@@ -2066,9 +2065,7 @@ export class Shell {
     }
 
     this.localsTable.replaceChildren(fragment);
-    if (scrollTop !== 0) {
-      this.localsTable.scrollTop = scrollTop;
-    }
+    this.localsTable.scrollTop = scrollTop;
 
     if (focused !== null) {
       const selector = focusedWasToggle ? ".locals-toggle" : ".locals-row";
@@ -2179,9 +2176,7 @@ export class Shell {
     }
 
     this.watchTable.replaceChildren(fragment);
-    if (scrollTop !== 0) {
-      this.watchTable.scrollTop = scrollTop;
-    }
+    this.watchTable.scrollTop = scrollTop;
 
     if (focused !== null) {
       for (const target of this.watchTable.querySelectorAll<HTMLElement>(".watch-row:not(.locals-header)")) {
@@ -3131,6 +3126,7 @@ export class Shell {
           line: activeRow.dataset.line ?? "",
           column: activeRow.dataset.column ?? "",
           code: activeRow.dataset.code ?? "",
+          face: activeRow.dataset.face ?? "",
         }
       : null;
 
@@ -3163,6 +3159,7 @@ export class Shell {
 
       const row = document.createElement("div");
       row.className = `row ${finding.severity}`;
+      row.setAttribute("role", "listitem");
       row.tabIndex = 0;
       row.dataset.moduleName = finding.module;
       row.dataset.line = String(finding.line);
@@ -3215,7 +3212,8 @@ export class Shell {
           && (el.dataset.moduleName ?? "") === focusedProblem.moduleName
           && (el.dataset.line ?? "") === focusedProblem.line
           && (el.dataset.column ?? "") === focusedProblem.column
-          && (el.dataset.code ?? "") === focusedProblem.code);
+          && (el.dataset.code ?? "") === focusedProblem.code
+          && (el.dataset.face ?? "") === focusedProblem.face);
       target?.focus({ preventScroll: true });
     }
 

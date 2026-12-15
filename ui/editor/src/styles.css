@@ -4590,12 +4590,20 @@ body.live-resize .minimap {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   padding: 2px 10px;
   margin-top: 11px;
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   opacity: 0.6;
+}
+
+.tests-file-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tests-file::after {
@@ -7409,10 +7417,22 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #changes-body {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(220px, 1fr) 2fr;
   flex: 1;
   overflow: hidden;
+}
+
+@container (max-width: 440px) {
+  #changes-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(120px, 45%) minmax(120px, 1fr);
+  }
+  #changes-list {
+    border-right: none;
+    border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+  }
 }
 
 #changes-list {
