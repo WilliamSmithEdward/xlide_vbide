@@ -70,7 +70,7 @@ export interface MAnalyzeOptions {
   readonly currentQueryName?: string;
 }
 
-function computeUnusedStepRemovalRange(
+export function computeUnusedStepRemovalRange(
   analysis: MDocumentAnalysis,
   scope: MScope,
   stepIdx: number,

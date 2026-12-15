@@ -1,6 +1,13 @@
-import { diagnoseMDocument, type MAnalyzeOptions, type MDiagnostic, type MDiagnosticSeverity } from "./mDiagnostics";
+import {
+  computeUnusedStepRemovalRange,
+  diagnoseMDocument,
+  type MAnalyzeOptions,
+  type MDiagnostic,
+  type MDiagnosticFixRange,
+  type MDiagnosticSeverity,
+} from "./mDiagnostics";
 import { offsetToPosition } from "./mLexer";
-import type { MDocumentAnalysis } from "./mParser";
+import { parseMDocument, type MDocumentAnalysis } from "./mParser";
 
 export type PqDiagnosticsSource = "builtin" | "upstream";
 
@@ -53,12 +60,49 @@ export function adaptUpstreamPqDiagnostics(
   const maxOff = formula.length;
   const out: MDiagnostic[] = [];
 
+  let parsed: MDocumentAnalysis | null = null;
+  const getParsed = (): MDocumentAnalysis => (parsed ??= parseMDocument(formula));
+
   for (const d of upstream) {
     const start = Math.max(0, Math.min(maxOff, d.start));
     const end = Math.max(start, Math.min(maxOff, d.end));
     const sPos = offsetToPosition(lineStarts, start);
     const ePos = offsetToPosition(lineStarts, end);
     const isUnused = d.code === "pq-unused-step";
+
+    let fixTitle: string | undefined;
+    let fixReplacement: string | undefined;
+    let fixRange: MDiagnosticFixRange | undefined;
+
+    if (d.code === "pq-trailing-comma") {
+      fixTitle = "Remove trailing comma before 'in'";
+      fixReplacement = "";
+    } else if (d.code === "pq-unknown-stdlib-member") {
+      const m = /Did you mean '([^']+)'\?/.exec(d.message);
+      if (m?.[1]) {
+        fixTitle = `Replace with '${m[1]}'`;
+        fixReplacement = m[1];
+      }
+    } else if (isUnused) {
+      const analysis = getParsed();
+      for (const scope of analysis.scopes) {
+        if (scope.kind !== "let") continue;
+        const steps = scope.bindings.filter((b) => b.kind === "step");
+        const stepIdx = steps.findIndex(
+          (b) => b.token.start <= start && start <= b.token.end,
+        );
+        if (stepIdx >= 0) {
+          const range = computeUnusedStepRemovalRange(analysis, scope, stepIdx, steps);
+          if (range) {
+            fixTitle = `Remove unused step '${steps[stepIdx]!.name}'`;
+            fixReplacement = "";
+            fixRange = range;
+          }
+          break;
+        }
+      }
+    }
+
     out.push({
       code: d.code,
       // Keep unused steps as blue info squigglies for consistency across the editor.
@@ -71,11 +115,20 @@ export function adaptUpstreamPqDiagnostics(
       start,
       end,
       ...(isUnused ? { unnecessary: true } : {}),
+      ...(fixTitle !== undefined ? { fixTitle } : {}),
+      ...(fixReplacement !== undefined ? { fixReplacement } : {}),
+      ...(fixRange !== undefined ? { fixRange } : {}),
     });
   }
 
   if (queryName && cycles.length > 0) {
     const lower = queryName.toLowerCase();
+    // Clamp line-1 span to the actual first line length so end/endColumn never overshoot onto line 2.
+    let line1End = lineStarts.length > 1 ? lineStarts[1]! : formula.length;
+    while (line1End > 0 && (formula.charCodeAt(line1End - 1) === 10 || formula.charCodeAt(line1End - 1) === 13)) {
+      line1End--;
+    }
+    const spanEnd = Math.min(line1End, 9);
     for (const c of cycles) {
       if (c.queryName.toLowerCase() !== lower) continue;
       out.push({
@@ -85,9 +138,9 @@ export function adaptUpstreamPqDiagnostics(
         startLine: 1,
         startColumn: 1,
         endLine: 1,
-        endColumn: Math.max(2, Math.min(formula.length + 1, 10)),
+        endColumn: Math.max(2, spanEnd + 1),
         start: 0,
-        end: Math.min(formula.length, 9),
+        end: spanEnd,
       });
     }
   }

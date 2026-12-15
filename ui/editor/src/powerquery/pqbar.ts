@@ -254,9 +254,9 @@ export class PqCodeBar {
           this.previewMaximized = !this.previewMaximized;
           this.previewDrawer.classList.toggle("maximized", this.previewMaximized);
           if (this.previewMaximized) {
-            const parentH = this.previewDrawer.parentElement?.getBoundingClientRect().height ?? 600;
-            this.previewDrawer.style.height = `${Math.max(240, Math.round(parentH * 0.72))}px`;
-            this.previewDrawer.style.maxHeight = "none";
+            // Use relative height so resizing the window never traps the drawer at a stale pixel height.
+            this.previewDrawer.style.height = "72%";
+            this.previewDrawer.style.maxHeight = "72%";
           } else {
             this.previewDrawer.style.height = this.savedDrawerHeight;
             this.previewDrawer.style.maxHeight = this.savedDrawerHeight ? "none" : "";
@@ -306,14 +306,25 @@ export class PqCodeBar {
         const startH = this.previewDrawer.getBoundingClientRect().height;
         const parentH = this.previewDrawer.parentElement?.getBoundingClientRect().height ?? 600;
         const maxH = Math.max(180, Math.round(parentH * 0.78));
+        let layoutRaf = 0;
         const onMove = (moveEv: PointerEvent): void => {
           const nextH = Math.max(120, Math.min(maxH, Math.round(startH - (moveEv.clientY - startY))));
           this.savedDrawerHeight = `${nextH}px`;
           this.previewDrawer.style.height = this.savedDrawerHeight;
           this.previewDrawer.style.maxHeight = "none";
-          this.editor.layout();
+          if (!layoutRaf) {
+            layoutRaf = window.requestAnimationFrame(() => {
+              layoutRaf = 0;
+              this.editor.layout();
+            });
+          }
         };
         const onUp = (): void => {
+          if (layoutRaf) {
+            window.cancelAnimationFrame(layoutRaf);
+            layoutRaf = 0;
+            this.editor.layout();
+          }
           if (this.abortSplitterDrag === onUp) {
             this.abortSplitterDrag = null;
           }

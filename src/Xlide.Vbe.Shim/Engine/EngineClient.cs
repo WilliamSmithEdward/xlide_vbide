@@ -461,7 +461,10 @@ internal sealed class EngineClient : IAsyncDisposable
     /// <summary>Runs upstream xlide_vscode Power Query M static analysis using a pre-serialized JSON params object (formula, queries, and/or graph).</summary>
     public async Task<JsonElement?> PowerQueryAnalyzeRawJsonAsync(string paramsJson, CancellationToken cancellation)
     {
-        var shared = new Lazy<Task<string>>(() => Task.FromResult(paramsJson));
+        // Compact and validate JSON so embedded newlines cannot break newline-framed JSON-RPC transport.
+        using var parsed = JsonDocument.Parse(paramsJson);
+        var compact = JsonSerializer.Serialize(parsed.RootElement, EngineJsonContext.Default.JsonElement);
+        var shared = new Lazy<Task<string>>(() => Task.FromResult(compact));
         if (QuickLane() is { } quick)
         {
             return await quick.SendAsync("powerQuery/analyze", new Dictionary<string, object>(), cancellation, sharedParams: shared)
@@ -1357,6 +1360,8 @@ internal sealed class EngineClient : IAsyncDisposable
         "textDocument/diagnostics" => CallKind.Background,
         "textDocument/semanticTokens" => CallKind.Background,
         "textDocument/outline" => CallKind.Background,
+        "powerQuery/format" => CallKind.Interactive,
+        "powerQuery/analyze" => CallKind.Background,
 
         // Everything else - initialize, project/open, project/close, debug/liveSource, the
         // renames, workspace/search, the knowledge routes, shutdown - keeps its place.

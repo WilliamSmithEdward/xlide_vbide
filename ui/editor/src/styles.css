@@ -10125,7 +10125,7 @@ body.objbrowser-page #objbrowser-card {
   }
 }
 
-@container (max-width: 460px) {
+@container (max-width: 560px) {
   .pq-codebar-btn-label {
     display: none;
   }
@@ -10648,6 +10648,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-name-input {
+  flex: 0 1 175px;
+  min-width: 80px;
   width: 175px;
   max-width: 100%;
 }
@@ -11851,6 +11853,7 @@ body.objbrowser-page #objbrowser-card {
 
 .pq-load-select {
   width: 100%;
+  min-width: 0;
   height: 24px;
   padding: 0 6px;
   font-size: 11px;
@@ -11859,6 +11862,9 @@ body.objbrowser-page #objbrowser-card {
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 3px;
   box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pq-load-sheet-row {
@@ -11885,6 +11891,10 @@ body.objbrowser-page #objbrowser-card {
 .pq-load-btn {
   flex: 0 0 auto;
   width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pq-empty-note {

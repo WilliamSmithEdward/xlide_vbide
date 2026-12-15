@@ -1643,7 +1643,10 @@ export function registerPowerQueryLanguage(): void {
   // 7. Quick-Fix Code Actions Provider (column-scoped overlap, exact fixRange, linked diagnostics)
   monaco.languages.registerCodeActionProvider(POWER_QUERY_LANGUAGE_ID, {
     provideCodeActions(model, range, context) {
-      const { diagnostics } = getModelMAnalysis(model);
+      // Read only cached upstream engine diagnostics matching the current model version;
+      // never fall back to running a local analyzer on a cache miss.
+      const cached = cachedDiagByModel.get(model);
+      const diagnostics = cached && cached.versionId === model.getVersionId() ? cached.diagnostics : [];
       const actions: monaco.languages.CodeAction[] = [];
 
       for (const d of diagnostics) {

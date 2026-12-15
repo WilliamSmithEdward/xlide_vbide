@@ -52,7 +52,7 @@ internal sealed partial class AddInSession
         "name", "newName", "formula", "description", "deleteConnection",
         "rewriteReferences", "relatedUpdates", "target", "sheet", "cell",
         "tableName", "step", "maxRows", "maxColumns", "mode", "drillPath",
-        "fastCombine",
+        "fastCombine", "queries", "graph",
     };
 
     private static bool IsPowerQueryFace(string? face) =>
@@ -82,20 +82,36 @@ internal sealed partial class AddInSession
             PublishModules();
         }
 
-        _editorSurface?.Focus();
+        if (_frameVisible)
+        {
+            _editorSurface?.Focus();
+        }
     }
 
     private void ActivatePowerQueryTab(string queryName, string? projectDisplay)
     {
-        var projectId = ResolveProjectIdForPowerQuery(projectDisplay) ?? _shownProject ?? string.Empty;
-        if (string.IsNullOrEmpty(projectId))
+        string? projectId;
+        if (!string.IsNullOrWhiteSpace(projectDisplay))
         {
-            return;
+            projectId = ResolveProjectIdForPowerQuery(projectDisplay);
+            if (projectId is null)
+            {
+                return;
+            }
+        }
+        else
+        {
+            projectId = ResolveProjectIdForPowerQuery(null) ?? _shownProject;
+            if (string.IsNullOrEmpty(projectId))
+            {
+                return;
+            }
         }
 
-        // Verify the query still exists in Excel before reopening/creating a tab (prevents zombie blank tabs).
+        // Skip synchronous Excel COM verification when switching to a tab already open in _pqTabs.
+        var alreadyOpen = _pqTabs.Any(tab => SamePowerQueryTab(tab, queryName, projectId));
         var display = DisplayFromProjectId(projectId);
-        if (!string.IsNullOrWhiteSpace(display) && string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+        if (!alreadyOpen && !string.IsNullOrWhiteSpace(display) && string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
         {
             try
             {

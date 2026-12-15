@@ -567,6 +567,8 @@ function hasOpenMonacoPopup(container: HTMLElement | null, editor: monaco.editor
     ".monaco-hover.visible",
     ".find-widget.visible",
     ".rename-box.visible",
+    ".action-widget.visible",
+    ".context-view .action-widget",
     ".context-view .monaco-menu-container",
   ];
   for (const sel of selectors) {
@@ -592,6 +594,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let model: monaco.editor.ITextModel | null = null;
   let previewPane: PqPreviewPane | null = null;
   let unsubStore: (() => void) | null = null;
+  let unsubPreview: (() => void) | null = null;
   let unsubSettings: (() => void) | null = null;
   let editTimer: ReturnType<typeof setTimeout> | undefined;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -796,6 +799,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       ordered.length === 0
         ? "No Power Query M syntax or semantic issues"
         : parts.join(", ");
+    summary.disabled = ordered.length === 0;
     summary.title = ordered.length > 0 ? "Click to cycle through diagnostics" : "";
     summary.addEventListener("click", () => {
       if (ordered.length === 0 || !editor) return;
@@ -1433,7 +1437,18 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     renderInspector();
   };
 
+  const flushPendingEditSync = (): void => {
+    if (editTimer !== undefined) {
+      clearTimeout(editTimer);
+      editTimer = undefined;
+      if (modal && model && selectedProject && selectedQuery) {
+        host.syncOpenCodeModel(selectedProject, selectedQuery, model.getValue());
+      }
+    }
+  };
+
   const selectQueryInternal = (project: string, queryName: string): void => {
+    flushPendingEditSync();
     pendingOpenTarget = null;
     const canonProj = host.store.canonicalProject(project);
     selectedProject = canonProj;
@@ -1611,7 +1626,6 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const saved = host.store.findQuery(item.project, item.queryName)?.query;
         if (saved) {
           host.syncOpenCodeModel(item.project, item.queryName, saved.formula);
-          host.analyzeQuery?.(item.project, item.queryName, saved.formula);
         }
         host.setCodeTabDirty?.(item.project, item.queryName, false);
       }
@@ -1687,7 +1701,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       cardId: "pq-modal",
       label: "Power Query Explorer and Editor",
       shouldDismissOnEscape: () => {
-        if (inspectorMobileOpen) {
+        const mobileToggleVisible = inspectorToggleEl
+          ? window.getComputedStyle(inspectorToggleEl).display !== "none"
+          : false;
+        if (inspectorMobileOpen && mobileToggleVisible) {
           inspectorMobileOpen = false;
           inspectorEl?.classList.remove("open");
           inspectorToggleEl?.setAttribute("aria-expanded", "false");
@@ -1712,6 +1729,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         lastLoadedQueryKey = "";
         unsubStore?.();
         unsubStore = null;
+        unsubPreview?.();
+        unsubPreview = null;
         unsubSettings?.();
         unsubSettings = null;
         previewPane?.dispose();
@@ -2185,7 +2204,6 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const q = currentQueryItem();
       if (q) {
         host.syncOpenCodeModel(proj, qName, q.formula);
-        host.analyzeQuery?.(proj, qName, q.formula);
       }
       loadSelectedIntoEditor(false);
       renderTree();
@@ -2237,7 +2255,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const line = editor?.getPosition()?.lineNumber ?? 1;
       const proj = selectedProject;
       const qName = selectedQuery;
-      // Keep drafts intentionally when switching to Code Tab (same shared pqStore!)
+      // Flush any pending debounced edit and sync all dirty drafts into open Code View models
+      // before dismissing the modal so the Code Tab sees the exact latest text.
+      flushPendingEditSync();
+      for (const item of host.store.listDirtyDrafts()) {
+        host.syncOpenCodeModel(item.project, item.queryName, item.draft.formula);
+        host.setCodeTabDirty?.(item.project, item.queryName, true);
+      }
       modal?.forceDismiss();
       host.openInCodeTab(proj, qName, line);
     });
@@ -2377,14 +2401,25 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const startY = ev.clientY;
       const startHeight = previewPane.root.getBoundingClientRect().height;
       const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
+      let layoutRaf = 0;
       const onMove = (moveEv: PointerEvent): void => {
         if (!previewPane) return;
         const nextH = Math.max(110, Math.min(maxH, Math.round(startHeight - (moveEv.clientY - startY))));
         previewPane.root.style.flex = `0 0 ${nextH}px`;
         previewPane.root.style.maxHeight = "none";
-        editor?.layout();
+        if (!layoutRaf) {
+          layoutRaf = window.requestAnimationFrame(() => {
+            layoutRaf = 0;
+            editor?.layout();
+          });
+        }
       };
       const onUp = (): void => {
+        if (layoutRaf) {
+          window.cancelAnimationFrame(layoutRaf);
+          layoutRaf = 0;
+          editor?.layout();
+        }
         if (abortSplitterDrag === onUp) {
           abortSplitterDrag = null;
         }
@@ -2558,11 +2593,16 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       previewPane?.refreshStaleIndicator();
       if (editTimer !== undefined) clearTimeout(editTimer);
       editTimer = setTimeout(() => {
+        editTimer = undefined;
         if (!modal || !model || selectedProject !== proj || selectedQuery !== qName) return;
         const text = model.getValue();
         host.syncOpenCodeModel(proj, qName, text);
-        host.analyzeQuery?.(proj, qName, text);
-        renderInspector();
+        // Never wipe in-progress Load Destination form inputs while typing in the editor.
+        if (!(inspectorTab === "lineage" && inspectorBody?.contains(document.activeElement))) {
+          const prevScroll = inspectorBody?.scrollTop ?? 0;
+          renderInspector();
+          if (inspectorBody) inspectorBody.scrollTop = prevScroll;
+        }
       }, 150);
     });
 
@@ -2582,6 +2622,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     } else {
       searchInput.focus();
     }
+
+    unsubPreview = host.store.onPreviewChanged(() => {
+      if (modal) {
+        previewPane?.refreshStaleIndicator();
+      }
+    });
 
     unsubStore = host.store.onChanged((reason) => {
       if (!modal || suppressStoreSync) return;
