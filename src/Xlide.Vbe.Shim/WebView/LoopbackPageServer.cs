@@ -44,16 +44,17 @@ internal sealed class LoopbackPageServer : IDisposable
     /// <summary>A running server over the directory, or null when the socket could not be had.</summary>
     public static LoopbackPageServer? Start(string contentRoot)
     {
+        TcpListener? listener = null;
         try
         {
-            var listener = new TcpListener(IPAddress.Loopback, 0);
+            var root = Path.GetFullPath(contentRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
 
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-            var root = Path.GetFullPath(contentRoot)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                + Path.DirectorySeparatorChar;
             var server = new LoopbackPageServer(listener, root, token, port);
 
             new Thread(server.AcceptLoop)
@@ -67,6 +68,7 @@ internal sealed class LoopbackPageServer : IDisposable
         }
         catch (Exception ex)
         {
+            try { listener?.Stop(); } catch { /* best-effort teardown */ }
             Log.Warn($"page server: could not listen on loopback, {ex.Message}");
             return null;
         }

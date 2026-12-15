@@ -265,11 +265,13 @@ export function bootObjectBrowserPage(): void {
     detail.style.height = `${clamped}px`;
   };
 
+  let activeSplitStop: (() => void) | null = null;
   splitter.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) {
       return;
     }
     event.preventDefault();
+    activeSplitStop?.();
     const pointerId = event.pointerId;
     try {
       splitter.setPointerCapture(pointerId);
@@ -297,6 +299,9 @@ export function bootObjectBrowserPage(): void {
         return;
       }
       done = true;
+      if (activeSplitStop === stop) {
+        activeSplitStop = null;
+      }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
@@ -310,6 +315,7 @@ export function bootObjectBrowserPage(): void {
         }
       }
     };
+    activeSplitStop = stop;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);

@@ -257,7 +257,7 @@ function sharedProjectIndex(
                 ignoreInvalidModules: true,
                 ...(conditionalCompilation ? { conditionalCompilation } : {}),
             });
-            if (projectId) {
+            if (projectId && seeded.length > 0) {
                 incrementalIndexByProject.set(projectId, { inputs, constantsKey, index: built });
             }
         }

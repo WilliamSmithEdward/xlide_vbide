@@ -1711,10 +1711,12 @@ export class Workspace {
       return;
     }
 
+    this.activeDragEnd?.();
     const startX = start.clientX;
     const startY = start.clientY;
     const pointerId = start.pointerId;
     let moved = false;
+    let dragEnded = false;
     let drop: { strip: EditorGroup; index: number } | { group: EditorGroup; zone: DropZone } | null = null;
     let ghost: HTMLElement | null = null;
     const compass = new DragCompass();
@@ -1765,6 +1767,13 @@ export class Workspace {
     const end = (ended?: Event): void => {
       if (ended instanceof PointerEvent && ended.pointerId !== pointerId) {
         return;
+      }
+      if (dragEnded) {
+        return;
+      }
+      dragEnded = true;
+      if (this.activeDragEnd === cancelDrag) {
+        this.activeDragEnd = null;
       }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
@@ -1824,6 +1833,11 @@ export class Workspace {
       hooks.open();
     };
 
+    const cancelDrag = (): void => {
+      drop = null;
+      end(new Event("pointercancel"));
+    };
+    this.activeDragEnd = cancelDrag;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
@@ -1833,6 +1847,7 @@ export class Workspace {
   /* ------------------------------------------------------------------ strip wiring */
 
   private placementTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeDragEnd: (() => void) | null = null;
 
   private clearPlacement(dissolve: boolean): void {
     if (this.placementTimer !== null) {
@@ -2039,6 +2054,7 @@ export class Workspace {
         return;
       }
 
+      this.activeDragEnd?.();
       const draggedFace = knownFace(tab.dataset.face);
       const id: DocumentId = {
         module: tab.dataset.module,
@@ -2112,6 +2128,9 @@ export class Workspace {
           return;
         }
         dragEnded = true;
+        if (this.activeDragEnd === onBlur) {
+          this.activeDragEnd = null;
+        }
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
         window.removeEventListener("pointercancel", end);
@@ -2190,6 +2209,7 @@ export class Workspace {
         }, 0);
       };
 
+      this.activeDragEnd = onBlur;
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", end);
       // The host steals focus mid-press on all sorts of occasions, and an interrupted

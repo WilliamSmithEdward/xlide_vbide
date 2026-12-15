@@ -16176,5 +16176,15 @@ internal sealed partial class AddInSession : IDisposable
         {
             Log.Warn($"session dispose: _editor.Dispose failed ({ex.GetType().Name}: {ex.Message})");
         }
+
+        FormDesignService.ClearLastWalk();
+        try
+        {
+            _immediateAwayGate.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"session dispose: _immediateAwayGate.Dispose failed ({ex.GetType().Name}: {ex.Message})");
+        }
     }
 }

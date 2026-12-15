@@ -301,6 +301,16 @@ export class TagsPane {
       return;
     }
     this.allItems = tags;
+    if (tags.length === 0) {
+      this.collapsed.clear();
+    } else if (this.collapsed.size > 512) {
+      for (const key of [...this.collapsed]) {
+        this.collapsed.delete(key);
+        if (this.collapsed.size <= 512) {
+          break;
+        }
+      }
+    }
     this.render();
   }
 

@@ -450,6 +450,8 @@ export class Dispatcher {
      * distinct versions, and only up to STABLE_SOURCES_HELD of them.
      */
     private readonly stableSources = new Map<string, string[]>();
+    private readonly closedProjects = new Set<string>();
+    private readonly standaloneDocs = new Set<string>();
 
     /**
      * The last outline answered per module, keyed by the exact text it described. The tree
@@ -817,6 +819,7 @@ export class Dispatcher {
          * Prune removed/renamed modules across every per-module cache (not just `lastAnalysis`,
          * which is always empty on the quick lane) and forget their incremental analyzer state.
          */
+        this.closedProjects.delete(params.projectId);
         const present = new Set(modules.map((module) => module.moduleName.toLowerCase()));
         const prefix = `${params.projectId}\0`;
         const removedKeys = new Set<string>();
@@ -1001,6 +1004,14 @@ export class Dispatcher {
         forgetReferencesFor(this.symbolsMemo.get(params.projectId)?.symbols);
         this.symbolsMemo.delete(params.projectId);
         forgetProjectWords(params.projectId);
+        this.closedProjects.delete(params.projectId);
+        this.closedProjects.add(params.projectId);
+        if (this.closedProjects.size > 64) {
+            const oldest = this.closedProjects.values().next().value;
+            if (oldest !== undefined) {
+                this.closedProjects.delete(oldest);
+            }
+        }
         return null;
     }
 
@@ -1335,13 +1346,17 @@ export class Dispatcher {
             }
             const updated = updateSymbols(memo.symbols, modules, changedIndices, projectName);
             if (updated !== null) {
-                this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols: updated });
+                if (this.seededModules.has(projectId)) {
+                    this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols: updated });
+                }
                 return updated;
             }
         }
 
         const symbols = assembleSymbols(modules, conditionalConstants, projectName);
-        this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols });
+        if (this.seededModules.has(projectId)) {
+            this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols });
+        }
         return symbols;
     }
 
@@ -1375,16 +1390,18 @@ export class Dispatcher {
             tokens: semanticTokensFor(seeded ?? [], this.liveRequest(params, source)),
         };
 
-        this.semanticMemo.set(key, {
-            source,
-            generation,
-            referencedHosts,
-            conditionalConstants,
-            refProjectsToken,
-            moduleType: params.moduleType,
-            documentType: params.documentType,
-            result,
-        });
+        if (seeded !== undefined) {
+            this.semanticMemo.set(key, {
+                source,
+                generation,
+                referencedHosts,
+                conditionalConstants,
+                refProjectsToken,
+                moduleType: params.moduleType,
+                documentType: params.documentType,
+                result,
+            });
+        }
         return result;
     }
 
@@ -1767,6 +1784,10 @@ export class Dispatcher {
             return null;
         }
 
+        const prev = this.lastAnalysis.get(key);
+        if (prev && prev.request.docKey !== request.docKey) {
+            this.analysis.handle({ kind: 'forget', docKey: prev.request.docKey });
+        }
         this.lastAnalysis.set(key, {
             source,
             diagnostics: response.diagnostics,
@@ -1820,7 +1841,7 @@ export class Dispatcher {
             source,
         });
 
-        if (source !== undefined) {
+        if (source !== undefined && this.seededModules.has(params.projectId)) {
             this.outlineMemo.set(key, { source, result });
         }
 
@@ -1842,6 +1863,9 @@ export class Dispatcher {
     }
 
     private didChange(params: DidChangeParams): null {
+        if (this.closedProjects.has(params.projectId)) {
+            return null;
+        }
         const key = liveKey(params.projectId, params.moduleName);
 
         if (params.source !== undefined) {
@@ -1918,7 +1942,9 @@ export class Dispatcher {
 
         return text === undefined
             ? undefined
-            : this.stableSource(liveKey(params.projectId, params.moduleName), text);
+            : (this.seededModules.has(params.projectId)
+                ? this.stableSource(liveKey(params.projectId, params.moduleName), text)
+                : text);
     }
 
     /**
@@ -2189,6 +2215,10 @@ export class Dispatcher {
         // Kept whole for quick fixes, which need the parts of a finding that do not travel below,
         // and now for the comparison above as well.
         if (key !== undefined) {
+            const prev = this.lastAnalysis.get(key);
+            if (prev && prev.request.docKey !== request.docKey) {
+                this.analysis.handle({ kind: 'forget', docKey: prev.request.docKey });
+            }
             this.lastAnalysis.set(key, {
                 source,
                 diagnostics: response.diagnostics,
@@ -2201,6 +2231,17 @@ export class Dispatcher {
                 mode: response.incrementalMode,
                 answer,
             });
+        } else {
+            this.standaloneDocs.delete(request.docKey);
+            this.standaloneDocs.add(request.docKey);
+            while (this.standaloneDocs.size > 16) {
+                const oldest = this.standaloneDocs.values().next().value;
+                if (oldest === undefined) {
+                    break;
+                }
+                this.standaloneDocs.delete(oldest);
+                this.analysis.handle({ kind: 'forget', docKey: oldest });
+            }
         }
 
         return answer;

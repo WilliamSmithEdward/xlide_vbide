@@ -733,6 +733,8 @@ export class PanelDocks {
    * listeners so a fast drag survives leaving the strip; pointercancel handled because the
    * host steals focus mid-gesture; the click a drag would become is swallowed.
    */
+  private activeDragEnd: (() => void) | null = null;
+
   private armDrag(event: PointerEvent, from: Group): void {
     if (event.button !== 0) {
       return;
@@ -743,6 +745,8 @@ export class PanelDocks {
     if (!tab || !name) {
       return;
     }
+
+    this.activeDragEnd?.();
 
     const pointerId = event.pointerId;
     const startX = event.clientX;
@@ -892,6 +896,9 @@ export class PanelDocks {
         return;
       }
       ended = true;
+      if (this.activeDragEnd === cancelDrag) {
+        this.activeDragEnd = null;
+      }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
@@ -918,6 +925,10 @@ export class PanelDocks {
       this.dropPane(name, from, target);
     };
 
+    const cancelDrag = (): void => {
+      end(new Event("pointercancel"));
+    };
+    this.activeDragEnd = cancelDrag;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);

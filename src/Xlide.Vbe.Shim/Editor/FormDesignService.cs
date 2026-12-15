@@ -147,6 +147,16 @@ internal static partial class FormDesignService
     [ThreadStatic] internal static double? lastWalkFormInsideHeight;
     [ThreadStatic] internal static PictureFace? lastWalkFormPicture;
 
+    internal static void ClearLastWalk()
+    {
+        lastWalkRows = null;
+        lastWalkFormBack = null;
+        lastWalkFormFore = null;
+        lastWalkFormInsideWidth = null;
+        lastWalkFormInsideHeight = null;
+        lastWalkFormPicture = null;
+    }
+
     /// <summary>An OLE colour as CSS: system indexes through the live system palette, the
     /// rest as the BGR they are. The canvas paints what the machine would.</summary>
     internal static string OleColorToCss(int ole)

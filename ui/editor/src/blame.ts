@@ -114,6 +114,28 @@ export class Blame {
     return key !== null && this.setOn(model, !this.on.has(key));
   }
 
+  /** Drops persisted blame-on flags for closed workbooks or removed/renamed modules. */
+  prune(exists: (projectKey: string, module: string) => boolean): void {
+    let dropped = false;
+    for (const key of [...this.on]) {
+      const sep = key.indexOf("\0");
+      if (sep < 0) {
+        continue;
+      }
+      const projectKey = key.slice(0, sep);
+      const rest = key.slice(sep + 1);
+      const faceSep = rest.indexOf("\0");
+      const module = faceSep >= 0 ? rest.slice(0, faceSep) : rest;
+      if (!exists(projectKey, module)) {
+        this.on.delete(key);
+        dropped = true;
+      }
+    }
+    if (dropped) {
+      this.onChanged?.();
+    }
+  }
+
   /** The host says the repository or the folder moved: refetch visible models now, defer hidden ones. */
   stamped(): void {
     const visibleUris = new Set<string>();

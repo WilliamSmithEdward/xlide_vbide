@@ -104,6 +104,12 @@ export class PatternGuard {
       this.worker = null;
       this.asking = null;
       this.runaways.add(shape);
+      if (this.runaways.size > 128) {
+        const oldest = this.runaways.values().next().value;
+        if (oldest !== undefined) {
+          this.runaways.delete(oldest);
+        }
+      }
       settled();
     }, BUDGET_MS);
 

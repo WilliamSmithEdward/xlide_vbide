@@ -3554,11 +3554,33 @@ export class EditorBridge {
   }
 
   private setDiagnostics(moduleName: string, project: string | null, markers: HostMarker[]): void {
-    this.markersByDoc.set(docKeyOf(moduleName, project), markers);
+    const key = docKeyOf(moduleName, project);
+    if (markers.length === 0) {
+      this.markersByDoc.delete(key);
+    } else {
+      this.markersByDoc.set(key, markers);
+    }
 
     const model = this.documents.get(moduleName, project);
     if (model) {
       this.applyMarkers(model, markers);
+    }
+  }
+
+  /** Drops cached diagnostics for closed, deleted, or renamed modules that are not open. */
+  pruneMarkers(exists: (projectKey: string, module: string) => boolean): void {
+    for (const key of [...this.markersByDoc.keys()]) {
+      const sep = key.indexOf("\0");
+      if (sep < 0) {
+        continue;
+      }
+      const projectKey = key.slice(0, sep);
+      const rest = key.slice(sep + 1);
+      const faceSep = rest.indexOf("\0");
+      const module = faceSep >= 0 ? rest.slice(0, faceSep) : rest;
+      if (!exists(projectKey, module) && !this.documents.get(module, projectKey || null)) {
+        this.markersByDoc.delete(key);
+      }
     }
   }
 

@@ -1126,6 +1126,20 @@ export class Explorer {
 
     // Outlines for modules that no longer exist go. The rest stay as shown until their refresh
     // lands, so an unfolded list is replaced, never blanked.
+    const liveProjects = new Set(projects.map((project) => project.name));
+    const liveProjectsLower = new Set(projects.map((project) => project.name.toLowerCase()));
+    for (const projectName of [...this.expandedProjects.keys()]) {
+      if (!liveProjects.has(projectName)) {
+        this.expandedProjects.delete(projectName);
+      }
+    }
+    for (const folderKeyEntry of [...this.collapsedFolders]) {
+      const sep = folderKeyEntry.indexOf("\0");
+      if (sep >= 0 && !liveProjectsLower.has(folderKeyEntry.slice(0, sep))) {
+        this.collapsedFolders.delete(folderKeyEntry);
+      }
+    }
+
     const names = new Set(projects.flatMap((project) =>
       project.components.map((component) => problemCountKey(project.name, component.name))));
     for (const known of [...this.outlines.keys()]) {
@@ -2230,6 +2244,33 @@ export class Explorer {
       // Live preview updates do not affect tree nodes, dirty markers, or diagnostic badges.
       if (reason === "preview") {
         return;
+      }
+      const snap = store.getSnapshot();
+      const liveWbs = new Set<string>();
+      const liveGroups = new Set<string>();
+      const liveQueries = new Set<string>();
+      for (const wb of snap.workbooks) {
+        const projKeys = new Set<string>();
+        if (wb.display) projKeys.add(wb.display.toLowerCase());
+        if (wb.projectId) projKeys.add(wb.projectId.toLowerCase());
+        for (const pk of projKeys) {
+          liveWbs.add(pk);
+          for (const g of wb.groups) {
+            liveGroups.add(`${pk}\0${g.id}`);
+          }
+          for (const q of wb.queries) {
+            liveQueries.add(`${pk}\0${q.name.toLowerCase()}`);
+          }
+        }
+      }
+      for (const k of [...this.collapsedPqSections]) {
+        if (!liveWbs.has(k)) this.collapsedPqSections.delete(k);
+      }
+      for (const k of [...this.collapsedPqGroups]) {
+        if (!liveGroups.has(k)) this.collapsedPqGroups.delete(k);
+      }
+      for (const k of [...this.expandedPqQueries]) {
+        if (!liveQueries.has(k)) this.expandedPqQueries.delete(k);
       }
       this.render();
     });
