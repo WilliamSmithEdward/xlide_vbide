@@ -390,6 +390,17 @@ internal sealed partial class AddInSession
             return HandlePowerQueryCatalogPool(args);
         }
 
+        // Upstream engine-backed Power Query M analysis (runs in xlide-engine.exe using pinned xlide_vscode).
+        if (actionLower == "engineanalyze")
+        {
+            if (onHostThread)
+            {
+                return InsideDoorHttpOnlyRefusal(action);
+            }
+
+            return HandlePowerQueryEngineAnalyzePool(args, body);
+        }
+
         // Pure M text analyze/outline/format when a formula body is provided directly
         // (even outside Excel or when name= is also passed for context).
         if ((actionLower == "analyze" || actionLower == "outline" || actionLower == "format")
@@ -869,6 +880,77 @@ internal sealed partial class AddInSession
 
         var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.catalog({{ name: {JsonString(name?.Trim() ?? string.Empty)}, namespace: {JsonString(ns?.Trim() ?? string.Empty)}, prefix: {JsonString(prefix?.Trim() ?? string.Empty)}, search: {JsonString(search?.Trim() ?? string.Empty)}, kind: {JsonString(kind?.Trim() ?? string.Empty)}, limit: {limit} }}) : {{ ok: false, refusal: \"Power Query catalog is not loaded on the editor page.\" }}";
         return RunPqPageJson("catalog", script);
+    }
+
+    private string HandlePowerQueryEngineAnalyzePool(Dictionary<string, string> args, string body)
+    {
+        if (_analysis?.Engine is not { } pqEngine)
+        {
+            return SerializeMutation(false, "engineAnalyze", null, null, null, 0, null, "The analysis engine is not running.", null);
+        }
+
+        args.TryGetValue("project", out var projectArg);
+        args.TryGetValue("name", out var nameArg);
+        var trimmedName = nameArg?.Trim();
+        string? formula = null;
+        var hasBody = !string.IsNullOrWhiteSpace(body);
+
+        if (hasBody)
+        {
+            var (parsedBody, bodyErr) = ParseWriteBodyStrict(body);
+            if (bodyErr is not null)
+            {
+                return SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, bodyErr, null);
+            }
+
+            formula = parsedBody is null ? body : parsedBody.Formula;
+            if (string.IsNullOrWhiteSpace(trimmedName))
+            {
+                trimmedName = parsedBody?.Name?.Trim();
+            }
+        }
+
+        if (formula is null && !string.IsNullOrWhiteSpace(trimmedName)
+            && string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+        {
+            var fetched = FetchLightweightFormulasOnPool(projectArg, trimmedName);
+            var found = fetched.Value?.Queries.FirstOrDefault(q =>
+                string.Equals(q.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+            if (found is null)
+            {
+                return SerializeMutation(
+                    false,
+                    "engineAnalyze",
+                    projectArg,
+                    trimmedName,
+                    null,
+                    0,
+                    null,
+                    fetched.Refusal ?? fetched.Value?.Refusal ?? $"Query '{trimmedName}' was not found.",
+                    null);
+            }
+
+            formula = found.Formula;
+        }
+
+        if (string.IsNullOrWhiteSpace(formula))
+        {
+            return SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, "Pass name=<query> or POST an M formula body to analyze.", null);
+        }
+
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var result = pqEngine.PowerQueryAnalyzeAsync(formula, deadline.Token).GetAwaiter().GetResult();
+            return result is { } json
+                ? json.GetRawText()
+                : SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, "The engine did not answer the Power Query analysis request.", null);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"powerquery engineAnalyze failed: {ex.Message}");
+            return SerializeMutation(false, "engineAnalyze", projectArg, trimmedName, null, 0, null, ex.Message, null);
+        }
     }
 
     private string HandlePowerQueryAnalyzePool(Dictionary<string, string> args, string body)

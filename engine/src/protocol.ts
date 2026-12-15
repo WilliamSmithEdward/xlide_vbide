@@ -1194,3 +1194,43 @@ export interface KnowledgeAnalyzerResult {
     categories: string[];
     rules: KnowledgeAnalyzerRuleRow[];
 }
+
+export interface PowerQueryGraphInput {
+    name: string;
+    dependencies: string[];
+}
+
+export interface PowerQueryAnalyzeParams {
+    formula?: string;
+    graph?: PowerQueryGraphInput[];
+}
+
+export interface PowerQueryDiagnosticRow {
+    code: string;
+    severity: 'error' | 'warning' | 'info';
+    message: string;
+    start: number;
+    end: number;
+}
+
+export interface PowerQueryGraphCycleRow {
+    queryName: string;
+    cycle: string[];
+    message: string;
+}
+
+export interface PowerQueryAnalyzeResult {
+    source: 'upstream';
+    diagnostics: PowerQueryDiagnosticRow[];
+    cycles: PowerQueryGraphCycleRow[];
+    columns: string[];
+}
+
+export interface PowerQueryFormatParams {
+    formula: string;
+}
+
+export interface PowerQueryFormatResult {
+    source: 'upstream';
+    formatted: string;
+}

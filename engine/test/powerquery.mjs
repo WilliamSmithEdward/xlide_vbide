@@ -1,0 +1,81 @@
+// Power Query M static analysis and formatting served directly from the pinned
+// xlide_vscode v12+ analyzer.
+//
+//   node test/powerquery.mjs
+//   node test/powerquery.mjs --exe
+
+import assert from 'node:assert/strict';
+import { reporter, startEngine } from './harness.mjs';
+
+const { call, stop } = await startEngine('powerquery');
+const { check, done } = reporter();
+
+try {
+    const clean = await call('powerQuery/analyze', {
+        formula: [
+            'let',
+            '    Source = #table({"Product", "Qty"}, {{"A", 1}, {"B", 2}}),',
+            '    Filtered = Table.SelectRows(Source, each [Qty] > 0)',
+            'in',
+            '    Filtered',
+        ].join('\n'),
+    });
+
+    check('clean query produces zero diagnostics and upstream source', () => {
+        assert.equal(clean.source, 'upstream');
+        assert.deepEqual(clean.diagnostics, []);
+        assert.deepEqual(clean.cycles, []);
+        assert.ok(clean.columns.includes('Product'), `expected Product column, got ${JSON.stringify(clean.columns)}`);
+        assert.ok(clean.columns.includes('Qty'), `expected Qty column, got ${JSON.stringify(clean.columns)}`);
+    });
+
+    const buggy = await call('powerQuery/analyze', {
+        formula: [
+            'let',
+            '    Source = Excel.Workbook(File.Contents("C:\\Users\\alice\\sales.xlsx")),',
+            '    UnusedStep = 10 / 0,',
+            '    BadCall = Table.NoSuchHelper(Source),',
+            '    Result = Table.SelectRows(Source, each [Amount] > 0)',
+            'in',
+            '    Result',
+        ].join('\n'),
+    });
+
+    check('upstream M analyzer flags unused step, division by zero, hardcoded path, and unknown stdlib member', () => {
+        const codes = new Set(buggy.diagnostics.map((d) => d.code));
+        assert.ok(codes.has('pq-unused-step'), `missing pq-unused-step in ${JSON.stringify([...codes])}`);
+        assert.ok(codes.has('pq-division-by-zero'), `missing pq-division-by-zero in ${JSON.stringify([...codes])}`);
+        assert.ok(codes.has('pq-hardcoded-local-path'), `missing pq-hardcoded-local-path in ${JSON.stringify([...codes])}`);
+        assert.ok(codes.has('pq-unknown-stdlib-member'), `missing pq-unknown-stdlib-member in ${JSON.stringify([...codes])}`);
+    });
+
+    const cyclic = await call('powerQuery/analyze', {
+        graph: [
+            { name: 'QueryA', dependencies: ['QueryB'] },
+            { name: 'QueryB', dependencies: ['QueryA'] },
+            { name: 'QueryC', dependencies: [] },
+        ],
+    });
+
+    check('upstream Power Query graph analyzer detects cross-query cycles', () => {
+        assert.ok(cyclic.cycles.length >= 1, `expected cycle, got ${JSON.stringify(cyclic.cycles)}`);
+        assert.ok(
+            cyclic.cycles.some((c) => c.cycle.includes('QueryA') && c.cycle.includes('QueryB')),
+            `expected QueryA/QueryB cycle, got ${JSON.stringify(cyclic.cycles)}`,
+        );
+    });
+
+    const formatted = await call('powerQuery/format', {
+        formula: 'let Source = #table({"A"}, {{1}}), Out = Source in Out',
+    });
+
+    check('upstream M formatter formats let/in formulas', () => {
+        assert.equal(formatted.source, 'upstream');
+        assert.match(formatted.formatted, /let\r?\n/, `expected multi-line let, got ${JSON.stringify(formatted.formatted)}`);
+        assert.match(formatted.formatted, /\r?\nin\r?\n/, `expected in clause, got ${JSON.stringify(formatted.formatted)}`);
+    });
+} finally {
+    await stop();
+}
+
+done();
