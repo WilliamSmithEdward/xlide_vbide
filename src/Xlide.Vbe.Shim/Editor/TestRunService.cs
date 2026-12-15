@@ -801,8 +801,8 @@ internal static partial class TestRunService
                 }
 
                 RemoveGeneratedRunModules(staging, holdPanes);
-                AddModule(staging, runnerName, BuildRunnerModule(runnable));
-                AddModule(staging, DispatchModuleName, BuildDispatchModule(modules));
+                AddModule(staging, runnerName, BuildRunnerModule(runnable), holdPanes);
+                AddModule(staging, DispatchModuleName, BuildDispatchModule(modules), holdPanes);
 
             // WHAT WAS STAGED, READ BACK, because the host's refusal names a PROCEDURE and so
             // reads identically whether the module never took its code, the name did not stick,
@@ -1047,7 +1047,7 @@ internal static partial class TestRunService
     private static TestResult Resolve(TestCase test, string status, string? message, double durationMs, string[] output) =>
         new(test.Id, test.Module, test.Procedure, test.Line, status, message, durationMs, output, test.Tags);
 
-    private static void AddModule(DispatchObject components, string name, string body)
+    private static void AddModule(DispatchObject components, string name, string body, Func<IDisposable>? holdPanes)
     {
         using var component = components.CallObject("Add", StandardModule)
             ?? throw new InvalidOperationException($"The project would not accept the {name} module.");
@@ -1061,7 +1061,10 @@ internal static partial class TestRunService
         {
             try
             {
-                components.InvokeWithObject("Remove", component);
+                using (holdPanes?.Invoke())
+                {
+                    components.InvokeWithObject("Remove", component);
+                }
             }
             catch (Exception)
             {

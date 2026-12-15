@@ -193,7 +193,8 @@ public sealed record FormMarkupControl(
     /// fonts and the client areas beside it: the dialect does not print a tab index, and the
     /// tab-order dialog reads it from the projection rather than walking the form again.</summary>
     [property: JsonPropertyName("tabIndex")] int? TabIndex = null,
-    [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null);
+    [property: JsonPropertyName("picture")] FormMarkupPicture? Picture = null,
+    [property: JsonPropertyName("tabStop")] bool? TabStop = null);
 
 /// <summary>
 /// Tells the surface there is nothing to show: every pane is closed. The surface drops every
