@@ -635,7 +635,22 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     private async Task RunPassesAsync()
     {
-        if (!await _onePass.WaitAsync(0, CancellationToken.None).ConfigureAwait(false))
+        if (_stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        bool entered;
+        try
+        {
+            entered = await _onePass.WaitAsync(0, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        if (!entered)
         {
             return;
         }
@@ -685,13 +700,13 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
         finally
         {
-            _onePass.Release();
+            try { _onePass.Release(); } catch (ObjectDisposedException) { }
         }
 
         // The gap between the last read of the flag and the release above is the one place a
         // request can be dropped: it sets the flag, finds the gate still held, and leaves. Read
         // once more now that the gate is open, and start over if that is what happened.
-        if (Volatile.Read(ref _passWanted) == 1)
+        if (!_stoppingToken.IsCancellationRequested && Volatile.Read(ref _passWanted) == 1)
         {
             _ = Task.Run(RunPassesAsync);
         }
