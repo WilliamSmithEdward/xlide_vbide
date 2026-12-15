@@ -2439,6 +2439,11 @@ internal sealed partial class EditorSurface : IDisposable
         var newKey = DocKey(newName, project);
         if (string.Equals(oldKey, newKey, StringComparison.OrdinalIgnoreCase))
         {
+            if (_docs.TryGetValue(oldKey, out var same))
+            {
+                same.Module = newName;
+            }
+
             return;
         }
 
@@ -2453,10 +2458,15 @@ internal sealed partial class EditorSurface : IDisposable
             _activeKey = newKey;
         }
 
-        if (_lastMarkers.Remove(oldKey, out var markers))
+        var oldDiag = DiagnosticsKind(oldName, project);
+        var newDiag = DiagnosticsKind(newName, project);
+        if (_lastMarkers.Remove(oldDiag, out var markers))
         {
-            _lastMarkers[newKey] = markers;
+            _lastMarkers[newDiag] = markers;
         }
+
+        _sentByKind.Remove(oldDiag);
+        Drop(oldDiag);
     }
 
     /// <summary>

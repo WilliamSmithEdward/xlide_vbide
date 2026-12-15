@@ -1109,7 +1109,7 @@ export class Workspace {
 
   /** Empties everything: the host said every pane is closed. */
   clear(): void {
-    this.placement = null;
+    this.clearPlacement(false);
     this.openNameCounts.clear();
     this.openPqNameCounts.clear();
     for (const group of [...this.groups]) {
@@ -1540,8 +1540,8 @@ export class Workspace {
     const leavingIndex = from.tabs.findIndex((candidate) =>
       docKeyOf(candidate.id.module, candidate.id.project, candidate.id.face) === key);
     // THE CARET AND THE SCROLL GO WITH THE TAB. Each group keeps them per document and drops
-    // them when the document leaves, so a tab split off to the right arrived at line 1.
-    const carried = from !== target ? from.viewStateOf(id) : null;
+    // them when the document leaves, so moving or splitting a tab keeps its caret and scroll.
+    const carried = from.viewStateOf(id);
     const wasActive = from.remove(id);
     target.adoptViewState(id, carried);
 
@@ -1812,9 +1812,10 @@ export class Workspace {
       if (holder) {
         this.moveTab(id, holder, { group: target, index });
       } else {
-        this.clearPlacement(true);
+        this.clearPlacement(false);
         this.placement = { key: docKeyOf(id.module, id.project, id.face), group: target, index };
         target.pending = id;
+        this.dissolveEmptyGroups();
         this.activeGroup = target;
         this.markActiveGroup();
         this.placementTimer = setTimeout(() => this.clearPlacement(true), 3000);

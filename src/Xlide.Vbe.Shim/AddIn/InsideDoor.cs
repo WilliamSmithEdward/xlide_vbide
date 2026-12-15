@@ -142,9 +142,9 @@ internal sealed partial class InsideDoor : IDispatch
     /// variable ByRef as VT_BYREF|VT_BSTR, and a Variant variable as VT_BYREF|VT_VARIANT
     /// wrapping either. Anything else is null, answered as a usage error by the caller above.
     /// </summary>
-    private static unsafe string? StringOf(ComVariant* variant)
+    private static unsafe string? StringOf(ComVariant* variant, int depth = 0)
     {
-        if (variant is null)
+        if (variant is null || depth >= 4)
         {
             return null;
         }
@@ -166,7 +166,7 @@ internal sealed partial class InsideDoor : IDispatch
         if (kind == (VarEnum.VT_BYREF | VarEnum.VT_VARIANT))
         {
             var inner = (ComVariant*)variant->GetRawDataRef<nint>();
-            return inner is null ? null : StringOf(inner);
+            return inner is null ? null : StringOf(inner, depth + 1);
         }
 
         return null;

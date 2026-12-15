@@ -1415,7 +1415,13 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       q.connection.loadTarget === "worksheet" ||
       q.connection.loadTarget === "dataModel" ||
       q.connection.loadTarget === "worksheetAndModel";
-    if (autoLoadedPreview && !cachedPreview && hasLoadedSource && !host.store.isDirty(wb.display, q.name)) {
+    if (
+      autoLoadedPreview &&
+      !cachedPreview &&
+      hasLoadedSource &&
+      !host.store.isDirty(wb.display, q.name) &&
+      !previewPane?.isCollapsed()
+    ) {
       void previewPane?.triggerPreview("loaded", null);
     }
 
@@ -1471,6 +1477,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const formulaToSave = selfRewritten && selfRewritten.count > 0 ? selfRewritten.formula : newFormula;
 
       setStatus(`Applying '${requestedName}' to ${proj}...`);
+      const mySeq = openSeq;
       suppressStoreSync = true;
       let reply: PowerQueryMutationReply;
       try {
@@ -1484,7 +1491,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         suppressStoreSync = false;
       }
 
-      if (!modal) return;
+      if (!modal || openSeq !== mySeq) return;
       if (!reply.ok) {
         setStatus(reply.refusal ?? "Could not update Power Query.", true);
         return;
@@ -1641,6 +1648,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         ? initWb.queries.find((q) => q.name.toLowerCase() === opts.queryName!.toLowerCase())!.name
         : initWb?.queries[0]?.name ?? "";
 
+    const editorActionDisposables: monaco.IDisposable[] = [];
     modal = openModal({
       backdropId: "pq-modal-backdrop",
       cardId: "pq-modal",
@@ -1675,6 +1683,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         unsubSettings = null;
         previewPane?.dispose();
         previewPane = null;
+        for (const action of editorActionDisposables.splice(0)) {
+          action.dispose();
+        }
         editor?.dispose();
         editor = null;
         model?.dispose();
@@ -1782,6 +1793,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const proj = wb.display;
         const name = uniqueNameInWorkbook(wb, tpl.defaultName);
         setStatus(`Creating '${name}'...`);
+        const mySeq = openSeq;
         suppressStoreSync = true;
         let reply: PowerQueryMutationReply;
         try {
@@ -1789,7 +1801,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         } finally {
           suppressStoreSync = false;
         }
-        if (!modal) return;
+        if (!modal || openSeq !== mySeq) return;
         if (!reply.ok) {
           setStatus(reply.refusal ?? "Could not create query.", true);
           return;
@@ -1971,6 +1983,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const draft = host.store.getDraft(proj, origName);
         const formula = draft?.formula ?? q.formula;
         const description = draft?.description ?? q.description;
+        const mySeq = openSeq;
         suppressStoreSync = true;
         let reply: PowerQueryMutationReply;
         try {
@@ -1978,7 +1991,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         } finally {
           suppressStoreSync = false;
         }
-        if (!modal) return;
+        if (!modal || openSeq !== mySeq) return;
         if (!reply.ok) {
           setStatus(reply.refusal ?? "Could not duplicate query.", true);
           return;
@@ -2019,8 +2032,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         if (!wb || !q) return;
         const proj = wb.display;
         const qName = q.name;
+        const mySeq = openSeq;
         const choice = await confirmDeletePowerQuery(host.store, proj, qName);
-        if (!choice.confirmed || !modal) return;
+        if (!choice.confirmed || !modal || openSeq !== mySeq) return;
         setStatus(`Deleting '${qName}'...`);
         suppressStoreSync = true;
         let reply: PowerQueryMutationReply;
@@ -2029,7 +2043,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         } finally {
           suppressStoreSync = false;
         }
-        if (!modal) return;
+        if (!modal || openSeq !== mySeq) return;
         if (!reply.ok) {
           setStatus(reply.refusal ?? "Could not delete query.", true);
           return;
@@ -2465,17 +2479,40 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       });
     });
 
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      if (!busy && selectedProject && selectedQuery && host.store.isDirty(selectedProject, selectedQuery)) {
-        void applyCurrentDraft();
-      }
-    });
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-      void previewPane?.triggerPreview();
-    });
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => {
-      formatActiveFormula();
-    });
+    // Scope modal shortcuts to this editor instance via a context key and dispose them on close
+    // so they never hijack Ctrl+S / Ctrl+Enter / Ctrl+Shift+F in other Monaco editors.
+    editor.createContextKey("xlidePqModalEditor", true);
+    editorActionDisposables.push(
+      editor.addAction({
+        id: "xlide.pqModal.apply",
+        label: "Apply Power Query",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+        precondition: "xlidePqModalEditor",
+        run: () => {
+          if (!busy && selectedProject && selectedQuery && host.store.isDirty(selectedProject, selectedQuery)) {
+            void applyCurrentDraft();
+          }
+        },
+      }),
+      editor.addAction({
+        id: "xlide.pqModal.preview",
+        label: "Refresh Power Query Preview",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
+        precondition: "xlidePqModalEditor",
+        run: () => {
+          void previewPane?.triggerPreview();
+        },
+      }),
+      editor.addAction({
+        id: "xlide.pqModal.format",
+        label: "Format Power Query M Formula",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF],
+        precondition: "xlidePqModalEditor",
+        run: () => {
+          formatActiveFormula();
+        },
+      }),
+    );
 
     editor.onDidChangeModelContent(() => {
       if (suppressEditorSync || !model || !selectedProject || !selectedQuery) return;

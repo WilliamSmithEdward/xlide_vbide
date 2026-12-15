@@ -181,7 +181,13 @@ export class PanelDocks {
     }
 
     this.layout = this.load() ?? defaultLayout();
-    this.pruneUnknown();
+    try { this.pruneUnknown(); }
+    catch {
+      this.closed = new Set();
+      this.sizes = { ...DEFAULT_SIZES };
+      this.layout = defaultLayout();
+      this.pruneUnknown();
+    }
     for (const side of ["left", "right", "top", "bottom"] as DockSide[]) {
       this.installDockSplitter(side);
     }

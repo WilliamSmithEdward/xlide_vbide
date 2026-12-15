@@ -241,12 +241,12 @@ internal abstract class GhostWindowReader : IDisposable
             // collapse; it works the nesting out from the list's own chain of rows.
             var poisoned = 0;
             HashSet<string> visited = new(StringComparer.Ordinal);
-            Visit(root.Target, 0);
+            Visit(root.Target, 0, 0);
 
-            void Visit(IUIAutomationElement parent, int depth)
+            void Visit(IUIAutomationElement parent, int listDepth, int treeDepth)
             {
-                stage = $"children at depth {depth}";
-                if (depth > MaxDepth || parent.GetCachedChildren(out var arrayPointer) < 0 || arrayPointer == 0)
+                stage = $"children at depth {treeDepth}";
+                if (treeDepth > MaxDepth || listDepth > MaxDepth || parent.GetCachedChildren(out var arrayPointer) < 0 || arrayPointer == 0)
                 {
                     return;
                 }
@@ -263,7 +263,7 @@ internal abstract class GhostWindowReader : IDisposable
                     // natively must cost that element alone, not the whole reading.
                     try
                     {
-                        stage = $"element {i} of {count} at depth {depth}";
+                        stage = $"element {i} of {count} at depth {treeDepth}";
                         if (array.Target.GetElement(i, out var childPointer) < 0 || childPointer == 0)
                         {
                             continue;
@@ -272,7 +272,7 @@ internal abstract class GhostWindowReader : IDisposable
                         using var child = ComHandle<IUIAutomationElement>.Own(childPointer);
                         if (child is not null)
                         {
-                            Offer(child, depth);
+                            Offer(child, listDepth, treeDepth);
                         }
                     }
                     catch
@@ -282,7 +282,7 @@ internal abstract class GhostWindowReader : IDisposable
                 }
             }
 
-            void Offer(ComHandle<IUIAutomationElement> element, int depth)
+            void Offer(ComHandle<IUIAutomationElement> element, int listDepth, int treeDepth)
             {
                 var target = element.Target;
                 var identity = target.GetCachedPropertyValue(UiAutomationIds.RuntimeIdProperty, out var runtimeId) >= 0
@@ -295,7 +295,7 @@ internal abstract class GhostWindowReader : IDisposable
                 var controlType = target.GetCachedPropertyValue(UiAutomationIds.ControlTypeProperty, out var kind) >= 0
                     ? kind.TakeInt32() : 0;
                 var walked = controlType != 0 && wants(controlType)
-                    ? Describe(target, element.Pointer, depth, identity, controlType)
+                    ? Describe(target, element.Pointer, listDepth, identity, controlType)
                     : null;
                 if (walked is { } offered)
                 {
@@ -304,14 +304,14 @@ internal abstract class GhostWindowReader : IDisposable
 
                 if (controlType != UiAutomationIds.ListItemControl)
                 {
-                    Visit(target, depth);
+                    Visit(target, listDepth, treeDepth + 1);
                 }
                 // A provider without the expand state keeps the old behaviour: descend, and let
                 // the runtime ids drop the copies.
                 else if (descendRows
                     && (walked?.State ?? -1) is var state && (state == -1 || state == UiAutomationIds.Expanded))
                 {
-                    Visit(target, depth + 1);
+                    Visit(target, listDepth + 1, treeDepth + 1);
                 }
             }
 
