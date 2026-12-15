@@ -681,10 +681,13 @@ function addSemanticAndPerfDiagnostics(
       if (!owner) continue;
 
       if (owner.name === target.name) {
-        // Non-recursive self-shadowing is valid when an outer scope or sibling query defines the same name.
+        // Non-recursive self-shadowing is valid when an outer scope, sibling query, or stdlib symbol defines the same name.
+        const exclude = ref.excludeBindingStarts ?? ref.excludeBindingStart;
         const outerShadow =
-          (scope.parentId !== null && resolveBindingInScope(analysis.scopes, scope.parentId, owner.name) !== null) ||
-          queryExact.has(owner.name);
+          (scope.parentId !== null
+            && resolveBindingInScope(analysis.scopes, scope.parentId, owner.name, exclude) !== null) ||
+          queryExact.has(owner.name) ||
+          getMLibraryCatalog().byName.has(owner.name);
         if (!outerShadow && !selfRefToken.has(owner.name)) {
           selfRefToken.set(owner.name, ref.token);
           deps.get(owner.name)!.add(target.name);

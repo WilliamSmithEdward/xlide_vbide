@@ -4261,6 +4261,10 @@ body.live-resize .minimap {
   font-size: 12px;
   cursor: pointer;
   opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 #bookmarks-actions button:hover:not(:disabled) {
@@ -4833,6 +4837,10 @@ body.live-resize .minimap {
   font-size: 12px;
   cursor: pointer;
   opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 #watch-actions button:hover {
@@ -7426,8 +7434,9 @@ body.objbrowser-page #objbrowser-card {
 .changes-diff-head {
   position: sticky;
   top: 0;
+  z-index: 1;
   padding: 4px 10px;
-  opacity: 0.7;
+  color: var(--vscode-descriptionForeground, #a6a6a6);
   background: var(--vscode-editor-background, #1e1e1e);
   border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
 }
@@ -7855,8 +7864,8 @@ body.objbrowser-page #objbrowser-card {
 
 #changes-full-card {
   width: 96vw;
-  height: 92vh;
-  max-height: 92vh;
+  height: min(92vh, 100%);
+  max-height: min(92vh, 100%);
   max-width: none;
   display: flex;
   flex-direction: column;
@@ -8947,11 +8956,11 @@ body.objbrowser-page #objbrowser-card {
 .scm-diff-head {
   position: sticky;
   top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  opacity: 0.85;
   background: var(--vscode-editor-background, #1e1e1e);
   border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
   font-family: var(--vscode-font-family, system-ui, sans-serif);
@@ -8963,6 +8972,7 @@ body.objbrowser-page #objbrowser-card {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--vscode-descriptionForeground, #a6a6a6);
 }
 
 /* The two ways out of a past version, dressed as the strip's own buttons. */
@@ -9435,7 +9445,12 @@ body.objbrowser-page #objbrowser-card {
 :where(:root[data-theme="light"], :root[data-palette]) .modal-detail,
 :where(:root[data-theme="light"], :root[data-palette]) .taborder-rank,
 :where(:root[data-theme="light"], :root[data-palette]) .references-module,
-:where(:root[data-theme="light"], :root[data-palette]) span.prop-value.readonly
+:where(:root[data-theme="light"], :root[data-palette]) span.prop-value.readonly,
+:where(:root[data-theme="light"], :root[data-palette]) #outline-actions .outline-module,
+:where(:root[data-theme="light"], :root[data-palette]) .outline-detail,
+:where(:root[data-theme="light"], :root[data-palette]) .outline-empty,
+:where(:root[data-theme="light"], :root[data-palette]) .tree-project.ignored,
+:where(:root[data-theme="light"], :root[data-palette]) .settings-list-empty
  {
   opacity: var(--xl-quiet-opacity, 0.7);
 }
@@ -10388,7 +10403,7 @@ body.objbrowser-page #objbrowser-card {
     right: 0;
     bottom: 0;
     width: min(290px, 82%);
-    z-index: 6;
+    z-index: 50;
     box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
   }
 }
@@ -10597,6 +10612,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-modal-main {
+  position: relative;
+  z-index: 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -10791,7 +10808,13 @@ body.objbrowser-page #objbrowser-card {
   opacity: 0.65;
 }
 
-.pq-preview-splitter:hover::after {
+.pq-preview-splitter:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -2px;
+}
+
+.pq-preview-splitter:hover::after,
+.pq-preview-splitter:focus-visible::after {
   background: var(--vscode-focusBorder, #0078d4);
   opacity: 1;
 }
@@ -10826,10 +10849,14 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #pq-db-wizard-card .modal-head {
+  top: -16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin: -16px -16px 0;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
 }
 
 #pq-db-wizard-card .modal-title {
@@ -10870,6 +10897,10 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-db-sql {
+  height: auto;
+  min-height: 64px;
+  padding: 6px 8px;
+  line-height: 1.4;
   font-family: var(--monaco-monospace-font, Consolas, monospace);
   font-size: 12px;
   resize: vertical;

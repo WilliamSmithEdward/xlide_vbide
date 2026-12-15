@@ -1362,7 +1362,8 @@ function boot(): void {
   let pendingPqJump: { project: string; queryName: string; line: number; column: number } | null = null;
 
   const clearPqDiagTimer = (project: string, queryName: string): void => {
-    const timerKey = `${project.toLowerCase()}\0${queryName.toLowerCase()}`;
+    const canonProj = pqStore.canonicalProject(project);
+    const timerKey = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
     const prev = pqDiagTimers.get(timerKey);
     if (prev !== undefined) {
       clearTimeout(prev);
@@ -1495,7 +1496,6 @@ function boot(): void {
       pqStore.setSnapshot(reply);
       syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply);
-      pushPowerQueryFindingsToShell();
     }
   };
 
@@ -1505,7 +1505,6 @@ function boot(): void {
       pqStore.setSnapshot(reply.state);
       syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply.state);
-      pushPowerQueryFindingsToShell();
     }
     return reply ?? { ok: false, action: "unknown", refusal: "Unexpected Power Query response." };
   };
@@ -1921,18 +1920,28 @@ function boot(): void {
       const view = isDesignFace(id)
         ? designerViews.get(docKeyOf(id.module, id.project, id.face))
         : undefined;
-      if (view && !action && view.canvasSnapshot().dirty) {
-        shell?.confirmClose(id.module, id.project ?? null, async (chosen) => {
-          if (chosen === "save") {
-            const outcome = await view.saveNow();
-            if (outcome !== null && !outcome.ok) {
-              return;
+      if (view && view.isDirty()) {
+        if (action === "save") {
+          void view.saveNow().then((outcome) => {
+            if (outcome === null || outcome.ok) {
+              bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
             }
-          }
+          });
+          return;
+        }
+        if (!action) {
+          shell?.confirmClose(id.module, id.project ?? null, async (chosen) => {
+            if (chosen === "save") {
+              const outcome = await view.saveNow();
+              if (outcome !== null && !outcome.ok) {
+                return;
+              }
+            }
 
-          bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
-        }, id.face);
-        return;
+            bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
+          }, id.face);
+          return;
+        }
       }
 
       if (isPowerQueryFace(id) && id.project) {
@@ -1997,11 +2006,7 @@ function boot(): void {
       // The procedure readout follows the editor that now has the caret, and so does the host.
       bridge.announceCaret(true);
     },
-    layoutChanged: () => {
-      workspace?.editors().forEach((editor) => editor.layout());
-      designerViews.forEach((view) => view.layout());
-      historyViews.forEach((view) => view.layout());
-    },
+    layoutChanged: () => layoutAllViews(),
     designerBody: (id) => (isDesignFace(id) ? designerViewFor(id).root : null),
     designerShown: (body) => {
       for (const view of designerViews.values()) {
@@ -2060,12 +2065,18 @@ function boot(): void {
   // layout that moved it, so during a drag its blocks were alternately stale, clipped, and
   // redrawn - a flicker at the right edge. Faded out while events stream and back in at
   // the settle, the same deliberate quiet native apps keep during a live resize.
+  const layoutAllViews = (): void => {
+    workspace?.editors().forEach((editor) => editor.layout());
+    designerViews.forEach((view) => view.layout());
+    historyViews.forEach((view) => view.layout());
+  };
+
   let resizeSettled: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener("resize", () => {
     document.body.classList.add("live-resize");
     clearTimeout(resizeSettled);
     resizeSettled = setTimeout(() => {
-      workspace.editors().forEach((editor) => editor.layout());
+      layoutAllViews();
       document.body.classList.remove("live-resize");
     }, 150);
   });
@@ -2088,6 +2099,9 @@ function boot(): void {
     if (face === POWER_QUERY_FACE) {
       const canonProj = pqStore.canonicalProject(project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "");
       if (!canonProj) return [];
+      const openModel = documents.get(module, canonProj, POWER_QUERY_FACE);
+      const openVersion = openModel && !openModel.isDisposed() ? openModel.getVersionId() : null;
+      const closedFormula = openVersion === null ? pqStore.getEffectiveFormula(canonProj, module) : null;
       const diags = pqStore.getDiagnostics(canonProj, module).filter((d) =>
         d.fixTitle
         && d.fixReplacement !== undefined
@@ -2104,7 +2118,12 @@ function boot(): void {
             endColumn: d.endColumn,
           };
           const existing = documents.get(module, canonProj, POWER_QUERY_FACE);
-          if (existing && !existing.isDisposed()) {
+          if (openVersion !== null) {
+            if (!existing || existing.isDisposed() || existing !== openModel || existing.getVersionId() !== openVersion) {
+              shell?.notify("The query changed before the fix could be applied. Right-click again.");
+              return;
+            }
+            existing.pushStackElement();
             existing.pushEditOperations(
               [],
               [{
@@ -2113,10 +2132,15 @@ function boot(): void {
               }],
               () => null,
             );
+            existing.pushStackElement();
             return;
           }
           // Apply edit to draft when the query is not open in a code tab (respecting mixed \r\n / \n line endings).
           const current = pqStore.getEffectiveFormula(canonProj, module);
+          if (closedFormula !== null && current !== closedFormula) {
+            shell?.notify("The query changed before the fix could be applied. Right-click again.");
+            return;
+          }
           const lineStarts: number[] = [0];
           for (let i = 0; i < current.length; i++) {
             const code = current.charCodeAt(i);
@@ -2134,6 +2158,9 @@ function boot(): void {
           const startOff = offsetOf(range.startLine, range.startColumn);
           const endOff = offsetOf(range.endLine, range.endColumn);
           const updated = current.slice(0, startOff) + d.fixReplacement! + current.slice(endOff);
+          if (existing && !existing.isDisposed()) {
+            applyTextMinimal(existing, updated);
+          }
           pqStore.setDraft(canonProj, module, updated);
           pqStore.diagnoseQuery(canonProj, module, updated);
           pushPowerQueryFindingsToShell();
@@ -2177,6 +2204,9 @@ function boot(): void {
     }));
   };
 
+  let quickFixAtSeq = 0;
+  let quickFixAtTimer: number | undefined;
+
   shell = new Shell(document.body, {
     activateModule: (name, project) => bridge.activateModule(name, project),
     // The layout is a setting: the same one-field post the dialog makes, echoed back.
@@ -2217,11 +2247,16 @@ function boot(): void {
               : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
         });
     },
-    layoutChanged: () => workspace.editors().forEach((editor) => editor.layout()),
+    layoutChanged: () => layoutAllViews(),
     suppressFinding: (module, project, line, code) =>
       bridge.suppressFinding(module, project, line, code),
     quickFixesFor: problemQuickFixes,
     quickFixAt: (module, project, line, column, face) => {
+      const seq = ++quickFixAtSeq;
+      if (quickFixAtTimer !== undefined) {
+        window.clearTimeout(quickFixAtTimer);
+        quickFixAtTimer = undefined;
+      }
       // Go there, and once the editor is showing that line, open its own quick-fix menu.
       if (face === POWER_QUERY_FACE) {
         const pqMatch = pqStore.findQuery(project ?? workspace.activeDocument()?.project, module);
@@ -2230,6 +2265,8 @@ function boot(): void {
         openPowerQueryCodeTab(canonProj, pqMatch.query.name, line, column);
         const until = Date.now() + 3000;
         const tick = (): void => {
+          quickFixAtTimer = undefined;
+          if (seq !== quickFixAtSeq) return;
           const editor = workspace.activeEditor();
           const model = editor.getModel();
           const wanted = documents.get(pqMatch.query.name, canonProj, POWER_QUERY_FACE);
@@ -2238,15 +2275,17 @@ function boot(): void {
             return;
           }
           if (Date.now() < until) {
-            window.setTimeout(tick, 50);
+            quickFixAtTimer = window.setTimeout(tick, 50);
           }
         };
-        window.setTimeout(tick, 50);
+        quickFixAtTimer = window.setTimeout(tick, 50);
         return;
       }
       bridge.navigate(module, line, column, false, project ?? undefined);
       const until = Date.now() + 3000;
       const tick = (): void => {
+        quickFixAtTimer = undefined;
+        if (seq !== quickFixAtSeq) return;
         const editor = workspace.activeEditor();
         const model = editor.getModel();
         const wanted = bridge.modelForLocation({ module, project, line, column, length: 0 });
@@ -2255,10 +2294,10 @@ function boot(): void {
           return;
         }
         if (Date.now() < until) {
-          window.setTimeout(tick, 50);
+          quickFixAtTimer = window.setTimeout(tick, 50);
         }
       };
-      window.setTimeout(tick, 50);
+      quickFixAtTimer = window.setTimeout(tick, 50);
     },
     turnOffRule: (code) => bridge.setRuleSeverity(code, "off"),
     canTurnOffRule: (code) => turnOffableCodes?.has(code) ?? false,
@@ -2787,9 +2826,13 @@ function boot(): void {
     void refreshPowerQueryList();
   };
 
+  let pqSaveInFlight = false;
   bridge.powerQueryApplySaveRequested = (_queryName, _project) => {
     if (pqModal.isOpen()) {
       void pqModal.applyCurrent();
+      return;
+    }
+    if (pqSaveInFlight) {
       return;
     }
     const dirtyDrafts = pqStore.listDirtyDrafts();
@@ -2797,12 +2840,17 @@ function boot(): void {
       bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
       return;
     }
+    pqSaveInFlight = true;
     void (async () => {
-      for (const item of dirtyDrafts) {
-        const ok = await applyPowerQueryTabDraft(item.project, item.queryName, false);
-        if (!ok) return;
+      try {
+        for (const item of dirtyDrafts) {
+          const ok = await applyPowerQueryTabDraft(item.project, item.queryName, false);
+          if (!ok) return;
+        }
+        bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
+      } finally {
+        pqSaveInFlight = false;
       }
-      bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
     })();
   };
 
@@ -3019,24 +3067,25 @@ function boot(): void {
                   relatedUpdates.push({ name: other.name, formula: rewritten.formula });
                 }
               }
-              const reply = await pqUpdateQuery(project, queryName, {
+              const canonProj = pqStore.canonicalProject(project);
+              const hadOpenTab = documents.get(queryName, canonProj, POWER_QUERY_FACE) !== undefined;
+              const reply = await pqUpdateQuery(canonProj, queryName, {
                 newName,
                 ...(draft?.dirty || selfRewritten.count > 0 ? { formula: formulaToSave } : {}),
                 ...(draft ? { description: draft.description } : {}),
                 ...(relatedUpdates.length > 0 ? { relatedUpdates } : {}),
               });
               if (reply.ok) {
-                const hadOpenTab = documents.get(queryName, project, POWER_QUERY_FACE) !== undefined;
-                clearPqDiagTimer(project, queryName);
-                pqStore.clearDraft(project, queryName);
+                clearPqDiagTimer(canonProj, queryName);
+                pqStore.clearDraft(canonProj, queryName);
                 for (const dep of relatedUpdates) {
-                  clearPqDiagTimer(project, dep.name);
-                  pqStore.clearDraft(project, dep.name);
-                  syncOpenCodeModel(project, dep.name, dep.formula);
+                  clearPqDiagTimer(canonProj, dep.name);
+                  pqStore.clearDraft(canonProj, dep.name);
+                  syncOpenCodeModel(canonProj, dep.name, dep.formula);
                 }
-                syncOpenCodeModel(project, newName, formulaToSave);
+                syncOpenCodeModel(canonProj, newName, formulaToSave);
                 if (hadOpenTab && newName !== queryName) {
-                  openPowerQueryCodeTab(project, newName);
+                  openPowerQueryCodeTab(canonProj, newName);
                 }
               }
               shell?.notify(reply.ok ? (reply.detail ?? `Renamed '${queryName}' to '${newName}'.`) : (reply.refusal ?? "Rename failed."));
@@ -3181,7 +3230,10 @@ function boot(): void {
     tagsPane?.filesChanged();
     const open = shell?.currentProjects() ?? [];
     const pqProjectsKey = open.map((p) => p.name.toLowerCase()).sort().join("\0");
-    if (lastPqProjectsKey === null || (pqStore.isSupported() && pqProjectsKey !== lastPqProjectsKey)) {
+    if (
+      lastPqProjectsKey === null
+      || ((pqStore.isSupported() || !pqStore.getSnapshot().host) && pqProjectsKey !== lastPqProjectsKey)
+    ) {
       lastPqProjectsKey = pqProjectsKey;
       void refreshPowerQueryList();
     }
@@ -3590,6 +3642,9 @@ function boot(): void {
       turnOffableCodes = set;
       refreshRuleKeys.forEach((refresh) => refresh());
       return set;
+    }).catch(() => {
+      offRulesMemo = null;
+      return new Set<string>();
     });
     return offRulesMemo;
   };
@@ -4081,8 +4136,9 @@ function boot(): void {
   };
   bridge.onDocumentTextChanged = (module, project) => {
     if (outlineModule
+      && outlineFace !== POWER_QUERY_FACE
       && module.toLowerCase() === outlineModule.toLowerCase()
-      && (project ?? null) === (outlineProject ?? null)) {
+      && ((!project && !outlineProject) || namesTheSameProject(project ?? "", outlineProject ?? ""))) {
       scheduleOutlineRefresh();
     }
   };
@@ -4436,6 +4492,7 @@ function boot(): void {
   // After ready, so the reply cannot arrive before the host considers the page up. The bar needs
   // its top-level items before anything is clicked: they carry the Alt accelerators.
   shell.requestMenus();
+  void offRules();
 }
 
 /**
