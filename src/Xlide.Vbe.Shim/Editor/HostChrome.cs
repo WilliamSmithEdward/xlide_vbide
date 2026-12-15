@@ -62,6 +62,14 @@ internal sealed class HostChrome : IDisposable
         var chrome = new HostChrome(window, caption, previousSmall, previousBig);
         chrome.LoadIcons(shimDirectory);
         chrome.Apply();
+        Win32.SetWindowPos(
+            window,
+            0,
+            0,
+            0,
+            0,
+            0,
+            Win32.SwpNoMove | Win32.SwpNoSize | Win32.SwpNoZOrder | Win32.SwpNoActivate | Win32.SwpFrameChanged);
 
         Log.Info($"host chrome: caption and icon taken over on window {window:X}");
         return chrome;
@@ -92,6 +100,7 @@ internal sealed class HostChrome : IDisposable
         if (_small != 0)
         {
             Win32.SendMessage(_window, Win32.WmSetIcon, Win32.IconSmall, _small);
+            Win32.SendMessage(_window, Win32.WmSetIcon, Win32.IconSmall2, _small);
         }
 
         if (_big != 0)
@@ -186,6 +195,10 @@ internal sealed class HostChrome : IDisposable
         if (_small == 0 && _big == 0)
         {
             Log.Warn($"host chrome: {file} could not be loaded as an icon");
+        }
+        else if (_small == 0 || _big == 0)
+        {
+            Log.Warn($"host chrome: {file} loaded partially (small={_small:X}, big={_big:X})");
         }
     }
 

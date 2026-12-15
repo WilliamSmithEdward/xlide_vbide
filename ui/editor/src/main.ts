@@ -2855,13 +2855,19 @@ function boot(): void {
   };
 
   // Pick up external Power Query edits (e.g. from Excel's native Power Query Editor) when VBE regains focus.
+  // Defer past the focusing click gesture (250ms) so the refresh never races with a click on a tree item.
   let lastPqFocusRefresh = 0;
+  let pqFocusRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener("focus", () => {
     if (!pqStore.isSupported() || pqModal.isOpen()) return;
     const now = Date.now();
     if (now - lastPqFocusRefresh < 2500) return;
     lastPqFocusRefresh = now;
-    void refreshPowerQueryList();
+    clearTimeout(pqFocusRefreshTimer);
+    pqFocusRefreshTimer = setTimeout(() => {
+      if (!pqStore.isSupported() || pqModal.isOpen()) return;
+      void refreshPowerQueryList();
+    }, 250);
   });
 
   bridge.onPowerQueryTextChanged = (queryName, project, model) => {

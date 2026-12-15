@@ -208,6 +208,10 @@ export interface ExplorerHandlers {
 export class Explorer {
   private readonly root: HTMLElement;
   private readonly handlers: ExplorerHandlers;
+  /** True while a primary pointer press is in flight inside the tree so background refreshes do not detach the click target before click fires. */
+  private pointerPressed = false;
+  private pointerPressToken = 0;
+  private renderDeferred = false;
 
   private projects: ExplorerProject[] = [];
   private active: string | null = null;
@@ -463,6 +467,26 @@ export class Explorer {
       // that would be eaten, is what a timer could only race ("clicking the project row
       // sometimes takes two clicks", 2026-08-12).
       this.dragConsumedClick = false;
+      this.pointerPressed = true;
+      const pressToken = ++this.pointerPressToken;
+      const releasePointer = (): void => {
+        window.removeEventListener("pointerup", releasePointer, true);
+        window.removeEventListener("pointercancel", releasePointer, true);
+        window.removeEventListener("blur", releasePointer);
+        window.setTimeout(() => {
+          if (this.pointerPressToken !== pressToken) {
+            return;
+          }
+          this.pointerPressed = false;
+          if (this.renderDeferred) {
+            this.renderDeferred = false;
+            this.render(true);
+          }
+        }, 0);
+      };
+      window.addEventListener("pointerup", releasePointer, true);
+      window.addEventListener("pointercancel", releasePointer, true);
+      window.addEventListener("blur", releasePointer);
 
       const target = event.target as HTMLElement;
       if (target.closest("[data-toggle], [data-add-project], [data-pq-root], [data-pq-group], [data-pq-toggle], [data-pq-modal], [data-pq-add]")) {
@@ -525,6 +549,9 @@ export class Explorer {
     // One listener for the whole tree. The tree is rebuilt whenever the project changes, and
     // per-item listeners would have to be torn down with it.
     this.root.addEventListener("click", (event) => {
+      // The click has arrived, so subsequent renders inside this handler may update the DOM immediately.
+      this.pointerPressed = false;
+
       // A click that was really the tail of a drag has already had its effect at the drop.
       if (this.dragConsumedClick) {
         this.dragConsumedClick = false;
@@ -1720,7 +1747,15 @@ export class Explorer {
     this.render();
   }
 
-  private render(): void {
+  private render(force = false): void {
+    // Do not replace the tree rows mid-click: detaching the pointerdown target before pointerup
+    // cancels the browser's click event (e.g. a window-focus refresh racing with clicking a PQ row).
+    if (this.pointerPressed && !force) {
+      this.renderDeferred = true;
+      return;
+    }
+    this.renderDeferred = false;
+
     // Rebuilding the rows resets the scroll and drops keyboard focus; capture both first.
     const scrollTop = this.root.scrollTop;
     const focused = document.activeElement instanceof HTMLElement && this.root.contains(document.activeElement)
