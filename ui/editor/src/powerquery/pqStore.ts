@@ -361,23 +361,6 @@ export class PowerQueryStore {
       }
     }
 
-    // Eagerly diagnose any query whose diagnostics are missing or invalidated so Explorer badges
-    // and the Problems pane show findings across the whole workbook before a query tab is opened.
-    for (const wb of next.workbooks) {
-      const workbookQueries = wb.queries.map((q) => q.name);
-      for (const q of wb.queries) {
-        const key = pqItemKey(wb.display, q.name);
-        if (this.diagnosticsByKey.has(key)) continue;
-        const effectiveFormula = this.drafts.get(key)?.formula ?? q.formula;
-        const analysis = this.getAnalysis(wb.display, q.name, effectiveFormula);
-        const { diagnostics } = runPqDiagnostics(analysis, {
-          workbookQueries,
-          currentQueryName: q.name,
-        });
-        this.diagnosticsByKey.set(key, diagnostics);
-      }
-    }
-
     this.emit("snapshot");
   }
 
@@ -453,16 +436,6 @@ export class PowerQueryStore {
     if (this.drafts.delete(key)) {
       this.diagnosticsByKey.delete(key);
       this.analysisCache.delete(key);
-      const found = this.findQuery(project, queryName);
-      if (found) {
-        const workbookQueries = found.workbook.queries.map((q) => q.name);
-        const analysis = this.getAnalysis(found.workbook.display, found.query.name, found.query.formula);
-        const { diagnostics } = runPqDiagnostics(analysis, {
-          workbookQueries,
-          currentQueryName: found.query.name,
-        });
-        this.diagnosticsByKey.set(key, diagnostics);
-      }
       this.emit("draft");
     }
   }

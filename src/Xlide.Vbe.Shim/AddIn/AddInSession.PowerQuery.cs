@@ -341,6 +341,40 @@ internal sealed partial class AddInSession
             }
         }
 
+        // Engine-backed Power Query M static analysis runs on the engine quick lane off the host STA thread.
+        if (string.Equals(action, "engineAnalyze", StringComparison.OrdinalIgnoreCase))
+        {
+            var payloadJson = string.IsNullOrWhiteSpace(body) ? "{}" : body;
+            _ = Task.Run(async () =>
+            {
+                string replyJson;
+                try
+                {
+                    if (_analysis?.Engine is not { } pqEngine)
+                    {
+                        replyJson = SerializeMutation(false, "engineAnalyze", null, null, null, 0, null, "The analysis engine is not running.", null);
+                    }
+                    else
+                    {
+                        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                        var result = await pqEngine.PowerQueryAnalyzeRawJsonAsync(payloadJson, deadline.Token)
+                            .ConfigureAwait(false);
+                        replyJson = result is { } json
+                            ? json.GetRawText()
+                            : SerializeMutation(false, "engineAnalyze", null, null, null, 0, null, "The engine did not answer the Power Query analysis request.", null);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"powerquery engineAnalyze failed: {ex.Message}");
+                    replyJson = SerializeMutation(false, "engineAnalyze", null, null, null, 0, null, ex.Message, null);
+                }
+
+                surface.RunOnHostThread(() => _editorSurface?.SendPowerQueryResult(requestId, replyJson));
+            });
+            return;
+        }
+
         // Refresh, RefreshAll, Load, and Preview can block Excel's STA thread or raise native
         // Excel modal dialogs (credentials, privacy levels, formula firewall). Never run them
         // inline inside WebMessageReceived, which would deadlock the WebView2 message pump.
@@ -955,84 +989,7 @@ internal sealed partial class AddInSession
 
     private string HandlePowerQueryAnalyzePool(Dictionary<string, string> args, string body)
     {
-        args.TryGetValue("project", out var projectArg);
-        args.TryGetValue("name", out var nameArg);
-        var trimmedName = nameArg?.Trim();
-
-        string? formula = null;
-        string[] workbookQueryNames = [];
-        string? resolvedName = trimmedName;
-
-        LightweightWorkbookFormulas? wb = null;
-        string? fetchRefusal = null;
-        var hasBody = !string.IsNullOrWhiteSpace(body);
-        if (string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
-        {
-            var fetched = FetchLightweightFormulasOnPool(projectArg, trimmedName, namesOnly: hasBody);
-            wb = fetched.Value;
-            fetchRefusal = fetched.Refusal ?? wb?.Refusal;
-            if (wb is not null && wb.Queries.Length > 0)
-            {
-                workbookQueryNames = [.. wb.Queries.Select(q => q.Name)];
-            }
-        }
-
-        if (hasBody)
-        {
-            var (parsedBody, bodyErr) = ParseWriteBodyStrict(body);
-            if (bodyErr is not null)
-            {
-                return SerializeMutation(false, "analyze", projectArg, trimmedName, null, 0, null, bodyErr, null);
-            }
-
-            if (string.IsNullOrWhiteSpace(resolvedName))
-            {
-                resolvedName = parsedBody?.Name?.Trim();
-            }
-
-            formula = parsedBody is null ? body : parsedBody.Formula;
-        }
-
-        if (formula is null)
-        {
-            var lookupName = resolvedName;
-            if ((wb is null || hasBody) && !string.IsNullOrWhiteSpace(lookupName))
-            {
-                var fetched = FetchLightweightFormulasOnPool(projectArg, lookupName);
-                wb = fetched.Value;
-                fetchRefusal = fetched.Refusal ?? wb?.Refusal;
-                if (wb is not null && wb.Refusal is null)
-                {
-                    workbookQueryNames = [.. wb.Queries.Select(q => q.Name)];
-                }
-            }
-
-            var found = wb?.Queries.FirstOrDefault(q =>
-                !string.IsNullOrWhiteSpace(lookupName)
-                && string.Equals(q.Name, lookupName, StringComparison.OrdinalIgnoreCase));
-            if (found is null)
-            {
-                return SerializeMutation(
-                    false,
-                    "analyze",
-                    projectArg,
-                    lookupName,
-                    null,
-                    0,
-                    null,
-                    fetchRefusal ?? (string.IsNullOrWhiteSpace(lookupName)
-                        ? "Pass name=<query> or POST an M formula body to analyze."
-                        : $"Query '{lookupName}' was not found."),
-                    null);
-            }
-
-            formula = found.Formula;
-            resolvedName = found.Name;
-        }
-
-        var namesJson = JsonSerializer.Serialize(workbookQueryNames, PowerQueryJsonContext.Default.StringArray);
-        var script = $"window.xlidePowerQuery ? window.xlidePowerQuery.analyze({JsonString(formula)}, {namesJson}, {(string.IsNullOrWhiteSpace(resolvedName) ? "null" : JsonString(resolvedName))}) : {{ ok: false, refusal: \"Power Query analyzer is not loaded on the editor page.\" }}";
-        return RunPqPageJson("analyze", script);
+        return HandlePowerQueryEngineAnalyzePool(args, body);
     }
 
     private string HandlePowerQueryOutlinePool(Dictionary<string, string> args, string body)

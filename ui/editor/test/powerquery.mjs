@@ -727,10 +727,26 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
       }],
     }],
   });
-  const eagerDiags = eagerStore.allDiagnostics();
-  assert.ok(eagerDiags.some((e) => e.queryName === 'StaticCatalog' && e.diagnostic.code === 'PQ401' && e.diagnostic.severity === 'info'));
+  // PowerQueryStore holds upstream engine diagnostics via setDiagnostics (no local fallback analyzer in setSnapshot)
+  assert.deepEqual(eagerStore.allDiagnostics(), []);
+  const adapted = providerMod.adaptUpstreamPqDiagnostics(
+    'let Source = 1, UnusedNote = "hi" in Source',
+    [{ code: 'pq-unused-step', severity: 'warning', message: 'Unused step UnusedNote', start: 16, end: 26 }],
+    [{ queryName: 'StaticCatalog', cycle: ['StaticCatalog', 'Other', 'StaticCatalog'], message: 'Cycle detected' }],
+    'StaticCatalog',
+  );
+  assert.equal(adapted.length, 2);
+  assert.equal(adapted[0].code, 'pq-unused-step');
+  assert.equal(adapted[0].severity, 'info');
+  assert.equal(adapted[0].unnecessary, true);
+  assert.equal(adapted[0].startLine, 1);
+  assert.equal(adapted[0].startColumn, 17);
+  assert.equal(adapted[1].code, 'pq-cyclic-query');
+  assert.equal(adapted[1].severity, 'error');
+  eagerStore.setDiagnostics('Demo.xlsm', 'StaticCatalog', adapted);
+  assert.equal(eagerStore.allDiagnostics().length, 2);
 
-  // clearDraft re-diagnoses the saved host formula instead of wiping diagnostics; invalidatePreview evicts cached rows
+  // invalidatePreview evicts cached rows; clearDraft clears draft and stale draft diagnostics
   eagerStore.setDraft('Demo.xlsm', 'StaticCatalog', 'let Source = 1 in Source');
   eagerStore.setPreview('Demo.xlsm', 'StaticCatalog', null, 'let Source = 1 in Source', {
     ok: true, source: 'live', kind: 'table', elapsedMs: 1, draft: true, truncated: false,
@@ -741,10 +757,8 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   eagerStore.invalidatePreview('Demo.xlsm', 'StaticCatalog');
   assert.equal(eagerStore.getPreview('Demo.xlsm', 'StaticCatalog', null), undefined);
   eagerStore.clearDraft('Demo.xlsm', 'StaticCatalog');
-  assert.ok(
-    eagerStore.getDiagnostics('Demo.xlsm', 'StaticCatalog').some((d) => d.code === 'PQ401'),
-    'clearDraft must re-diagnose saved host formula',
-  );
+  assert.equal(eagerStore.isDirty('Demo.xlsm', 'StaticCatalog'), false);
+  assert.deepEqual(eagerStore.getDiagnostics('Demo.xlsm', 'StaticCatalog'), []);
 });
 
 test('VS Code PQ parity: 18 database connectors and PQ501-PQ509 semantic/perf diagnostics', () => {

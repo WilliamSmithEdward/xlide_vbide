@@ -1200,8 +1200,14 @@ export interface PowerQueryGraphInput {
     dependencies: string[];
 }
 
+export interface PowerQueryBatchItem {
+    name: string;
+    formula: string;
+}
+
 export interface PowerQueryAnalyzeParams {
     formula?: string;
+    queries?: PowerQueryBatchItem[];
     graph?: PowerQueryGraphInput[];
 }
 
@@ -1222,6 +1228,7 @@ export interface PowerQueryGraphCycleRow {
 export interface PowerQueryAnalyzeResult {
     source: 'upstream';
     diagnostics: PowerQueryDiagnosticRow[];
+    byQuery?: Record<string, PowerQueryDiagnosticRow[]>;
     cycles: PowerQueryGraphCycleRow[];
     columns: string[];
 }

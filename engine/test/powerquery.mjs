@@ -65,6 +65,27 @@ try {
         );
     });
 
+    const batch = await call('powerQuery/analyze', {
+        queries: [
+            { name: 'CleanQ', formula: 'let Source = #table({"A"}, {{1}}) in Source' },
+            { name: 'DirtyQ', formula: 'let Source = #table({"A"}, {{1}}), Unused = 2 in Source' },
+        ],
+        graph: [
+            { name: 'CleanQ', dependencies: [] },
+            { name: 'DirtyQ', dependencies: ['CleanQ'] },
+        ],
+    });
+
+    check('batch workbook analysis returns per-query diagnostics in one call', () => {
+        assert.equal(batch.source, 'upstream');
+        assert.deepEqual(batch.byQuery.CleanQ, []);
+        assert.ok(
+            batch.byQuery.DirtyQ.some((d) => d.code === 'pq-unused-step'),
+            `expected pq-unused-step in DirtyQ, got ${JSON.stringify(batch.byQuery.DirtyQ)}`,
+        );
+        assert.deepEqual(batch.cycles, []);
+    });
+
     const formatted = await call('powerQuery/format', {
         formula: 'let Source = #table({"A"}, {{1}}), Out = Source in Out',
     });

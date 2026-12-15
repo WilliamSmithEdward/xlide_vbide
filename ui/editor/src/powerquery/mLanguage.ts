@@ -162,9 +162,20 @@ export function getModelMAnalysis(
   return { analysis, diagnostics };
 }
 
-export function applyPowerQueryDiagnostics(model: monaco.editor.ITextModel): MDiagnostic[] {
-  const { diagnostics } = getModelMAnalysis(model);
-  const markers: monaco.editor.IMarkerData[] = diagnostics.map((d) => ({
+/** Applies precomputed (upstream engine) Power Query diagnostics as Monaco markers and caches them for code actions. */
+export function applyPowerQueryMarkers(
+  model: monaco.editor.ITextModel,
+  diagnostics: readonly MDiagnostic[],
+): MDiagnostic[] {
+  const list = [...diagnostics];
+  const ctx = languageCallbacks.resolveContext(model);
+  cachedDiagByModel.set(model, {
+    versionId: model.getVersionId(),
+    contextSignature: buildContextSignature(ctx),
+    providerVersion: getPqDiagnosticsProviderVersion(),
+    diagnostics: list,
+  });
+  const markers: monaco.editor.IMarkerData[] = list.map((d) => ({
     code: d.code,
     source: "Power Query M",
     message: d.message,
@@ -181,7 +192,12 @@ export function applyPowerQueryDiagnostics(model: monaco.editor.ITextModel): MDi
     ...(d.unnecessary ? { tags: [monaco.MarkerTag.Unnecessary] } : {}),
   }));
   monaco.editor.setModelMarkers(model, POWER_QUERY_MARKER_OWNER, markers);
-  return diagnostics;
+  return list;
+}
+
+export function applyPowerQueryDiagnostics(model: monaco.editor.ITextModel): MDiagnostic[] {
+  const { diagnostics } = getModelMAnalysis(model);
+  return applyPowerQueryMarkers(model, diagnostics);
 }
 
 const M_LANGUAGE_CONFIGURATION: monaco.languages.LanguageConfiguration = {
