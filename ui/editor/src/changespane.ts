@@ -1204,6 +1204,7 @@ export class ChangesPane {
         }
       };
 
+      activeDone?.();
       activeDone = () => done();
       try {
         divider.setPointerCapture(pointerId);
@@ -1338,6 +1339,7 @@ export class ChangesPane {
         }
       };
 
+      activeDone?.();
       activeDone = () => done();
 
       // Capture keeps the drag alive when the pointer outruns a 6px divider, but it is a nicety:

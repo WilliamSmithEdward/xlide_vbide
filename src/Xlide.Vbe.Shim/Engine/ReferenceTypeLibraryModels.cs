@@ -12,8 +12,18 @@ namespace Xlide.Vbe.Shim.Engine;
 /// </summary>
 internal static class ReferenceTypeLibraryModels
 {
+    private const int MaxCachedLibraries = 32;
     private static readonly Lock CacheGate = new();
     private static readonly Dictionary<string, EngineReferenceLibrary?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Clears cached third-party COM type-library models on session teardown.</summary>
+    public static void ClearCache()
+    {
+        lock (CacheGate)
+        {
+            Cache.Clear();
+        }
+    }
 
     private static readonly HashSet<string> ModelledGuids = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -64,6 +74,11 @@ internal static class ReferenceTypeLibraryModels
 
                 lock (CacheGate)
                 {
+                    if (Cache.Count >= MaxCachedLibraries && !Cache.ContainsKey(key))
+                    {
+                        Cache.Clear();
+                    }
+
                     Cache[key] = model;
                 }
             }

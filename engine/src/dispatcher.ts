@@ -466,7 +466,7 @@ export class Dispatcher {
      */
     private readonly semanticMemo = new Map<string, {
         source: string;
-        seeded: readonly ModulePayload[] | undefined;
+        generation: number | undefined;
         referencedHosts: readonly string[] | undefined;
         conditionalConstants: string | undefined;
         refProjectsToken: string | undefined;
@@ -801,6 +801,15 @@ export class Dispatcher {
         const previousSeeded = this.seededModules.get(params.projectId) ?? [];
         this.generations.set(params.projectId, params.generation);
         this.seededModules.set(params.projectId, modules.map((module) => ({ ...module })));
+        // Drop stale whole-project caches immediately so historical ModulePayload[] snapshots can GC.
+        this.symbolsMemo.delete(params.projectId);
+        this.projectIndexes.delete(params.projectId);
+        const projectPrefix = `${params.projectId}\0`;
+        for (const key of this.semanticMemo.keys()) {
+            if (key.startsWith(projectPrefix)) {
+                this.semanticMemo.delete(key);
+            }
+        }
 
         /*
          * A MODULE THAT IS GONE TAKES ITS ANALYSIS WITH IT.
@@ -1346,13 +1355,14 @@ export class Dispatcher {
 
         const key = liveKey(params.projectId, params.moduleName);
         const seeded = this.seededModules.get(params.projectId);
+        const generation = this.generations.get(params.projectId);
         const referencedHosts = this.referencedHosts.get(params.projectId);
         const conditionalConstants = this.conditionalConstants.get(params.projectId);
         const refProjectsToken = this.referencedProjectsOf(params.projectId)?.token;
         const memo = this.semanticMemo.get(key);
         if (memo
             && memo.source === source
-            && memo.seeded === seeded
+            && memo.generation === generation
             && memo.referencedHosts === referencedHosts
             && memo.conditionalConstants === conditionalConstants
             && memo.refProjectsToken === refProjectsToken
@@ -1367,7 +1377,7 @@ export class Dispatcher {
 
         this.semanticMemo.set(key, {
             source,
-            seeded,
+            generation,
             referencedHosts,
             conditionalConstants,
             refProjectsToken,
@@ -2285,12 +2295,22 @@ function forgetProjectInWorker(analysis: AnalysisWorkerState, projectKey: string
     const internal = analysis as unknown as {
         _workbooks?: Map<string, unknown>;
         _completedByDoc?: Map<string, { projectKey?: string }>;
+        _incrementalByDoc?: Map<string, unknown>;
     };
     internal._workbooks?.delete(projectKey);
+    const docPrefix = `${projectKey}/`;
     if (internal._completedByDoc) {
         for (const [docKey, entry] of internal._completedByDoc) {
-            if (entry.projectKey === projectKey) {
+            if (entry.projectKey === projectKey || docKey.startsWith(docPrefix)) {
                 internal._completedByDoc.delete(docKey);
+                internal._incrementalByDoc?.delete(docKey);
+            }
+        }
+    }
+    if (internal._incrementalByDoc) {
+        for (const docKey of internal._incrementalByDoc.keys()) {
+            if (docKey.startsWith(docPrefix)) {
+                internal._incrementalByDoc.delete(docKey);
             }
         }
     }

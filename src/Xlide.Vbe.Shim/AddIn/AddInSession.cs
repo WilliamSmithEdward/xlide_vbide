@@ -15686,8 +15686,18 @@ internal sealed partial class AddInSession : IDisposable
             }
             else if (kind != 1)
             {
-                _ = Win32.SetWindowRgn(dock, Win32.CreateRectRgn(0, 0, 0, 0), false);
-                changed++;
+                var emptyRgn = Win32.CreateRectRgn(0, 0, 0, 0);
+                if (emptyRgn != 0)
+                {
+                    if (Win32.SetWindowRgn(dock, emptyRgn, false) == 0)
+                    {
+                        Win32.DeleteObject(emptyRgn);
+                    }
+                    else
+                    {
+                        changed++;
+                    }
+                }
             }
         }
 

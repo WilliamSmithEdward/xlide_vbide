@@ -3708,6 +3708,10 @@ internal sealed partial class AddInSession
                     if (pressed is not null)
                     {
                         _guardCleared.Add($"{dialog.Caption}: {dialog.Text}".Trim().TrimEnd(':'));
+                        if (_guardCleared.Count > 100)
+                        {
+                            _guardCleared.RemoveRange(0, _guardCleared.Count - 100);
+                        }
                     }
 
                     _dialogsWeRaised.Remove(dialog.Window);

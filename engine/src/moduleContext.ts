@@ -290,10 +290,18 @@ export function assembleContext(
     const constants = request.conditionalConstants ?? '';
     const refToken = request.referencedProjectsToken ?? '';
     const refLibs = request.referencedLookupOrder?.libraries?.join(',') ?? '';
-    const key = `${request.moduleName.toLowerCase()}\0${request.moduleType ?? ''}\0${request.documentType ?? ''}\0${hosts}\0${constants}\0${refToken}\0${refLibs}`;
+    const modulePrefix = `${request.moduleName.toLowerCase()}\0`;
+    const key = `${modulePrefix}${request.moduleType ?? ''}\0${request.documentType ?? ''}\0${hosts}\0${constants}\0${refToken}\0${refLibs}`;
     const cached = byModule.get(key);
     if (cached) {
         return cached;
+    }
+
+    // Evict superseded refToken/option entries for this module so referenced-project reseeds do not grow byModule unboundedly.
+    for (const existingKey of byModule.keys()) {
+        if (existingKey.startsWith(modulePrefix)) {
+            byModule.delete(existingKey);
+        }
     }
 
     const assembled = buildContext(seeded, request);

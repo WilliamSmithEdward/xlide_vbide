@@ -354,6 +354,7 @@ internal sealed class ApiServer : IDisposable
      * notice. Ranked by TOTAL rather than worst case: the route to look at is the one a session
      * actually spends its seconds in.
      */
+    private const int MaxTrackedRoutes = 128;
     private static readonly Dictionary<string, (long Count, long TotalMs, long MaxMs)> Durations =
         new(StringComparer.Ordinal);
 
@@ -361,8 +362,14 @@ internal sealed class ApiServer : IDisposable
     {
         lock (HistoryGate)
         {
-            var (count, total, max) = Durations.TryGetValue(route, out var seen) ? seen : (0, 0, 0);
-            Durations[route] = (count + 1, total + elapsedMs, Math.Max(max, elapsedMs));
+            if (Durations.TryGetValue(route, out var seen))
+            {
+                Durations[route] = (seen.Count + 1, seen.TotalMs + elapsedMs, Math.Max(seen.MaxMs, elapsedMs));
+            }
+            else if (Durations.Count < MaxTrackedRoutes)
+            {
+                Durations[route] = (1, elapsedMs, elapsedMs);
+            }
         }
     }
 

@@ -164,6 +164,9 @@ export class ImmediateEntry {
 
     if (this.history.at(-1) !== text) {
       this.history.push(text);
+      if (this.history.length > 500) {
+        this.history.splice(0, this.history.length - 500);
+      }
     }
     this.historyIndex = this.history.length;
     this.draft = "";
