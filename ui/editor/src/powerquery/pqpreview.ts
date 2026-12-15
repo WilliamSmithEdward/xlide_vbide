@@ -890,6 +890,7 @@ export class PqPreviewPane {
     if (this.busy) {
       this.busy = false;
       this.runBtn.disabled = false;
+      this.exportBtn.disabled = false;
       this.runBtn.textContent = "Preview";
       this.bodyEl.removeAttribute("aria-busy");
     }
@@ -964,7 +965,10 @@ export class PqPreviewPane {
 
   private drillStale = false;
 
-  refreshStaleIndicator(): void {
+  refreshStaleIndicator(edited = false): void {
+    if (edited && this.drillPath.length > 0 && this.currentReply?.ok) {
+      this.drillStale = true;
+    }
     const stale = this.drillPath.length > 0
       ? Boolean(this.currentReply?.ok && this.drillStale)
       : Boolean(this.currentReply?.ok && this.callbacks.isStale?.());
@@ -1047,6 +1051,7 @@ export class PqPreviewPane {
       if (seq === this.requestSeq) {
         this.busy = false;
         this.runBtn.disabled = false;
+        this.exportBtn.disabled = false;
         this.runBtn.textContent = "Preview";
         this.bodyEl.removeAttribute("aria-busy");
       }

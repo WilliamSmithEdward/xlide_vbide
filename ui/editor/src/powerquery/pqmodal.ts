@@ -1101,7 +1101,12 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
           !reply.ok,
         );
         if (reply.ok) {
-          loadSelectedIntoEditor(false);
+          renderTree();
+          if (selectedProject.toLowerCase() === proj.toLowerCase() && selectedQuery.toLowerCase() === qName.toLowerCase()) {
+            loadSelectedIntoEditor(false);
+          } else {
+            syncActionDisabled();
+          }
         }
       });
     });
@@ -2615,7 +2620,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const dirty = host.store.setDraft(proj, qName, value, descInput?.value, nameInput?.value.trim());
       host.setCodeTabDirty?.(proj, qName, dirty);
       syncActionDisabled();
-      previewPane?.refreshStaleIndicator();
+      previewPane?.refreshStaleIndicator(true);
       if (editTimer !== undefined) clearTimeout(editTimer);
       editTimer = setTimeout(() => {
         editTimer = undefined;

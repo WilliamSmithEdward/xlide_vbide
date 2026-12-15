@@ -366,7 +366,7 @@ export class PqCodeBar {
       this.editor.onDidChangeModelContent(() => {
         if (this.root.hidden) return;
         this.syncDirtyState();
-        this.previewPane?.refreshStaleIndicator();
+        this.previewPane?.refreshStaleIndicator(true);
         if (this.parseTimer !== undefined) clearTimeout(this.parseTimer);
         this.parseTimer = setTimeout(() => {
           this.parseTimer = undefined;

@@ -1880,7 +1880,7 @@ function boot(): void {
       if (relatedUpdates) {
         for (const dep of relatedUpdates) {
           pqStore.clearDraft(canonProj, dep.name);
-          syncOpenCodeModel(canonProj, dep.name, dep.formula, true);
+          syncOpenCodeModel(canonProj, dep.name, dep.formula);
         }
       }
       if (isRename && requestedName) {
@@ -1893,14 +1893,14 @@ function boot(): void {
           syncOpenCodeModel(canonProj, requestedName, liveFormula);
           workspace.setFaceDirty({ module: requestedName, project: canonProj, face: POWER_QUERY_FACE }, stillDirty);
         } else {
-          syncOpenCodeModel(canonProj, requestedName, finalFormula, true);
+          syncOpenCodeModel(canonProj, requestedName, finalFormula);
         }
       } else if (editedWhileSaving && model && !model.isDisposed()) {
         const liveFormula = model.getValue();
         const stillDirty = pqStore.setDraft(canonProj, targetName, liveFormula);
         workspace.setFaceDirty({ module: targetName, project: canonProj, face: POWER_QUERY_FACE }, stillDirty);
       } else {
-        syncOpenCodeModel(canonProj, queryName, finalFormula, true);
+        syncOpenCodeModel(canonProj, queryName, finalFormula);
       }
       shell?.notify(reply.detail ?? `Applied '${targetName}'.`);
       if (thenSaveWorkbook) {
@@ -3238,9 +3238,9 @@ function boot(): void {
                 for (const dep of relatedUpdates) {
                   clearPqDiagTimer(canonProj, dep.name);
                   pqStore.clearDraft(canonProj, dep.name);
-                  syncOpenCodeModel(canonProj, dep.name, dep.formula, true);
+                  syncOpenCodeModel(canonProj, dep.name, dep.formula);
                 }
-                syncOpenCodeModel(canonProj, newName, formulaToSave, true);
+                syncOpenCodeModel(canonProj, newName, formulaToSave);
                 if (hadOpenTab && newName !== queryName) {
                   openPowerQueryCodeTab(canonProj, newName);
                 }
