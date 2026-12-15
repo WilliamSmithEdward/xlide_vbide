@@ -729,22 +729,36 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   });
   // PowerQueryStore holds upstream engine diagnostics via setDiagnostics (no local fallback analyzer in setSnapshot)
   assert.deepEqual(eagerStore.allDiagnostics(), []);
+  const multiLineFormula = 'let\r\n    Source = 1,\r\n    UnusedNote = "hi",\r\n    Bad = Table.SelectRow(Source, each true),\r\nin\r\n    Source';
+  const unusedStart = multiLineFormula.indexOf('UnusedNote');
+  const badStart = multiLineFormula.indexOf('Table.SelectRow');
+  const trailingCommaStart = multiLineFormula.indexOf(',\r\nin');
   const adapted = providerMod.adaptUpstreamPqDiagnostics(
-    'let Source = 1, UnusedNote = "hi" in Source',
-    [{ code: 'pq-unused-step', severity: 'warning', message: 'Unused step UnusedNote', start: 16, end: 26 }],
+    multiLineFormula,
+    [
+      { code: 'pq-unused-step', severity: 'warning', message: 'Unused step UnusedNote', start: unusedStart, end: unusedStart + 'UnusedNote'.length },
+      { code: 'pq-unknown-stdlib-member', severity: 'warning', message: "Unknown member 'Table.SelectRow'. Did you mean 'Table.SelectRows'?", start: badStart, end: badStart + 'Table.SelectRow'.length },
+      { code: 'pq-trailing-comma', severity: 'error', message: "Trailing comma before 'in'", start: trailingCommaStart, end: trailingCommaStart + 1 },
+    ],
     [{ queryName: 'StaticCatalog', cycle: ['StaticCatalog', 'Other', 'StaticCatalog'], message: 'Cycle detected' }],
     'StaticCatalog',
   );
-  assert.equal(adapted.length, 2);
+  assert.equal(adapted.length, 4);
   assert.equal(adapted[0].code, 'pq-unused-step');
   assert.equal(adapted[0].severity, 'info');
   assert.equal(adapted[0].unnecessary, true);
-  assert.equal(adapted[0].startLine, 1);
-  assert.equal(adapted[0].startColumn, 17);
-  assert.equal(adapted[1].code, 'pq-cyclic-query');
-  assert.equal(adapted[1].severity, 'error');
+  assert.ok(adapted[0].fixTitle?.includes('UnusedNote') && adapted[0].fixReplacement === '' && adapted[0].fixRange);
+  assert.equal(adapted[1].code, 'pq-unknown-stdlib-member');
+  assert.equal(adapted[1].fixReplacement, 'Table.SelectRows');
+  assert.equal(adapted[2].code, 'pq-trailing-comma');
+  assert.equal(adapted[2].fixReplacement, '');
+  assert.equal(adapted[3].code, 'pq-cyclic-query');
+  assert.equal(adapted[3].severity, 'error');
+  assert.equal(adapted[3].endLine, 1);
+  assert.equal(adapted[3].end, 3); // Clamped to line 1 ("let")
+  assert.equal(adapted[3].endColumn, 4);
   eagerStore.setDiagnostics('Demo.xlsm', 'StaticCatalog', adapted);
-  assert.equal(eagerStore.allDiagnostics().length, 2);
+  assert.equal(eagerStore.allDiagnostics().length, 4);
 
   // invalidatePreview evicts cached rows; clearDraft clears draft and stale draft diagnostics
   eagerStore.setDraft('Demo.xlsm', 'StaticCatalog', 'let Source = 1 in Source');

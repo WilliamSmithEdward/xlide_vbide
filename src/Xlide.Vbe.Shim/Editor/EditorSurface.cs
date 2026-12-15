@@ -953,16 +953,17 @@ internal sealed partial class EditorSurface : IDisposable
     }
 
     /// <summary>Asks an active Power Query code tab to flush its buffered formula to Excel before workbook save.</summary>
-    public void RequestPowerQueryApplySave(string queryName, string? project)
+    public bool RequestPowerQueryApplySave(string queryName, string? project)
     {
         if (!_loaded)
         {
-            return;
+            return false;
         }
 
         Post(JsonSerializer.Serialize(
             new PowerQueryApplySaveMessage("powerQueryApplySave", queryName, project),
             EditorMessageContext.Default.PowerQueryApplySaveMessage));
+        return true;
     }
 
     /// <summary>The api door's state, back to the card that asked.</summary>
@@ -1372,16 +1373,17 @@ internal sealed partial class EditorSurface : IDisposable
     /// save - the designer's half of the host's Ctrl+S. With <paramref name="run"/> the callback
     /// asks for the form to be launched INSTEAD of the save, which is F5's half: Run never
     /// saves, it only needs the form to hold the document before it stands.</summary>
-    public void RequestDesignerApplySave(string moduleName, string? project, bool run = false)
+    public bool RequestDesignerApplySave(string moduleName, string? project, bool run = false)
     {
         if (!_loaded)
         {
-            return;
+            return false;
         }
 
         Post(JsonSerializer.Serialize(
             new DesignerApplySaveMessage("designerApplySave", moduleName, project, run),
             EditorMessageContext.Default.DesignerApplySaveMessage));
+        return true;
     }
 
     /// <summary>The squiggles for the markup tab's document as it stands - and the DRAFT the

@@ -1042,10 +1042,10 @@ export class Workspace {
   }
 
   /** How many findings a tab's badge carries. Non-code faces carry no code problem badge. */
-  /** Redraws every group's tab strip (e.g. after Power Query problem counts change). */
+  /** Redraws any group whose tab strip changed (e.g. after Power Query problem counts change). */
   redrawTabs(): void {
     for (const group of this.groups) {
-      group.redrawTabs();
+      group.renderTabs();
     }
   }
 

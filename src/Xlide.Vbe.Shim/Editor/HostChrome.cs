@@ -93,17 +93,14 @@ internal sealed class HostChrome : IDisposable
             Win32.SetWindowText(_window, ours);
         }
 
-        // The icons go on regardless of the caption. The caption is compared against what the
-        // window actually reads rather than against what was written last time, so a caption
-        // changed by anything else is corrected on the next pass - and the icons are cheap enough
-        // that a comparison to skip them would cost more than the messages do.
-        if (_small != 0)
+        // Only send WM_SETICON when the window's icon actually differs so poll ticks and
+        // CaptionChanged callbacks do not trigger redundant non-client/DWM repaints.
+        if (_small != 0 && Win32.SendMessage(_window, Win32.WmGetIcon, Win32.IconSmall, 0) != _small)
         {
             Win32.SendMessage(_window, Win32.WmSetIcon, Win32.IconSmall, _small);
-            Win32.SendMessage(_window, Win32.WmSetIcon, Win32.IconSmall2, _small);
         }
 
-        if (_big != 0)
+        if (_big != 0 && Win32.SendMessage(_window, Win32.WmGetIcon, Win32.IconBig, 0) != _big)
         {
             Win32.SendMessage(_window, Win32.WmSetIcon, Win32.IconBig, _big);
         }

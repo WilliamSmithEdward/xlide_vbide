@@ -1433,10 +1433,28 @@ internal sealed partial class AddInSession
                 }
                 else if (seen != k)
                 {
-                    mixed = true;
-                    break;
+                    // Widen compatible kinds instead of degrading to Any.Type:
+                    // Excel VT_DATE cells at midnight read as Date while non-midnight read as DateTime,
+                    // and numeric columns frequently mix Int64, Number, and Decimal.
+                    if ((seen == ComCellKind.Date && k == ComCellKind.DateTime)
+                        || (seen == ComCellKind.DateTime && k == ComCellKind.Date))
+                    {
+                        seen = ComCellKind.DateTime;
+                    }
+                    else if (IsNumericCellKind(seen.Value) && IsNumericCellKind(k))
+                    {
+                        seen = ComCellKind.Number;
+                    }
+                    else
+                    {
+                        mixed = true;
+                        break;
+                    }
                 }
             }
+
+            static bool IsNumericCellKind(ComCellKind kind) =>
+                kind is ComCellKind.Int64 or ComCellKind.Number or ComCellKind.Decimal or ComCellKind.SpecialNumber;
 
             var (typeName, kind) = mixed || seen is null
                 ? ("Any.Type", "any")

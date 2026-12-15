@@ -212,6 +212,8 @@ export class Explorer {
   private pointerPressed = false;
   private pointerPressToken = 0;
   private renderDeferred = false;
+  private clearPointerGuard: (() => void) | null = null;
+  private unsubPqStore: (() => void) | null = null;
 
   private projects: ExplorerProject[] = [];
   private active: string | null = null;
@@ -467,26 +469,43 @@ export class Explorer {
       // that would be eaten, is what a timer could only race ("clicking the project row
       // sometimes takes two clicks", 2026-08-12).
       this.dragConsumedClick = false;
-      this.pointerPressed = true;
-      const pressToken = ++this.pointerPressToken;
-      const releasePointer = (): void => {
-        window.removeEventListener("pointerup", releasePointer, true);
-        window.removeEventListener("pointercancel", releasePointer, true);
-        window.removeEventListener("blur", releasePointer);
-        window.setTimeout(() => {
-          if (this.pointerPressToken !== pressToken) {
-            return;
+      this.clearPointerGuard?.();
+      this.clearPointerGuard = null;
+
+      // Skip native scrollbar drags on this.root (which may not fire pointerup in WebView2).
+      const onScrollbar =
+        event.target === this.root
+        || event.offsetX > this.root.clientWidth
+        || event.offsetY > this.root.clientHeight;
+      if (!onScrollbar) {
+        this.pointerPressed = true;
+        const pressToken = ++this.pointerPressToken;
+        const removeListeners = (): void => {
+          window.removeEventListener("pointerup", releasePointer, true);
+          window.removeEventListener("pointercancel", releasePointer, true);
+          window.removeEventListener("blur", releasePointer);
+          if (this.clearPointerGuard === removeListeners) {
+            this.clearPointerGuard = null;
           }
-          this.pointerPressed = false;
-          if (this.renderDeferred) {
-            this.renderDeferred = false;
-            this.render(true);
-          }
-        }, 0);
-      };
-      window.addEventListener("pointerup", releasePointer, true);
-      window.addEventListener("pointercancel", releasePointer, true);
-      window.addEventListener("blur", releasePointer);
+        };
+        const releasePointer = (): void => {
+          removeListeners();
+          window.setTimeout(() => {
+            if (this.pointerPressToken !== pressToken) {
+              return;
+            }
+            this.pointerPressed = false;
+            if (this.renderDeferred) {
+              this.renderDeferred = false;
+              this.render(true);
+            }
+          }, 0);
+        };
+        this.clearPointerGuard = removeListeners;
+        window.addEventListener("pointerup", releasePointer, true);
+        window.addEventListener("pointercancel", releasePointer, true);
+        window.addEventListener("blur", releasePointer);
+      }
 
       const target = event.target as HTMLElement;
       if (target.closest("[data-toggle], [data-add-project], [data-pq-root], [data-pq-group], [data-pq-toggle], [data-pq-modal], [data-pq-add]")) {
@@ -732,12 +751,15 @@ export class Explorer {
           const proj = row.dataset.pqRoot;
           if (row.getAttribute("aria-expanded") !== "true") {
             this.collapsedPqSections.delete(proj.toLowerCase());
-            this.render();
+            this.render(true);
             this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
           } else {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
-            items[idx + 1]?.focus();
+            const next = items[idx + 1];
+            if (next && Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))) {
+              next.focus();
+            }
           }
           return;
         }
@@ -748,14 +770,17 @@ export class Explorer {
           const gKey = `${proj.toLowerCase()}\0${gid}`;
           if (row.getAttribute("aria-expanded") !== "true") {
             this.collapsedPqGroups.delete(gKey);
-            this.render();
+            this.render(true);
             this.root.querySelector<HTMLElement>(
               `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
             )?.focus();
           } else {
             const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
             const idx = items.indexOf(row);
-            items[idx + 1]?.focus();
+            const next = items[idx + 1];
+            if (next && Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))) {
+              next.focus();
+            }
           }
           return;
         }
@@ -822,12 +847,14 @@ export class Explorer {
           return;
         }
         if (row.classList.contains("tree-pq-root") && row.dataset.pqRoot) {
+          event.preventDefault();
           if (row.getAttribute("aria-expanded") === "true") {
-            event.preventDefault();
             const proj = row.dataset.pqRoot;
             this.collapsedPqSections.add(proj.toLowerCase());
-            this.render();
+            this.render(true);
             this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            this.previousAncestorTreeItem(row)?.focus();
           }
           return;
         }
@@ -837,14 +864,12 @@ export class Explorer {
           const proj = row.dataset.pqProject;
           if (row.getAttribute("aria-expanded") === "true") {
             this.collapsedPqGroups.add(`${proj.toLowerCase()}\0${gid}`);
-            this.render();
+            this.render(true);
             this.root.querySelector<HTMLElement>(
               `[data-pq-group="${CSS.escape(gid)}"][data-pq-project="${CSS.escape(proj)}"]`,
             )?.focus();
           } else {
-            this.root.querySelector<HTMLElement>(
-              `[data-pq-root="${CSS.escape(proj)}"]`,
-            )?.focus();
+            this.previousAncestorTreeItem(row)?.focus();
           }
           return;
         }
@@ -2198,9 +2223,10 @@ export class Explorer {
 
   /** Attaches the Power Query workbook store and action handlers (Excel host). */
   setPowerQueryStore(store: PowerQueryStore, handlers: ExplorerPowerQueryHandlers): void {
+    this.unsubPqStore?.();
     this.pqStore = store;
     this.pqHandlers = handlers;
-    store.onChanged((reason) => {
+    this.unsubPqStore = store.onChanged((reason) => {
       // Live preview updates do not affect tree nodes, dirty markers, or diagnostic badges.
       if (reason === "preview") {
         return;
@@ -2254,7 +2280,7 @@ export class Explorer {
     let target: HTMLElement | null = null;
     if (next) {
       const candidates = this.root.querySelectorAll<HTMLElement>(
-        `.tree-pq-step[data-pq-step="${CSS.escape(next.queryName)}"][data-pq-project="${CSS.escape(next.project)}"]`,
+        `.tree-pq-step[data-pq-step="${CSS.escape(next.queryName)}" i][data-pq-project="${CSS.escape(next.project)}" i]`,
       );
       for (const row of candidates) {
         const rowLine = Number(row.dataset.pqStepLine ?? "0");

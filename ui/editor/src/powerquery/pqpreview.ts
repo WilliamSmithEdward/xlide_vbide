@@ -962,8 +962,12 @@ export class PqPreviewPane {
     this.renderHeader();
   }
 
+  private drillStale = false;
+
   refreshStaleIndicator(): void {
-    const stale = Boolean(this.currentReply?.ok && this.callbacks.isStale?.());
+    const stale = this.drillPath.length > 0
+      ? Boolean(this.currentReply?.ok && this.drillStale)
+      : Boolean(this.currentReply?.ok && this.callbacks.isStale?.());
     this.staleBadge.hidden = !stale;
   }
 
@@ -981,15 +985,20 @@ export class PqPreviewPane {
     if (overrideStep !== undefined) {
       this.activeStep = overrideStep;
       this.drillPath = [];
+      this.currentDelta = null;
+      this.drillStale = false;
       this.clearFilterInput();
     }
     const modeToUse = overrideMode ?? (this.activeStep || this.drillPath.length > 0 ? "live" : this.mode);
     const seq = ++this.requestSeq;
     this.busy = true;
     this.runBtn.disabled = true;
+    this.exportBtn.disabled = true;
     this.runBtn.textContent = "Running...";
     this.bodyEl.setAttribute("aria-busy", "true");
     if (this.collapsed) this.setCollapsed(false);
+    this.renderHeader();
+    this.renderCrumbs();
     this.renderLoading();
 
     try {
@@ -1001,6 +1010,9 @@ export class PqPreviewPane {
       });
       if (seq !== this.requestSeq) return null;
       this.currentReply = reply;
+      if (this.drillPath.length > 0 && reply.ok) {
+        this.drillStale = false;
+      }
       this.selectedProfileCol = null;
       this.sortColIdx = null;
       this.sortDir = null;

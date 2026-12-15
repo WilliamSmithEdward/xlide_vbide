@@ -1355,8 +1355,10 @@ function boot(): void {
 
   const pqStore = new PowerQueryStore();
   const pqDiagTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const pqEngineQuerySeq = new Map<string, number>();
   const pqWatchedDispose = new WeakSet<monaco.editor.ITextModel>();
   let pqRefreshSeq = 0;
+  let pqEngineBatchSeq = 0;
   let lastPqBadgeKey = "";
   let lastPqProjectsKey: string | null = null;
   let suppressPqCodeEcho = false;
@@ -1370,6 +1372,8 @@ function boot(): void {
       clearTimeout(prev);
       pqDiagTimers.delete(timerKey);
     }
+    // Invalidate any in-flight engine analysis for this query so stale responses cannot resurrect findings.
+    pqEngineQuerySeq.set(timerKey, (pqEngineQuerySeq.get(timerKey) ?? 0) + 1);
   };
 
   const toExplorerOutline = (items: readonly MOutlineItem[]): ExplorerProcedure[] =>
@@ -1486,23 +1490,42 @@ function boot(): void {
     }
   };
 
-  const pqEngineQuerySeq = new Map<string, number>();
-  let pqEngineBatchSeq = 0;
-
   const analyzePowerQueryWithEngine = (project: string, queryName: string, formula: string): void => {
     const canonProj = pqStore.canonicalProject(project);
     if (!canonProj) return;
     const key = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
     const seq = (pqEngineQuerySeq.get(key) ?? 0) + 1;
     pqEngineQuerySeq.set(key, seq);
-    void bridge.requestPowerQuery({ action: "engineAnalyze" }, JSON.stringify({ formula })).then((raw) => {
+
+    // Include the workbook dependency graph so single-query edits preserve and recompute cross-query cycles.
+    const wb = pqStore.findWorkbook(canonProj);
+    let graph: { name: string; dependencies: string[] }[] | undefined;
+    if (wb && wb.queries.length > 0) {
+      const lowerName = queryName.toLowerCase();
+      const queries = wb.queries.map((q) => ({
+        name: q.name,
+        formula: q.name.toLowerCase() === lowerName ? formula : pqStore.getEffectiveFormula(wb.display, q.name),
+      }));
+      const lineage = computeWorkbookLineage(queries);
+      graph = queries.map((q) => ({
+        name: q.name,
+        dependencies: [...(lineage.get(q.name)?.upstream ?? [])],
+      }));
+    }
+
+    void bridge.requestPowerQuery(
+      { action: "engineAnalyze" },
+      JSON.stringify(graph ? { formula, graph } : { formula }),
+    ).then((raw) => {
       if (pqEngineQuerySeq.get(key) !== seq) return;
+      if (!pqStore.findQuery(canonProj, queryName)) return;
       const upstream = Array.isArray(raw?.diagnostics) ? (raw.diagnostics as UpstreamPqDiagnostic[]) : null;
       if (!upstream) return;
-      const adapted = adaptUpstreamPqDiagnostics(formula, upstream, [], queryName);
+      const cycles = Array.isArray(raw?.cycles) ? (raw.cycles as UpstreamPqGraphCycle[]) : [];
+      const adapted = adaptUpstreamPqDiagnostics(formula, upstream, cycles, queryName);
       pqStore.setDiagnostics(canonProj, queryName, adapted);
       const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
-      if (existing && !existing.isDisposed()) {
+      if (existing && !existing.isDisposed() && existing.getValue() === formula) {
         applyPowerQueryMarkers(existing, adapted);
       }
       pushPowerQueryFindingsToShell();
@@ -1518,6 +1541,11 @@ function boot(): void {
         name: q.name,
         formula: pqStore.getEffectiveFormula(wb.display, q.name),
       }));
+      const seqSnapshot = new Map<string, number>();
+      for (const item of queries) {
+        const key = `${wb.display.toLowerCase()}\0${item.name.toLowerCase()}`;
+        seqSnapshot.set(key, pqEngineQuerySeq.get(key) ?? 0);
+      }
       const lineage = computeWorkbookLineage(queries);
       const graph = queries.map((q) => ({
         name: q.name,
@@ -1529,11 +1557,14 @@ function boot(): void {
         if (!byQuery || typeof byQuery !== "object") return;
         const cycles = Array.isArray(raw?.cycles) ? (raw.cycles as UpstreamPqGraphCycle[]) : [];
         for (const item of queries) {
+          const key = `${wb.display.toLowerCase()}\0${item.name.toLowerCase()}`;
+          if ((pqEngineQuerySeq.get(key) ?? 0) !== seqSnapshot.get(key)) continue;
+          if (!pqStore.findQuery(wb.display, item.name)) continue;
           const upstream = Array.isArray(byQuery[item.name]) ? byQuery[item.name]! : [];
           const adapted = adaptUpstreamPqDiagnostics(item.formula, upstream, cycles, item.name);
           pqStore.setDiagnostics(wb.display, item.name, adapted);
           const existing = documents.get(item.name, wb.display, POWER_QUERY_FACE);
-          if (existing && !existing.isDisposed()) {
+          if (existing && !existing.isDisposed() && existing.getValue() === item.formula) {
             applyPowerQueryMarkers(existing, adapted);
           }
         }
@@ -1662,7 +1693,7 @@ function boot(): void {
     return raw as unknown as PowerQueryPreviewReply;
   };
 
-  const syncOpenCodeModel = (project: string, queryName: string, formula: string): void => {
+  const syncOpenCodeModel = (project: string, queryName: string, formula: string, skipAnalyze = false): void => {
     const canonProj = pqStore.canonicalProject(project);
     const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
     if (existing) {
@@ -1670,7 +1701,9 @@ function boot(): void {
         applyTextMinimal(existing, formula);
       }
       applyPowerQueryMarkers(existing, pqStore.getDiagnostics(canonProj, queryName));
-      analyzePowerQueryWithEngine(canonProj, queryName, formula);
+      if (!skipAnalyze) {
+        analyzePowerQueryWithEngine(canonProj, queryName, formula);
+      }
       const activeDoc = workspace?.activeDocument();
       if (
         activeDoc
@@ -1680,7 +1713,7 @@ function boot(): void {
       ) {
         refreshOutlineNow(false);
       }
-    } else {
+    } else if (!skipAnalyze) {
       analyzePowerQueryWithEngine(canonProj, queryName, formula);
     }
     const dirty = pqStore.isDirty(canonProj, queryName);
@@ -1715,8 +1748,11 @@ function boot(): void {
       });
     }
     if (project) {
-      applyPowerQueryMarkers(model, pqStore.getDiagnostics(project, id.module));
-      analyzePowerQueryWithEngine(project, id.module, formula);
+      const existingDiags = pqStore.getDiagnostics(project, id.module);
+      applyPowerQueryMarkers(model, existingDiags);
+      if (existingDiags.length === 0 || pqStore.isDirty(project, id.module)) {
+        analyzePowerQueryWithEngine(project, id.module, formula);
+      }
       workspace?.setFaceDirty(id, pqStore.isDirty(project, id.module));
       pushPowerQueryFindingsToShell();
     }
@@ -1831,7 +1867,7 @@ function boot(): void {
       if (relatedUpdates) {
         for (const dep of relatedUpdates) {
           pqStore.clearDraft(canonProj, dep.name);
-          syncOpenCodeModel(canonProj, dep.name, dep.formula);
+          syncOpenCodeModel(canonProj, dep.name, dep.formula, true);
         }
       }
       if (isRename && requestedName) {
@@ -1844,14 +1880,14 @@ function boot(): void {
           syncOpenCodeModel(canonProj, requestedName, liveFormula);
           workspace.setFaceDirty({ module: requestedName, project: canonProj, face: POWER_QUERY_FACE }, stillDirty);
         } else {
-          syncOpenCodeModel(canonProj, requestedName, finalFormula);
+          syncOpenCodeModel(canonProj, requestedName, finalFormula, true);
         }
       } else if (editedWhileSaving && model && !model.isDisposed()) {
         const liveFormula = model.getValue();
         const stillDirty = pqStore.setDraft(canonProj, targetName, liveFormula);
         workspace.setFaceDirty({ module: targetName, project: canonProj, face: POWER_QUERY_FACE }, stillDirty);
       } else {
-        syncOpenCodeModel(canonProj, queryName, finalFormula);
+        syncOpenCodeModel(canonProj, queryName, finalFormula, true);
       }
       shell?.notify(reply.detail ?? `Applied '${targetName}'.`);
       if (thenSaveWorkbook) {
@@ -2917,25 +2953,35 @@ function boot(): void {
   });
 
   let pqSaveInFlight = false;
-  bridge.powerQueryApplySaveRequested = (_queryName, _project) => {
+  bridge.powerQueryApplySaveRequested = (_queryName, requestedProject) => {
     if (pqSaveInFlight) {
       return;
     }
     pqSaveInFlight = true;
     void (async () => {
       try {
+        const modalProject = pqModal.isOpen() ? pqModal.state().project : null;
         if (pqModal.isOpen()) {
           const modalOk = await pqModal.applyCurrent();
           if (!modalOk) return;
         }
         // Wait for any in-flight Apply button write before inspecting remaining dirty drafts.
         await pqApplyQueue;
-        const dirtyDrafts = pqStore.listDirtyDrafts();
+        const targetProject = modalProject ?? requestedProject ?? workspace.activeDocument()?.project ?? null;
+        const dirtyDrafts = pqStore.listDirtyDrafts().filter(
+          (item) => !targetProject || namesTheSameProject(item.project, targetProject),
+        );
         for (const item of dirtyDrafts) {
           const ok = await applyPowerQueryTabDraft(item.project, item.queryName, false);
           if (!ok) return;
         }
-        bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save" });
+        bridge.runCommand({
+          id: "saveOnly",
+          target: "host",
+          icon: "",
+          label: "Save",
+          ...(targetProject ? { project: targetProject } : {}),
+        });
       } finally {
         pqSaveInFlight = false;
       }
@@ -3166,7 +3212,7 @@ function boot(): void {
                 }
               }
               const canonProj = pqStore.canonicalProject(project);
-              const hadOpenTab = documents.get(queryName, canonProj, POWER_QUERY_FACE) !== undefined;
+              const hadOpenTab = documents.get(queryName, canonProj, POWER_QUERY_FACE) !== null;
               const reply = await pqUpdateQuery(canonProj, queryName, {
                 newName,
                 ...(draft?.dirty || selfRewritten.count > 0 ? { formula: formulaToSave } : {}),
@@ -3179,9 +3225,9 @@ function boot(): void {
                 for (const dep of relatedUpdates) {
                   clearPqDiagTimer(canonProj, dep.name);
                   pqStore.clearDraft(canonProj, dep.name);
-                  syncOpenCodeModel(canonProj, dep.name, dep.formula);
+                  syncOpenCodeModel(canonProj, dep.name, dep.formula, true);
                 }
-                syncOpenCodeModel(canonProj, newName, formulaToSave);
+                syncOpenCodeModel(canonProj, newName, formulaToSave, true);
                 if (hadOpenTab && newName !== queryName) {
                   openPowerQueryCodeTab(canonProj, newName);
                 }

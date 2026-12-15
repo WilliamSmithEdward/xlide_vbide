@@ -2703,27 +2703,27 @@ internal sealed partial class AddInSession : IDisposable
         // calls back for the raw save ("saveOnly"). Ctrl+S is a HOST accelerator - the
         // page never sees the key at all, which is why a page-side binding alone read as
         // "CTRL+S still not working" from both halves (the owner, 2026-08-15).
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen)
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen
+            && _editorSurface?.RequestPowerQueryApplySave(
+                _activePqTab?.QueryName ?? string.Empty,
+                _activePqTab is { } modalPq ? DisplayFromProjectId(modalPq.ProjectId) : null) == true)
         {
             Log.Info("save: requesting Power Query modal apply before workbook save");
-            _editorSurface?.RequestPowerQueryApplySave(
-                _activePqTab?.QueryName ?? string.Empty,
-                _activePqTab is { } modalPq ? DisplayFromProjectId(modalPq.ProjectId) : null);
             return VbeCommands.CommandRun.Ok("the Power Query modal applies its draft, then saves");
         }
 
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && _activeDesignerTab is { } saveTab)
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && _activeDesignerTab is { } saveTab
+            && _editorSurface?.RequestDesignerApplySave(saveTab.Module, DisplayFromProjectId(saveTab.ProjectId)) == true)
         {
-            _editorSurface?.RequestDesignerApplySave(saveTab.Module, DisplayFromProjectId(saveTab.ProjectId));
             return VbeCommands.CommandRun.Ok("the designer tab applies, then saves");
         }
 
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && (_activePqTab is not null || _pqTabs.Count > 0 || _pqHasDirtyDrafts))
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqHasDirtyDrafts
+            && _editorSurface?.RequestPowerQueryApplySave(
+                _activePqTab?.QueryName ?? string.Empty,
+                _activePqTab is { } savePqTab ? DisplayFromProjectId(savePqTab.ProjectId) : null) == true)
         {
             Log.Info($"save: requesting Power Query draft apply before workbook save (active='{_activePqTab?.QueryName ?? string.Empty}', tabs={_pqTabs.Count}, dirty={_pqHasDirtyDrafts})");
-            _editorSurface?.RequestPowerQueryApplySave(
-                _activePqTab?.QueryName ?? string.Empty,
-                _activePqTab is { } savePqTab ? DisplayFromProjectId(savePqTab.ProjectId) : null);
             return VbeCommands.CommandRun.Ok("the Power Query tab applies, then saves");
         }
 
@@ -12388,15 +12388,36 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var shown = _editorSurface?.Module;
+        string? shown;
+        string? projectId;
+        if (_activeDesignerTab is { } activeDesign)
+        {
+            shown = $"{activeDesign.Module} [Design]";
+            projectId = activeDesign.ProjectId;
+        }
+        else if (_activeHistoryTab is { } activeHist)
+        {
+            shown = $"{activeHist.Module} @ {activeHist.Short}";
+            projectId = activeHist.ProjectId;
+        }
+        else if (_activePqTab is { } activePq)
+        {
+            shown = $"{activePq.QueryName} [PQ]";
+            projectId = activePq.ProjectId;
+        }
+        else
+        {
+            shown = _editorSurface?.Module;
+            projectId = _shownProject;
+        }
 
         // The workbook comes from the SHOWN project, read now, for the same reason the module
         // does: a tab switch can cross workbooks, and a cached one labels the new tab with the old
         // workbook's name. Cased from the map when it is known, since the id is a lowercased path.
-        var workbook = _shownProject is { Length: > 0 } id
+        var workbook = projectId is { Length: > 0 } id
             && _projectNames.TryGetValue(id, out var cased)
                 ? cased
-                : DisplayFromProjectId(_shownProject);
+                : DisplayFromProjectId(projectId);
 
         chrome.Mode = _titleMode;
         chrome.Workbook = workbook;
@@ -12427,10 +12448,6 @@ internal sealed partial class AddInSession : IDisposable
         {
             return;
         }
-
-        // The tab strip changing is the moment the shown module can have changed, which is the
-        // moment the title bar is wrong until somebody says so.
-        RefreshWindowTitle();
 
         // A refusing collection changes nothing: the strip keeps its last picture and the
         // tracker's recovery republishes it.
@@ -12497,6 +12514,10 @@ internal sealed partial class AddInSession : IDisposable
                     _activePqTab = null;
                 }
             }
+
+            // Refresh the title bar AFTER pruning closed workbooks and reconciling native focus
+            // so active Power Query, Designer, and History tabs show the right workbook and name.
+            RefreshWindowTitle();
 
             // Closing the LAST pane leaves the surface holding a document nobody can see a
             // tab for, when no window event reaches the tracker to say so - the mirror of
