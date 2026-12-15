@@ -14,7 +14,7 @@ import type {
     PowerQueryFormatResult,
 } from './protocol';
 
-/** Runs upstream xlide_vscode M static analysis on one formula and optional workbook dependency graph. */
+/** Runs upstream xlide_vscode M static analysis on one formula, a workbook batch, and/or dependency graph. */
 export function analyzePowerQuery(params: PowerQueryAnalyzeParams): PowerQueryAnalyzeResult {
     const formula = typeof params.formula === 'string' ? params.formula : '';
     const diagnostics = formula.length > 0
@@ -26,6 +26,24 @@ export function analyzePowerQuery(params: PowerQueryAnalyzeParams): PowerQueryAn
             end: d.end,
         }))
         : [];
+
+    let byQuery: Record<string, PowerQueryAnalyzeResult['diagnostics']> | undefined;
+    if (Array.isArray(params.queries) && params.queries.length > 0) {
+        byQuery = {};
+        for (const item of params.queries) {
+            if (!item || typeof item.name !== 'string') continue;
+            const text = typeof item.formula === 'string' ? item.formula : '';
+            byQuery[item.name] = text.length > 0
+                ? analyzeMFormula(text).map((d) => ({
+                    code: d.code,
+                    severity: d.severity,
+                    message: d.message,
+                    start: d.start,
+                    end: d.end,
+                }))
+                : [];
+        }
+    }
 
     const cycles = Array.isArray(params.graph) && params.graph.length > 0
         ? analyzePowerQueryGraph(params.graph).map((c) => ({
@@ -40,6 +58,7 @@ export function analyzePowerQuery(params: PowerQueryAnalyzeParams): PowerQueryAn
     return {
         source: 'upstream',
         diagnostics,
+        ...(byQuery ? { byQuery } : {}),
         cycles,
         columns,
     };

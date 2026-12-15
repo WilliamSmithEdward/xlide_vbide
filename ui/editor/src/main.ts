@@ -84,13 +84,18 @@ import { openModal } from "./modal.js";
 import type { ExplorerProcedure } from "./explorer.js";
 import {
   POWER_QUERY_LANGUAGE_ID,
-  applyPowerQueryDiagnostics,
+  applyPowerQueryMarkers,
   getModelMParse,
   registerPowerQueryLanguage,
   setPowerQueryLanguageCallbacks,
 } from "./powerquery/mLanguage.js";
+import {
+  adaptUpstreamPqDiagnostics,
+  type UpstreamPqDiagnostic,
+  type UpstreamPqGraphCycle,
+} from "./powerquery/pqDiagnosticsProvider.js";
 import { formatMDocument } from "./powerquery/mFormat.js";
-import { findQueryReferences, rewriteQueryReferences } from "./powerquery/mLineage.js";
+import { computeWorkbookLineage, findQueryReferences, rewriteQueryReferences } from "./powerquery/mLineage.js";
 import {
   findInnermostScopeAtOffset,
   resolveBindingInScope,
@@ -1445,10 +1450,8 @@ function boot(): void {
             activePqUpdated = true;
           }
         }
-        // Re-apply Monaco markers on all open PQ tabs (O(1) cached when workbook context is unchanged,
-        // refreshes PQ202/PQ204 squiggles when a sibling query is created, renamed, or deleted).
-        const diags = applyPowerQueryDiagnostics(m);
-        pqStore.setDiagnostics(wb.display, q.name, diags);
+        // Apply current upstream diagnostics as Monaco markers on open PQ tabs.
+        applyPowerQueryMarkers(m, pqStore.getDiagnostics(wb.display, q.name));
       }
     }
 
@@ -1483,6 +1486,62 @@ function boot(): void {
     }
   };
 
+  const pqEngineQuerySeq = new Map<string, number>();
+  let pqEngineBatchSeq = 0;
+
+  const analyzePowerQueryWithEngine = (project: string, queryName: string, formula: string): void => {
+    const canonProj = pqStore.canonicalProject(project);
+    if (!canonProj) return;
+    const key = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
+    const seq = (pqEngineQuerySeq.get(key) ?? 0) + 1;
+    pqEngineQuerySeq.set(key, seq);
+    void bridge.requestPowerQuery({ action: "engineAnalyze" }, JSON.stringify({ formula })).then((raw) => {
+      if (pqEngineQuerySeq.get(key) !== seq) return;
+      const upstream = Array.isArray(raw?.diagnostics) ? (raw.diagnostics as UpstreamPqDiagnostic[]) : null;
+      if (!upstream) return;
+      const adapted = adaptUpstreamPqDiagnostics(formula, upstream, [], queryName);
+      pqStore.setDiagnostics(canonProj, queryName, adapted);
+      const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
+      if (existing && !existing.isDisposed()) {
+        applyPowerQueryMarkers(existing, adapted);
+      }
+      pushPowerQueryFindingsToShell();
+    });
+  };
+
+  const analyzeWorkbookPowerQueriesWithEngine = (snap: PowerQueryListReply): void => {
+    if (!snap.ok || !snap.supported || snap.workbooks.length === 0) return;
+    const batchSeq = ++pqEngineBatchSeq;
+    for (const wb of snap.workbooks) {
+      if (wb.queries.length === 0) continue;
+      const queries = wb.queries.map((q) => ({
+        name: q.name,
+        formula: pqStore.getEffectiveFormula(wb.display, q.name),
+      }));
+      const lineage = computeWorkbookLineage(queries);
+      const graph = queries.map((q) => ({
+        name: q.name,
+        dependencies: [...(lineage.get(q.name)?.upstream ?? [])],
+      }));
+      void bridge.requestPowerQuery({ action: "engineAnalyze" }, JSON.stringify({ queries, graph })).then((raw) => {
+        if (batchSeq !== pqEngineBatchSeq) return;
+        const byQuery = raw?.byQuery as Record<string, UpstreamPqDiagnostic[]> | undefined;
+        if (!byQuery || typeof byQuery !== "object") return;
+        const cycles = Array.isArray(raw?.cycles) ? (raw.cycles as UpstreamPqGraphCycle[]) : [];
+        for (const item of queries) {
+          const upstream = Array.isArray(byQuery[item.name]) ? byQuery[item.name]! : [];
+          const adapted = adaptUpstreamPqDiagnostics(item.formula, upstream, cycles, item.name);
+          pqStore.setDiagnostics(wb.display, item.name, adapted);
+          const existing = documents.get(item.name, wb.display, POWER_QUERY_FACE);
+          if (existing && !existing.isDisposed()) {
+            applyPowerQueryMarkers(existing, adapted);
+          }
+        }
+        pushPowerQueryFindingsToShell();
+      });
+    }
+  };
+
   const refreshPowerQueryList = async (): Promise<void> => {
     const seq = ++pqRefreshSeq;
     const raw = await bridge.requestPowerQuery({ action: "list" });
@@ -1492,6 +1551,7 @@ function boot(): void {
       pqStore.setSnapshot(reply);
       syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply);
+      analyzeWorkbookPowerQueriesWithEngine(reply);
     }
   };
 
@@ -1501,6 +1561,7 @@ function boot(): void {
       pqStore.setSnapshot(reply.state);
       syncPowerQueryAvailable();
       syncCleanOpenPqModelsFromSnapshot(reply.state);
+      analyzeWorkbookPowerQueriesWithEngine(reply.state);
     }
     return reply ?? { ok: false, action: "unknown", refusal: "Unexpected Power Query response." };
   };
@@ -1608,9 +1669,8 @@ function boot(): void {
       if (existing.getValue() !== formula) {
         applyTextMinimal(existing, formula);
       }
-      const diags = applyPowerQueryDiagnostics(existing);
-      pqStore.setDiagnostics(canonProj, queryName, diags);
-      pushPowerQueryFindingsToShell();
+      applyPowerQueryMarkers(existing, pqStore.getDiagnostics(canonProj, queryName));
+      analyzePowerQueryWithEngine(canonProj, queryName, formula);
       const activeDoc = workspace?.activeDocument();
       if (
         activeDoc
@@ -1621,8 +1681,7 @@ function boot(): void {
         refreshOutlineNow(false);
       }
     } else {
-      pqStore.diagnoseQuery(canonProj, queryName, formula);
-      pushPowerQueryFindingsToShell();
+      analyzePowerQueryWithEngine(canonProj, queryName, formula);
     }
     const dirty = pqStore.isDirty(canonProj, queryName);
     workspace?.setFaceDirty({ module: queryName, project: canonProj, face: POWER_QUERY_FACE }, dirty);
@@ -1655,9 +1714,9 @@ function boot(): void {
         }
       });
     }
-    const diags = applyPowerQueryDiagnostics(model);
     if (project) {
-      pqStore.setDiagnostics(project, id.module, diags);
+      applyPowerQueryMarkers(model, pqStore.getDiagnostics(project, id.module));
+      analyzePowerQueryWithEngine(project, id.module, formula);
       workspace?.setFaceDirty(id, pqStore.isDirty(project, id.module));
       pushPowerQueryFindingsToShell();
     }
@@ -1817,6 +1876,7 @@ function boot(): void {
       const canonProj = pqStore.canonicalProject(project);
       workspace?.setFaceDirty({ module: queryName, project: canonProj, face: POWER_QUERY_FACE }, dirty);
     },
+    analyzeQuery: (project, queryName, formula) => analyzePowerQueryWithEngine(project, queryName, formula),
     notifyModalState: (open) => bridge.notifyPowerQueryModalState(open),
   });
 
@@ -1985,7 +2045,7 @@ function boot(): void {
             pqStore.clearDraft(id.project, id.module);
             const saved = pqStore.findQuery(id.project, id.module);
             if (saved) {
-              pqStore.diagnoseQuery(saved.workbook.display, saved.query.name, saved.query.formula);
+              analyzePowerQueryWithEngine(saved.workbook.display, saved.query.name, saved.query.formula);
             }
             pushPowerQueryFindingsToShell();
             bridge.closeModule(id.module, id.project ?? undefined, "discard", id.face);
@@ -2000,7 +2060,7 @@ function boot(): void {
               pqStore.clearDraft(id.project!, id.module);
               const saved = pqStore.findQuery(id.project!, id.module);
               if (saved) {
-                pqStore.diagnoseQuery(saved.workbook.display, saved.query.name, saved.query.formula);
+                analyzePowerQueryWithEngine(saved.workbook.display, saved.query.name, saved.query.formula);
               }
               pushPowerQueryFindingsToShell();
             }
@@ -2182,7 +2242,7 @@ function boot(): void {
           }
           const dirty = pqStore.setDraft(canonProj, module, updated);
           workspace?.setFaceDirty({ module, project: canonProj, face: POWER_QUERY_FACE }, dirty);
-          pqStore.diagnoseQuery(canonProj, module, updated);
+          analyzePowerQueryWithEngine(canonProj, module, updated);
           pushPowerQueryFindingsToShell();
           shell?.notify(`Applied quick fix in '${module}' (unapplied draft).`);
         },
@@ -2898,6 +2958,12 @@ function boot(): void {
     }, 250);
   });
 
+  bridge.onEngineReady = () => {
+    if (pqStore.isSupported()) {
+      analyzeWorkbookPowerQueriesWithEngine(pqStore.getSnapshot());
+    }
+  };
+
   bridge.onPowerQueryTextChanged = (queryName, project, model) => {
     if (suppressPqCodeEcho) return;
     const proj = pqStore.canonicalProject(project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "");
@@ -2912,9 +2978,7 @@ function boot(): void {
       setTimeout(() => {
         pqDiagTimers.delete(timerKey);
         if (model.isDisposed()) return;
-        const diags = applyPowerQueryDiagnostics(model);
-        pqStore.setDiagnostics(proj, queryName, diags);
-        pushPowerQueryFindingsToShell();
+        analyzePowerQueryWithEngine(proj, queryName, model.getValue());
         scheduleOutlineRefresh();
       }, 180),
     );

@@ -458,6 +458,20 @@ internal sealed class EngineClient : IAsyncDisposable
         return await CallAsync("powerQuery/analyze", payload, cancellation).ConfigureAwait(false);
     }
 
+    /// <summary>Runs upstream xlide_vscode Power Query M static analysis using a pre-serialized JSON params object (formula, queries, and/or graph).</summary>
+    public async Task<JsonElement?> PowerQueryAnalyzeRawJsonAsync(string paramsJson, CancellationToken cancellation)
+    {
+        var shared = new Lazy<Task<string>>(() => Task.FromResult(paramsJson));
+        if (QuickLane() is { } quick)
+        {
+            return await quick.SendAsync("powerQuery/analyze", new Dictionary<string, object>(), cancellation, sharedParams: shared)
+                .ConfigureAwait(false);
+        }
+
+        return await SendAsync("powerQuery/analyze", new Dictionary<string, object>(), cancellation, sharedParams: shared)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>Formats a Power Query M formula with upstream xlide_vscode's formatter in the bundled engine.</summary>
     public async Task<JsonElement?> PowerQueryFormatAsync(string formula, CancellationToken cancellation)
     {
@@ -1225,7 +1239,9 @@ internal sealed class EngineClient : IAsyncDisposable
         // after eight (2026-12-06).
         or "textDocument/definition"
         or "textDocument/references"
-        or "textDocument/outline";
+        or "textDocument/outline"
+        or "powerQuery/analyze"
+        or "powerQuery/format";
 
     /// <summary>
     /// What both lanes must be told, because it sets what the quick lane's answers are read

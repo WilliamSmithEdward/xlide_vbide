@@ -6,7 +6,7 @@ import { effectiveTheme } from "../theme.js";
 import { formatMDocument } from "./mFormat.js";
 import {
   POWER_QUERY_LANGUAGE_ID,
-  applyPowerQueryDiagnostics,
+  applyPowerQueryMarkers,
   getModelMParse,
 } from "./mLanguage.js";
 import { computeWorkbookLineage, rewriteQueryReferences } from "./mLineage.js";
@@ -63,6 +63,7 @@ export interface PowerQueryModalHost {
   readonly openInCodeTab: (project: string, queryName: string, line?: number) => void;
   readonly syncOpenCodeModel: (project: string, queryName: string, formula: string) => void;
   readonly setCodeTabDirty?: (project: string, queryName: string, dirty: boolean) => void;
+  readonly analyzeQuery?: (project: string, queryName: string, formula: string) => void;
   readonly notifyModalState?: (open: boolean) => void;
 }
 
@@ -766,10 +767,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       if (diagFooter) diagFooter.replaceChildren();
       return;
     }
-    const diags = applyPowerQueryDiagnostics(model);
-    if (selectedProject && selectedQuery) {
-      host.store.setDiagnostics(selectedProject, selectedQuery, diags);
-    }
+    const diags = selectedProject && selectedQuery
+      ? applyPowerQueryMarkers(model, host.store.getDiagnostics(selectedProject, selectedQuery))
+      : applyPowerQueryMarkers(model, []);
     const errors = diags.filter((d) => d.severity === "error");
     const warnings = diags.filter((d) => d.severity === "warning");
     const infos = diags.filter((d) => d.severity === "info");
@@ -1611,7 +1611,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const saved = host.store.findQuery(item.project, item.queryName)?.query;
         if (saved) {
           host.syncOpenCodeModel(item.project, item.queryName, saved.formula);
-          host.store.diagnoseQuery(item.project, item.queryName, saved.formula);
+          host.analyzeQuery?.(item.project, item.queryName, saved.formula);
         }
         host.setCodeTabDirty?.(item.project, item.queryName, false);
       }
@@ -2185,7 +2185,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const q = currentQueryItem();
       if (q) {
         host.syncOpenCodeModel(proj, qName, q.formula);
-        host.store.diagnoseQuery(proj, qName, q.formula);
+        host.analyzeQuery?.(proj, qName, q.formula);
       }
       loadSelectedIntoEditor(false);
       renderTree();
@@ -2559,8 +2559,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       if (editTimer !== undefined) clearTimeout(editTimer);
       editTimer = setTimeout(() => {
         if (!modal || !model || selectedProject !== proj || selectedQuery !== qName) return;
-        host.syncOpenCodeModel(proj, qName, model.getValue());
-        renderDiagnosticsBar();
+        const text = model.getValue();
+        host.syncOpenCodeModel(proj, qName, text);
+        host.analyzeQuery?.(proj, qName, text);
         renderInspector();
       }, 150);
     });
@@ -2588,6 +2589,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         // Lightweight update: never reset Lineage/Load inputs or re-hydrate the Monaco model while typing!
         renderTree();
         syncActionDisabled();
+        if (reason === "diagnostics") {
+          renderDiagnosticsBar();
+        }
         return;
       }
       syncWorkbooksDropdown();

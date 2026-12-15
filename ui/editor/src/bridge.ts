@@ -1733,6 +1733,9 @@ export class EditorBridge {
   /** Called when the user edits a Power Query M code tab model. */
   onPowerQueryTextChanged: ((queryName: string, project: string | null, model: monaco.editor.ITextModel) => void) | undefined;
 
+  /** Called when the analysis engine pushes language facts (confirming the engine is connected). */
+  onEngineReady: (() => void) | undefined;
+
   requestApi(args: Record<string, string>): Promise<Record<string, unknown>> {
     return this.pendingApi.ask(
       () => ({ error: "The editor did not answer in time. Try again." }),
@@ -2843,6 +2846,7 @@ export class EditorBridge {
         return;
       case "setLanguageFacts":
         updateVbaLanguageFacts(message.types, message.procedures);
+        this.onEngineReady?.();
         return;
       case "searchResult":
         this.searchWidget?.showSearchResults(
