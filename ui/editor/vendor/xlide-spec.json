@@ -1,6 +1,6 @@
 {
   "source": "xlide_vscode",
-  "commit": "ec285e36acc125bfcdcf1dd6f61699dcd6bf74fc",
+  "commit": "1352fd83b57498fe4efe76749849c5e63102f720",
   "entries": [
     "analyzer/lexer/keywordTable",
     "analyzer/lexer/strippedLines",
@@ -18,10 +18,10 @@
     "analyzer/lexer/tokenKinds.ts": "f3a5c9e9aeff0383df24407e3d5bf4bce208895d965e3704b185aa69a88b223d",
     "analyzer/lexer/tokenize.ts": "abf1c340ae119a5db6a7123c6194ac386e8554673e23c7bb5e6c1387a611661c",
     "analyzer/lexer/trivia.ts": "e2327616f0712b8d7f135537a87e45a5f9cbdb8c588034e4a0eece2a106f47c5",
-    "analyzer/parser/nodes.ts": "27638b8168f8fcd6afe68b3da4fc36305c7070a34bd44cee846aeacdb7a8b2e5",
-    "vbaSmartEnter.ts": "8df62fd99cbfe8f74b77fedb555c176e23089d242e0c67f24dc856c06ecd3d71",
+    "analyzer/parser/nodes.ts": "4465c3637accab714a0e3c32e5eb783ea46ceff66cda61c563a3dc3dc8f0a43e",
+    "vbaSmartEnter.ts": "9d432b6d5e88e2e4f75926a895fed792c9e29d68e7ca5d6c39c6f9b6ffff834e",
     "vbaSmartTab.ts": "551d20c3ee06e9a47996f39f352065e83a36d164f7d92e03c87ef46e25f00b0c",
-    "vbaSourceScan.ts": "70d98024d1211a3e12f6cf3f22f716566e17d4e5b2274003b5277616d80cc46a",
+    "vbaSourceScan.ts": "0ca9f2fe418a43d1b87884410c53ac279ca190c766c61ae7a8da9eea7f8d5bd6",
     "vbaStructuralDiagnostics.ts": "56a124b3457ff3a7fbb00b5de8c7d2341c0b98411908aa7d52c7cd51ffee937e"
   }
 }
