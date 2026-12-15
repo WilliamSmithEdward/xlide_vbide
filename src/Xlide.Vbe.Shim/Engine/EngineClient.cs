@@ -446,6 +446,29 @@ internal sealed class EngineClient : IAsyncDisposable
             .ConfigureAwait(false);
     }
 
+    /// <summary>Runs upstream xlide_vscode Power Query M static analysis in the bundled engine.</summary>
+    public async Task<JsonElement?> PowerQueryAnalyzeAsync(string? formula, CancellationToken cancellation)
+    {
+        var payload = new Dictionary<string, object>();
+        if (!string.IsNullOrEmpty(formula))
+        {
+            payload["formula"] = formula;
+        }
+
+        return await CallAsync("powerQuery/analyze", payload, cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>Formats a Power Query M formula with upstream xlide_vscode's formatter in the bundled engine.</summary>
+    public async Task<JsonElement?> PowerQueryFormatAsync(string formula, CancellationToken cancellation)
+    {
+        var payload = new Dictionary<string, object>
+        {
+            ["formula"] = formula,
+        };
+
+        return await CallAsync("powerQuery/format", payload, cancellation).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Asks the engine what an import or export would do.
     ///

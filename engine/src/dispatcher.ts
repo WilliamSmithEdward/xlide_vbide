@@ -8,6 +8,7 @@
 
 import { hostApp, hostModelOverrideWith, setHostApp } from './hostApp.js';
 import { analyzerKnowledge, objectModelKnowledge } from './knowledge.js';
+import { analyzePowerQuery, formatPowerQuery } from './powerQuery.js';
 import { syncPlan, type SyncPlanParams } from './sync.js';
 import { AnalysisWorkerState } from '../../../xlide_vscode/src/analysisWorkerLogic';
 import { hostTokenForLibid } from '../../../xlide_vscode/src/analyzer/host/hostLibraries';
@@ -87,6 +88,8 @@ import {
     type HoverResult,
     type JsonRpcError,
     type KnowledgeModelParams,
+    type PowerQueryAnalyzeParams,
+    type PowerQueryFormatParams,
     type LoopSyncParams,
     type LoopSyncResult,
     type ModulePayload,
@@ -670,6 +673,13 @@ export class Dispatcher {
 
             case 'knowledge/analyzer':
                 return analyzerKnowledge();
+
+            // Power Query M static analysis and formatting, served directly from upstream xlide_vscode.
+            case 'powerQuery/analyze':
+                return analyzePowerQuery((params ?? {}) as PowerQueryAnalyzeParams);
+
+            case 'powerQuery/format':
+                return formatPowerQuery(this.require<PowerQueryFormatParams>(params));
 
             default:
                 throw new RpcError(ErrorCode.MethodNotFound, `Unknown method: ${method}`);
