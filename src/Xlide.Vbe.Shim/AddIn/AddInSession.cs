@@ -1955,6 +1955,7 @@ internal sealed partial class AddInSession : IDisposable
         _ghostReaders = GhostReaderThread.Start(_localsPalette, _watchPalette);
 
         DressTitleBar(host, FramesLight(), _pageGround);
+        _hostChrome ??= HostChrome.Install(host, Interop.ShimModule.SharedDirectory);
 
         return true;
     }
@@ -13979,6 +13980,7 @@ internal sealed partial class AddInSession : IDisposable
         if (_frame != 0)
         {
             DressTitleBar(_frame, light, _pageGround);
+            _hostChrome?.Apply();
         }
 
         if (_browserPalette is not null)
