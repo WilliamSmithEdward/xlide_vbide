@@ -1814,6 +1814,7 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.ScmRequested = OnScmRequested;
         _editorSurface.PowerQueryRequested = OnPowerQueryRequested;
         _editorSurface.PowerQueryModalStateChanged = open => _pqModalOpen = open;
+        _editorSurface.PowerQueryDirtyStateChanged = dirty => _pqHasDirtyDrafts = dirty;
         _editorSurface.ApiRequested = OnApiRequested;
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
@@ -2704,10 +2705,11 @@ internal sealed partial class AddInSession : IDisposable
         // "CTRL+S still not working" from both halves (the owner, 2026-08-15).
         if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen)
         {
+            Log.Info("save: requesting Power Query modal apply before workbook save");
             _editorSurface?.RequestPowerQueryApplySave(
                 _activePqTab?.QueryName ?? string.Empty,
                 _activePqTab is { } modalPq ? DisplayFromProjectId(modalPq.ProjectId) : null);
-            return VbeCommands.CommandRun.Ok("the Power Query modal applies its draft");
+            return VbeCommands.CommandRun.Ok("the Power Query modal applies its draft, then saves");
         }
 
         if (command == VbeCommands.Command.Save && !skipDesignerApply && _activeDesignerTab is { } saveTab)
@@ -2716,8 +2718,9 @@ internal sealed partial class AddInSession : IDisposable
             return VbeCommands.CommandRun.Ok("the designer tab applies, then saves");
         }
 
-        if (command == VbeCommands.Command.Save && !skipDesignerApply && (_activePqTab is not null || _pqTabs.Count > 0))
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && (_activePqTab is not null || _pqTabs.Count > 0 || _pqHasDirtyDrafts))
         {
+            Log.Info($"save: requesting Power Query draft apply before workbook save (active='{_activePqTab?.QueryName ?? string.Empty}', tabs={_pqTabs.Count}, dirty={_pqHasDirtyDrafts})");
             _editorSurface?.RequestPowerQueryApplySave(
                 _activePqTab?.QueryName ?? string.Empty,
                 _activePqTab is { } savePqTab ? DisplayFromProjectId(savePqTab.ProjectId) : null);

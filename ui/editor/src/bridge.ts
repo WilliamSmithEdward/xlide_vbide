@@ -673,6 +673,7 @@ export type ClientMessage =
   | ({ type: "scm"; id: number; body: string } & Record<string, string | number>)
   | ({ type: "powerQuery"; id: number; body: string } & Record<string, string | number>)
   | { type: "pqModalState"; open: boolean }
+  | { type: "pqDirtyState"; dirty: boolean }
   | ({ type: "api"; id: number } & Record<string, string | number>)
   | { type: "obLibraries"; id: number }
   | { type: "obTypes"; id: number; library: string }
@@ -1716,6 +1717,11 @@ export class EditorBridge {
   /** Tells the host whether the Power Query modal workbench is currently open so Ctrl+S applies modal edits. */
   notifyPowerQueryModalState(open: boolean): void {
     this.transport.post({ type: "pqModalState", open });
+  }
+
+  /** Tells the host whether any Power Query drafts have unapplied edits so Save always flushes them first. */
+  notifyPowerQueryDirtyState(dirty: boolean): void {
+    this.transport.post({ type: "pqDirtyState", dirty });
   }
 
   /** Called when the host bumped its Power Query mutation stamp. */
