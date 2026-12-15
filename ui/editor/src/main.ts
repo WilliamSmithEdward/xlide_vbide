@@ -2065,11 +2065,11 @@ function boot(): void {
   // layout that moved it, so during a drag its blocks were alternately stale, clipped, and
   // redrawn - a flicker at the right edge. Faded out while events stream and back in at
   // the settle, the same deliberate quiet native apps keep during a live resize.
-  const layoutAllViews = (): void => {
+  function layoutAllViews(): void {
     workspace?.editors().forEach((editor) => editor.layout());
     designerViews.forEach((view) => view.layout());
     historyViews.forEach((view) => view.layout());
-  };
+  }
 
   let resizeSettled: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener("resize", () => {
