@@ -54,6 +54,7 @@ function serve(socket: net.Socket, onShutdown: () => void): void {
             shutdownDone = true;
             if (!socket.destroyed) {
                 socket.end();
+                socket.unref();
             }
             onShutdown();
         }

@@ -221,6 +221,10 @@ function toEditorLocations(
     // model already exists and its spelling is the one the editor knows it by.
     const uri = bridge.modelForLocation(location)?.uri
       ?? docUriOf(location.module, location.project ?? null);
+    if (offeredTargets.size >= 512 && !offeredTargets.has(uri.toString())) {
+      const oldest = offeredTargets.keys().next().value;
+      if (oldest !== undefined) offeredTargets.delete(oldest);
+    }
     offeredTargets.set(uri.toString(), location);
 
     return {
@@ -1373,6 +1377,10 @@ function boot(): void {
       pqDiagTimers.delete(timerKey);
     }
     // Invalidate any in-flight engine analysis for this query so stale responses cannot resurrect findings.
+    if (pqEngineQuerySeq.size >= 512 && !pqEngineQuerySeq.has(timerKey)) {
+      const oldest = pqEngineQuerySeq.keys().next().value;
+      if (oldest !== undefined) pqEngineQuerySeq.delete(oldest);
+    }
     pqEngineQuerySeq.set(timerKey, (pqEngineQuerySeq.get(timerKey) ?? 0) + 1);
   };
 

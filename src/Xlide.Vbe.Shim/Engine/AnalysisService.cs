@@ -1971,6 +1971,7 @@ internal sealed class AnalysisService : IAsyncDisposable
                 _seeded.TryRemove(known, out _);
                 _seededGenerations.TryRemove(known, out _);
                 _seedEditions.TryRemove(known, out _);
+                _projectMeta.TryRemove(known, out _);
                 PruneModuleCaches(known);
 
                 try
@@ -2350,5 +2351,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         _openProjects.Clear();
+        _projectMeta.Clear();
+        _stopping.Dispose();
+        _onePass.Dispose();
     }
 }
