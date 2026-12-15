@@ -7358,6 +7358,7 @@ body.objbrowser-page #objbrowser-card {
    choose a thing, see what it did. The comparison rows are dressed as the dialog's, because they
    are the dialog's - one renderer, one idea of what a removed line looks like. */
 #changes {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -7417,11 +7418,16 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #changes-body {
-  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(220px, 1fr) 2fr;
   flex: 1;
   overflow: hidden;
+}
+
+#changes-list {
+  overflow: auto;
+  border-right: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
+  padding: 4px 0;
 }
 
 @container (max-width: 440px) {
@@ -7433,12 +7439,6 @@ body.objbrowser-page #objbrowser-card {
     border-right: none;
     border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
   }
-}
-
-#changes-list {
-  overflow: auto;
-  border-right: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-  padding: 4px 0;
 }
 
 #changes-diff {
@@ -10139,21 +10139,6 @@ body.objbrowser-page #objbrowser-card {
   outline-offset: 1px;
 }
 
-@container (max-width: 600px) {
-  .pq-codebar-badge {
-    display: none;
-  }
-}
-
-@container (max-width: 560px) {
-  .pq-codebar-btn-label {
-    display: none;
-  }
-  .pq-codebar-btn {
-    padding: 0 6px;
-  }
-}
-
 .pq-codebar-actions {
   display: flex;
   align-items: center;
@@ -10186,6 +10171,21 @@ body.objbrowser-page #objbrowser-card {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@container (max-width: 600px) {
+  .pq-codebar-badge {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .pq-codebar-btn-label {
+    display: none;
+  }
+  .pq-codebar-btn {
+    padding: 0 6px;
+  }
 }
 
 .pq-codebar-btn:hover {
@@ -10316,6 +10316,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .pq-modal-head {
+  position: static;
+  z-index: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -10412,19 +10414,6 @@ body.objbrowser-page #objbrowser-card {
   .pq-inspector-toggle {
     display: inline-flex;
     align-items: center;
-  }
-  .pq-modal-inspector {
-    display: none;
-  }
-  .pq-modal-inspector.open {
-    display: flex;
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(290px, 82%);
-    z-index: 50;
-    box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -11631,6 +11620,22 @@ body.objbrowser-page #objbrowser-card {
   min-height: 0;
   border-left: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-sideBar-background, #252526);
+}
+
+@media (max-width: 960px) {
+  .pq-modal-inspector {
+    display: none;
+  }
+  .pq-modal-inspector.open {
+    display: flex;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(290px, 82%);
+    z-index: 50;
+    box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
+  }
 }
 
 .pq-inspector-tabs {

@@ -1358,7 +1358,8 @@ internal sealed partial class EditorSurface : IDisposable
                         row?.InsideWidth, row?.InsideHeight,
                         row?.Tabs is { Count: > 0 } tabs ? [.. tabs] : null,
                         row?.TabIndex,
-                        Painted(row?.Picture));
+                        Painted(row?.Picture),
+                        row?.TabStop);
                 })
                 .ToArray();
         }
