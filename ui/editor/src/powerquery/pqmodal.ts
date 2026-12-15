@@ -1530,11 +1530,15 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       }
 
       appliedOk = true;
-      const liveFormula = model && !model.isDisposed() ? model.getValue() : newFormula;
-      const liveDesc = descInput?.value ?? newDesc;
-      const liveName = (nameInput?.value ?? requestedName).trim();
+      const stillOnSameQuery =
+        selectedProject.toLowerCase() === proj.toLowerCase()
+        && selectedQuery.toLowerCase() === origName.toLowerCase();
+      const liveFormula = stillOnSameQuery && model && !model.isDisposed() ? model.getValue() : newFormula;
+      const liveDesc = stillOnSameQuery ? (descInput?.value ?? newDesc) : newDesc;
+      const liveName = stillOnSameQuery ? (nameInput?.value ?? requestedName).trim() : requestedName;
       const editedWhileSaving =
-        liveFormula !== newFormula || liveDesc !== newDesc || liveName !== requestedName;
+        stillOnSameQuery
+        && (liveFormula !== newFormula || liveDesc !== newDesc || liveName !== requestedName);
 
       host.store.clearDraft(proj, origName);
       host.setCodeTabDirty?.(proj, origName, false);
@@ -1548,25 +1552,26 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         }
       }
 
-      if (isRename) {
+      const finalName = isRename ? requestedName : origName;
+      if (stillOnSameQuery && isRename) {
         selectedQuery = requestedName;
       }
       if (editedWhileSaving) {
-        const stillDirty = host.store.setDraft(proj, selectedQuery, liveFormula, liveDesc, liveName);
-        host.syncOpenCodeModel(proj, selectedQuery, liveFormula);
-        host.setCodeTabDirty?.(proj, selectedQuery, stillDirty);
+        const stillDirty = host.store.setDraft(proj, finalName, liveFormula, liveDesc, liveName);
+        host.syncOpenCodeModel(proj, finalName, liveFormula);
+        host.setCodeTabDirty?.(proj, finalName, stillDirty);
       } else {
-        host.syncOpenCodeModel(proj, selectedQuery, formulaToSave);
-        host.setCodeTabDirty?.(proj, selectedQuery, false);
+        host.syncOpenCodeModel(proj, finalName, formulaToSave);
+        host.setCodeTabDirty?.(proj, finalName, false);
       }
 
       const refNote = reply.updatedReferences && reply.updatedReferences > 0
         ? ` (updated ${reply.updatedReferences} dependent quer${reply.updatedReferences === 1 ? "y" : "ies"})`
         : "";
-      setStatus(`${reply.detail ?? `Applied '${selectedQuery}'.`}${refNote}`);
+      setStatus(`${reply.detail ?? `Applied '${finalName}'.`}${refNote}`);
       syncWorkbooksDropdown();
       renderTree();
-      if (!editedWhileSaving) {
+      if (stillOnSameQuery && !editedWhileSaving) {
         loadSelectedIntoEditor(false);
       } else {
         syncActionDisabled();
@@ -1595,7 +1600,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
   const confirmCloseWithDirtyDrafts = (): boolean => {
     const dirtyList = host.store.listDirtyDrafts();
-    if (dirtyList.length === 0) return true;
+    if (dirtyList.length === 0) {
+      flushPendingEditSync();
+      return true;
+    }
 
     const dlg = openModal({
       backdropId: "pq-unsaved-backdrop",
@@ -1810,6 +1818,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     wbSelect.className = "pq-wb-select";
     wbSelect.setAttribute("aria-label", "Workbook");
     wbSelect.addEventListener("change", () => {
+      flushPendingEditSync();
       pendingOpenTarget = null;
       selectedProject = wbSelect!.value;
       const wb = currentWorkbook();
@@ -2110,10 +2119,18 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         }
         setStatus(reply.detail ?? `Deleted '${qName}'.`);
         syncWorkbooksDropdown();
-        const nextWb = currentWorkbook();
-        selectedQuery = nextWb?.queries[0]?.name ?? "";
-        renderTree();
-        loadSelectedIntoEditor(true);
+        const deletedWasSelected =
+          selectedProject.toLowerCase() === proj.toLowerCase()
+          && selectedQuery.toLowerCase() === qName.toLowerCase();
+        if (deletedWasSelected || !currentQueryItem()) {
+          const nextWb = currentWorkbook();
+          selectedQuery = nextWb?.queries[0]?.name ?? "";
+          renderTree();
+          loadSelectedIntoEditor(true);
+        } else {
+          renderTree();
+          syncActionDisabled();
+        }
       });
     });
 

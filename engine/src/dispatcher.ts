@@ -788,6 +788,7 @@ export class Dispatcher {
             this.referenceProjects.delete(params.projectId);
         }
 
+        const previousConstants = this.conditionalConstants.get(params.projectId);
         if (params.conditionalConstants) {
             this.conditionalConstants.set(params.projectId, params.conditionalConstants);
         } else {
@@ -801,11 +802,19 @@ export class Dispatcher {
         }
 
         const previousSeeded = this.seededModules.get(params.projectId) ?? [];
+        const sameModuleShape = previousSeeded.length === modules.length
+            && previousSeeded.every((m, i) => m.moduleName === modules[i]!.moduleName)
+            && previousConstants === (params.conditionalConstants || undefined);
         this.generations.set(params.projectId, params.generation);
         this.seededModules.set(params.projectId, modules.map((module) => ({ ...module })));
-        // Drop stale whole-project caches immediately so historical ModulePayload[] snapshots can GC.
-        this.symbolsMemo.delete(params.projectId);
-        this.projectIndexes.delete(params.projectId);
+        // Drop whole-project caches when module shape or constants change (incremental updates
+        // cannot reuse them anyway); keep them on same-shape reseeds so incremental index updates
+        // and symbol updates stay hot.
+        if (!sameModuleShape) {
+            forgetReferencesFor(this.symbolsMemo.get(params.projectId)?.symbols);
+            this.symbolsMemo.delete(params.projectId);
+            this.projectIndexes.delete(params.projectId);
+        }
         const projectPrefix = `${params.projectId}\0`;
         for (const key of this.semanticMemo.keys()) {
             if (key.startsWith(projectPrefix)) {

@@ -2055,6 +2055,9 @@ export class Workspace {
       }
 
       this.activeDragEnd?.();
+      if (!tab.isConnected) {
+        return;
+      }
       const draggedFace = knownFace(tab.dataset.face);
       const id: DocumentId = {
         module: tab.dataset.module,

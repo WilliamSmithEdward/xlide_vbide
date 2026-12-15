@@ -1368,6 +1368,16 @@ function boot(): void {
   let suppressPqCodeEcho = false;
   let pendingPqJump: { project: string; queryName: string; line: number; column: number } | null = null;
 
+  const bumpPqEngineQuerySeq = (key: string): number => {
+    if (pqEngineQuerySeq.size >= 512 && !pqEngineQuerySeq.has(key)) {
+      const oldest = pqEngineQuerySeq.keys().next().value;
+      if (oldest !== undefined) pqEngineQuerySeq.delete(oldest);
+    }
+    const seq = (pqEngineQuerySeq.get(key) ?? 0) + 1;
+    pqEngineQuerySeq.set(key, seq);
+    return seq;
+  };
+
   const clearPqDiagTimer = (project: string, queryName: string): void => {
     const canonProj = pqStore.canonicalProject(project);
     const timerKey = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
@@ -1377,11 +1387,7 @@ function boot(): void {
       pqDiagTimers.delete(timerKey);
     }
     // Invalidate any in-flight engine analysis for this query so stale responses cannot resurrect findings.
-    if (pqEngineQuerySeq.size >= 512 && !pqEngineQuerySeq.has(timerKey)) {
-      const oldest = pqEngineQuerySeq.keys().next().value;
-      if (oldest !== undefined) pqEngineQuerySeq.delete(oldest);
-    }
-    pqEngineQuerySeq.set(timerKey, (pqEngineQuerySeq.get(timerKey) ?? 0) + 1);
+    bumpPqEngineQuerySeq(timerKey);
   };
 
   const toExplorerOutline = (items: readonly MOutlineItem[]): ExplorerProcedure[] =>
@@ -1502,8 +1508,7 @@ function boot(): void {
     const canonProj = pqStore.canonicalProject(project);
     if (!canonProj) return;
     const key = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
-    const seq = (pqEngineQuerySeq.get(key) ?? 0) + 1;
-    pqEngineQuerySeq.set(key, seq);
+    const seq = bumpPqEngineQuerySeq(key);
 
     // Include the workbook dependency graph so single-query edits preserve and recompute cross-query cycles.
     const wb = pqStore.findWorkbook(canonProj);
