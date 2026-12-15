@@ -2087,7 +2087,8 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         return { did: false, detail: `${label} is disabled` };
       }
 
-      wanted.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true }));
+      wanted.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+      wanted.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, button: 0 }));
       return { did: true, detail: `chose ${(wanted.textContent ?? "").trim()}` };
     },
 
