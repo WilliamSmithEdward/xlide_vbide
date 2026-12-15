@@ -646,7 +646,7 @@ export class PqPreviewPane {
     this.targetBadge.className = "pq-pill accent pq-step-target-btn";
     this.targetBadge.hidden = true;
     this.targetBadge.addEventListener("click", () => {
-      if (!this.activeStep) return;
+      if (!this.activeStep && !this.currentReply?.step) return;
       this.activeStep = null;
       this.drillPath = [];
       this.currentDelta = null;
@@ -1022,6 +1022,11 @@ export class PqPreviewPane {
         truncated: false,
         refusal: msg,
       };
+      this.selectedProfileCol = null;
+      this.sortColIdx = null;
+      this.sortDir = null;
+      this.inspectedError = null;
+      this.filteredCountLabel = null;
       this.renderHeader();
       this.renderCrumbs();
       this.renderBody();

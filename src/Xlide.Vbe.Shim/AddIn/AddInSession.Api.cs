@@ -597,19 +597,6 @@ internal sealed partial class AddInSession
     {
         finalName = string.Empty;
 
-        // A NAME ALREADY TAKEN IS SAID IN WORDS. The editor answers a duplicate with a bare
-        // `Unexpected HRESULT`, which names neither the problem nor the module - a caller reads
-        // it as the product having broken rather than as a name it can simply change. Measured
-        // eighteen times across two chaos walks before anyone worked out the two runs had
-        // chosen the same name.
-        if (componentName is { Length: > 0 }
-            && FindComponent(componentName, componentOwner, out _) is { } taken)
-        {
-            taken.Dispose();
-            return $"'{componentName}' is already a component of "
-                + "this project; choose another name or remove that one first";
-        }
-
         // The api mirrors the UI: Access's VBE has no MSForms, offers no Insert > UserForm, and
         // would fail the Add(3) with a COM mumble. The refusal is designated instead (the
         // owner, 2026-08-19).
@@ -620,12 +607,29 @@ internal sealed partial class AddInSession
 
         using var project = !string.IsNullOrWhiteSpace(componentProject)
             ? FindProjectByDisplayName(componentProject)
-            : _editor.GetObject("ActiveVBProject");
+            : (!string.IsNullOrWhiteSpace(componentOwner)
+                ? FindProjectByDisplayName(componentOwner)
+                : null) ?? _editor.GetObject("ActiveVBProject");
         if (project is null)
         {
             return !string.IsNullOrWhiteSpace(componentProject)
                 ? $"no open project named '{componentProject}'"
                 : "no active project is available";
+        }
+
+        var actualOwner = ProjectReader.Identity(project).Id;
+
+        // A NAME ALREADY TAKEN IS SAID IN WORDS. The editor answers a duplicate with a bare
+        // `Unexpected HRESULT`, which names neither the problem nor the module - a caller reads
+        // it as the product having broken rather than as a name it can simply change. Measured
+        // eighteen times across two chaos walks before anyone worked out the two runs had
+        // chosen the same name.
+        if (componentName is { Length: > 0 }
+            && FindComponent(componentName, actualOwner, out _) is { } taken)
+        {
+            taken.Dispose();
+            return $"'{componentName}' is already a component of "
+                + "this project; choose another name or remove that one first";
         }
 
         using var components = project.GetObject("VBComponents");
@@ -678,7 +682,7 @@ internal sealed partial class AddInSession
         // is its own smell, and one worth taking out separately rather than in a change about
         // the log.
         RecordChange(
-            finalName, componentOwner, Core.Changes.ChangeKind.Added,
+            finalName, actualOwner, Core.Changes.ChangeKind.Added,
             null, ProjectReader.ReadSource(added) ?? string.Empty,
             componentKind: ComponentKind(kind));
 
@@ -3195,6 +3199,7 @@ internal sealed partial class AddInSession
 
                 string? referenceError = null;
                 string? referenceSource = null;
+                string? referenceOwner = null;
                 if (CrossPoolRouteToHost(referenceHost, request, () =>
                 {
                     if (ResolveNamedProject(referenceProject, out var referenceUnknown) is null
@@ -3204,7 +3209,7 @@ internal sealed partial class AddInSession
                         return;
                     }
 
-                    var referenceOwner = ProjectIdFromDisplay(referenceProject) ?? _shownProject;
+                    referenceOwner = ProjectIdFromDisplay(referenceProject) ?? _shownProject;
                     referenceSource = _editorSurface?.TextOf(referenceModule, referenceProject);
                     if (referenceSource is null)
                     {
@@ -3233,10 +3238,18 @@ internal sealed partial class AddInSession
                     ? referenceStart
                     : Xlide.Vbe.Core.Engine.TextPositions.ToOffset(referenceStarts, referenceLine + 1, 1) - 1;
 
-                using var codeActionDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var offered = referenceAnalysis
-                    .CodeActionsAsync(referenceModule, referenceStart, Math.Max(referenceStart, referenceEnd), codeActionDeadline.Token)
-                    .GetAwaiter().GetResult();
+                Xlide.Vbe.Core.Engine.EngineCodeAction[] offered;
+                try
+                {
+                    using var codeActionDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    offered = referenceAnalysis
+                        .CodeActionsAsync(referenceModule, referenceStart, Math.Max(referenceStart, referenceEnd), codeActionDeadline.Token, projectId: referenceOwner)
+                        .GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    return ApiError($"could not inspect reference fixes on {referenceModule}: {ex.Message}");
+                }
 
                 var fix = offered.FirstOrDefault(one =>
                     string.Equals(one.Command, "addLibraryReference", StringComparison.Ordinal));

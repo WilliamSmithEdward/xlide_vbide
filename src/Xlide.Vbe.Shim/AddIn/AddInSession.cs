@@ -2120,6 +2120,21 @@ internal sealed partial class AddInSession : IDisposable
                 return $"no open workbook answers to '{projectDisplay}'";
             }
 
+            var switchingModule = !string.Equals(_editorSurface?.Module, component, StringComparison.OrdinalIgnoreCase)
+                || (projectId is not null && !string.Equals(_shownProject, projectId, StringComparison.OrdinalIgnoreCase));
+            if (switchingModule && _editorSurface is not null)
+            {
+                _deferBreakpointRestoresDuringFlush = true;
+                try
+                {
+                    _editorSurface.FlushEdits();
+                }
+                finally
+                {
+                    _deferBreakpointRestoresDuringFlush = false;
+                }
+            }
+
             using var pane = FindCodePane(component, projectId);
             if (pane is null)
             {
@@ -2129,6 +2144,14 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             pane.Invoke("Show");
+            try
+            {
+                _editor.SetObject("ActiveCodePane", pane);
+            }
+            catch (Exception ex)
+            {
+                Log.Verbose($"navigate: could not set ActiveCodePane for {component} ({ex.GetType().Name})");
+            }
             pane.Invoke("SetSelection", line, column, line, column);
 
             // The surface shows one (module, WORKBOOK) pair, and a module name is not unique
@@ -7327,7 +7350,9 @@ internal sealed partial class AddInSession : IDisposable
                 // The workbook simply stays unnamed, and the checks below take the safer branch.
             }
 
-            if (name is not null && (name != _editorSurface?.Module || stoppedIn != _shownProject))
+            if (name is not null
+                && (!string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase)))
             {
                 ShowModuleInSurface(name, stoppedIn);
             }
@@ -7336,7 +7361,9 @@ internal sealed partial class AddInSession : IDisposable
             // it was showing, with no marker claiming to be the current statement. The rest of
             // the tick still runs: the recovery below is about the SESSION, not about what is on
             // screen, and skipping it here is how a break that clears itself stopped clearing.
-            var placed = name is not null && name == _editorSurface?.Module;
+            var placed = name is not null
+                && string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
+                && (stoppedIn is null || string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase));
 
             /*
              * AND A LINE THAT CANNOT CARRY A STATEMENT CANNOT BE THE CURRENT ONE.
@@ -10577,12 +10604,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
             Xlide.Vbe.Core.Engine.EngineIntroduceParameter? answer = null;
+            string? resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
@@ -10599,6 +10628,7 @@ internal sealed partial class AddInSession : IDisposable
                 else
                 {
                     answer = outcome.Answer;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                     refused = outcome.Answer.Refused;
                 }
             }
@@ -10622,10 +10652,13 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var made = answer!;
+            var applyProjectId = resolvedProjectId;
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore(made.Modules!.Select(one => one.Module), targetProjectId);
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
+                var before = CaptureBefore(made.Modules!.Select(one => one.Module), applyProjectId);
                 var written = new List<string>(made.Modules!.Length);
                 string? stopped = null;
 
@@ -10633,14 +10666,14 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     try
                     {
-                        if (WriteModule(entry.Module, entry.Source, targetProjectId, hostRewrite: true) is { } why)
+                        if (WriteModule(entry.Module, entry.Source, applyProjectId, hostRewrite: true) is { } why)
                         {
                             stopped = $"'{entry.Module}' could not be written, so it stopped there. {why}";
                             break;
                         }
 
                         written.Add(entry.Module);
-                        surface.Sync(entry.Module, display, entry.Source);
+                        surface.Sync(entry.Module, resolvedDisplay, entry.Source, clearUnwritten: true);
                     }
                     catch (Exception ex)
                     {
@@ -10656,7 +10689,7 @@ internal sealed partial class AddInSession : IDisposable
                         made.Parameter ?? string.Empty,
                         made.Procedure ?? module,
                         null,
-                        targetProjectId,
+                        applyProjectId,
                         before);
                 }
 
@@ -10682,12 +10715,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
             Xlide.Vbe.Core.Engine.EngineMoveToModule? answer = null;
+            string? resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
@@ -10704,6 +10739,7 @@ internal sealed partial class AddInSession : IDisposable
                 else
                 {
                     answer = outcome.Answer;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                     refused = outcome.Answer.Refused;
                 }
             }
@@ -10727,10 +10763,13 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var made = answer!;
+            var applyProjectId = resolvedProjectId;
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore(made.Modules!.Select(one => one.Module), targetProjectId);
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
+                var before = CaptureBefore(made.Modules!.Select(one => one.Module), applyProjectId);
                 var written = new List<string>(made.Modules!.Length);
                 string? stopped = null;
 
@@ -10738,14 +10777,14 @@ internal sealed partial class AddInSession : IDisposable
                 {
                     try
                     {
-                        if (WriteModule(entry.Module, entry.Source, targetProjectId, hostRewrite: true) is { } why)
+                        if (WriteModule(entry.Module, entry.Source, applyProjectId, hostRewrite: true) is { } why)
                         {
                             stopped = $"'{entry.Module}' could not be written, so the move stopped there. {why}";
                             break;
                         }
 
                         written.Add(entry.Module);
-                        surface.Sync(entry.Module, display, entry.Source);
+                        surface.Sync(entry.Module, resolvedDisplay, entry.Source, clearUnwritten: true);
                     }
                     catch (Exception ex)
                     {
@@ -10761,7 +10800,7 @@ internal sealed partial class AddInSession : IDisposable
                         made.From ?? module,
                         made.To ?? targetModule,
                         null,
-                        targetProjectId,
+                        applyProjectId,
                         before);
                 }
 
@@ -10787,12 +10826,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
             Xlide.Vbe.Core.Engine.EngineInlineVariable? answer = null;
+            string? resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
@@ -10809,6 +10850,7 @@ internal sealed partial class AddInSession : IDisposable
                 else
                 {
                     answer = outcome.Answer;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                     refused = outcome.Answer.Refused;
                 }
             }
@@ -10832,14 +10874,17 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var made = answer!;
+            var applyProjectId = resolvedProjectId;
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], targetProjectId);
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
+                var before = CaptureBefore([module], applyProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowVariableInlined(requestId, null, null, 0, null,
                             $"'{module}' could not be written, so nothing was inlined. {stopped}");
@@ -10858,10 +10903,10 @@ internal sealed partial class AddInSession : IDisposable
                     made.Variable ?? string.Empty,
                     made.Value ?? string.Empty,
                     null,
-                    targetProjectId,
+                    applyProjectId,
                     before);
 
-                surface.Sync(module, display, made.Source!);
+                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
 
                 Log.Info($"inline: {made.Variable} -> {made.Value} in {module}, {made.Replaced} use(s)");
                 surface.ShowVariableInlined(
@@ -10893,12 +10938,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
             Xlide.Vbe.Core.Engine.EngineExtractVariable? answer = null;
+            string? resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
@@ -10915,6 +10962,7 @@ internal sealed partial class AddInSession : IDisposable
                 else
                 {
                     answer = outcome.Answer;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                     refused = outcome.Answer.Refused;
                 }
             }
@@ -10938,14 +10986,17 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var made = answer!;
+            var applyProjectId = resolvedProjectId;
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], targetProjectId);
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
+                var before = CaptureBefore([module], applyProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowVariableExtracted(requestId, null, null, false, null, null,
                             $"'{module}' could not be written, so nothing was extracted. {stopped}");
@@ -10964,10 +11015,10 @@ internal sealed partial class AddInSession : IDisposable
                     made.Expression ?? newName,
                     made.Variable ?? newName,
                     null,
-                    targetProjectId,
+                    applyProjectId,
                     before);
 
-                surface.Sync(module, display, made.Source!);
+                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
 
                 Log.Info($"variable: {made.Variable} As {made.Type} = {made.Expression} in {module}");
                 surface.ShowVariableExtracted(
@@ -10989,12 +11040,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
             Xlide.Vbe.Core.Engine.EngineEncapsulateField? answer = null;
+            string? resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
@@ -11011,6 +11064,7 @@ internal sealed partial class AddInSession : IDisposable
                 else
                 {
                     answer = outcome.Answer;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                     refused = outcome.Answer.Refused;
                 }
             }
@@ -11034,14 +11088,17 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var made = answer!;
+            var applyProjectId = resolvedProjectId;
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], targetProjectId);
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
+                var before = CaptureBefore([module], applyProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowEncapsulated(requestId, null, null, [], null,
                             $"'{module}' could not be written, so nothing was encapsulated. {stopped}");
@@ -11062,10 +11119,10 @@ internal sealed partial class AddInSession : IDisposable
                     made.Field ?? fieldName,
                     made.BackingField ?? fieldName,
                     null,
-                    targetProjectId,
+                    applyProjectId,
                     before);
 
-                surface.Sync(module, display, made.Source!);
+                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
 
                 Log.Info($"encapsulate: {module}.{made.Field} is now a property over {made.BackingField}");
                 surface.ShowEncapsulated(
@@ -11096,12 +11153,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
             Xlide.Vbe.Core.Engine.EngineImplementInterface? answer = null;
+            string? resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
@@ -11118,6 +11177,7 @@ internal sealed partial class AddInSession : IDisposable
                 else
                 {
                     answer = outcome.Answer;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                     refused = outcome.Answer.Refused;
                 }
             }
@@ -11141,14 +11201,17 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var written = answer!;
+            var applyProjectId = resolvedProjectId;
 
             surface.RunOnHostThread(() =>
             {
-                var before = CaptureBefore([module], targetProjectId);
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
+                var before = CaptureBefore([module], applyProjectId);
 
                 try
                 {
-                    if (WriteModule(module, written.Source!, targetProjectId, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, written.Source!, applyProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowImplemented(requestId, [], [], null,
                             $"'{module}' could not be written, so nothing was implemented. {stopped}");
@@ -11172,10 +11235,10 @@ internal sealed partial class AddInSession : IDisposable
                     module,
                     interfaces.Length > 0 ? interfaces[0] : module,
                     null,
-                    targetProjectId,
+                    applyProjectId,
                     before);
 
-                surface.Sync(module, display, written.Source!);
+                surface.Sync(module, resolvedDisplay, written.Source!, clearUnwritten: true);
 
                 Log.Info($"implement: {module} gained {added.Length} member(s) of {string.Join(", ", interfaces)}");
                 surface.ShowImplemented(requestId, interfaces, added, module, null);
@@ -11196,12 +11259,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        surface.FlushEdits();
         var targetProjectId = _shownProject;
         var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
             Xlide.Vbe.Core.Engine.EngineExtractMethod? answer = null;
+            string? resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
@@ -11218,6 +11283,7 @@ internal sealed partial class AddInSession : IDisposable
                 else
                 {
                     answer = outcome.Answer;
+                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
                     refused = outcome.Answer.Refused;
                 }
             }
@@ -11241,18 +11307,21 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var made = answer!;
+            var applyProjectId = resolvedProjectId;
 
             // The write is the host's own object model, so it belongs on the host thread - the
             // same thread every other module write happens on.
             surface.RunOnHostThread(() =>
             {
+                surface.FlushEdits();
+                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
                 // Read before the first write, and read from the MODULE rather than reused from
                 // what the engine was given, because the editor rewrites what it is handed.
-                var before = CaptureBefore([module], targetProjectId);
+                var before = CaptureBefore([module], applyProjectId);
 
                 try
                 {
-                    if (WriteModule(module, made.Source!, targetProjectId, hostRewrite: true) is { } stopped)
+                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
                     {
                         surface.ShowExtracted(requestId, null, null, null, null,
                             $"'{module}' could not be written, so nothing was extracted. {stopped}");
@@ -11273,10 +11342,10 @@ internal sealed partial class AddInSession : IDisposable
                     made.From ?? module,
                     made.Procedure ?? newName,
                     null,
-                    targetProjectId,
+                    applyProjectId,
                     before);
 
-                surface.Sync(module, display, made.Source!);
+                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
 
                 Log.Info($"extract: {made.From} -> {made.Procedure} in {module} ({made.Signature})");
                 surface.ShowExtracted(requestId, made.Procedure, made.From, made.Signature, module, null);
@@ -14248,6 +14317,11 @@ internal sealed partial class AddInSession : IDisposable
             {
                 Log.Warn($"close: {display} is not among the application's documents");
                 return false;
+            }
+
+            if (_settings.ApplyAttributesOnSave)
+            {
+                ApplyAnnotationsBeforeSave(ProjectIdFromDisplay(display));
             }
 
             if (book is not null)
