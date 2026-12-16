@@ -10306,34 +10306,69 @@ body.objbrowser-page #objbrowser-card {
 
 /* Full 3-Pane Power Query Explorer & Editor Modal */
 #pq-modal {
+  position: relative;
   width: min(1360px, calc(100vw - 40px));
   height: min(860px, calc(100vh - 48px));
-  max-height: calc(100vh - 48px);
+  min-width: min(640px, calc(100vw - 16px));
+  min-height: min(420px, calc(100vh - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 0;
 }
 
+#pq-modal-backdrop:has(#pq-modal.pq-modal-maximized) {
+  padding: 6px;
+}
+
+#pq-modal.pq-modal-maximized {
+  width: calc(100vw - 12px);
+  height: calc(100vh - 12px);
+  max-width: none;
+  max-height: none;
+  border-radius: 4px;
+}
+
 .pq-modal-head {
   position: static;
   z-index: auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px 12px;
-  padding: 10px 16px;
+  padding: 8px 12px 8px 16px;
   border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
   flex: 0 0 auto;
   min-width: 0;
+  user-select: none;
+}
+
+.pq-modal-head.pq-head-stacked {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.pq-modal-head.pq-head-stacked .pq-modal-title-wrap {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.pq-modal-head.pq-head-stacked .pq-modal-win-controls {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.pq-modal-head.pq-head-stacked .pq-modal-head-actions {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding-top: 2px;
 }
 
 .pq-modal-title-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -10361,9 +10396,9 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-dropdown-background, #3c3c3c);
   border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, #3c3c3c));
   border-radius: 3px;
-  flex: 0 1 180px;
-  min-width: 110px;
-  max-width: 220px;
+  flex: 0 1 170px;
+  min-width: 105px;
+  max-width: 210px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10382,20 +10417,41 @@ body.objbrowser-page #objbrowser-card {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  flex: 0 0 auto;
-  max-width: 100%;
   min-width: 0;
 }
 
 .pq-modal-head-actions .modal-button {
   flex: 0 0 auto;
   min-height: 28px;
-  padding: 4px 12px;
+  padding: 4px 10px;
   white-space: nowrap;
 }
 
+.pq-modal-win-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding-left: 8px;
+  border-left: 1px solid var(--vscode-panel-border, #3c3c3c);
+  flex: 0 0 auto;
+}
+
+.pq-modal-win-controls .pq-icon-btn,
+.pq-modal-win-controls .modal-close {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
 .pq-inspector-toggle {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pq-modal-body {
@@ -10407,14 +10463,62 @@ body.objbrowser-page #objbrowser-card {
   overflow: hidden;
 }
 
+.pq-modal-body.inspector-collapsed {
+  grid-template-columns: minmax(200px, 245px) minmax(0, 1fr);
+}
+
+.pq-modal-body.inspector-collapsed .pq-modal-inspector {
+  display: none;
+}
+
+.pq-modal-body.pq-narrow {
+  grid-template-columns: minmax(165px, 205px) minmax(0, 1fr);
+}
+
 @media (max-width: 960px) {
   .pq-modal-body {
     grid-template-columns: minmax(165px, 205px) minmax(0, 1fr);
   }
-  .pq-inspector-toggle {
-    display: inline-flex;
-    align-items: center;
-  }
+}
+
+.pq-resize-handle {
+  position: absolute;
+  z-index: 60;
+  touch-action: none;
+}
+
+#pq-modal.pq-modal-maximized .pq-resize-handle {
+  display: none;
+}
+
+.pq-resize-n { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.pq-resize-s { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.pq-resize-e { top: 8px; right: 0; bottom: 8px; width: 5px; cursor: ew-resize; }
+.pq-resize-w { top: 8px; left: 0; bottom: 8px; width: 5px; cursor: ew-resize; }
+.pq-resize-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.pq-resize-nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.pq-resize-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.pq-resize-se {
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.pq-resize-se::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--vscode-descriptionForeground, #888888);
+  border-bottom: 2px solid var(--vscode-descriptionForeground, #888888);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.pq-resize-se:hover::after {
+  opacity: 1;
 }
 
 .pq-modal-sidebar {
@@ -11620,6 +11724,21 @@ body.objbrowser-page #objbrowser-card {
   min-height: 0;
   border-left: 1px solid var(--vscode-panel-border, #3c3c3c);
   background: var(--vscode-sideBar-background, #252526);
+}
+
+.pq-modal-body.pq-narrow .pq-modal-inspector {
+  display: none;
+}
+
+.pq-modal-body.pq-narrow .pq-modal-inspector.open {
+  display: flex;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(290px, 82%);
+  z-index: 50;
+  box-shadow: -4px 0 18px rgba(0, 0, 0, 0.35);
 }
 
 @media (max-width: 960px) {

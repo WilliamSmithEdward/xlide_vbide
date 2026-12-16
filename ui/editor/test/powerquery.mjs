@@ -850,4 +850,51 @@ test('VS Code PQ parity: 18 database connectors and PQ501-PQ509 semantic/perf di
   assert.ok(diag('File.Contents("C:/Users/Alice/Desktop/data.csv")').some((d) => d.code === 'PQ509' && d.severity === 'info'));
 });
 
+test('adaptUpstreamPqDiagnostics filters false-positive pq-unknown-stdlib-member against full catalog (#433)', () => {
+  const { adaptUpstreamPqDiagnostics } = providerMod;
+  const formula = 'let A = DateTime.AddZone(DateTime.LocalNow(), 0), B = DateTimeZone.FromText("2026-01-01T00:00:00Z"), C = DateTime.NotARealFunc(A), D = DateTime.addzone(A, 1) in D';
+  const idxAddZone = formula.indexOf('DateTime.AddZone');
+  const idxFromText = formula.indexOf('DateTimeZone.FromText');
+  const idxUnknown = formula.indexOf('DateTime.NotARealFunc');
+  const idxWrongCase = formula.indexOf('DateTime.addzone');
+
+  const adapted = adaptUpstreamPqDiagnostics(formula, [
+    {
+      code: 'pq-unknown-stdlib-member',
+      severity: 'warning',
+      message: "'DateTime.AddZone' is not a known Excel Power Query member.",
+      start: idxAddZone,
+      end: idxAddZone + 'DateTime.AddZone'.length,
+    },
+    {
+      code: 'pq-unknown-stdlib-member',
+      severity: 'warning',
+      message: "'DateTimeZone.FromText' is not a known Excel Power Query member.",
+      start: idxFromText,
+      end: idxFromText + 'DateTimeZone.FromText'.length,
+    },
+    {
+      code: 'pq-unknown-stdlib-member',
+      severity: 'warning',
+      message: "'DateTime.NotARealFunc' is not a known Excel Power Query member.",
+      start: idxUnknown,
+      end: idxUnknown + 'DateTime.NotARealFunc'.length,
+    },
+    {
+      code: 'pq-unknown-stdlib-member',
+      severity: 'warning',
+      message: "'DateTime.addzone' is not a known Excel Power Query member.",
+      start: idxWrongCase,
+      end: idxWrongCase + 'DateTime.addzone'.length,
+    },
+  ]);
+
+  assert.equal(adapted.length, 2, 'Valid catalog members DateTime.AddZone and DateTimeZone.FromText must be filtered out');
+  assert.ok(adapted.some((d) => d.message.includes('DateTime.NotARealFunc')), 'Unknown member must still be reported');
+  const caseDiag = adapted.find((d) => d.message.includes('DateTime.addzone'));
+  assert.ok(caseDiag, 'Case-mismatched member must still be reported');
+  assert.equal(caseDiag.fixReplacement, 'DateTime.AddZone');
+  assert.equal(caseDiag.fixTitle, "Replace with 'DateTime.AddZone'");
+});
+
 console.log(`powerquery: ${passed}/${passed} passed`);
