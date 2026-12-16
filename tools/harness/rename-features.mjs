@@ -266,4 +266,63 @@ await until("the dialog to be gone again", async () =>
   !(await api.ui()).dialogs.some((d) => /references/i.test(d.id))).catch(() => {});
 await parity("after the references dialog");
 
+console.log("\nactive module rename keeps tab, page, and host in sync (PR #426/#427 regression):");
+const probeOrig = `AddRenameProbe${process.pid}`;
+const probeRenamed = `RenamedProbe${process.pid}`;
+const probeRecased = `renamedprobe${process.pid}`;
+let liveProbeName = null;
+try {
+  const added = await api.component("add", { kind: "module", name: probeOrig, project: project.projectId });
+  check("scratch module added for rename regression", added?.ok === true, JSON.stringify(added));
+  if (added?.ok) {
+    liveProbeName = added.name ?? probeOrig;
+    await showing(liveProbeName);
+    await parity("after opening new module");
+
+    const renamed = await api.component("rename", {
+      name: liveProbeName,
+      newName: probeRenamed,
+      project: project.projectId,
+    });
+    check("renaming the active module succeeded", renamed?.ok === true, JSON.stringify(renamed));
+    if (renamed?.ok) {
+      liveProbeName = renamed.name ?? probeRenamed;
+      const synced = await until("active tab and host to follow the rename", async () => {
+        const s = await api.inSync();
+        return s.agreed && s.pageModule === liveProbeName ? s : null;
+      }).catch(async () => await api.inSync());
+      check("after rename, native, surface, and page all stay on the renamed module",
+        synced.agreed && synced.pageModule === liveProbeName,
+        `native=${synced.nativeModule} surface=${synced.surfaceModule} page=${synced.pageModule}`);
+
+      // Switching away and tabbing back to the renamed module must work without sticking.
+      await showing("Helpers");
+      await showing(liveProbeName);
+      await parity("after tabbing back to renamed module");
+
+      // Case-only rename must also update the tab spelling on the page.
+      const recased = await api.component("rename", {
+        name: liveProbeName,
+        newName: probeRecased,
+        project: project.projectId,
+      });
+      check("case-only rename succeeded", recased?.ok === true, JSON.stringify(recased));
+      if (recased?.ok) {
+        liveProbeName = recased.name ?? probeRecased;
+        const tabUpdated = await until("tab label to reflect new casing", async () => {
+          const ui = await api.ui();
+          return (ui.tabs ?? []).some((t) => t.module === liveProbeName) ? ui : null;
+        }).catch(async () => await api.ui());
+        check("tab strip updates its label after a case-only rename",
+          (tabUpdated.tabs ?? []).some((t) => t.module === liveProbeName),
+          (tabUpdated.tabs ?? []).map((t) => t.module).join(", "));
+      }
+    }
+  }
+} finally {
+  if (liveProbeName) {
+    await api.component("remove", { name: liveProbeName, project: project.projectId }).catch(() => {});
+  }
+}
+
 process.exit(done());

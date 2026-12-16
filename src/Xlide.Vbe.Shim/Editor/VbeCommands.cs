@@ -83,6 +83,7 @@ internal static class VbeCommands
     public static bool RoutesThroughSession(int id) => id is
         Command.Run or Command.Break or Command.Reset or Command.ToggleBreakpoint or
         Command.StepInto or Command.StepOver or Command.StepOut or Command.RunToCursor or
+        Command.SetNextStatement or Command.QuickWatch or Command.AddWatch or
         Command.Save;
 
     /// <summary>

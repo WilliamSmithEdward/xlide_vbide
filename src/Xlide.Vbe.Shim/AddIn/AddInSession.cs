@@ -2641,7 +2641,7 @@ internal sealed partial class AddInSession : IDisposable
         var needsSelection = command is VbeCommands.Command.QuickWatch or VbeCommands.Command.AddWatch;
         var needsCaret = needsSelection
             || command is VbeCommands.Command.RunToCursor or VbeCommands.Command.SetNextStatement
-            || (command is VbeCommands.Command.Run or VbeCommands.Command.StepInto && !_inBreak);
+            || (command is VbeCommands.Command.Run or VbeCommands.Command.StepInto or VbeCommands.Command.StepOver && !_inBreak);
         if (needsCaret)
         {
             SyncCaretToPane(useSelection: needsSelection, preserveBreakSelection: needsSelection);

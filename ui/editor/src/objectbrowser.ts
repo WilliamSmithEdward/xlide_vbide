@@ -637,6 +637,10 @@ export function bootObjectBrowserPage(): void {
       ? document.activeElement.dataset.memberKey ?? null
       : null;
     membersPane.replaceChildren(fragment);
+    if (!membersPane.querySelector('.objbrowser-row[tabindex="0"]')) {
+      const first = membersPane.querySelector<HTMLElement>(".objbrowser-row");
+      if (first) first.tabIndex = 0;
+    }
     if (hadFocus) {
       const restore = (focusedKey
         ? membersPane.querySelector<HTMLElement>(`.objbrowser-row[data-member-key="${CSS.escape(focusedKey)}"]`)
@@ -839,6 +843,10 @@ export function bootObjectBrowserPage(): void {
 
     const hadFocus = typesPane.contains(document.activeElement);
     typesPane.replaceChildren(fragment);
+    if (!typesPane.querySelector('.objbrowser-row[tabindex="0"]')) {
+      const first = typesPane.querySelector<HTMLElement>(".objbrowser-row");
+      if (first) first.tabIndex = 0;
+    }
     if (scrollTop !== 0) {
       typesPane.scrollTop = scrollTop;
     }

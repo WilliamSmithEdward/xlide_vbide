@@ -283,8 +283,36 @@ function lineIndexBefore(source: string, offset: number): number {
 }
 
 function smartCloserRegex(endKeyword: string): RegExp {
-    const escaped = endKeyword.replace(/\s+/g, '\\s+');
+    if (/^Next\b/i.test(endKeyword)) {
+        return /^Next\b/i;
+    }
+    if (/^End\s+If$/i.test(endKeyword)) {
+        return /^End\s*If\b/i;
+    }
+    const escaped = endKeyword
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/\s+/g, '\\s+');
     return new RegExp(`^${escaped}(?:\\b|$)`, 'i');
+}
+
+function smartCloserKey(endKeyword: string): string {
+    return /^Next\b/i.test(endKeyword) ? 'next' : endKeyword.toLowerCase();
+}
+
+function nextCloseCount(trimmedLine: string): number {
+    const rest = trimmedLine.replace(/^Next\b/i, '').trim();
+    if (!rest) {
+        return 1;
+    }
+    let count = 1;
+    let parens = 0;
+    for (let i = 0; i < rest.length; i += 1) {
+        const ch = rest[i];
+        if (ch === '(') parens += 1;
+        else if (ch === ')' && parens > 0) parens -= 1;
+        else if (ch === ',' && parens === 0) count += 1;
+    }
+    return count;
 }
 
 /**
@@ -298,6 +326,8 @@ function isSmartBlockClosedAheadFrom(
     blockOpener: VbaSmartBlockOpener,
 ): boolean {
     const endRe = smartCloserRegex(blockOpener.endKeyword);
+    const openerKey = smartCloserKey(blockOpener.endKeyword);
+    const isForLoop = openerKey === 'next';
     let pos = startOffset;
     let inContinuedComment = false;
     let depth = 0;
@@ -332,10 +362,11 @@ function isSmartBlockClosedAheadFrom(
         }
 
         if (endRe.test(trimmed)) {
-            if (depth === 0) {
+            const closeCount = isForLoop ? nextCloseCount(trimmed) : 1;
+            if (closeCount > depth) {
                 return true;
             }
-            depth -= 1;
+            depth -= closeCount;
             continue;
         }
 
@@ -344,7 +375,7 @@ function isSmartBlockClosedAheadFrom(
         }
 
         const nested = detectSmartBlockOpener(trimmed);
-        if (nested && nested.endKeyword.toLowerCase() === blockOpener.endKeyword.toLowerCase()) {
+        if (nested && smartCloserKey(nested.endKeyword) === openerKey) {
             depth += 1;
         }
     }
