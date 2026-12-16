@@ -6963,6 +6963,8 @@ internal sealed partial class AddInSession : IDisposable
             _activeDesignerTab = (newName, shownTab.ProjectId);
         }
 
+        var wasShowing = string.Equals(_editorSurface?.Module, oldName, StringComparison.OrdinalIgnoreCase)
+            && MatchesProject(_shownProject);
         _editorSurface?.AdoptRename(oldName, newName, display);
 
         for (var index = 0; index < _historyTabs.Count; index++)
@@ -6989,8 +6991,7 @@ internal sealed partial class AddInSession : IDisposable
 
         Log.Info($"properties: {oldName} renamed to {newName}");
 
-        if (string.Equals(_editorSurface?.Module, oldName, StringComparison.OrdinalIgnoreCase)
-            && MatchesProject(_shownProject))
+        if (wasShowing)
         {
             ShowModuleInSurface(newName, effectiveProject);
         }

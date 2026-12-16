@@ -2462,13 +2462,18 @@ internal sealed partial class EditorSurface : IDisposable
             return;
         }
 
+        var wasActive = _activeKey == oldKey;
         if (_docs.Remove(oldKey, out var doc))
         {
             doc.Module = newName;
-            _docs[newKey] = doc;
+            if (wasActive)
+            {
+                _docs[newKey] = doc;
+                _activeKey = newKey;
+                PostOpenDocument(doc);
+            }
         }
-
-        if (_activeKey == oldKey)
+        else if (wasActive)
         {
             _activeKey = newKey;
         }
