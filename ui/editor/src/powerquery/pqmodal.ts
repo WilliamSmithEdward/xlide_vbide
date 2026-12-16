@@ -608,7 +608,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let filterText = "";
   let groupedView = true;
   let inspectorTab: "steps" | "lineage" = "steps";
-  let inspectorMobileOpen = false;
+  let inspectorOpen = true;
+  let modalMaximized = false;
+  let savedModalSize: { width: number; height: number } | null = null;
   let previewMaximized = false;
   let suppressEditorSync = false;
   let suppressStoreSync = false;
@@ -645,6 +647,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
   let inspectorEl: HTMLElement | null = null;
   let inspectorToggleEl: HTMLButtonElement | null = null;
   let inspectorBody: HTMLElement | null = null;
+  let modalBodyEl: HTMLElement | null = null;
+  let maximizeBtnEl: HTMLButtonElement | null = null;
+  let modalResizeObserver: ResizeObserver | null = null;
+  let abortWindowResize: (() => void) | null = null;
   let statusEl: HTMLElement | null = null;
   let editorStageEl: HTMLElement | null = null;
   let editorHost: HTMLElement | null = null;
@@ -680,6 +686,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     inspectorEl = null;
     inspectorToggleEl = null;
     inspectorBody = null;
+    modalBodyEl = null;
+    maximizeBtnEl = null;
     statusEl = null;
     editorStageEl = null;
     editorHost = null;
@@ -1702,7 +1710,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     filterText = "";
     groupedView = true;
     inspectorTab = opts?.inspectorTab ?? "steps";
-    inspectorMobileOpen = false;
+    inspectorOpen = window.innerWidth > 960;
     previewMaximized = false;
     diagCursorIndex = 0;
     diagNavigatedOnce = false;
@@ -1717,19 +1725,38 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         : initWb?.queries[0]?.name ?? "";
 
     const editorActionDisposables: monaco.IDisposable[] = [];
+    const isNarrowModal = (): boolean => {
+      const width = modal?.card.clientWidth || window.innerWidth;
+      return width <= 960 || window.innerWidth <= 960;
+    };
+    const syncInspectorLayout = (): void => {
+      const narrow = isNarrowModal();
+      modalBodyEl?.classList.toggle("pq-narrow", narrow);
+      if (narrow) {
+        modalBodyEl?.classList.remove("inspector-collapsed");
+        inspectorEl?.classList.toggle("open", inspectorOpen);
+      } else {
+        inspectorEl?.classList.remove("open");
+        modalBodyEl?.classList.toggle("inspector-collapsed", !inspectorOpen);
+      }
+      if (inspectorToggleEl) {
+        inspectorToggleEl.setAttribute("aria-expanded", String(inspectorOpen));
+        inspectorToggleEl.classList.toggle("active", inspectorOpen);
+        inspectorToggleEl.title = inspectorOpen
+          ? "Hide Steps & Lineage Inspector"
+          : "Show Steps & Lineage Inspector";
+      }
+      editor?.layout();
+    };
+
     modal = openModal({
       backdropId: "pq-modal-backdrop",
       cardId: "pq-modal",
       label: "Power Query Explorer and Editor",
       shouldDismissOnEscape: () => {
-        const mobileToggleVisible = inspectorToggleEl
-          ? window.getComputedStyle(inspectorToggleEl).display !== "none"
-          : false;
-        if (inspectorMobileOpen && mobileToggleVisible) {
-          inspectorMobileOpen = false;
-          inspectorEl?.classList.remove("open");
-          inspectorToggleEl?.setAttribute("aria-expanded", "false");
-          editor?.layout();
+        if (isNarrowModal() && inspectorOpen) {
+          inspectorOpen = false;
+          syncInspectorLayout();
           return false;
         }
         return !hasOpenMonacoPopup(editorHost, editor);
@@ -1739,6 +1766,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         openSeq++;
         abortSplitterDrag?.();
         abortSplitterDrag = null;
+        abortWindowResize?.();
+        abortWindowResize = null;
+        modalResizeObserver?.disconnect();
+        modalResizeObserver = null;
         if (searchTimer !== undefined) {
           clearTimeout(searchTimer);
           searchTimer = undefined;
@@ -1966,14 +1997,64 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     inspectorToggleEl = inspectorToggleBtn;
     inspectorToggleBtn.type = "button";
     inspectorToggleBtn.className = "pq-icon-btn pq-inspector-toggle codicon codicon-layout-sidebar-right";
-    inspectorToggleBtn.title = "Toggle Steps & Lineage Inspector";
-    inspectorToggleBtn.setAttribute("aria-label", "Toggle Inspector");
-    inspectorToggleBtn.setAttribute("aria-expanded", "false");
+    inspectorToggleBtn.title = "Hide Steps & Lineage Inspector";
+    inspectorToggleBtn.setAttribute("aria-label", "Toggle Steps & Lineage Inspector");
+    inspectorToggleBtn.setAttribute("aria-expanded", String(inspectorOpen));
     inspectorToggleBtn.addEventListener("click", () => {
-      inspectorMobileOpen = !inspectorMobileOpen;
-      inspectorEl?.classList.toggle("open", inspectorMobileOpen);
-      inspectorToggleBtn.setAttribute("aria-expanded", String(inspectorMobileOpen));
-      editor?.layout();
+      inspectorOpen = !inspectorOpen;
+      syncInspectorLayout();
+    });
+
+    const maximizeBtn = document.createElement("button");
+    maximizeBtnEl = maximizeBtn;
+    maximizeBtn.type = "button";
+    maximizeBtn.className = "pq-icon-btn pq-modal-maximize codicon codicon-screen-full";
+    maximizeBtn.title = "Maximize Window";
+    maximizeBtn.setAttribute("aria-label", "Maximize Power Query Explorer");
+    maximizeBtn.setAttribute("aria-pressed", "false");
+
+    const applyModalGeometry = (): void => {
+      if (!modal) return;
+      card.classList.toggle("pq-modal-maximized", modalMaximized);
+      if (modalMaximized) {
+        card.style.width = "";
+        card.style.height = "";
+      } else if (savedModalSize) {
+        const maxW = Math.max(640, window.innerWidth - 16);
+        const maxH = Math.max(420, window.innerHeight - 16);
+        card.style.width = `${Math.max(640, Math.min(maxW, savedModalSize.width))}px`;
+        card.style.height = `${Math.max(420, Math.min(maxH, savedModalSize.height))}px`;
+      } else {
+        card.style.width = "";
+        card.style.height = "";
+      }
+      if (maximizeBtnEl) {
+        maximizeBtnEl.classList.toggle("codicon-screen-full", !modalMaximized);
+        maximizeBtnEl.classList.toggle("codicon-screen-normal", modalMaximized);
+        maximizeBtnEl.title = modalMaximized ? "Restore Window" : "Maximize Window";
+        maximizeBtnEl.setAttribute(
+          "aria-label",
+          modalMaximized ? "Restore Power Query Explorer" : "Maximize Power Query Explorer",
+        );
+        maximizeBtnEl.setAttribute("aria-pressed", String(modalMaximized));
+      }
+      requestAnimationFrame(() => {
+        if (!modal) return;
+        head.classList.toggle("pq-head-stacked", card.clientWidth > 0 && card.clientWidth < 1040);
+        syncInspectorLayout();
+      });
+    };
+
+    maximizeBtn.addEventListener("click", () => {
+      modalMaximized = !modalMaximized;
+      applyModalGeometry();
+    });
+
+    head.addEventListener("dblclick", (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest("button, select, input, a")) return;
+      modalMaximized = !modalMaximized;
+      applyModalGeometry();
     });
 
     const closeBtn = document.createElement("button");
@@ -1983,12 +2064,17 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     closeBtn.setAttribute("aria-label", "Close Power Query Explorer");
     closeBtn.addEventListener("click", () => modal?.dismiss());
 
-    headActions.append(templateSelect, newBtn, dbWizardBtn, refreshAllBtn, syncBtn, inspectorToggleBtn, closeBtn);
-    head.append(titleWrap, headActions);
+    const winControls = document.createElement("div");
+    winControls.className = "pq-modal-win-controls";
+    winControls.append(inspectorToggleBtn, maximizeBtn, closeBtn);
+
+    headActions.append(templateSelect, newBtn, dbWizardBtn, refreshAllBtn, syncBtn);
+    head.append(titleWrap, headActions, winControls);
 
     // --- 3-Pane Body ---
     const body = document.createElement("div");
     body.className = "pq-modal-body";
+    modalBodyEl = body;
 
     // Left: Explorer Sidebar
     const sidebar = document.createElement("div");
@@ -2548,6 +2634,109 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     foot.appendChild(statusEl);
 
     card.append(head, body, foot);
+
+    // Edge and corner resize handles for the modal window
+    const resizeDirs = ["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const;
+    for (const dir of resizeDirs) {
+      const handle = document.createElement("div");
+      handle.className = `pq-resize-handle pq-resize-${dir}`;
+      handle.setAttribute("aria-hidden", "true");
+      handle.addEventListener("pointerdown", (downEvent) => {
+        if (downEvent.button !== 0 || modalMaximized) return;
+        downEvent.preventDefault();
+        downEvent.stopPropagation();
+        const startX = downEvent.clientX;
+        const startY = downEvent.clientY;
+        const rect = card.getBoundingClientRect();
+        const startW = rect.width;
+        const startH = rect.height;
+        const hasE = dir.includes("e");
+        const hasW = dir.includes("w");
+        const hasS = dir.includes("s");
+        const hasN = dir.includes("n");
+        let rafId = 0;
+
+        try {
+          handle.setPointerCapture(downEvent.pointerId);
+        } catch {
+          // Synthetic pointer events in tests may not have an active pointerId.
+        }
+
+        const onMove = (moveEvent: PointerEvent): void => {
+          const dx = moveEvent.clientX - startX;
+          const dy = moveEvent.clientY - startY;
+          const maxW = Math.max(640, window.innerWidth - 16);
+          const maxH = Math.max(420, window.innerHeight - 16);
+          // Modal is flex-centered in backdrop, so doubling delta keeps the dragged edge under the cursor.
+          let nextW = startW;
+          let nextH = startH;
+          if (hasE) nextW = startW + dx * 2;
+          else if (hasW) nextW = startW - dx * 2;
+          if (hasS) nextH = startH + dy * 2;
+          else if (hasN) nextH = startH - dy * 2;
+
+          nextW = Math.round(Math.max(640, Math.min(maxW, nextW)));
+          nextH = Math.round(Math.max(420, Math.min(maxH, nextH)));
+          card.style.width = `${nextW}px`;
+          card.style.height = `${nextH}px`;
+          savedModalSize = { width: nextW, height: nextH };
+
+          if (!rafId) {
+            rafId = requestAnimationFrame(() => {
+              rafId = 0;
+              if (!modal) return;
+              head.classList.toggle("pq-head-stacked", card.clientWidth > 0 && card.clientWidth < 1040);
+              syncInspectorLayout();
+            });
+          }
+        };
+
+        const cleanup = (): void => {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+          handle.removeEventListener("lostpointercapture", onUp);
+          try {
+            if (handle.hasPointerCapture(downEvent.pointerId)) {
+              handle.releasePointerCapture(downEvent.pointerId);
+            }
+          } catch {
+            // ignore
+          }
+          if (abortWindowResize === cleanup) {
+            abortWindowResize = null;
+          }
+        };
+
+        const onUp = (): void => {
+          cleanup();
+          editor?.layout();
+        };
+
+        abortWindowResize?.();
+        abortWindowResize = cleanup;
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+        handle.addEventListener("lostpointercapture", onUp);
+      });
+      card.appendChild(handle);
+    }
+
+    if (typeof ResizeObserver !== "undefined") {
+      modalResizeObserver = new ResizeObserver(() => {
+        if (!modal) return;
+        head.classList.toggle("pq-head-stacked", card.clientWidth > 0 && card.clientWidth < 1040);
+        syncInspectorLayout();
+      });
+      modalResizeObserver.observe(card);
+    }
+
+    applyModalGeometry();
 
     // Mount Monaco editor with full M IntelliSense
     const settings = currentSettings();
