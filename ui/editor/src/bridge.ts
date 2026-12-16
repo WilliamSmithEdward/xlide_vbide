@@ -1034,6 +1034,35 @@ export class EditorBridge {
       }
     };
 
+    let mouseDownInEditor = false;
+    const releaseStuckMouseDown = (): void => {
+      if (!mouseDownInEditor) {
+        return;
+      }
+      mouseDownInEditor = false;
+      if (this.arrowDragFrom !== null) {
+        this.arrowDragFrom = null;
+        clearHover();
+      }
+      // Monaco's ContentHoverController and GlyphHoverController set mouseDown=true on
+      // editor.onMouseDown and only clear it on editor.onMouseUp. When a mousedown inside the
+      // editor (such as clicking a CodeLens) opens a modal or menu before mouseup, mouseup
+      // lands outside the editor and hovers stay suppressed until the next click inside Monaco.
+      const domNode = editor.getDomNode();
+      if (domNode?.isConnected) {
+        domNode.dispatchEvent(new PointerEvent("pointerup", { bubbles: false }));
+        domNode.dispatchEvent(new MouseEvent("mouseup", { bubbles: false }));
+      }
+    };
+    const onWindowMouseUp = (): void => {
+      if (!mouseDownInEditor) {
+        return;
+      }
+      // Defer past the current DOM event so a normal mouseup inside Monaco runs editor.onMouseUp
+      // first; if mouseDownInEditor is still set afterwards, mouseup was diverted outside Monaco.
+      queueMicrotask(releaseStuckMouseDown);
+    };
+
     const attached: monaco.IDisposable[] = [
       editor.onDidChangeCursorSelection(() => {
         if (editor === this.ed()) {
@@ -1041,11 +1070,13 @@ export class EditorBridge {
         }
       }),
       editor.onMouseDown((event) => {
+        mouseDownInEditor = true;
         if (editor === this.ed()) {
           this.onMouseDown(event);
         }
       }),
       editor.onMouseUp((event) => {
+        mouseDownInEditor = false;
         if (editor === this.ed()) {
           this.onMouseUp(editor, event, clearHover);
         }
@@ -1065,9 +1096,16 @@ export class EditorBridge {
         this.arrowDragFrom = null;
         clearHover();
       }
+      releaseStuckMouseDown();
     };
     window.addEventListener("blur", cancelDragOnBlur);
-    attached.push({ dispose: () => window.removeEventListener("blur", cancelDragOnBlur) });
+    window.addEventListener("mouseup", onWindowMouseUp, true);
+    window.addEventListener("pointerup", onWindowMouseUp, true);
+    attached.push(
+      { dispose: () => window.removeEventListener("blur", cancelDragOnBlur) },
+      { dispose: () => window.removeEventListener("mouseup", onWindowMouseUp, true) },
+      { dispose: () => window.removeEventListener("pointerup", onWindowMouseUp, true) },
+    );
 
     const disposeSub = editor.onDidDispose(() => {
       disposeSub.dispose();
