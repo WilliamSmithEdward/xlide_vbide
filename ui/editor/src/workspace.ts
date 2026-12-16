@@ -973,11 +973,11 @@ export class Workspace {
     // asked once and never again could wait forever. Asking again answers the newer list; the
     // host takes the first answer that is current, and the text it sends clears the wait.
     for (const group of this.groups) {
-      if (group.active || group.pending || group.tabs.length === 0 || (active && group.holds(active)) || group.promote()) {
+      if (group.active || group.tabs.length === 0 || (active && group.holds(active)) || group.promote()) {
         continue;
       }
 
-      const next = group.mostRecentlyShown() ?? group.tabs[0]?.id;
+      const next = group.pending ?? group.mostRecentlyShown() ?? group.tabs[0]?.id;
       if (next) {
         group.pending = next;
         this.handlers.activate(next, true);

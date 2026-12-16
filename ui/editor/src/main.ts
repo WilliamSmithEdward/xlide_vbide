@@ -1899,6 +1899,7 @@ function boot(): void {
         const liveFormula = model.getValue();
         const stillDirty = pqStore.setDraft(canonProj, targetName, liveFormula);
         workspace.setFaceDirty({ module: targetName, project: canonProj, face: POWER_QUERY_FACE }, stillDirty);
+        analyzePowerQueryWithEngine(canonProj, targetName, liveFormula);
       } else {
         syncOpenCodeModel(canonProj, queryName, finalFormula);
       }

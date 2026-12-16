@@ -425,6 +425,59 @@ try {
 
     check('Enter that pushed text down owes nothing', () => assert.equal(midline.edits.length, 0));
 
+    // Smart Enter regression tests: bare Next, one-word EndIf, nested For loops, and Next j, i.
+    const bareNextSource = 'Sub LoopBare()\r\n    For i = 1 To 10\r\n\r\n    Next\r\nEnd Sub\r\n';
+    const bareNext = await call('textDocument/smartEnter', {
+        projectId: 'Smoke',
+        moduleName: 'GoodModule',
+        source: bareNextSource,
+        offset: bareNextSource.indexOf('For i = 1 To 10') + 'For i = 1 To 10'.length,
+        moduleType: 'standard',
+    });
+    check('bare Next already closes For i = 1 To 10 without inserting a duplicate Next i', () => {
+        const after = applyEdits(bareNextSource, bareNext.edits);
+        assert.ok(!after.includes('Next i'), `unexpected duplicate closer: ${JSON.stringify(after)}`);
+    });
+
+    const endIfSource = 'Sub CondOneWord()\r\n    If True Then\r\n\r\n    EndIf\r\nEnd Sub\r\n';
+    const endIf = await call('textDocument/smartEnter', {
+        projectId: 'Smoke',
+        moduleName: 'GoodModule',
+        source: endIfSource,
+        offset: endIfSource.indexOf('If True Then') + 'If True Then'.length,
+        moduleType: 'standard',
+    });
+    check('one-word EndIf already closes If ... Then without inserting a duplicate End If', () => {
+        const after = applyEdits(endIfSource, endIf.edits);
+        assert.ok(!after.includes('End If'), `unexpected duplicate closer: ${JSON.stringify(after)}`);
+    });
+
+    const nestedForSource = 'Sub NestedFor()\r\n    For i = 1 To 10\r\n\r\n        For j = 1 To 5\r\n        Next j\r\nEnd Sub\r\n';
+    const nestedFor = await call('textDocument/smartEnter', {
+        projectId: 'Smoke',
+        moduleName: 'GoodModule',
+        source: nestedForSource,
+        offset: nestedForSource.indexOf('For i = 1 To 10') + 'For i = 1 To 10'.length,
+        moduleType: 'standard',
+    });
+    check('outer For i wrapping closed inner For j still inserts Next i', () => {
+        const after = applyEdits(nestedForSource, nestedFor.edits);
+        assert.ok(after.includes('    Next i'), `expected outer Next i closer: ${JSON.stringify(after)}`);
+    });
+
+    const multiNextSource = 'Sub MultiNext()\r\n    For i = 1 To 10\r\n\r\n        For j = 1 To 5\r\n        Next j, i\r\nEnd Sub\r\n';
+    const multiNext = await call('textDocument/smartEnter', {
+        projectId: 'Smoke',
+        moduleName: 'GoodModule',
+        source: multiNextSource,
+        offset: multiNextSource.indexOf('For i = 1 To 10') + 'For i = 1 To 10'.length,
+        moduleType: 'standard',
+    });
+    check('multi-variable Next j, i closes both For loops without inserting a duplicate Next i', () => {
+        const after = applyEdits(multiNextSource, multiNext.edits);
+        assert.ok(!after.includes('    Next i'), `unexpected duplicate closer: ${JSON.stringify(after)}`);
+    });
+
     // Canonical case: keywords respelled, identifiers matched to their declarations.
     const lowerLineSource = GOOD_MODULE.replace('    n = 1', '    dim m as long');
     const lowerLineStart = lowerLineSource.indexOf('    dim m as long');
