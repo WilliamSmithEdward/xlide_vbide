@@ -963,6 +963,10 @@ export class EditorBridge {
       if (!isPowerQueryFace(id)) {
         const key = docKeyOf(id.module, id.project);
         this.revisions.set(key, 0);
+        const cached = this.markersByDoc.get(key);
+        if (cached && cached.length > 0) {
+          this.applyMarkers(model, cached);
+        }
       }
       model.onDidChangeContent((event) => this.onModelContentChanged(id, model, event));
     };
@@ -3167,6 +3171,7 @@ export class EditorBridge {
 
     // A group left with nothing to show asked for this; now it can.
     this.workspace?.documentOpened(moduleName, project);
+    this.applyPendingCaret();
 
     // And anything that asked for the text itself rather than for a tab.
     this.documentWaiters.get(docKeyOf(moduleName, project))?.();

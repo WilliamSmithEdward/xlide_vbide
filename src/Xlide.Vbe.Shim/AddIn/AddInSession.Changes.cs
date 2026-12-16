@@ -914,6 +914,7 @@ internal sealed partial class AddInSession
                 return $"Nothing named {from} to rename back.";
             }
 
+            _editorSurface?.FlushEdits();
             component.SetString("Name", to);
             AdoptRename(from, to, projectId);
             ComponentsChanged();

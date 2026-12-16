@@ -160,6 +160,8 @@ export class DocumentStore {
     const key = docKeyOf(module, project);
     const existing = this.entries.get(key);
     if (existing) {
+      existing.id.module = module;
+      existing.id.project = project;
       if (existing.model.getValue() !== text) {
         adopt(existing.model, text);
       }
@@ -186,6 +188,8 @@ export class DocumentStore {
     const key = docKeyOf(queryName, project, POWER_QUERY_FACE);
     const existing = this.entries.get(key);
     if (existing) {
+      existing.id.module = queryName;
+      existing.id.project = project;
       if (adopt && existing.model.getValue() !== text) {
         adopt(existing.model, text);
       }

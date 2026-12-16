@@ -5118,6 +5118,7 @@ internal sealed partial class AddInSession
                                 return HostError($"'{componentName}' is not a component of this project");
                             }
 
+                            _editorSurface?.FlushEdits();
                             target.SetString("Name", newName);
                             var readBack = target.GetString("Name") ?? newName;
                             Log.Info($"component: renamed {componentName} to {readBack}");
