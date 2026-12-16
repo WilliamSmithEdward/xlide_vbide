@@ -2026,7 +2026,27 @@ internal sealed partial class AddInSession
 
                             try
                             {
-                                oledb.SetString("CommandText", newCmdSql);
+                                var hasCmdType = oledb.TryGetInt32("CommandType", out var cmdType);
+                                if (hasCmdType && cmdType == 2)
+                                {
+                                    oledb.SetString("CommandText", newCmdSql);
+                                }
+                                else if (hasCmdType && cmdType == 3)
+                                {
+                                    oledb.SetString("CommandText", newName);
+                                }
+                                else
+                                {
+                                    var existingCmd = oledb.GetString("CommandText")?.Trim() ?? string.Empty;
+                                    if (existingCmd.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        oledb.SetString("CommandText", newCmdSql);
+                                    }
+                                    else if (string.Equals(existingCmd, oldName, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        oledb.SetString("CommandText", newName);
+                                    }
+                                }
                             }
                             catch
                             {
@@ -2596,9 +2616,17 @@ internal sealed partial class AddInSession
                 connectionMap.TryGetValue(name, out var connInfo);
 
                 int? recordCount = null;
-                if (connInfo?.InModel == true && modelCounts is not null && modelCounts.TryGetValue(name, out var rc))
+                if (connInfo?.InModel == true && modelCounts is not null)
                 {
-                    recordCount = rc;
+                    if (modelCounts.TryGetValue(name, out var rc))
+                    {
+                        recordCount = rc;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(connInfo.Name)
+                        && modelCounts.TryGetValue($"conn:{connInfo.Name}", out rc))
+                    {
+                        recordCount = rc;
+                    }
                 }
 
                 var connReply = connInfo is not null
@@ -3167,9 +3195,26 @@ internal sealed partial class AddInSession
                 }
 
                 var name = table.GetString("Name");
-                if (!string.IsNullOrWhiteSpace(name) && table.TryGetInt32("RecordCount", out var rc))
+                if (table.TryGetInt32("RecordCount", out var rc))
                 {
-                    counts[name] = rc;
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        counts[name] = rc;
+                    }
+
+                    try
+                    {
+                        using var srcConn = table.GetObject("SourceWorkbookConnection");
+                        var srcConnName = srcConn?.GetString("Name");
+                        if (!string.IsNullOrWhiteSpace(srcConnName))
+                        {
+                            counts[$"conn:{srcConnName}"] = rc;
+                        }
+                    }
+                    catch
+                    {
+                        // SourceWorkbookConnection may be absent for non-connection model tables.
+                    }
                 }
             }
         }
@@ -3530,56 +3575,73 @@ internal sealed partial class AddInSession
                     return SerializeMutation(false, "load", display, canonicalName, null, 0, null, "Workbook.Connections returned null.", null);
                 }
 
-                // Create and refresh the new Data Model connection before removing existing
-                // ListObjects or connections, so a failed M/credential refresh leaves prior
-                // destinations intact.
+                // Reuse an existing Data Model connection when present so Excel does not create
+                // a duplicate "<Name> 1" ModelTable and break existing DAX measures/relationships.
                 var desiredName = $"Query - {canonicalName}";
-                var stagingName = desiredName;
-                var hasExistingDesired = HasConnectionNamed(connections, desiredName);
-                if (hasExistingDesired)
-                {
-                    stagingName = BuildUniqueConnectionName(canonicalName);
-                }
-
+                using var existingModel = FindExistingModelConnection(connections, canonicalName);
                 DispatchObject? added = null;
                 var modelCommitted = false;
                 var removedTables = 0;
                 _pqBlockingOpInFlight = true;
                 try
                 {
-                    added = connections.CallAddModelConnection(
-                        stagingName,
-                        $"Connection to the '{canonicalName}' query in the workbook.",
-                        connStr,
-                        cmdSql,
-                        2,
-                        true,
-                        false);
-                    if (added is null)
+                    if (existingModel is not null)
                     {
-                        return SerializeMutation(
-                            false,
-                            "load",
-                            display,
-                            canonicalName,
-                            null,
-                            0,
-                            null,
-                            "Workbook.Connections.Add2 returned null; existing load targets were kept.",
-                            null);
+                        RefreshConnectionSynchronously(existingModel);
+
+                        var existingName = existingModel.GetString("Name") ?? desiredName;
+                        removedTables = DeleteQueryBackedListObjects(book, canonicalName);
+                        TryDeleteMatchingConnections(book, canonicalName, excludeConnectionName: existingName);
+                        if (!string.Equals(existingName, desiredName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { existingModel.SetString("Name", desiredName); } catch { }
+                        }
+
+                        modelCommitted = true;
                     }
-
-                    RefreshConnectionSynchronously(added);
-
-                    var actualAddedName = added.GetString("Name") ?? stagingName;
-                    removedTables = DeleteQueryBackedListObjects(book, canonicalName);
-                    TryDeleteMatchingConnections(book, canonicalName, excludeConnectionName: actualAddedName);
-                    if (!string.Equals(actualAddedName, desiredName, StringComparison.OrdinalIgnoreCase))
+                    else
                     {
-                        try { added.SetString("Name", desiredName); } catch { }
-                    }
+                        // Create and refresh the new Data Model connection before removing existing
+                        // ListObjects or connections, so a failed M/credential refresh leaves prior
+                        // destinations intact.
+                        var stagingName = HasConnectionNamed(connections, desiredName)
+                            ? BuildUniqueConnectionName(canonicalName)
+                            : desiredName;
 
-                    modelCommitted = true;
+                        added = connections.CallAddModelConnection(
+                            stagingName,
+                            $"Connection to the '{canonicalName}' query in the workbook.",
+                            connStr,
+                            cmdSql,
+                            2,
+                            true,
+                            false);
+                        if (added is null)
+                        {
+                            return SerializeMutation(
+                                false,
+                                "load",
+                                display,
+                                canonicalName,
+                                null,
+                                0,
+                                null,
+                                "Workbook.Connections.Add2 returned null; existing load targets were kept.",
+                                null);
+                        }
+
+                        RefreshConnectionSynchronously(added);
+
+                        var actualAddedName = added.GetString("Name") ?? stagingName;
+                        removedTables = DeleteQueryBackedListObjects(book, canonicalName);
+                        TryDeleteMatchingConnections(book, canonicalName, excludeConnectionName: actualAddedName);
+                        if (!string.Equals(actualAddedName, desiredName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { added.SetString("Name", desiredName); } catch { }
+                        }
+
+                        modelCommitted = true;
+                    }
                 }
                 finally
                 {
