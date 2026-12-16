@@ -1160,7 +1160,10 @@ export class Explorer {
     if (this.selected !== null) {
       const owner = this.ownerOf(this.selected, this.selectedProject ?? undefined);
       if (!owner || !names.has(problemCountKey(owner.name, this.selected))) {
-        if (this.active !== null && this.ownerOf(this.active, this.activeProject ?? undefined)) {
+        const activeOwner = this.active !== null
+          ? this.ownerOf(this.active, this.activeProject ?? undefined)
+          : undefined;
+        if (this.active !== null && activeOwner && names.has(problemCountKey(activeOwner.name, this.active))) {
           this.selected = this.active;
           this.selectedProject = this.activeProject;
         } else {
@@ -1186,8 +1189,11 @@ export class Explorer {
     // (the folders suite, 2026-09-05, on a fresh launch and never on a rerun). The whole follow
     // runs again here, with the projects in hand; setExpandedModule is idempotent for a module
     // already unfolded, and honours the setting itself.
-    if (this.active !== null && this.ownerOf(this.active, this.activeProject ?? undefined)) {
-      this.setExpandedModule(this.active, this.activeProject ?? undefined);
+    if (this.active !== null) {
+      const activeOwner = this.ownerOf(this.active, this.activeProject ?? undefined);
+      if (activeOwner && names.has(problemCountKey(activeOwner.name, this.active))) {
+        this.setExpandedModule(this.active, this.activeProject ?? undefined);
+      }
     }
 
     this.render();
@@ -1197,8 +1203,7 @@ export class Explorer {
   private ownerOf(name: string, project?: string): ExplorerProject | undefined {
     const lower = name.toLowerCase();
     return project
-      ? this.projects.find((one) => one.name.toLowerCase() === project.toLowerCase()
-        && one.components.some((component) => component.name.toLowerCase() === lower))
+      ? this.projects.find((one) => one.name.toLowerCase() === project.toLowerCase())
       : this.projects.find((one) => one.components.some((component) => component.name.toLowerCase() === lower));
   }
 
