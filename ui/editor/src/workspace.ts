@@ -562,11 +562,12 @@ class EditorGroup {
         : (counts.get(id.module.toLowerCase()) ?? 0) > 1;
     const renderKey = this.tabs
       .map((tab) => this.key(tab.id)
+        + "\0" + tab.id.module + "\0" + (tab.id.project ?? "")
         + "" + this.workspace.problemCountFor(tab.id)
         + (tab.dirty ? "d" : "")
         + (isColliding(tab.id) ? "+" : ""))
       .join("")
-      + "" + (this.active ? this.key(this.active) : "");
+      + "" + (this.active ? `${this.key(this.active)}\0${this.active.module}\0${this.active.project ?? ""}` : "");
 
     if (renderKey === this.lastTabsKey) {
       return;
@@ -894,13 +895,21 @@ export class Workspace {
     // and letting the echo overwrite it would blink the dot off mid-edit.
     for (const group of [...this.groups]) {
       for (const tab of [...group.tabs]) {
-        const index = openKeys.get(docKeyOf(tab.id.module, tab.id.project, tab.id.face));
+        const key = docKeyOf(tab.id.module, tab.id.project, tab.id.face);
+        const index = openKeys.get(key);
         if (index === undefined) {
           group.remove(tab.id);
-        } else if (!tab.id.face) {
-          tab.dirty = dirty[index] ?? false;
-        } else if (isPowerQueryFace(tab.id) && this.handlers.isFaceDirty) {
-          tab.dirty = this.handlers.isFaceDirty(tab.id);
+        } else {
+          const nextId = open[index]!;
+          tab.id = nextId;
+          if (group.active && group.key(group.active) === key) {
+            group.active = nextId;
+          }
+          if (!tab.id.face) {
+            tab.dirty = dirty[index] ?? false;
+          } else if (isPowerQueryFace(tab.id) && this.handlers.isFaceDirty) {
+            tab.dirty = this.handlers.isFaceDirty(tab.id);
+          }
         }
       }
     }
@@ -943,8 +952,14 @@ export class Workspace {
       this.rememberGeometry();
     }
 
+    this.setEmpty(open.length === 0);
+
+    if (active) {
+      this.reveal(active);
+    }
+
     // A group whose active tab closed goes back to what it was showing before it: only the
-    // HOST-active document gets a reveal below, and a background group must not sit blank either.
+    // HOST-active document gets a reveal above, and a background group must not sit blank either.
     //
     // promote() can only choose among documents the page HAS TEXT for, and the page gets a
     // module's text when it is activated, not when its tab appears. So a group whose every
@@ -958,22 +973,18 @@ export class Workspace {
     // asked once and never again could wait forever. Asking again answers the newer list; the
     // host takes the first answer that is current, and the text it sends clears the wait.
     for (const group of this.groups) {
-      if (group.active || group.tabs.length === 0 || group.promote()) {
+      if (group.active || group.pending || group.tabs.length === 0 || (active && group.holds(active)) || group.promote()) {
         continue;
       }
 
-      const next = group.pending ?? group.mostRecentlyShown() ?? group.tabs[0]?.id;
+      const next = group.mostRecentlyShown() ?? group.tabs[0]?.id;
       if (next) {
         group.pending = next;
         this.handlers.activate(next, true);
       }
     }
 
-    this.setEmpty(open.length === 0);
-
-    if (active) {
-      this.reveal(active);
-    }
+    this.announceActive();
 
     /*
      * THE HOST IS TOLD WHAT THE PAGE IS SHOWING, when the host itself named nothing.
@@ -1074,6 +1085,9 @@ export class Workspace {
     }
 
     owner.show(id);
+    if (!id.face && (!owner.active || owner.key(owner.active) !== owner.key(id))) {
+      owner.pending = id;
+    }
 
     if (this.activeGroup !== owner) {
       this.activeGroup = owner;
@@ -1163,7 +1177,7 @@ export class Workspace {
 
   private announceActive(): void {
     const id = this.activeGroup.active;
-    const key = id ? docKeyOf(id.module, id.project, id.face) : "";
+    const key = id ? `${docKeyOf(id.module, id.project, id.face)}\0${id.module}\0${id.project ?? ""}` : "";
     if (key === this.lastAnnounced && this.lastAnnouncedGroup === this.activeGroup) {
       return;
     }
@@ -1278,6 +1292,9 @@ export class Workspace {
     }
 
     owner.show(id);
+    if (!id.face && (!owner.active || owner.key(owner.active) !== owner.key(id))) {
+      owner.pending = id;
+    }
     if (this.activeGroup !== owner) {
       this.activeGroup = owner;
       this.markActiveGroup();
@@ -1571,6 +1588,9 @@ export class Workspace {
     target.tabs.splice(at, 0, tab);
 
     target.show(id);
+    if (!id.face && (!target.active || target.key(target.active) !== target.key(id))) {
+      target.pending = id;
+    }
     this.activeGroup = target;
     this.markActiveGroup();
     this.dissolveEmptyGroups();

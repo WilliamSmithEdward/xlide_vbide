@@ -6597,12 +6597,13 @@ internal sealed partial class AddInSession : IDisposable
             // collection's. For a document component the collection's Name is the host object's.
             if (string.Equals(name, "(Name)", StringComparison.Ordinal))
             {
+                _editorSurface?.FlushEdits();
                 found.SetString("Name", value);
 
                 var actual = found.GetString("Name") ?? value;
                 Log.Info($"properties: {component} code name = '{actual}'");
 
-                if (!string.Equals(actual, component, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(actual, component, StringComparison.Ordinal))
                 {
                     AdoptRename(component, actual, foundIn);
                 }
@@ -6676,6 +6677,12 @@ internal sealed partial class AddInSession : IDisposable
 
             var stored = PropertyTypes.Unspell(shape, value);
 
+            var isNameProperty = string.Equals(name, "Name", StringComparison.OrdinalIgnoreCase);
+            if (isNameProperty)
+            {
+                _editorSurface?.FlushEdits();
+            }
+
             if (!WriteProperty(property, stored, out var complaint))
             {
                 _editorSurface?.Notify($"{name}: {complaint}");
@@ -6688,11 +6695,11 @@ internal sealed partial class AddInSession : IDisposable
 
             // Renaming changes the key everything else holds: the write baseline, the breakpoint
             // record, the tabs, the explorer, and the name the surface files the document under.
-            var renamed = string.Equals(name, "Name", StringComparison.OrdinalIgnoreCase)
+            var renamed = isNameProperty
                 ? found.GetString("Name")
                 : null;
 
-            if (renamed is not null && !string.Equals(renamed, component, StringComparison.OrdinalIgnoreCase))
+            if (renamed is not null && !string.Equals(renamed, component, StringComparison.Ordinal))
             {
                 // A designer tab is keyed by the module's name; AdoptRename re-keys it with
                 // everything else, so the tab follows the rename instead of closing.
@@ -7355,11 +7362,25 @@ internal sealed partial class AddInSession : IDisposable
                 // The workbook simply stays unnamed, and the checks below take the safer branch.
             }
 
+            var leavingNonCodeTab = name is not null
+                && (_activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null);
+            if (leavingNonCodeTab)
+            {
+                _activeDesignerTab = null;
+                _activeHistoryTab = null;
+                _activePqTab = null;
+            }
+
             if (name is not null
                 && (!string.Equals(name, _editorSurface?.Module, StringComparison.OrdinalIgnoreCase)
                     || !string.Equals(stoppedIn, _shownProject, StringComparison.OrdinalIgnoreCase)))
             {
                 ShowModuleInSurface(name, stoppedIn);
+            }
+
+            if (leavingNonCodeTab)
+            {
+                PublishModules();
             }
 
             // Nothing to point at when the stop could not be placed - the surface keeps whatever
@@ -8341,7 +8362,9 @@ internal sealed partial class AddInSession : IDisposable
                 Log.Info($"designer tab: opened {cased}");
             }
 
+            _lastNativeActive = (_editorSurface?.Module, _shownProject);
             _activeDesignerTab = (cased, ownerId);
+            _activeHistoryTab = null;
             _activePqTab = null;
 
             // The native designer's click selects the form in the Properties window; the
@@ -12168,10 +12191,33 @@ internal sealed partial class AddInSession : IDisposable
 
         try
         {
-            using var pane = FindCodePane(module);
+            using var pane = FindCodePane(module, _shownProject);
             if (pane is null)
             {
                 return;
+            }
+
+            if (!_inBreak)
+            {
+                var matchesActive = false;
+                using var activePane = _editor.GetObject("ActiveCodePane");
+                if (activePane is not null)
+                {
+                    using var activeMod = activePane.GetObject("CodeModule");
+                    using var activeComp = activeMod?.GetObject("Parent");
+                    var activeName = activeComp?.GetString("Name");
+                    using var activeColl = activeComp?.GetObject("Collection");
+                    using var activeProj = activeColl?.GetObject("Parent");
+                    var activeProjId = activeProj is null ? null : ProjectReader.Identity(activeProj).Id;
+                    matchesActive = string.Equals(activeName, module, StringComparison.OrdinalIgnoreCase)
+                        && (_shownProject is null || string.Equals(activeProjId, _shownProject, StringComparison.OrdinalIgnoreCase));
+                }
+
+                if (!matchesActive)
+                {
+                    pane.Invoke("Show");
+                    _editor.SetObject("ActiveCodePane", pane);
+                }
             }
 
             if (preserveBreakSelection && _inBreak && _selectionToPutBack is null)
@@ -14974,6 +15020,10 @@ internal sealed partial class AddInSession : IDisposable
              * list names active. Only when this call has not already sent one, so an activation
              * that did move something still costs one list.
              */
+            _activeDesignerTab = null;
+            _activeHistoryTab = null;
+            _activePqTab = null;
+
             if (_lastModulesKey == listBefore)
             {
                 _lastModulesKey = null;

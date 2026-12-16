@@ -1157,6 +1157,19 @@ export class Explorer {
       }
     }
 
+    if (this.selected !== null) {
+      const owner = this.ownerOf(this.selected, this.selectedProject ?? undefined);
+      if (!owner || !names.has(problemCountKey(owner.name, this.selected))) {
+        if (this.active !== null && this.ownerOf(this.active, this.activeProject ?? undefined)) {
+          this.selected = this.active;
+          this.selectedProject = this.activeProject;
+        } else {
+          this.selected = null;
+          this.selectedProject = null;
+        }
+      }
+    }
+
     if (this.expandedModule) {
       const owner = this.unfoldedProject();
       if (!owner || !names.has(problemCountKey(owner, this.expandedModule))) {
@@ -1182,9 +1195,11 @@ export class Explorer {
 
   /** The project a module belongs to: the one named, or the first that holds the name. */
   private ownerOf(name: string, project?: string): ExplorerProject | undefined {
+    const lower = name.toLowerCase();
     return project
-      ? this.projects.find((one) => one.name.toLowerCase() === project.toLowerCase())
-      : this.projects.find((one) => one.components.some((component) => component.name === name));
+      ? this.projects.find((one) => one.name.toLowerCase() === project.toLowerCase()
+        && one.components.some((component) => component.name.toLowerCase() === lower))
+      : this.projects.find((one) => one.components.some((component) => component.name.toLowerCase() === lower));
   }
 
   /** The last projects payload applied, so an identical republish is a no-op. */
