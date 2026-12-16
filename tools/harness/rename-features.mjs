@@ -300,7 +300,7 @@ try {
       await showing(liveProbeName);
       await parity("after tabbing back to renamed module");
 
-      // Case-only rename must also update the tab spelling on the page.
+      // Case-only rename must keep the tab strip aligned with the host's read-back casing.
       const recased = await api.component("rename", {
         name: liveProbeName,
         newName: probeRecased,
@@ -309,13 +309,17 @@ try {
       check("case-only rename succeeded", recased?.ok === true, JSON.stringify(recased));
       if (recased?.ok) {
         liveProbeName = recased.name ?? probeRecased;
-        const tabUpdated = await until("tab label to reflect new casing", async () => {
+        const tabNamesOf = (ui) => (ui.workspace?.groups ?? [])
+          .flatMap((group) => group.tabs ?? [])
+          .map((tab) => tab.module);
+        const tabUpdated = await until("tab label to reflect host casing", async () => {
           const ui = await api.ui();
-          return (ui.tabs ?? []).some((t) => t.module === liveProbeName) ? ui : null;
+          return tabNamesOf(ui).includes(liveProbeName) ? ui : null;
         }).catch(async () => await api.ui());
-        check("tab strip updates its label after a case-only rename",
-          (tabUpdated.tabs ?? []).some((t) => t.module === liveProbeName),
-          (tabUpdated.tabs ?? []).map((t) => t.module).join(", "));
+        const tabNames = tabNamesOf(tabUpdated);
+        check("tab strip matches the renamed module after case-only rename",
+          tabNames.includes(liveProbeName) && !tabNames.includes(probeOrig),
+          tabNames.join(", "));
       }
     }
   }

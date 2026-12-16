@@ -4001,7 +4001,7 @@ internal sealed partial class AddInSession
         }
     }
 
-    /// <summary>One read of the log from an offset, filtered, with the offset to ask from next.</summary>
+    /// <summary>One read of the log from an offset, filtered, with the current end-of-file offset for the next read.</summary>
     private static (List<string> Lines, long Next) ReadLogSlice(string path, long since, string? match, int max)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -4010,63 +4010,20 @@ internal sealed partial class AddInSession
             file.Position = since;
         }
 
-        // Track exact byte offsets so pagination resumes right after the last returned line
-        // instead of jumping to EOF and skipping unread lines when max is reached.
+        // Next is always file.Length (not the byte offset of the last returned line): callers
+        // bookmark "now" with `log?max=1` and then read new lines written after that point via
+        // `log?since=<next>`. Returning an early line offset would rewind those callers to line 2.
+        using var reader = new StreamReader(file, System.Text.Encoding.UTF8);
         var lines = new List<string>();
-        var lineBytes = new List<byte>(256);
-        var buffer = new byte[4096];
-        var nextOffset = file.Position;
-
-        while (lines.Count < max)
+        while (reader.ReadLine() is { } line && lines.Count < max)
         {
-            var chunkStart = file.Position;
-            var read = file.Read(buffer, 0, buffer.Length);
-            if (read == 0)
+            if (match is null || line.Contains(match, StringComparison.OrdinalIgnoreCase))
             {
-                if (lineBytes.Count > 0)
-                {
-                    var tail = System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(lineBytes));
-                    if (match is null || tail.Contains(match, StringComparison.OrdinalIgnoreCase))
-                    {
-                        lines.Add(tail);
-                    }
-                    lineBytes.Clear();
-                }
-                nextOffset = file.Position;
-                break;
-            }
-
-            for (var i = 0; i < read; i++)
-            {
-                var b = buffer[i];
-                if (b == (byte)'\n')
-                {
-                    if (lineBytes.Count > 0 && lineBytes[^1] == (byte)'\r')
-                    {
-                        lineBytes.RemoveAt(lineBytes.Count - 1);
-                    }
-
-                    var line = System.Text.Encoding.UTF8.GetString(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(lineBytes));
-                    lineBytes.Clear();
-                    nextOffset = chunkStart + i + 1;
-
-                    if (match is null || line.Contains(match, StringComparison.OrdinalIgnoreCase))
-                    {
-                        lines.Add(line);
-                        if (lines.Count >= max)
-                        {
-                            break;
-                        }
-                    }
-                }
-                else
-                {
-                    lineBytes.Add(b);
-                }
+                lines.Add(line);
             }
         }
 
-        return (lines, nextOffset);
+        return (lines, file.Length);
     }
 
     /// <summary>
