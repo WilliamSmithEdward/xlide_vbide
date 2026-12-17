@@ -95,6 +95,27 @@ try {
         assert.match(formatted.formatted, /let\r?\n/, `expected multi-line let, got ${JSON.stringify(formatted.formatted)}`);
         assert.match(formatted.formatted, /\r?\nin\r?\n/, `expected in clause, got ${JSON.stringify(formatted.formatted)}`);
     });
+
+    const stdlibFull = await call('powerQuery/analyze', {
+        formula: [
+            'let',
+            '    NowLocal = DateTime.LocalNow(),',
+            '    Zoned = DateTime.AddZone(NowLocal, 0),',
+            '    Parsed = DateTimeZone.FromText("2026-01-01T00:00:00Z"),',
+            '    Out = {Zoned, Parsed}',
+            'in',
+            '    Out',
+        ].join('\n'),
+    });
+
+    check('upstream v12.0.4 stdlib recognizes DateTime.AddZone and DateTimeZone.FromText (#433)', () => {
+        assert.equal(stdlibFull.source, 'upstream');
+        assert.deepEqual(
+            stdlibFull.diagnostics.filter((d) => d.code === 'pq-unknown-stdlib-member'),
+            [],
+            `unexpected unknown-stdlib warnings: ${JSON.stringify(stdlibFull.diagnostics)}`,
+        );
+    });
 } finally {
     await stop();
 }
