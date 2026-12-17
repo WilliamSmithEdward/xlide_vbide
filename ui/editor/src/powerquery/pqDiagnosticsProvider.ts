@@ -1,4 +1,3 @@
-import { getMLibraryCatalog } from "./mCatalog";
 import {
   computeUnusedStepRemovalRange,
   diagnoseMDocument,
@@ -71,7 +70,6 @@ export function adaptUpstreamPqDiagnostics(
     const ePos = offsetToPosition(lineStarts, end);
     const isUnused = d.code === "pq-unused-step";
 
-    let message = d.message;
     let fixTitle: string | undefined;
     let fixReplacement: string | undefined;
     let fixRange: MDiagnosticFixRange | undefined;
@@ -80,29 +78,10 @@ export function adaptUpstreamPqDiagnostics(
       fixTitle = "Remove trailing comma before 'in'";
       fixReplacement = "";
     } else if (d.code === "pq-unknown-stdlib-member") {
-      const rawName = formula.slice(start, end).trim() || /^'([^']+)'/.exec(d.message)?.[1] || "";
-      if (rawName) {
-        const catalog = getMLibraryCatalog();
-        // Suppress false positives when the member exists (exact case) in the full Excel Power
-        // Query catalog, even if the upstream analyzer's stdlib subset omits it (#433).
-        if (catalog.byName.has(rawName)) {
-          continue;
-        }
-        const canonical = catalog.byLowerName.get(rawName.toLowerCase());
-        if (canonical && canonical !== rawName) {
-          fixTitle = `Replace with '${canonical}'`;
-          fixReplacement = canonical;
-          if (!message.includes("Did you mean")) {
-            message = `'${rawName}' is not a known Excel Power Query member. Did you mean '${canonical}'?`;
-          }
-        }
-      }
-      if (fixTitle === undefined) {
-        const m = /Did you mean '([^']+)'\?/.exec(d.message);
-        if (m?.[1]) {
-          fixTitle = `Replace with '${m[1]}'`;
-          fixReplacement = m[1];
-        }
+      const m = /Did you mean '([^']+)'\?/.exec(d.message);
+      if (m?.[1]) {
+        fixTitle = `Replace with '${m[1]}'`;
+        fixReplacement = m[1];
       }
     } else if (isUnused) {
       const analysis = getParsed();
@@ -128,7 +107,7 @@ export function adaptUpstreamPqDiagnostics(
       code: d.code,
       // Keep unused steps as blue info squigglies for consistency across the editor.
       severity: isUnused ? "info" : d.severity,
-      message,
+      message: d.message,
       startLine: sPos.line,
       startColumn: sPos.column,
       endLine: ePos.line,

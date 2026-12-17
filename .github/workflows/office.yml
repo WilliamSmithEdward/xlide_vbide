@@ -89,7 +89,7 @@ jobs:
         working-directory: xlide_vbide
         run: |
           $pin = Get-Content .github/analyzer.json -Raw | ConvertFrom-Json
-          if ($pin.commit -ne '1352fd83b57498fe4efe76749849c5e63102f720') {
+          if ($pin.commit -ne '79c4aa8c044490b5e7ed2dec058c386c6ee83286') {
             throw 'Update the Office hosts analyzer checkout when .github/analyzer.json changes.'
           }
 
@@ -98,7 +98,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: WilliamSmithEdward/xlide_vscode
-          ref: 1352fd83b57498fe4efe76749849c5e63102f720 # xlide_vscode v12.0.0
+          ref: 79c4aa8c044490b5e7ed2dec058c386c6ee83286 # xlide_vscode v12.0.4
           path: xlide_vscode
           persist-credentials: false
 
