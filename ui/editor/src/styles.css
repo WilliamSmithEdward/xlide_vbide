@@ -5518,7 +5518,7 @@ body.objbrowser-page #objbrowser-card {
      420px: 78px and two controls). The rows wrap instead, see .search-widget-row. */
   box-sizing: border-box;
   min-width: min(460px, calc(100% - 30px));
-  max-width: min(640px, calc(100% - 30px));
+  max-width: min(680px, calc(100% - 30px));
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -5744,6 +5744,93 @@ body.objbrowser-page #objbrowser-card {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+
+/* Inline match highlight and live replace diff preview inside Find All rows. */
+.search-hit {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33));
+  color: inherit;
+  font-weight: 600;
+}
+
+.search-hit-del {
+  background: var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.25));
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+
+.search-hit-ins {
+  margin-left: 2px;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.28));
+  color: inherit;
+  font-weight: 600;
+}
+
+/* Bounded sub-module search context bar (Selection and Procedure scopes). */
+.search-scope-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--vscode-inputOption-activeBorder, rgba(0, 120, 212, 0.45));
+  background: var(--vscode-inputOption-activeBackground, rgba(0, 120, 212, 0.16));
+  font-size: 11px;
+}
+
+.search-scope-bar[hidden] {
+  display: none;
+}
+
+.search-scope-icon {
+  flex: 0 0 auto;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.search-scope-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.95;
+}
+
+.search-scope-widen {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+  border-radius: 3px;
+  background: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
+  color: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.search-scope-widen:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.28));
+}
+
+/* Visual scope boundary decoration inside Monaco for Selection and Procedure scopes. */
+.monaco-editor .search-scope-range {
+  background: var(--vscode-editor-findRangeHighlightBackground, rgba(58, 61, 65, 0.4));
+}
+
+.monaco-editor .search-scope-inline {
+  background: var(--vscode-editor-findRangeHighlightBackground, rgba(58, 61, 65, 0.45));
+  border-bottom: 1px dashed var(--vscode-focusBorder, #0078d4);
+}
+
+.monaco-editor .search-scope-gutter {
+  border-left: 2px solid var(--vscode-focusBorder, #0078d4);
+  margin-left: 3px;
 }
 
 /* Where a symbol is used. The scrim and card match the About dialog's, because two modals that

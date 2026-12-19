@@ -216,5 +216,57 @@ check('scoped search with missing projectId or module does not widen to all modu
     assert.equal(missingModule.matches.length, 0);
 });
 
+// codeOnly filtering and preserveCase replacement across workspace/search (#439).
+const FILTER_PROJ = 'search-filter.xlsm';
+await call('project/open', {
+    projectId: FILTER_PROJ,
+    generation: 1,
+    modules: [{
+        moduleName: 'Ledger',
+        source: [
+            'Option Explicit',
+            '\' invoice header comment _',
+            '  continued INVOICE comment',
+            'Public Sub ProcessInvoice()',
+            '    Dim invoice As Long',
+            '    Dim INVOICE_MAX As Long',
+            '    Debug.Print "Invoice label" \' trailing invoice',
+            '    invoice = INVOICE_MAX : Rem inline invoice',
+            'End Sub',
+        ].join('\r\n'),
+        type: 'standard',
+    }],
+});
+const allInvoices = await call('workspace/search', {
+    scope: 'project', projectId: FILTER_PROJ, query: 'invoice',
+});
+const codeOnlyInvoices = await call('workspace/search', {
+    scope: 'project',
+    projectId: FILTER_PROJ,
+    query: 'invoice',
+    codeOnly: true,
+    replacement: 'orderItem',
+    preserveCase: true,
+});
+check('codeOnly skips comments, continued comments, Rem, and string literals', () => {
+    assert.equal(allInvoices.matches.length, 10);
+    assert.equal(
+        codeOnlyInvoices.matches.map((m) => `${m.line}:${m.column}`).join(' '),
+        '4:19 5:9 6:9 8:5 8:15',
+    );
+});
+check('preserveCase adapts each match replacement to ALL CAPS, lowercase, and PascalCase', () => {
+    assert.deepEqual(
+        codeOnlyInvoices.matches.map((m) => [m.matched, m.replacement]),
+        [
+            ['Invoice', 'OrderItem'],
+            ['invoice', 'orderitem'],
+            ['INVOICE', 'ORDERITEM'],
+            ['invoice', 'orderitem'],
+            ['INVOICE', 'ORDERITEM'],
+        ],
+    );
+});
+
 stop();
 process.exit(done());

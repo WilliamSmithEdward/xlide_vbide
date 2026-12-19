@@ -679,8 +679,8 @@ export type ClientMessage =
   | { type: "obTypes"; id: number; library: string }
   | { type: "obMembers"; id: number; library: string; typeName: string }
   | { type: "close" }
-  | { type: "search"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; scope: string }
-  | { type: "replaceAll"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; scope: string; replacement: string }
+  | { type: "search"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; codeOnly: boolean; scope: string }
+  | { type: "replaceAll"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; codeOnly: boolean; preserveCase: boolean; scope: string; replacement: string }
   // Spread rather than restated, and that is the whole fix. Written out member by member, this
   // shape fell one member short of the inbound one - syncEngine - and the compiler had no way to
   // notice, because neither shape referred to the other or to EditorSettings. The effect was not a
@@ -2986,18 +2986,20 @@ export class EditorBridge {
   private nextSearchId = 1;
 
   /** Sends a search to the host; the answer returns as a searchResult with the same id. */
-  requestSearch(query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string): number {
+  requestSearch(
+    query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, codeOnly: boolean, scope: string,
+  ): number {
     const id = this.nextSearchId++;
-    this.transport.post({ type: "search", id, query, matchCase, wholeWord, regex, scope });
+    this.transport.post({ type: "search", id, query, matchCase, wholeWord, regex, codeOnly, scope });
     return id;
   }
 
   /** Sends a replace-all; the answer lists what remained matched, plus the replaced count. */
   requestReplaceAll(
-    query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string, replacement: string,
+    query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, codeOnly: boolean, preserveCase: boolean, scope: string, replacement: string,
   ): number {
     const id = this.nextSearchId++;
-    this.transport.post({ type: "replaceAll", id, query, matchCase, wholeWord, regex, scope, replacement });
+    this.transport.post({ type: "replaceAll", id, query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, replacement });
     return id;
   }
   trace(text: string): void {

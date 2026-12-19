@@ -1592,6 +1592,8 @@ internal sealed class AnalysisService : IAsyncDisposable
         bool matchCase,
         bool wholeWord,
         bool regex,
+        bool codeOnly,
+        bool preserveCase,
         string? replacement,
         CancellationToken cancellation)
     {
@@ -1600,7 +1602,7 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
-        return await engine.SearchAsync(scope, projectId, module, query, matchCase, wholeWord, regex, replacement, cancellation)
+        return await engine.SearchAsync(scope, projectId, module, query, matchCase, wholeWord, regex, codeOnly, preserveCase, replacement, cancellation)
             .ConfigureAwait(false);
     }
 

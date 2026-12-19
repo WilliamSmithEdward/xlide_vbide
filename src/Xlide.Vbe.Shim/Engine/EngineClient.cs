@@ -1065,6 +1065,8 @@ internal sealed class EngineClient : IAsyncDisposable
         bool matchCase,
         bool wholeWord,
         bool regex,
+        bool codeOnly,
+        bool preserveCase,
         string? replacement,
         CancellationToken cancellation)
     {
@@ -1075,6 +1077,8 @@ internal sealed class EngineClient : IAsyncDisposable
             ["matchCase"] = matchCase,
             ["wholeWord"] = wholeWord,
             ["regex"] = regex,
+            ["codeOnly"] = codeOnly,
+            ["preserveCase"] = preserveCase,
         };
 
         // With a replacement the engine answers what each match becomes, so a pattern's

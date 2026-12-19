@@ -24,7 +24,14 @@ await build({
   logLevel: "silent",
 });
 
-const { expandReplacement, isValidPattern, positionAfterReplacement } = await import(pathToFileURL(compiled).href);
+const {
+  buildNonCodeSpans,
+  expandReplacement,
+  isValidPattern,
+  overlapsNonCodeSpan,
+  positionAfterReplacement,
+  preserveCaseReplacement,
+} = await import(pathToFileURL(compiled).href);
 
 let failed = 0;
 const check = (name, run) => {
@@ -67,6 +74,72 @@ check("positionAfterReplacement advances past single-line, empty, and multi-line
   assert.deepEqual(positionAfterReplacement(3, 5, ""), { lineNumber: 3, column: 5 });
   assert.deepEqual(positionAfterReplacement(3, 5, "a\nb"), { lineNumber: 4, column: 2 });
   assert.deepEqual(positionAfterReplacement(3, 5, "a\r\nb\r\n"), { lineNumber: 5, column: 1 });
+});
+
+check("preserveCaseReplacement adapts replacement to ALL CAPS, lowercase, TitleCase, PascalCase, and camelCase", () => {
+  assert.equal(preserveCaseReplacement("INVOICE", "orderItem"), "ORDERITEM");
+  assert.equal(preserveCaseReplacement("invoice", "OrderItem"), "orderitem");
+  assert.equal(preserveCaseReplacement("Invoice", "orderItem"), "OrderItem");
+  assert.equal(preserveCaseReplacement("Invoice", "ORDER"), "Order");
+  assert.equal(preserveCaseReplacement("invoiceTotal", "orderCount"), "orderCount");
+  assert.equal(preserveCaseReplacement("invoiceTotal", "OrderCount"), "orderCount");
+  assert.equal(preserveCaseReplacement("123", "Order"), "Order");
+  assert.equal(expandReplacement("orderItem", ["INVOICE"], false, true), "ORDERITEM");
+  assert.equal(expandReplacement("order$1", ["Invoice_2", "_2"], true, true), "Order_2");
+});
+
+check("buildNonCodeSpans and overlapsNonCodeSpan distinguish VBA code from comments and strings", () => {
+  const vba = [
+    "Option Explicit",
+    "' leading token comment _",
+    "  continued token comment",
+    "Public Sub Run()",
+    '    Dim token As String: token = "token ""inner"" token" \' trailing token',
+    "    token = token & \"ok\" : Rem after colon token",
+    "    Rem standalone token",
+    "End Sub",
+  ].join("\r\n");
+  const spans = buildNonCodeSpans(vba, "vba");
+  const hits = [...vba.matchAll(/token/g)].map((m) => ({
+    index: m.index,
+    nonCode: overlapsNonCodeSpan(spans, m.index, m.index + m[0].length),
+  }));
+  // Occurrences of "token":
+  // 0: line 2 comment -> nonCode
+  // 1: line 3 continued comment -> nonCode
+  // 2: line 5 `Dim token` -> code (false)
+  // 3: line 5 `token =` -> code (false)
+  // 4, 5: line 5 inside string -> nonCode
+  // 6: line 5 trailing `' trailing token` -> nonCode
+  // 7, 8: line 6 `token = token` -> code (false)
+  // 9: line 6 `: Rem after colon token` -> nonCode
+  // 10: line 7 `Rem standalone token` -> nonCode
+  assert.deepEqual(
+    hits.map((h) => h.nonCode),
+    [true, true, false, false, true, true, true, false, false, true, true],
+  );
+});
+
+check("buildNonCodeSpans keeps Power Query #'quoted identifiers' as code while excluding strings and comments", () => {
+  const pq = [
+    "let",
+    '    // line comment SalesRaw',
+    '    /* block SalesRaw comment */',
+    '    #"SalesRaw Step" = Table.RenameColumns(SalesRaw, {{"SalesRaw", "New"}})',
+    "in",
+    '    #"SalesRaw Step"',
+  ].join("\n");
+  const spans = buildNonCodeSpans(pq, "powerquery");
+  const hits = [...pq.matchAll(/SalesRaw/g)].map((m) =>
+    overlapsNonCodeSpan(spans, m.index, m.index + m[0].length),
+  );
+  // 0: // comment -> true
+  // 1: /* comment */ -> true
+  // 2: #"SalesRaw Step" -> false (quoted identifier is code)
+  // 3: SalesRaw identifier -> false (code)
+  // 4: "SalesRaw" string literal -> true
+  // 5: #"SalesRaw Step" in `in` -> false (code)
+  assert.deepEqual(hits, [true, true, false, false, true, false]);
 });
 
 await rm(scratch, { recursive: true, force: true });

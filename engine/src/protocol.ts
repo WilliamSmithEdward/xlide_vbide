@@ -1076,6 +1076,10 @@ export interface SearchParams {
     wholeWord?: boolean;
     /** The query is a regular expression (JavaScript's, with `m` and `u`). */
     regex?: boolean;
+    /** Ignore matches that overlap comments or string literals. */
+    codeOnly?: boolean;
+    /** Adapt each replacement to the matched text's capitalization pattern. */
+    preserveCase?: boolean;
     /**
      * What each match is to become. When given, every match carries its own `replacement`,
      * with a pattern's `$1`, `$&`, `$$`, `\n` and `\t` already worked out, so whoever applies

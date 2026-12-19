@@ -4,12 +4,14 @@
  * duplicating UIs"). Monaco's find widget and the bottom panel's Search tab are both gone;
  * this widget floats where Monaco's find sat and carries the whole job.
  *
- * Scope decides the engine. Module scope is live: matches found in the current model as the
- * query is typed, painted with Monaco's own find-match decoration classes, walked with
- * Enter/F3, replaced through executeEdits so a replace-all is one undoable step that flows
- * the normal didChange path to the host. Project and All scopes ask the host's engine (the
- * panel's old protocol, unchanged) and render the grouped results inside the widget; rows
- * navigate through the same route problem rows use.
+ * Scope decides the engine. Local scopes (Selection, Procedure, Module) are live: matches found
+ * in the current model as the query is typed, bounded to tracked selection ranges or the active
+ * procedure range, optionally filtered to code-only spans, painted with Monaco's find-match
+ * decoration classes, walked with Enter/F3, and replaced through executeEdits (with optional
+ * Preserve Case) so a replace-all is one undoable step that flows the normal didChange path to
+ * the host. Project and All scopes ask the host's engine and render the grouped results inside
+ * the widget with inline match and live replace-diff previews; rows navigate through the same
+ * route problem rows use.
  *
  * Monaco's own find cannot be unbundled - the multicursor feature imports its controller
  * module, which self-registers - so this widget's actions claim the keys instead
@@ -19,8 +21,24 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { showContextMenu } from "./contextmenu.js";
-import { expandReplacement, isValidPattern, positionAfterReplacement } from "./searchreplace.js";
 import { PatternGuard } from "./patternguard.js";
+import { getModelMParse } from "./powerquery/mLanguage.js";
+import {
+  describeProcedure,
+  procedureAt,
+  scanProceduresLines,
+  type ProcedureRange,
+} from "./procedureat.js";
+import {
+  buildNonCodeSpans,
+  expandReplacement,
+  isValidPattern,
+  overlapsNonCodeSpan,
+  positionAfterReplacement,
+  type NonCodeSpan,
+} from "./searchreplace.js";
+
+export type SearchScope = "selection" | "procedure" | "module" | "project" | "all";
 
 /** One search hit as the widget draws it; structurally what the host sends. */
 export interface SearchMatch {
@@ -34,11 +52,54 @@ export interface SearchMatch {
 
 export interface SearchWidgetHandlers {
   /** Ask the host's engine to search the scope. Returns the request id. */
-  search(query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string): number;
+  search(
+    query: string,
+    matchCase: boolean,
+    wholeWord: boolean,
+    regex: boolean,
+    codeOnly: boolean,
+    scope: string,
+  ): number;
   /** Replace across the scope; answered like a search, plus the replaced count. */
-  replaceAll(query: string, matchCase: boolean, wholeWord: boolean, regex: boolean, scope: string, replacement: string): number;
+  replaceAll(
+    query: string,
+    matchCase: boolean,
+    wholeWord: boolean,
+    regex: boolean,
+    codeOnly: boolean,
+    preserveCase: boolean,
+    scope: string,
+    replacement: string,
+  ): number;
   /** Jump to a result row's line. */
   navigate(module: string, line: number, column: number, selectLine: boolean, project?: string): void;
+}
+
+interface ResolvedProcedureScope {
+  readonly range: monaco.Range;
+  readonly label: string;
+  readonly isDeclarations: boolean;
+}
+
+interface CachedProcedures {
+  readonly uri: string;
+  readonly versionId: number;
+  readonly procedures: ProcedureRange[];
+}
+
+interface CachedNonCodeSpans {
+  readonly uri: string;
+  readonly versionId: number;
+  readonly languageId: string;
+  readonly spans: NonCodeSpan[];
+}
+
+interface ScopedPayload {
+  readonly id: number;
+  readonly matches: SearchMatch[];
+  readonly truncated: boolean;
+  readonly replaced: number;
+  readonly invalid: boolean;
 }
 
 export class SearchWidget {
@@ -53,11 +114,17 @@ export class SearchWidget {
   private readonly root: HTMLElement;
   private readonly expandButton: HTMLButtonElement;
   private readonly replaceRow: HTMLElement;
+  private readonly scopeBar: HTMLElement;
+  private readonly scopeBarIcon: HTMLElement;
+  private readonly scopeBarLabel: HTMLElement;
+  private readonly scopeWidenButton: HTMLButtonElement;
   private readonly findInput: HTMLTextAreaElement;
   private readonly replaceInput: HTMLTextAreaElement;
   private readonly caseButton: HTMLButtonElement;
   private readonly wordButton: HTMLButtonElement;
   private readonly regexButton: HTMLButtonElement;
+  private readonly codeOnlyButton: HTMLButtonElement;
+  private readonly preserveCaseButton: HTMLButtonElement;
   private readonly scopeSelect: HTMLSelectElement;
   private readonly counter: HTMLElement;
   private readonly previousButton: HTMLButtonElement;
@@ -67,7 +134,7 @@ export class SearchWidget {
   private readonly replaceAllButton: HTMLButtonElement;
   private readonly results: HTMLElement;
 
-  /** Whether the module-scope match table is showing; it rides every re-find while true. */
+  /** Whether the local-scope match table is showing; it rides every re-find while true. */
   private moduleResultsOpen = false;
 
   /** Whether the widget is showing; mirrored into a context key PER EDITOR so Escape can be
@@ -75,27 +142,37 @@ export class SearchWidget {
   private readonly openKeys = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IContextKey<boolean>>();
   private isOpen = false;
 
-  /** Find-match paint per editor: all matches and the single current match kept separate so
-   * stepping updates one decoration instead of recreating up to thousands. */
+  /** Find-match paint per editor: all matches, the active match, visual scope bounds, and
+   * tracked selection ranges kept in dedicated collections per editor. */
   private readonly decorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
   private readonly currentDecorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
+  private readonly scopeDecorationsBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
+  private readonly selectionTrackersBy = new Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>();
 
   private get decorations(): monaco.editor.IEditorDecorationsCollection {
-    const editor = this.editor;
-    let collection = this.decorationsBy.get(editor);
-    if (!collection) {
-      collection = editor.createDecorationsCollection([]);
-      this.decorationsBy.set(editor, collection);
-    }
-    return collection;
+    return this.getCollection(this.decorationsBy);
   }
 
   private get currentDecorations(): monaco.editor.IEditorDecorationsCollection {
+    return this.getCollection(this.currentDecorationsBy);
+  }
+
+  private get scopeDecorations(): monaco.editor.IEditorDecorationsCollection {
+    return this.getCollection(this.scopeDecorationsBy);
+  }
+
+  private get selectionTrackers(): monaco.editor.IEditorDecorationsCollection {
+    return this.getCollection(this.selectionTrackersBy);
+  }
+
+  private getCollection(
+    map: Map<monaco.editor.IStandaloneCodeEditor, monaco.editor.IEditorDecorationsCollection>,
+  ): monaco.editor.IEditorDecorationsCollection {
     const editor = this.editor;
-    let collection = this.currentDecorationsBy.get(editor);
+    let collection = map.get(editor);
     if (!collection) {
       collection = editor.createDecorationsCollection([]);
-      this.currentDecorationsBy.set(editor, collection);
+      map.set(editor, collection);
     }
     return collection;
   }
@@ -104,19 +181,46 @@ export class SearchWidget {
   private current = -1;
   private refindTimer: number | undefined;
 
+  /** Guard set while SearchWidget itself drives editor selection so cursor listeners ignore it. */
+  private applyingSearchSelection = false;
+  /** Last single match range selected by step(), so switching to Selection does not confuse a
+   * search-placed match highlight with a user-drawn range selection. */
+  private lastNavigatedRange: monaco.Range | null = null;
+
+  /** Caret anchor used to determine the active procedure in Procedure scope. */
+  private procedureAnchorPosition: monaco.Position | null = null;
+  /** Active scope description for UI badge and devsurface snapshot. */
+  private activeScopeLabel: string | null = null;
+  /** True when Selection scope is active and no selection range has been captured yet. */
+  private emptySelectionScope = false;
+
+  /** Version-keyed caches for large modules. */
+  private cachedProcedures: CachedProcedures | null = null;
+  private cachedNonCode: CachedNonCodeSpans | null = null;
+
+  /** Session search and replace input histories (Alt+Up / Alt+Down). */
+  private static readonly MAX_HISTORY = 30;
+  private readonly findHistory: string[] = [];
+  private readonly replaceHistory: string[] = [];
+  private findHistoryIndex = -1;
+  private replaceHistoryIndex = -1;
+  private findHistoryDraft = "";
+  private replaceHistoryDraft = "";
+  private applyingHistory = false;
+
   /** The scoped search whose answer is awaited; older answers are ignored. */
   private pendingSearchId = 0;
 
   /**
-   * The last answer to a scoped search, as the host reported it.
+   * The last answer to a host-scoped search (Project / All), as the host reported it.
    *
-   * The module-scope engine below keeps `matches` and `current`; a project or project search is
-   * answered by the host and its result lived only in the rows this panel drew. So the two fields
-   * a reader would naturally check were 0 and -1 for every scope but one.
+   * Local scopes (Selection, Procedure, Module) keep `matches` and `current`; Project and All
+   * are answered by the host and keep `matches = 0` and `current = -1`.
    */
   private scopedResult: { matches: number; truncated: boolean; replaced: number; invalid: boolean } | null = null;
+  private lastScopedPayload: ScopedPayload | null = null;
 
-  /** Whether the module-scope query is a pattern that does not parse; the counter says so. */
+  /** Whether the local-scope query is a pattern that does not parse; the counter says so. */
   private invalidPattern = false;
 
   /** Whether it is one that takes too long to match, which the guard found out off this thread. */
@@ -140,18 +244,34 @@ export class SearchWidget {
 
     const findRow = document.createElement("div");
     findRow.className = "search-widget-row";
-    this.findInput = this.makeInput("Find", "Search text (Ctrl+Enter for a new line)");
+    this.findInput = this.makeInput(
+      "Find",
+      "Search text (Ctrl+Enter for new line, Alt+Up/Down for history, Alt+Enter to select all matches)",
+    );
     this.caseButton = this.makeToggle("Aa", "Match case (Alt+C)");
     this.wordButton = this.makeToggle("ab", "Whole word (Alt+W)");
     this.regexButton = this.makeToggle(".*", "Use regular expression (Alt+R)");
+    this.codeOnlyButton = this.makeToggle(
+      "{}",
+      "Match in code only, ignoring comments and strings (Alt+K)",
+    );
     this.scopeSelect = document.createElement("select");
     this.scopeSelect.setAttribute("aria-label", "Search scope");
-    for (const [value, label] of [["module", "Module"], ["project", "Project"], ["all", "All projects"]] as const) {
+    this.scopeSelect.title = "Search scope (Alt+L: Selection, Alt+U: Procedure)";
+    for (const [value, label] of [
+      ["selection", "Selection"],
+      ["procedure", "Procedure"],
+      ["module", "Module"],
+      ["project", "Project"],
+      ["all", "All projects"],
+    ] as const) {
       const option = document.createElement("option");
       option.value = value;
       option.textContent = label;
       this.scopeSelect.appendChild(option);
     }
+    this.scopeSelect.value = "module";
+
     this.counter = document.createElement("span");
     this.counter.className = "search-widget-counter";
     this.counter.setAttribute("aria-live", "polite");
@@ -159,15 +279,52 @@ export class SearchWidget {
     this.previousButton = this.makeIconButton("arrow-up", "Previous match (Shift+Enter)");
     this.nextButton = this.makeIconButton("arrow-down", "Next match (Enter)");
     const closeButton = this.makeIconButton("close", "Close (Escape)");
-    findRow.append(this.findInput, this.caseButton, this.wordButton, this.regexButton, this.scopeSelect,
-      this.findAllButton, this.counter, this.previousButton, this.nextButton, closeButton);
+    findRow.append(
+      this.findInput,
+      this.caseButton,
+      this.wordButton,
+      this.regexButton,
+      this.codeOnlyButton,
+      this.scopeSelect,
+      this.findAllButton,
+      this.counter,
+      this.previousButton,
+      this.nextButton,
+      closeButton,
+    );
 
     this.replaceRow = document.createElement("div");
     this.replaceRow.className = "search-widget-row";
-    this.replaceInput = this.makeInput("Replace", "Replacement text (Ctrl+Enter for a new line)");
+    this.replaceInput = this.makeInput(
+      "Replace",
+      "Replacement text (Ctrl+Enter for new line, Alt+Up/Down for history)",
+    );
+    this.preserveCaseButton = this.makeToggle("AB", "Preserve case when replacing (Alt+P)");
     this.replaceButton = this.makeTextButton("Replace");
     this.replaceAllButton = this.makeTextButton("Replace All");
-    this.replaceRow.append(this.replaceInput, this.replaceButton, this.replaceAllButton);
+    this.replaceRow.append(
+      this.replaceInput,
+      this.preserveCaseButton,
+      this.replaceButton,
+      this.replaceAllButton,
+    );
+
+    // Compact context pill shown when searching a bounded sub-module scope (Selection or Procedure),
+    // naming the exact target range and offering a 1-click escape hatch back to the whole module.
+    this.scopeBar = document.createElement("div");
+    this.scopeBar.className = "search-scope-bar";
+    this.scopeBar.hidden = true;
+    this.scopeBarIcon = document.createElement("span");
+    this.scopeBarIcon.className = "search-scope-icon codicon codicon-symbol-method";
+    this.scopeBarIcon.setAttribute("aria-hidden", "true");
+    this.scopeBarLabel = document.createElement("span");
+    this.scopeBarLabel.className = "search-scope-label";
+    this.scopeWidenButton = document.createElement("button");
+    this.scopeWidenButton.type = "button";
+    this.scopeWidenButton.className = "search-scope-widen";
+    this.scopeWidenButton.textContent = "Search module";
+    this.scopeWidenButton.title = "Widen search scope to the entire module";
+    this.scopeBar.append(this.scopeBarIcon, this.scopeBarLabel, this.scopeWidenButton);
 
     // The expander: find-only until asked, the way the developer wants it and the way
     // every editor's find widget folds. It spans the input rows' left edge; Ctrl+H forces
@@ -186,7 +343,7 @@ export class SearchWidget {
 
     const rows = document.createElement("div");
     rows.className = "search-widget-rows";
-    rows.append(findRow, this.replaceRow);
+    rows.append(findRow, this.replaceRow, this.scopeBar);
 
     const head = document.createElement("div");
     head.className = "search-widget-head";
@@ -220,18 +377,32 @@ export class SearchWidget {
    */
   onActiveEditorChanged(): void {
     this.cancelPendingModuleWork();
-    if (this.isOpen && this.scope() === "module") {
+    this.lastNavigatedRange = null;
+    this.procedureAnchorPosition = null;
+    if (this.isOpen && this.isLocalScope()) {
+      this.procedureAnchorPosition = this.editor.getPosition();
       this.clearAllDecorations();
-      this.findInModule(false);
+      if (this.scope() === "selection") {
+        this.captureSelectionScopeFromEditor(true);
+      }
+      this.findInLocalScope(false);
     }
   }
 
-  private clearAllDecorations(): void {
+  private clearAllDecorations(clearTrackedSelection = false): void {
     for (const collection of this.decorationsBy.values()) {
       collection.clear();
     }
     for (const collection of this.currentDecorationsBy.values()) {
       collection.clear();
+    }
+    for (const collection of this.scopeDecorationsBy.values()) {
+      collection.clear();
+    }
+    if (clearTrackedSelection) {
+      for (const collection of this.selectionTrackersBy.values()) {
+        collection.clear();
+      }
     }
   }
 
@@ -239,29 +410,30 @@ export class SearchWidget {
   private askedScope: string | null = null;
 
   /** Routes the answer to a scoped search; the bridge calls this on searchResult. */
-  showSearchResults(id: number, matches: SearchMatch[], truncated: boolean, replaced: number, invalid = false): void {
+  showSearchResults(
+    id: number,
+    matches: SearchMatch[],
+    truncated: boolean,
+    replaced: number,
+    invalid = false,
+  ): void {
     // Ids are monotonic, so "not older than what we asked for last" is the acceptance test.
     // Equality was a race: a transport that answers synchronously - the demo does - delivered
     // the result before the id assignment landed, and the panel ignored its own answer.
-    if (!this.isOpen || id < this.pendingSearchId || this.scope() === "module" || this.scope() !== this.askedScope) {
+    if (!this.isOpen || id < this.pendingSearchId || this.isLocalScope() || this.scope() !== this.askedScope) {
       return;
     }
 
     this.pendingSearchId = id;
-
-    // KEPT, not only drawn. `matches` and `current` below describe the module-scope engine and
-    // are structurally 0 and -1 for every other scope, so a probe reading them after a project
-    // search saw "no matches" whatever the panel had just rendered - and a driver that searched
-    // nothing looked identical to one that found nothing. Taken from the arguments rather than
-    // from the rows, so it is the answer the panel was given and not a re-reading of the DOM.
     this.scopedResult = { matches: matches.length, truncated, replaced, invalid };
+    this.lastScopedPayload = { id, matches, truncated, replaced, invalid };
+    this.renderScopedPayload(this.lastScopedPayload);
+  }
 
+  private renderScopedPayload(payload: ScopedPayload): void {
+    const { matches, truncated, replaced, invalid } = payload;
     this.results.hidden = false;
 
-    // Said in its own words: "No matches" for a pattern that could not be run reads as an
-    // answer about the code.
-    // A pattern is checked here before it is asked for, so the host calling it invalid
-    // means the engine gave up on it: it ran past its time.
     if (invalid) {
       this.results.replaceChildren(this.note(SearchWidget.RUNAWAY_PATTERN));
       return;
@@ -275,9 +447,6 @@ export class SearchWidget {
     }
 
     if (matches.length === 0) {
-      // A replace answers with no rows. Cut short, it has not reached every match, and
-      // "No matches remain" over a project that still holds some is the one thing it must
-      // not say.
       fragment.appendChild(this.note(
         replaced > 0 && truncated ? "More matches remain. Replace All again for the rest."
           : replaced > 0 ? "No matches remain." : "No matches."));
@@ -340,6 +509,9 @@ export class SearchWidget {
     }
     fragment.appendChild(summaryBar);
 
+    const previewReplace = !this.replaceRow.hidden;
+    const singleLineMatcher = this.buildPreviewMatcher();
+
     for (const bucket of grouped) {
       const header = document.createElement("button");
       header.type = "button";
@@ -386,8 +558,11 @@ export class SearchWidget {
 
         const preview = document.createElement("span");
         preview.className = "search-preview";
-        preview.textContent = match.preview.trim();
-        preview.title = match.preview;
+        const hitSlice = this.extractHitSlice(match.preview, match.column, match.length);
+        const repText = previewReplace
+          ? this.previewReplacementForText(hitSlice, singleLineMatcher)
+          : null;
+        this.renderPreviewLine(preview, match.preview, match.column, match.length, repText);
         row.appendChild(preview);
 
         const target = match;
@@ -445,7 +620,16 @@ export class SearchWidget {
     input.placeholder = placeholder;
     input.title = label;
     input.setAttribute("aria-label", label);
-    input.addEventListener("input", () => this.fitInput(input));
+    input.addEventListener("input", () => {
+      this.fitInput(input);
+      if (!this.applyingHistory) {
+        if (input === this.findInput) {
+          this.findHistoryIndex = -1;
+        } else if (input === this.replaceInput) {
+          this.replaceHistoryIndex = -1;
+        }
+      }
+    });
     return input;
   }
 
@@ -492,31 +676,194 @@ export class SearchWidget {
     return button;
   }
 
-  private scope(): string {
-    return this.scopeSelect.value;
+  private scope(): SearchScope {
+    return this.scopeSelect.value as SearchScope;
   }
 
-  private options(): { matchCase: boolean; wholeWord: boolean; regex: boolean } {
+  private isLocalScope(scope: string = this.scope()): boolean {
+    return scope === "selection" || scope === "procedure" || scope === "module";
+  }
+
+  private options(): {
+    matchCase: boolean;
+    wholeWord: boolean;
+    regex: boolean;
+    codeOnly: boolean;
+    preserveCase: boolean;
+  } {
     return {
       matchCase: this.caseButton.getAttribute("aria-pressed") === "true",
       wholeWord: this.wordButton.getAttribute("aria-pressed") === "true",
       regex: this.regexButton.getAttribute("aria-pressed") === "true",
+      codeOnly: this.codeOnlyButton.getAttribute("aria-pressed") === "true",
+      preserveCase: this.preserveCaseButton.getAttribute("aria-pressed") === "true",
     };
   }
 
+  private recordHistory(list: string[], value: string): void {
+    if (value.length === 0) {
+      return;
+    }
+    const existing = list.indexOf(value);
+    if (existing >= 0) {
+      list.splice(existing, 1);
+    }
+    list.unshift(value);
+    if (list.length > SearchWidget.MAX_HISTORY) {
+      list.length = SearchWidget.MAX_HISTORY;
+    }
+  }
+
+  private recordActiveInputsToHistory(includeReplace = false): void {
+    this.recordHistory(this.findHistory, this.findInput.value);
+    this.findHistoryIndex = -1;
+    if (includeReplace && !this.replaceRow.hidden) {
+      this.recordHistory(this.replaceHistory, this.replaceInput.value);
+      this.replaceHistoryIndex = -1;
+    }
+  }
+
+  private cycleHistory(target: HTMLTextAreaElement, older: boolean): boolean {
+    const isFind = target === this.findInput;
+    const list = isFind ? this.findHistory : this.replaceHistory;
+    if (list.length === 0) {
+      return false;
+    }
+
+    let idx = isFind ? this.findHistoryIndex : this.replaceHistoryIndex;
+    if (older) {
+      if (idx === -1) {
+        if (isFind) {
+          this.findHistoryDraft = target.value;
+        } else {
+          this.replaceHistoryDraft = target.value;
+        }
+      }
+      const nextIdx = Math.min(list.length - 1, idx + 1);
+      if (nextIdx === idx) {
+        return true;
+      }
+      idx = nextIdx;
+    } else {
+      if (idx === -1) {
+        return false;
+      }
+      idx -= 1;
+    }
+
+    if (isFind) {
+      this.findHistoryIndex = idx;
+    } else {
+      this.replaceHistoryIndex = idx;
+    }
+
+    const nextValue = idx === -1
+      ? (isFind ? this.findHistoryDraft : this.replaceHistoryDraft)
+      : (list[idx] ?? "");
+    this.applyingHistory = true;
+    try {
+      target.value = nextValue;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.setSelectionRange(nextValue.length, nextValue.length);
+    } finally {
+      this.applyingHistory = false;
+    }
+    return true;
+  }
+
+  /** Toggles between a sub-module scope ("selection" or "procedure") and "module". */
+  toggleSubScope(target: "selection" | "procedure"): void {
+    if (this.covered) {
+      return;
+    }
+    if (!this.isOpen) {
+      this.open({ scope: target });
+      return;
+    }
+    const next: SearchScope = this.scope() === target ? "module" : target;
+    if (next === "selection") {
+      this.captureSelectionScopeFromEditor(false);
+    } else if (next === "procedure") {
+      this.procedureAnchorPosition = this.editor.getPosition();
+    }
+    this.scopeSelect.value = next;
+    this.scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  /** Places multi-cursors on every current local match and focuses the editor (Alt+Enter). */
+  selectAllMatches(): boolean {
+    if (!this.isLocalScope()) {
+      return false;
+    }
+    this.flushPendingRefind();
+    if (this.verdictPending || this.matches.length === 0) {
+      return false;
+    }
+    this.recordActiveInputsToHistory(false);
+    const selections = this.matches.map((m) => new monaco.Selection(
+      m.range.startLineNumber,
+      m.range.startColumn,
+      m.range.endLineNumber,
+      m.range.endColumn,
+    ));
+    this.applyingSearchSelection = true;
+    try {
+      this.editor.setSelections(selections);
+      const activeRange = this.matches[Math.max(0, this.current)]?.range ?? this.matches[0]?.range;
+      if (activeRange) {
+        this.editor.revealRangeInCenterIfOutsideViewport(activeRange);
+      }
+    } finally {
+      this.applyingSearchSelection = false;
+    }
+    this.editor.focus();
+    return true;
+  }
+
+  private refreshOpenResultsPreview(): void {
+    if (this.isLocalScope()) {
+      if (this.moduleResultsOpen) {
+        this.showModuleResults();
+      }
+    } else if (this.lastScopedPayload && !this.results.hidden) {
+      this.renderScopedPayload(this.lastScopedPayload);
+    }
+  }
+
   private wire(): void {
-    const retoggle = (button: HTMLButtonElement) => {
+    const retoggleQuery = (button: HTMLButtonElement) => {
       button.addEventListener("click", () => {
         button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
         this.queryChanged();
       });
     };
-    retoggle(this.caseButton);
-    retoggle(this.wordButton);
-    retoggle(this.regexButton);
+    retoggleQuery(this.caseButton);
+    retoggleQuery(this.wordButton);
+    retoggleQuery(this.regexButton);
+    retoggleQuery(this.codeOnlyButton);
+
+    this.preserveCaseButton.addEventListener("click", () => {
+      this.preserveCaseButton.setAttribute(
+        "aria-pressed",
+        String(this.preserveCaseButton.getAttribute("aria-pressed") !== "true"),
+      );
+      this.refreshOpenResultsPreview();
+    });
 
     this.findInput.addEventListener("input", () => this.queryChanged());
-    this.scopeSelect.addEventListener("change", () => this.scopeChanged());
+    this.replaceInput.addEventListener("input", () => this.refreshOpenResultsPreview());
+    this.scopeSelect.addEventListener("change", () => {
+      if (this.scope() === "selection") {
+        this.captureSelectionScopeFromEditor(false);
+      } else if (this.scope() === "procedure") {
+        this.procedureAnchorPosition = this.editor.getPosition();
+      }
+      this.scopeChanged();
+    });
+    this.scopeWidenButton.addEventListener("click", () => {
+      this.scopeSelect.value = "module";
+      this.scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     this.syncScopeControls();
 
     this.previousButton.addEventListener("click", () => this.previous());
@@ -524,7 +871,8 @@ export class SearchWidget {
     this.replaceButton.addEventListener("click", () => this.replaceCurrent());
     this.replaceAllButton.addEventListener("click", () => this.replaceAllRun());
     this.findAllButton.addEventListener("click", () => {
-      if (this.scope() === "module") {
+      this.recordActiveInputsToHistory(false);
+      if (this.isLocalScope()) {
         this.moduleResultsOpen = true;
         this.showModuleResults();
       } else {
@@ -532,7 +880,10 @@ export class SearchWidget {
       }
     });
 
-    this.expandButton.addEventListener("click", () => this.setReplaceShown(this.replaceRow.hidden !== false));
+    this.expandButton.addEventListener("click", () => {
+      this.setReplaceShown(this.replaceRow.hidden !== false);
+      this.refreshOpenResultsPreview();
+    });
 
     this.root.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
@@ -564,6 +915,41 @@ export class SearchWidget {
           this.regexButton.click();
           return;
         }
+        if (lower === "k") {
+          event.preventDefault();
+          this.codeOnlyButton.click();
+          return;
+        }
+        if (lower === "p") {
+          event.preventDefault();
+          if (this.replaceRow.hidden) {
+            this.setReplaceShown(true);
+          }
+          this.preserveCaseButton.click();
+          return;
+        }
+        if (lower === "l") {
+          event.preventDefault();
+          this.toggleSubScope("selection");
+          return;
+        }
+        if (lower === "u") {
+          event.preventDefault();
+          this.toggleSubScope("procedure");
+          return;
+        }
+        if (event.key === "Enter" && event.target === this.findInput) {
+          event.preventDefault();
+          this.selectAllMatches();
+          return;
+        }
+        if ((event.key === "ArrowUp" || event.key === "ArrowDown")
+          && (event.target === this.findInput || event.target === this.replaceInput)) {
+          if (this.cycleHistory(event.target as HTMLTextAreaElement, event.key === "ArrowUp")) {
+            event.preventDefault();
+            return;
+          }
+        }
       }
 
       if (event.key === "Enter" && event.ctrlKey && event.altKey && !this.replaceRow.hidden) {
@@ -573,6 +959,7 @@ export class SearchWidget {
       }
 
       if ((event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End")
+        && !event.altKey
         && event.target instanceof HTMLElement && this.results.contains(event.target)) {
         const rows = [...this.results.querySelectorAll<HTMLElement>(".search-group, .search-row:not([hidden])")];
         const hit = event.target.closest<HTMLElement>(".search-group, .search-row");
@@ -601,7 +988,8 @@ export class SearchWidget {
         }
       }
 
-      if (event.key === "ArrowDown" && event.target === this.findInput && !this.findInput.value.includes("\n")) {
+      if (event.key === "ArrowDown" && !event.altKey
+        && event.target === this.findInput && !this.findInput.value.includes("\n")) {
         const first = this.results.querySelector<HTMLElement>(".search-group, .search-row:not([hidden])");
         if (first) {
           event.preventDefault();
@@ -616,13 +1004,13 @@ export class SearchWidget {
         if (k === "f") {
           event.preventDefault();
           event.stopPropagation();
-          this.open(event.shiftKey ? { scope: "project" } : undefined);
+          this.open(event.shiftKey ? { scope: "project" } : { autoScope: true });
           return;
         }
         if (k === "h" && !event.shiftKey) {
           event.preventDefault();
           event.stopPropagation();
-          this.open({ withReplace: true });
+          this.open({ autoScope: true, withReplace: true });
           return;
         }
       }
@@ -637,7 +1025,8 @@ export class SearchWidget {
 
       if (event.key === "Enter" && event.target === this.findInput) {
         event.preventDefault();
-        if (this.scope() === "module") {
+        this.recordActiveInputsToHistory(false);
+        if (this.isLocalScope()) {
           if (event.shiftKey) { this.previous(); } else { this.next(); }
         } else {
           this.runScoped(false);
@@ -647,14 +1036,14 @@ export class SearchWidget {
 
       if (event.key === "Enter" && event.target === this.replaceInput) {
         event.preventDefault();
-        if (this.scope() === "module") {
+        this.recordActiveInputsToHistory(true);
+        if (this.isLocalScope()) {
           this.replaceCurrent();
         } else {
           this.runScoped(false);
         }
       }
     });
-
   }
 
   /**
@@ -677,13 +1066,25 @@ export class SearchWidget {
         id: "xlide.search.open",
         label: "Find",
         keybindings: [KeyMod.CtrlCmd | KeyCode.KeyF],
-        run: () => this.open({ scope: "module" }),
+        run: () => this.open({ autoScope: true }),
       }),
       editor.addAction({
         id: "xlide.search.replace",
         label: "Replace",
         keybindings: [KeyMod.CtrlCmd | KeyCode.KeyH],
-        run: () => this.open({ scope: "module", withReplace: true }),
+        run: () => this.open({ autoScope: true, withReplace: true }),
+      }),
+      editor.addAction({
+        id: "xlide.search.inSelection",
+        label: "Find in Selection",
+        keybindings: [KeyMod.Alt | KeyCode.KeyL],
+        run: () => this.toggleSubScope("selection"),
+      }),
+      editor.addAction({
+        id: "xlide.search.inProcedure",
+        label: "Find in Current Procedure",
+        keybindings: [KeyMod.Alt | KeyCode.KeyU],
+        run: () => this.toggleSubScope("procedure"),
       }),
       editor.addAction({
         id: "xlide.search.project",
@@ -714,24 +1115,55 @@ export class SearchWidget {
       }),
     ];
 
-    // Module-scope matches ride the text: an edit re-finds after a beat, and a model switch
-    // re-finds against the new model - but only for the editor the widget is bound to.
+    // Local-scope matches ride the text: an edit re-finds after a beat, a model switch
+    // re-finds against the new model, and user-driven selection/caret moves keep Selection
+    // and Procedure scopes aligned with where the developer is working.
     disposables.push(
       editor.onDidChangeModelContent(() => {
-        if (editor !== this.editor || this.root.hidden || this.scope() !== "module" || this.findInput.value.length === 0) {
+        if (editor !== this.editor || this.root.hidden || !this.isLocalScope()) {
           return;
         }
 
         window.clearTimeout(this.refindTimer);
         this.refindTimer = window.setTimeout(() => {
           this.refindTimer = undefined;
-          this.findInModule(true);
+          this.findInLocalScope(true);
         }, 150);
       }),
       editor.onDidChangeModel(() => {
-        if (editor === this.editor && !this.root.hidden && this.scope() === "module") {
+        if (editor === this.editor && !this.root.hidden && this.isLocalScope()) {
           this.cancelPendingModuleWork();
-          this.findInModule(false);
+          this.lastNavigatedRange = null;
+          this.procedureAnchorPosition = editor.getPosition();
+          this.selectionTrackers.clear();
+          this.findInLocalScope(false);
+        }
+      }),
+      editor.onDidChangeCursorSelection(() => {
+        if (!this.isOpen || this.root.hidden || this.applyingSearchSelection || editor !== this.editor) {
+          return;
+        }
+        this.lastNavigatedRange = null;
+        this.procedureAnchorPosition = editor.getPosition();
+
+        if (this.scope() === "selection") {
+          const nonEmpty = (editor.getSelections() ?? []).filter((s) => !s.isEmpty());
+          if (nonEmpty.length > 0) {
+            this.installSelectionRanges(nonEmpty);
+            this.findInLocalScope(false);
+          }
+        } else if (this.scope() === "procedure") {
+          const model = editor.getModel();
+          if (model) {
+            const nextProc = this.resolveProcedureScope(model);
+            const currentRange = this.scopeDecorations.getRange(0);
+            if (!currentRange
+              || currentRange.startLineNumber !== nextProc.range.startLineNumber
+              || currentRange.endLineNumber !== nextProc.range.endLineNumber
+              || this.activeScopeLabel !== nextProc.label) {
+              this.findInLocalScope(false);
+            }
+          }
         }
       }),
     );
@@ -742,6 +1174,10 @@ export class SearchWidget {
       this.decorationsBy.delete(editor);
       this.currentDecorationsBy.get(editor)?.clear();
       this.currentDecorationsBy.delete(editor);
+      this.scopeDecorationsBy.get(editor)?.clear();
+      this.scopeDecorationsBy.delete(editor);
+      this.selectionTrackersBy.get(editor)?.clear();
+      this.selectionTrackersBy.delete(editor);
       for (const disposable of disposables) {
         disposable.dispose();
       }
@@ -756,7 +1192,7 @@ export class SearchWidget {
     }
 
     if (this.root.hidden) {
-      this.open({ scope: "module" });
+      this.open({ scope: this.isLocalScope() ? this.scope() : "module" });
     }
 
     return !this.root.hidden && this.findInput.value.length > 0;
@@ -774,9 +1210,12 @@ export class SearchWidget {
     query: string;
     replacement: string;
     scope: string;
+    scopeLabel: string | null;
     matchCase: boolean;
     wholeWord: boolean;
     regex: boolean;
+    codeOnly: boolean;
+    preserveCase: boolean;
     invalid: boolean;
     matches: number;
     current: number;
@@ -785,27 +1224,27 @@ export class SearchWidget {
     scopedTruncated: boolean;
     scopedReplaced: number;
   } {
+    const opts = this.options();
     return {
       open: this.isOpen,
       query: this.findInput.value,
       replacement: this.replaceInput.value,
       scope: this.scopeSelect.value,
-      matchCase: this.caseButton.getAttribute("aria-pressed") === "true",
-      wholeWord: this.wordButton.getAttribute("aria-pressed") === "true",
-      regex: this.regexButton.getAttribute("aria-pressed") === "true",
-      // The query is a pattern that does not parse, in whichever scope was asked last.
-      invalid: this.scope() === "module"
+      scopeLabel: this.activeScopeLabel,
+      matchCase: opts.matchCase,
+      wholeWord: opts.wholeWord,
+      regex: opts.regex,
+      codeOnly: opts.codeOnly,
+      preserveCase: opts.preserveCase,
+      invalid: this.isLocalScope()
         ? this.invalidPattern || this.runawayPattern
         : this.scopedResult?.invalid ?? false,
-      // MODULE SCOPE ONLY, and the names now say so by having siblings. These two come from the
-      // live decorations in the current model, which is a different engine from the host search
-      // the other scopes use - so they are 0 and -1 whenever the scope is not "module", however
-      // many matches the panel is showing.
+      // LOCAL SCOPES ONLY ("selection", "procedure", "module"). These two come from the live
+      // decorations in the current model; for "project" and "all" they stay 0 and -1.
       matches: this.matches.length,
       current: this.current,
       replaceShown: !this.replaceRow.hidden,
-      // The other scopes' answer, as the host reported it. -1 for "nothing has been asked yet",
-      // which is a different state from a search that found nothing.
+      // Host-scoped answer ("project", "all"). -1 for "nothing has been asked yet".
       scopedMatches: this.scopedResult?.matches ?? -1,
       scopedTruncated: this.scopedResult?.truncated ?? false,
       scopedReplaced: this.scopedResult?.replaced ?? 0,
@@ -813,7 +1252,17 @@ export class SearchWidget {
   }
 
   /** Types a query and runs the search, the way the find box does when a developer types in it. */
-  find(query: string, options?: { scope?: string; matchCase?: boolean; wholeWord?: boolean; regex?: boolean }): void {
+  find(
+    query: string,
+    options?: {
+      scope?: string;
+      matchCase?: boolean;
+      wholeWord?: boolean;
+      regex?: boolean;
+      codeOnly?: boolean;
+      preserveCase?: boolean;
+    },
+  ): void {
     if (this.covered) {
       return;
     }
@@ -823,23 +1272,20 @@ export class SearchWidget {
     }
 
     if (options?.scope && this.scopeSelect.value !== options.scope) {
-      // Set AND announced. `change` does not fire for a value assigned in script, and everything
-      // that reacts to a scope change hangs off that event: clearing the previous scope's
-      // decorations, emptying its match table, re-running the search under the new one. Assigning
-      // alone left the select reading "project" over a live module-scope result - the same
-      // mistake the toggle buttons below are pressed rather than set to avoid, one control over.
       this.scopeSelect.value = options.scope;
       this.scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (options?.scope === "selection") {
+      this.captureSelectionScopeFromEditor(false);
+    } else if (options?.scope === "procedure") {
+      this.procedureAnchorPosition = this.editor.getPosition();
     }
 
-    // The toggles are pressed through their buttons, because pressing them is what runs the
-    // handler that re-searches. Setting aria-pressed alone would leave the widget showing one
-    // thing and searching by another - the first version accepted matchCase and applied
-    // nothing, and a case-sensitive search for `recalculate` still found `Recalculate`.
     for (const [wanted, button] of [
       [options?.matchCase, this.caseButton],
       [options?.wholeWord, this.wordButton],
       [options?.regex, this.regexButton],
+      [options?.codeOnly, this.codeOnlyButton],
+      [options?.preserveCase, this.preserveCaseButton],
     ] as const) {
       if (wanted !== undefined && (button.getAttribute("aria-pressed") === "true") !== wanted) {
         button.click();
@@ -852,18 +1298,10 @@ export class SearchWidget {
 
   /**
    * The buttons, as methods, for a driver that has no pointer.
-   *
-   * `find` above raises an `input` event, and the only handler for that searches when the scope is
-   * "module" - so typing a query under any other scope types it and searches nothing. That is the
-   * behaviour a person sees too: they type, then press Find All or Enter. These are those presses,
-   * going through the same methods the click listeners call rather than round a second path.
-   *
-   * Replace All is the reason this matters most. It rewrites text across every module of a
-   * project, it is the most destructive thing on this surface, and until 2026-08-11 nothing could
-   * trigger it except a person with a mouse.
    */
   runFindAll(): void {
-    if (this.scope() === "module") {
+    this.recordActiveInputsToHistory(false);
+    if (this.isLocalScope()) {
       this.moduleResultsOpen = true;
       this.showModuleResults();
       return;
@@ -874,8 +1312,6 @@ export class SearchWidget {
 
   /**
    * Types into the replace box and reveals it, which is what a developer does before replacing.
-   * The row is hidden until the expander is pressed, and a replace against a hidden box would be
-   * a state no person can reach.
    */
   setReplacement(text: string): void {
     if (this.replaceRow.hidden) {
@@ -905,10 +1341,6 @@ export class SearchWidget {
   /**
    * Stands the widget down while the active tab is not code - a form on the designer, a
    * revision's history - and brings it back with the code.
-   *
-   * It floats over the group's body whatever that body is showing, and it searches the group's
-   * editor, which a designer tab leaves in place underneath. Left up, Find stepped through and
-   * Replace All rewrote a module nobody could see.
    */
   setCovered(covered: boolean): void {
     this.covered = covered;
@@ -917,26 +1349,50 @@ export class SearchWidget {
 
   private covered = false;
 
-  open(options?: { scope?: string; withReplace?: boolean }): void {
-    // Nothing to find on a canvas, and the editor underneath is not what is being looked at.
+  open(options?: { scope?: string; withReplace?: boolean; autoScope?: boolean }): void {
     if (this.covered) {
       return;
     }
 
     const wasOpen = this.isOpen;
-    const scopeSwitched = Boolean(options?.scope && this.scopeSelect.value !== options.scope);
-    if (options?.scope && scopeSwitched) {
-      this.scopeSelect.value = options.scope;
+    const model = this.editor.getModel();
+    const selections = (this.editor.getSelections() ?? []).filter((s) => !s.isEmpty());
+    const hasMultiLineOrMultiSelection = selections.length > 1
+      || (selections.length === 1 && selections[0]!.startLineNumber !== selections[0]!.endLineNumber);
+
+    let targetScope = options?.scope;
+    if (!targetScope && options?.autoScope) {
+      if (hasMultiLineOrMultiSelection) {
+        targetScope = "selection";
+      } else if (!wasOpen || !this.isLocalScope() || this.scope() === "selection") {
+        targetScope = "module";
+      } else {
+        targetScope = this.scope();
+      }
+    }
+
+    const scopeSwitched = Boolean(targetScope && this.scopeSelect.value !== targetScope);
+    if (targetScope && scopeSwitched) {
+      this.scopeSelect.value = targetScope;
+    }
+
+    const effectiveScope = this.scope();
+    if (effectiveScope === "selection") {
+      this.captureSelectionScopeFromEditor(false);
+    } else if (effectiveScope === "procedure") {
+      this.procedureAnchorPosition = this.editor.getPosition();
     }
 
     const prevQuery = this.findInput.value;
-    // A selected run of text is what the developer wants found; multi-line selections
-    // keep the previous query, the way every editor treats them.
-    const selection = this.editor.getSelection();
-    const model = this.editor.getModel();
-    if (model && selection && !selection.isEmpty()
-      && selection.startLineNumber === selection.endLineNumber) {
-      this.findInput.value = model.getValueInRange(selection);
+    // A selected single-line run of text seeds the Find box unless the developer explicitly
+    // asked to search inside that selection range itself.
+    const primarySelection = selections[0];
+    if (effectiveScope !== "selection"
+      && model
+      && selections.length === 1
+      && primarySelection
+      && primarySelection.startLineNumber === primarySelection.endLineNumber) {
+      this.findInput.value = model.getValueInRange(primarySelection);
       this.fitInput(this.findInput);
     }
     const queryChanged = this.findInput.value !== prevQuery;
@@ -952,8 +1408,8 @@ export class SearchWidget {
     }
     if (!wasOpen || scopeSwitched) {
       this.scopeChanged();
-    } else if (this.scope() === "module") {
-      this.findInModule(false);
+    } else if (this.isLocalScope()) {
+      this.findInLocalScope(false);
     } else if (queryChanged) {
       this.runScoped(false);
     }
@@ -983,19 +1439,24 @@ export class SearchWidget {
     if (this.refindTimer !== undefined) {
       window.clearTimeout(this.refindTimer);
       this.refindTimer = undefined;
-      this.findInModule(true);
+      this.findInLocalScope(true);
     }
   }
 
   close(): void {
     this.cancelPendingModuleWork();
     this.askedScope = null;
+    this.lastScopedPayload = null;
+    this.lastNavigatedRange = null;
+    this.activeScopeLabel = null;
+    this.emptySelectionScope = false;
+    this.scopeBar.hidden = true;
     this.root.hidden = true;
     this.isOpen = false;
     for (const key of this.openKeys.values()) {
       key.set(false);
     }
-    this.clearAllDecorations();
+    this.clearAllDecorations(true);
     this.matches = [];
     this.current = -1;
     this.moduleResultsOpen = false;
@@ -1004,43 +1465,44 @@ export class SearchWidget {
 
   private queryChanged(): void {
     this.cancelPendingModuleWork();
-    if (this.scope() === "module") {
-      this.findInModule(false);
+    if (this.isLocalScope()) {
+      this.findInLocalScope(false);
     }
   }
 
   private syncScopeControls(): void {
-    const moduleOnlyDisabled = this.scope() !== "module";
-    this.previousButton.disabled = moduleOnlyDisabled;
-    this.nextButton.disabled = moduleOnlyDisabled;
-    this.replaceButton.disabled = moduleOnlyDisabled;
+    const localOnlyDisabled = !this.isLocalScope();
+    this.previousButton.disabled = localOnlyDisabled;
+    this.nextButton.disabled = localOnlyDisabled;
+    this.replaceButton.disabled = localOnlyDisabled;
   }
 
   private scopeChanged(): void {
     this.cancelPendingModuleWork();
     this.syncScopeControls();
-    // A result belongs to the scope it was asked in.
     this.scopedResult = null;
+    this.lastScopedPayload = null;
 
-    if (this.scope() === "module") {
+    if (this.isLocalScope()) {
       this.moduleResultsOpen = false;
       this.results.hidden = true;
       this.results.replaceChildren();
-      this.findInModule(false);
+      this.findInLocalScope(false);
     } else {
       this.decorations.clear();
       this.currentDecorations.clear();
+      this.scopeDecorations.clear();
+      this.activeScopeLabel = null;
+      this.emptySelectionScope = false;
+      this.scopeBar.hidden = true;
       this.matches = [];
       this.current = -1;
       this.counter.textContent = "";
-      // The rows go with the scope they answered. A module's Find All table left standing under
-      // Project read as the project's matches, and none of its rows did anything when clicked.
       this.moduleResultsOpen = false;
       this.results.replaceChildren();
       this.results.hidden = true;
     }
 
-    // And an answer still on its way was asked in the scope that has just been left.
     this.askedScope = null;
   }
 
@@ -1050,28 +1512,35 @@ export class SearchWidget {
       return;
     }
 
-    const { matchCase, wholeWord, regex } = this.options();
+    this.recordActiveInputsToHistory(replace);
+    const { matchCase, wholeWord, regex, codeOnly, preserveCase } = this.options();
     this.results.hidden = false;
 
-    // A pattern that does not parse is answered here. Nothing is asked of the host, so a
-    // Replace All with a broken pattern cannot reach a module.
     if (regex && !isValidPattern(query)) {
       this.askedScope = null;
       this.scopedResult = { matches: 0, truncated: false, replaced: 0, invalid: true };
+      this.lastScopedPayload = null;
       this.results.replaceChildren(this.note(SearchWidget.INVALID_PATTERN));
       return;
     }
 
     this.results.replaceChildren(this.note("Searching..."));
-
-    // Cleared as the question goes out, so "asked and not yet answered" reads as -1 rather than
-    // as the previous query's count. A caller polling for the answer needs those to differ.
     this.scopedResult = null;
+    this.lastScopedPayload = null;
 
     this.askedScope = this.scope();
     this.pendingSearchId = replace
-      ? this.handlers.replaceAll(query, matchCase, wholeWord, regex, this.scope(), this.replaceInput.value)
-      : this.handlers.search(query, matchCase, wholeWord, regex, this.scope());
+      ? this.handlers.replaceAll(
+        query,
+        matchCase,
+        wholeWord,
+        regex,
+        codeOnly,
+        preserveCase,
+        this.scope(),
+        this.replaceInput.value,
+      )
+      : this.handlers.search(query, matchCase, wholeWord, regex, codeOnly, this.scope());
   }
 
   private note(text: string): HTMLElement {
@@ -1081,51 +1550,295 @@ export class SearchWidget {
     return note;
   }
 
-  // ---- The module-scope engine: live matches in the current model. ----
+  // ---- Selection & Procedure Scope Resolution ----
 
-  private findInModule(preserveCurrent: boolean): void {
+  private isLastNavigatedSelection(selections: readonly monaco.Selection[]): boolean {
+    return selections.length === 1
+      && this.lastNavigatedRange !== null
+      && monaco.Range.equalsRange(selections[0]!, this.lastNavigatedRange);
+  }
+
+  private normalizeSelectionRanges(
+    model: monaco.editor.ITextModel,
+    ranges: readonly monaco.IRange[],
+  ): monaco.Range[] {
+    const normalized: monaco.Range[] = [];
+    for (const raw of ranges) {
+      const r = monaco.Range.lift(raw);
+      if (r.isEmpty()) {
+        continue;
+      }
+      // A multi-line drag ending at column 1 of line N+1 visually covers lines start..N, with zero
+      // characters selected on line N+1. Trim to the end of line N so line counts, visual scope
+      // tint, and edge-growth stickiness match what the developer actually highlighted.
+      if (r.endLineNumber > r.startLineNumber && r.endColumn === 1) {
+        const endLine = r.endLineNumber - 1;
+        normalized.push(new monaco.Range(
+          r.startLineNumber,
+          r.startColumn,
+          endLine,
+          model.getLineMaxColumn(endLine),
+        ));
+      } else {
+        normalized.push(r);
+      }
+    }
+    return normalized;
+  }
+
+  private installSelectionRanges(ranges: readonly monaco.IRange[]): void {
+    const model = this.editor.getModel();
+    if (!model) {
+      this.selectionTrackers.clear();
+      return;
+    }
+    const normalized = this.normalizeSelectionRanges(model, ranges);
+    this.selectionTrackers.set(normalized.map((range) => ({
+      range,
+      options: {
+        stickiness: monaco.editor.TrackedRangeStickiness.AlwaysGrowsWhenTypingAtEdges,
+      },
+    })));
+  }
+
+  private captureSelectionScopeFromEditor(forceResetWhenEmpty: boolean): void {
+    const nonEmpty = (this.editor.getSelections() ?? []).filter((s) => !s.isEmpty());
+    if (nonEmpty.length > 0 && !this.isLastNavigatedSelection(nonEmpty)) {
+      this.installSelectionRanges(nonEmpty);
+      return;
+    }
+    if (forceResetWhenEmpty) {
+      this.selectionTrackers.clear();
+    }
+  }
+
+  private getTrackedSelectionRanges(): monaco.Range[] {
+    return this.selectionTrackers.getRanges().filter((r) => !r.isEmpty());
+  }
+
+  private proceduresFor(model: monaco.editor.ITextModel): ProcedureRange[] {
+    const uri = model.uri.toString();
+    const versionId = model.getVersionId();
+    if (this.cachedProcedures && this.cachedProcedures.uri === uri && this.cachedProcedures.versionId === versionId) {
+      return this.cachedProcedures.procedures;
+    }
+    const procedures = scanProceduresLines(model.getLineCount(), (ln) => model.getLineContent(ln));
+    this.cachedProcedures = { uri, versionId, procedures };
+    return procedures;
+  }
+
+  private nonCodeSpansFor(model: monaco.editor.ITextModel): NonCodeSpan[] {
+    const uri = model.uri.toString();
+    const versionId = model.getVersionId();
+    const languageId = model.getLanguageId();
+    if (
+      this.cachedNonCode
+      && this.cachedNonCode.uri === uri
+      && this.cachedNonCode.versionId === versionId
+      && this.cachedNonCode.languageId === languageId
+    ) {
+      return this.cachedNonCode.spans;
+    }
+    const spans = buildNonCodeSpans(model.getValue(), languageId);
+    this.cachedNonCode = { uri, versionId, languageId, spans };
+    return spans;
+  }
+
+  private resolveProcedureScope(model: monaco.editor.ITextModel): ResolvedProcedureScope {
+    const lineCount = Math.max(1, model.getLineCount());
+    const rawPos = this.procedureAnchorPosition ?? this.editor.getPosition() ?? new monaco.Position(1, 1);
+    const clampedLine = Math.min(Math.max(1, rawPos.lineNumber), lineCount);
+    const clampedPos = new monaco.Position(
+      clampedLine,
+      Math.min(Math.max(1, rawPos.column), model.getLineMaxColumn(clampedLine)),
+    );
+
+    if (model.getLanguageId() === "powerquery") {
+      const analysis = getModelMParse(model);
+      const offset = model.getOffsetAt(clampedPos);
+      // Pick the innermost let-step / shared binding containing the caret if one exists.
+      let chosen = analysis.topBindings.find((b) => offset >= b.startOffset && offset <= b.endOffset);
+      for (const b of analysis.allBindings) {
+        if ((b.kind === "step" || b.kind === "shared") && offset >= b.startOffset && offset <= b.endOffset) {
+          if (!chosen || (b.endOffset - b.startOffset) < (chosen.endOffset - chosen.startOffset)) {
+            chosen = b;
+          }
+        }
+      }
+      if (chosen) {
+        const startPos = model.getPositionAt(chosen.startOffset);
+        const endPos = model.getPositionAt(chosen.endOffset);
+        return {
+          range: new monaco.Range(
+            startPos.lineNumber,
+            1,
+            endPos.lineNumber,
+            model.getLineMaxColumn(endPos.lineNumber),
+          ),
+          label: `Step ${chosen.name}`,
+          isDeclarations: false,
+        };
+      }
+      return {
+        range: model.getFullModelRange(),
+        label: "(Query)",
+        isDeclarations: true,
+      };
+    }
+
+    const procedures = this.proceduresFor(model);
+    const proc = procedureAt(procedures, clampedLine);
+    if (proc) {
+      return {
+        range: new monaco.Range(proc.start, 1, proc.end, model.getLineMaxColumn(proc.end)),
+        label: describeProcedure(proc),
+        isDeclarations: false,
+      };
+    }
+
+    const firstProc = procedures[0];
+    const declEnd = firstProc ? Math.max(1, firstProc.start - 1) : lineCount;
+    return {
+      range: new monaco.Range(1, 1, declEnd, model.getLineMaxColumn(declEnd)),
+      label: "(Declarations)",
+      isDeclarations: true,
+    };
+  }
+
+  private paintScopeBounds(
+    model: monaco.editor.ITextModel,
+    ranges: readonly monaco.Range[],
+    icon: "selection" | "symbol-method",
+    label: string,
+  ): void {
+    this.activeScopeLabel = label;
+    this.scopeBar.hidden = false;
+    this.scopeBarIcon.className = `search-scope-icon codicon codicon-${icon}`;
+    this.scopeBarLabel.textContent = label;
+
+    this.scopeDecorations.set(ranges.map((range) => {
+      const isPartialSingleLine = range.startLineNumber === range.endLineNumber
+        && (range.startColumn > 1 || range.endColumn < model.getLineMaxColumn(range.endLineNumber));
+      return isPartialSingleLine
+        ? {
+          range,
+          options: {
+            className: "search-scope-inline",
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        }
+        : {
+          range,
+          options: {
+            isWholeLine: true,
+            className: "search-scope-range",
+            linesDecorationsClassName: "search-scope-gutter",
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+            overviewRuler: {
+              color: { id: "editorOverviewRuler.selectionHighlightForeground" },
+              position: monaco.editor.OverviewRulerLane.Left,
+            },
+          },
+        };
+    }));
+  }
+
+  private describeSelectionRanges(ranges: readonly monaco.Range[]): string {
+    if (ranges.length === 0) {
+      return "No selection (select text in editor)";
+    }
+    if (ranges.length > 1) {
+      return `In ${ranges.length} selections`;
+    }
+    const r = ranges[0]!;
+    if (r.startLineNumber === r.endLineNumber) {
+      return `In selection (line ${r.startLineNumber}, cols ${r.startColumn}-${r.endColumn})`;
+    }
+    const count = r.endLineNumber - r.startLineNumber + 1;
+    return `In selection (${count} lines, ${r.startLineNumber}-${r.endLineNumber})`;
+  }
+
+  private describeProcedureBounds(proc: ResolvedProcedureScope): string {
+    const start = proc.range.startLineNumber;
+    const end = proc.range.endLineNumber;
+    const span = start === end ? `line ${start}` : `lines ${start}-${end}`;
+    return `In ${proc.label} (${span})`;
+  }
+
+  // ---- The local-scope engine: live matches in the current model. ----
+
+  private findInLocalScope(preserveCurrent: boolean): void {
     const model = this.editor.getModel();
     const query = this.findInput.value;
+    const scope = this.scope();
     this.invalidPattern = false;
     this.runawayPattern = false;
     this.verdictPending = false;
-    if (!model || query.length === 0) {
+    this.emptySelectionScope = false;
+
+    let searchScope: monaco.IRange | monaco.IRange[] | null = null;
+    if (model) {
+      if (scope === "selection") {
+        const selRanges = this.getTrackedSelectionRanges();
+        this.paintScopeBounds(model, selRanges, "selection", this.describeSelectionRanges(selRanges));
+        if (selRanges.length === 0) {
+          this.emptySelectionScope = true;
+        } else {
+          searchScope = selRanges;
+        }
+      } else if (scope === "procedure") {
+        const procScope = this.resolveProcedureScope(model);
+        this.paintScopeBounds(model, [procScope.range], "symbol-method", this.describeProcedureBounds(procScope));
+        searchScope = procScope.range;
+      } else {
+        this.scopeDecorations.clear();
+        this.activeScopeLabel = null;
+        this.scopeBar.hidden = true;
+      }
+    } else {
+      this.scopeDecorations.clear();
+      this.activeScopeLabel = null;
+      this.scopeBar.hidden = true;
+    }
+
+    if (!model || query.length === 0 || this.emptySelectionScope) {
       this.afterVerdict = null;
       this.decorations.clear();
       this.currentDecorations.clear();
       this.matches = [];
       this.current = -1;
-      this.counter.textContent = "";
+      this.updateCounter();
 
-      // An emptied query resets the match table too, rather than parking "No matches."
-      // over nothing.
       if (this.moduleResultsOpen) {
-        this.moduleResultsOpen = false;
-        this.results.hidden = true;
-        this.results.replaceChildren();
+        if (query.length === 0) {
+          this.moduleResultsOpen = false;
+          this.results.hidden = true;
+          this.results.replaceChildren();
+        } else {
+          this.showModuleResults();
+        }
       }
 
       return;
     }
 
-    const { matchCase, wholeWord, regex } = this.options();
+    const { matchCase, wholeWord, regex, codeOnly } = this.options();
     const separators = wholeWord
       ? this.editor.getOption(monaco.editor.EditorOption.wordSeparators)
       : null;
     const previous = preserveCurrent && this.current >= 0 ? this.matches[this.current]?.range : null;
 
-    // Monaco answers no matches for a pattern it cannot parse, which reads as an answer about
-    // the code. Asked first, so the counter can say what is wrong instead.
     this.invalidPattern = regex && !isValidPattern(query);
     this.runawayPattern = false;
 
-    // A pattern is run off this thread first (patternguard.ts): one that never comes back
-    // would freeze the page. While it is being asked, what is shown stays shown, and this
-    // runs again when the answer is in.
     if (regex && !this.invalidPattern) {
       const verdict = this.guard.verdict(
-        query, this.patternFlags(), model.getValue(), this.textKey(model),
-        () => { if (this.isOpen && this.scope() === "module") { this.findInModule(preserveCurrent); } });
+        query,
+        this.patternFlags(),
+        model.getValue(),
+        this.textKey(model),
+        () => { if (this.isOpen && this.isLocalScope()) { this.findInLocalScope(preserveCurrent); } },
+      );
       if (verdict === "pending") {
         this.verdictPending = true;
         return;
@@ -1134,18 +1847,33 @@ export class SearchWidget {
       this.runawayPattern = verdict === "runaway";
     }
 
-    // With a pattern each match carries what it captured, which a replacement may name. A
-    // query typed over several lines is matched across them by Monaco itself.
-    this.matches = this.invalidPattern || this.runawayPattern
-      ? []
-      : model.findMatches(query, false, regex, matchCase, separators, regex, 10000);
+    let found: monaco.editor.FindMatch[] = [];
+    if (!this.invalidPattern && !this.runawayPattern) {
+      found = searchScope
+        ? model.findMatches(query, searchScope, regex, matchCase, separators, regex, 10000)
+        : model.findMatches(query, false, regex, matchCase, separators, regex, 10000);
+      if (codeOnly && found.length > 0) {
+        const spans = this.nonCodeSpansFor(model);
+        if (spans.length > 0) {
+          found = found.filter((m) => !overlapsNonCodeSpan(
+            spans,
+            model.getOffsetAt(m.range.getStartPosition()),
+            model.getOffsetAt(m.range.getEndPosition()),
+          ));
+        }
+      }
+    }
+    this.matches = found;
 
     if (this.matches.length === 0) {
       this.current = -1;
     } else if (previous) {
       this.current = this.nearestMatch(previous.getStartPosition());
     } else {
-      this.current = this.nearestMatch(this.editor.getPosition() ?? new monaco.Position(1, 1));
+      const anchor = scope === "procedure" && this.procedureAnchorPosition
+        ? this.procedureAnchorPosition
+        : (this.editor.getPosition() ?? new monaco.Position(1, 1));
+      this.current = this.nearestMatch(anchor);
     }
 
     this.decorate();
@@ -1155,7 +1883,6 @@ export class SearchWidget {
       this.showModuleResults();
     }
 
-    // What was asked for while the guard was answering, now that the matches are this query's.
     const waiting = this.afterVerdict;
     this.afterVerdict = null;
     waiting?.();
@@ -1169,10 +1896,6 @@ export class SearchWidget {
     return `${model.uri.toString()}#${model.getVersionId()}`;
   }
 
-  /**
-   * After a replace of this widget's own: the pattern ran over the text a moment ago, so it
-   * is taken as safe over what the replace made, and the matches can be read back at once.
-   */
   private vouchForPattern(): void {
     const model = this.editor.getModel();
     if (model && this.options().regex) {
@@ -1180,21 +1903,101 @@ export class SearchWidget {
     }
   }
 
+  // ---- Inline Match Highlight & Live Replace Diff Preview ----
+
+  private extractHitSlice(rawLine: string, col1Based: number, length: number): string {
+    const start = Math.max(0, col1Based - 1);
+    const end = Math.min(rawLine.length, start + Math.max(0, length));
+    return rawLine.slice(start, end);
+  }
+
+  private buildPreviewMatcher(): RegExp | null {
+    const { regex, matchCase } = this.options();
+    if (!regex || !isValidPattern(this.findInput.value)) {
+      return null;
+    }
+    try {
+      return new RegExp(this.findInput.value, matchCase ? "u" : "iu");
+    } catch {
+      return null;
+    }
+  }
+
+  private previewReplacementForText(matchedText: string, regexMatcher: RegExp | null): string {
+    const { regex, preserveCase } = this.options();
+    if (!regex) {
+      return expandReplacement(this.replaceInput.value, [matchedText], false, preserveCase);
+    }
+    const captured = regexMatcher?.exec(matchedText);
+    const groups = captured ? [...captured].map((g) => g ?? "") : [matchedText];
+    return expandReplacement(this.replaceInput.value, groups, true, preserveCase);
+  }
+
+  private renderPreviewLine(
+    container: HTMLElement,
+    rawLine: string,
+    col1Based: number,
+    length: number,
+    replacementText: string | null,
+  ): void {
+    const leadingTrimmed = rawLine.length - rawLine.trimStart().length;
+    const trimmed = rawLine.trim();
+    const rawStart = Math.max(0, col1Based - 1);
+    const rawEnd = Math.min(rawLine.length, rawStart + Math.max(0, length));
+    const start = Math.max(0, Math.min(trimmed.length, rawStart - leadingTrimmed));
+    const end = Math.max(start, Math.min(trimmed.length, rawEnd - leadingTrimmed));
+
+    container.replaceChildren();
+    if (start > 0) {
+      container.appendChild(document.createTextNode(trimmed.slice(0, start)));
+    }
+
+    if (replacementText !== null) {
+      if (end > start) {
+        const del = document.createElement("span");
+        del.className = "search-hit search-hit-del";
+        del.textContent = trimmed.slice(start, end);
+        container.appendChild(del);
+      }
+      if (replacementText.length > 0) {
+        const ins = document.createElement("span");
+        ins.className = "search-hit-ins";
+        ins.textContent = replacementText.replace(/\r?\n/g, "\u21b5");
+        container.appendChild(ins);
+      }
+    } else if (end > start) {
+      const mark = document.createElement("mark");
+      mark.className = "search-hit";
+      mark.textContent = trimmed.slice(start, end);
+      container.appendChild(mark);
+    }
+
+    if (end < trimmed.length) {
+      container.appendChild(document.createTextNode(trimmed.slice(end)));
+    }
+
+    if (container.childNodes.length === 0) {
+      container.textContent = trimmed;
+    }
+  }
+
   /**
-   * The module-scope match table: every match as a clickable line-and-preview row under the
-   * inputs, refreshed by every re-find while open, so the rows always mirror the matches the
-   * counter is counting. A row's click selects and reveals its match in the editor.
+   * The local-scope match table: every match as a clickable line-and-preview row under the
+   * inputs, refreshed by every re-find and replace-box edit while open.
    */
   private showModuleResults(): void {
     if (this.findInput.value.length === 0) {
-      // A Find All with nothing typed is a no-op; the emptied-query reset lives in
-      // findInModule, which every query change runs through.
       this.moduleResultsOpen = false;
       return;
     }
 
     const scrollTop = this.results.scrollTop;
     this.results.hidden = false;
+
+    if (this.emptySelectionScope) {
+      this.results.replaceChildren(this.note("Select text in the editor to search within a selection."));
+      return;
+    }
 
     if (this.invalidPattern) {
       this.results.replaceChildren(this.note(SearchWidget.INVALID_PATTERN));
@@ -1218,6 +2021,7 @@ export class SearchWidget {
       + (shown < this.matches.length ? ` (showing the first ${shown})` : "")));
 
     const model = this.editor.getModel();
+    const previewReplace = !this.replaceRow.hidden;
     for (let i = 0; i < shown; i++) {
       const match = this.matches[i];
       if (!match) {
@@ -1239,15 +2043,17 @@ export class SearchWidget {
       preview.className = "search-preview";
       const line = model?.getLineContent(range.startLineNumber) ?? "";
       row.dataset.copyLine = line.trim();
-      preview.textContent = line.trim();
-      preview.title = line;
+      const sameLineEndCol = range.endLineNumber === range.startLineNumber
+        ? range.endColumn
+        : line.length + 1;
+      const hitLen = Math.max(0, sameLineEndCol - range.startColumn);
+      const repText = previewReplace ? this.replacementFor(match) : null;
+      this.renderPreviewLine(preview, line, range.startColumn, hitLen, repText);
       row.appendChild(preview);
 
       const index = i;
       row.addEventListener("click", () => {
-        // The table re-renders with every re-find, so the index matches the live list
-        // unless an edit landed in the same beat; a stale click is dropped, not misaimed.
-        if (this.scope() === "module" && index < this.matches.length) {
+        if (this.isLocalScope() && index < this.matches.length) {
           this.current = index;
           this.step(0);
         }
@@ -1305,7 +2111,9 @@ export class SearchWidget {
   }
 
   private updateCounter(): void {
-    if (this.findInput.value.length === 0) {
+    if (this.emptySelectionScope) {
+      this.counter.textContent = "No selection";
+    } else if (this.findInput.value.length === 0) {
       this.counter.textContent = "";
     } else if (this.invalidPattern) {
       this.counter.textContent = "Invalid pattern";
@@ -1319,7 +2127,8 @@ export class SearchWidget {
   }
 
   private next(): void {
-    if (this.scope() === "module") {
+    if (this.isLocalScope()) {
+      this.recordActiveInputsToHistory(false);
       this.flushPendingRefind();
       if (!this.verdictPending && this.matches.length > 0) {
         const currentRange = this.matches[this.current]?.range;
@@ -1338,11 +2147,14 @@ export class SearchWidget {
   }
 
   private previous(): void {
+    if (this.isLocalScope()) {
+      this.recordActiveInputsToHistory(false);
+    }
     this.step(-1);
   }
 
   private step(direction: number): void {
-    if (this.scope() !== "module") {
+    if (!this.isLocalScope()) {
       return;
     }
 
@@ -1361,17 +2173,24 @@ export class SearchWidget {
     if (!range) {
       return;
     }
-    this.editor.setSelection(range);
-    this.editor.revealRangeInCenterIfOutsideViewport(range);
+    this.applyingSearchSelection = true;
+    try {
+      this.editor.setSelection(range);
+      this.lastNavigatedRange = range;
+      this.editor.revealRangeInCenterIfOutsideViewport(range);
+    } finally {
+      this.applyingSearchSelection = false;
+    }
     this.decorateCurrent();
     this.updateCounter();
   }
 
   private replaceCurrent(): void {
-    if (this.scope() !== "module") {
+    if (!this.isLocalScope()) {
       return;
     }
 
+    this.recordActiveInputsToHistory(true);
     this.flushPendingRefind();
 
     if (this.verdictPending) {
@@ -1391,16 +2210,27 @@ export class SearchWidget {
     const replacement = this.replacementFor(this.matches[this.current]);
     const end = positionAfterReplacement(start.lineNumber, start.column, replacement);
     const afterEnd = new monaco.Position(end.lineNumber, end.column);
-    this.editor.pushUndoStop();
-    const applied = this.editor.executeEdits("xlide-search", [{ range, text: replacement }]);
-    this.editor.pushUndoStop();
+
+    if (this.scope() === "procedure") {
+      this.procedureAnchorPosition = start;
+    }
+
+    this.applyingSearchSelection = true;
+    let applied = false;
+    try {
+      this.editor.pushUndoStop();
+      applied = this.editor.executeEdits("xlide-search", [{ range, text: replacement }]);
+      this.editor.pushUndoStop();
+    } finally {
+      this.applyingSearchSelection = false;
+    }
     if (!applied) {
       return;
     }
     window.clearTimeout(this.refindTimer);
     this.refindTimer = undefined;
     this.vouchForPattern();
-    this.findInModule(false);
+    this.findInLocalScope(false);
     if (this.matches.length > 0) {
       this.current = this.nearestMatch(afterEnd);
       this.step(0);
@@ -1408,11 +2238,12 @@ export class SearchWidget {
   }
 
   private replaceAllRun(): void {
-    if (this.scope() !== "module") {
+    if (!this.isLocalScope()) {
       this.runScoped(true);
       return;
     }
 
+    this.recordActiveInputsToHistory(true);
     this.flushPendingRefind();
 
     if (this.verdictPending) {
@@ -1424,32 +2255,48 @@ export class SearchWidget {
       return;
     }
 
+    if (this.scope() === "procedure") {
+      const firstStart = this.matches[0]?.range.getStartPosition();
+      if (firstStart) {
+        this.procedureAnchorPosition = firstStart;
+      }
+    }
+
     // One executeEdits, so the whole replace is one undo step and flows the same
     // didChange path as typing; the host and engine learn of it the ordinary way.
     const count = this.matches.length;
-    this.editor.pushUndoStop();
-    const applied = this.editor.executeEdits("xlide-search",
-      this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })));
-    this.editor.pushUndoStop();
+    this.applyingSearchSelection = true;
+    let applied = false;
+    try {
+      this.editor.pushUndoStop();
+      applied = this.editor.executeEdits(
+        "xlide-search",
+        this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })),
+      );
+      this.editor.pushUndoStop();
+    } finally {
+      this.applyingSearchSelection = false;
+    }
     if (!applied) {
       return;
     }
     window.clearTimeout(this.refindTimer);
     this.refindTimer = undefined;
     this.vouchForPattern();
-    this.findInModule(false);
+    this.findInLocalScope(false);
     this.counter.textContent = `${count} replaced`;
   }
 
   /**
    * What a match becomes: the replace box as written for a plain query, and for a pattern the
-   * same with `$1`, `$&`, `$$`, `\n` and `\t` worked out from what this match captured.
+   * same with `$1`, `$&`, `$$`, `\n` and `\t` worked out from what this match captured, plus
+   * optional Preserve Case adaptation.
    */
   private replacementFor(match: monaco.editor.FindMatch | undefined): string {
-    const { regex } = this.options();
+    const { regex, preserveCase } = this.options();
     const model = this.editor.getModel();
     const groups = match?.matches
       ?? (match && model ? [model.getValueInRange(match.range, monaco.editor.EndOfLinePreference.LF)] : []);
-    return expandReplacement(this.replaceInput.value, groups, regex);
+    return expandReplacement(this.replaceInput.value, groups, regex, preserveCase);
   }
 }
