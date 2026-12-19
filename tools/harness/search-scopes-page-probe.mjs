@@ -165,9 +165,9 @@ const DRIVE = `(async () => {
 
   // ---- 5. Multi-cursor Select All Matches (Alt+Enter / run: selectAll) ----
   const selectedAll = act('search', { query: 'FormatTarget', scope: 'procedure', matchCase: 1, run: 'selectAll' });
-  check('selectAll places multi-cursors across all scoped matches',
-    selectedAll.did,
-    selectedAll.detail);
+  check('selectAll places multi-cursors across all scoped matches and closes widget so Escape frees cursors',
+    selectedAll.did && !state().search.open,
+    JSON.stringify({ selectedAll, open: state().search.open }));
 
   // ---- 6. Narrow-pane single-line ellipsis invariant (AGENTS.md) ----
   act('select', { clear: 1, line: recalcLine + 1 });

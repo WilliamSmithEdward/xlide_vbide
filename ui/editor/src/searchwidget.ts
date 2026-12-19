@@ -790,7 +790,7 @@ export class SearchWidget {
     this.scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  /** Places multi-cursors on every current local match and focuses the editor (Alt+Enter). */
+  /** Places multi-cursors on every current local match, closes the find box, and focuses the editor (Alt+Enter). */
   selectAllMatches(): boolean {
     if (!this.isLocalScope()) {
       return false;
@@ -800,16 +800,17 @@ export class SearchWidget {
       return false;
     }
     this.recordActiveInputsToHistory(false);
+    const activeRange = this.matches[Math.max(0, this.current)]?.range ?? this.matches[0]?.range;
     const selections = this.matches.map((m) => new monaco.Selection(
       m.range.startLineNumber,
       m.range.startColumn,
       m.range.endLineNumber,
       m.range.endColumn,
     ));
+    this.close();
     this.applyingSearchSelection = true;
     try {
       this.editor.setSelections(selections);
-      const activeRange = this.matches[Math.max(0, this.current)]?.range ?? this.matches[0]?.range;
       if (activeRange) {
         this.editor.revealRangeInCenterIfOutsideViewport(activeRange);
       }
@@ -1160,7 +1161,7 @@ export class SearchWidget {
             if (!currentRange
               || currentRange.startLineNumber !== nextProc.range.startLineNumber
               || currentRange.endLineNumber !== nextProc.range.endLineNumber
-              || this.activeScopeLabel !== nextProc.label) {
+              || this.activeScopeLabel !== this.describeProcedureBounds(nextProc)) {
               this.findInLocalScope(false);
             }
           }
@@ -1482,6 +1483,10 @@ export class SearchWidget {
     this.syncScopeControls();
     this.scopedResult = null;
     this.lastScopedPayload = null;
+
+    if (this.scope() !== "selection") {
+      this.selectionTrackers.clear();
+    }
 
     if (this.isLocalScope()) {
       this.moduleResultsOpen = false;
@@ -1947,12 +1952,14 @@ export class SearchWidget {
     const start = Math.max(0, Math.min(trimmed.length, rawStart - leadingTrimmed));
     const end = Math.max(start, Math.min(trimmed.length, rawEnd - leadingTrimmed));
 
+    const hitVisibleInPreview = length === 0 ? rawStart <= rawLine.length : rawStart < rawLine.length;
+
     container.replaceChildren();
     if (start > 0) {
       container.appendChild(document.createTextNode(trimmed.slice(0, start)));
     }
 
-    if (replacementText !== null) {
+    if (replacementText !== null && hitVisibleInPreview) {
       if (end > start) {
         const del = document.createElement("span");
         del.className = "search-hit search-hit-del";
