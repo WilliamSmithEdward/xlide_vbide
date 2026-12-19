@@ -208,7 +208,7 @@ function buildVbaNonCodeSpans(text: string): NonCodeSpan[] {
                     break;
                 }
 
-                if (ch === 58) {
+                if (ch === 58 && lineText.charCodeAt(i + 1) !== 61) {
                     atStatementStart = true;
                 }
                 i++;

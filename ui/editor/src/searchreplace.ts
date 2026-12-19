@@ -204,7 +204,7 @@ function buildVbaNonCodeSpans(text: string): NonCodeSpan[] {
           break;
         }
 
-        if (ch === 58) { // ':' statement separator
+        if (ch === 58 && lineText.charCodeAt(i + 1) !== 61) { // ':' statement separator (not ':=')
           atStatementStart = true;
         }
         i++;

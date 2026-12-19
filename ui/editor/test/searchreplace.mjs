@@ -96,6 +96,7 @@ check("buildNonCodeSpans and overlapsNonCodeSpan distinguish VBA code from comme
     "Public Sub Run()",
     '    Dim token As String: token = "token ""inner"" token" \' trailing token',
     "    token = token & \"ok\" : Rem after colon token",
+    "    Call Foo(Param:=token) : Rem named arg then comment token",
     "    Rem standalone token",
     "End Sub",
   ].join("\r\n");
@@ -113,10 +114,12 @@ check("buildNonCodeSpans and overlapsNonCodeSpan distinguish VBA code from comme
   // 6: line 5 trailing `' trailing token` -> nonCode
   // 7, 8: line 6 `token = token` -> code (false)
   // 9: line 6 `: Rem after colon token` -> nonCode
-  // 10: line 7 `Rem standalone token` -> nonCode
+  // 10: line 7 `Param:=token` -> code (false)
+  // 11: line 7 `: Rem named arg then comment token` -> nonCode
+  // 12: line 8 `Rem standalone token` -> nonCode
   assert.deepEqual(
     hits.map((h) => h.nonCode),
-    [true, true, false, false, true, true, true, false, false, true, true],
+    [true, true, false, false, true, true, true, false, false, true, false, true, true],
   );
 });
 
