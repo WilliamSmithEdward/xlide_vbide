@@ -4926,14 +4926,14 @@ internal sealed partial class AddInSession : IDisposable
 
     private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
-    private void OnSearchRequested(int id, string query, bool matchCase, bool wholeWord, bool regex, string scope)
+    private void OnSearchRequested(int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, string scope)
     {
         _editorSurface?.FlushEdits();
 
         var projectId = scope is "module" or "project" ? _shownProject : null;
         var module = scope is "module" ? _editorSurface?.Module : null;
 
-        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, scope, projectId, module, replacement: null);
+        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase: false, scope, projectId, module, replacement: null);
     }
 
     /// <summary>
@@ -4945,18 +4945,18 @@ internal sealed partial class AddInSession : IDisposable
     /// surface.
     /// </summary>
     private void OnReplaceAllRequested(
-        int id, string query, bool matchCase, bool wholeWord, bool regex, string scope, string replacement)
+        int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, bool preserveCase, string scope, string replacement)
     {
         _editorSurface?.FlushEdits();
 
         var projectId = scope is "module" or "project" ? _shownProject : null;
         var module = scope is "module" ? _editorSurface?.Module : null;
 
-        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, scope, projectId, module, replacement);
+        _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, projectId, module, replacement);
     }
 
     private async Task RunSearchAsync(
-        int id, string query, bool matchCase, bool wholeWord, bool regex, string scope,
+        int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, bool preserveCase, string scope,
         string? projectId, string? module, string? replacement)
     {
         try
@@ -4964,7 +4964,7 @@ internal sealed partial class AddInSession : IDisposable
             var result = _analysis is null
                 ? null
                 : await _analysis.SearchAsync(
-                        scope, projectId, module, query, matchCase, wholeWord, regex, replacement, CancellationToken.None)
+                        scope, projectId, module, query, matchCase, wholeWord, regex, codeOnly, preserveCase, replacement, CancellationToken.None)
                     .ConfigureAwait(false);
 
             // Back to the host thread: replacement drives the object model, and even a plain

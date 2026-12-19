@@ -256,6 +256,111 @@ try {
     (await searchState()).scopedReplaced === WIDE && !wide.includes(`${TOKEN}Wide`) && wide.split(`${TOKEN}Narrow`).length - 1 === WIDE,
     `${(await searchState()).scopedReplaced} replaced, ${wide.split(`${TOKEN}Wide`).length - 1} left`);
 
+  // ---- procedure scope, selection scope, codeOnly, and preserveCase (#439) ----
+
+  const SCOPED_SRC = [
+    "Option Explicit",                                            // 1
+    `' ${TOKEN}Item in declarations comment`,                     // 2
+    `Private ${TOKEN.toLowerCase()}item_decl As Long`,            // 3
+    "",                                                           // 4
+    "Public Sub Alpha()",                                         // 5
+    `    Dim ${TOKEN}Item As Long`,                               // 6
+    `    ${TOKEN}Item = 1 ' ${TOKEN}Item trailing comment`,       // 7
+    `    ${TOKEN}Item = ${TOKEN}Item + 2`,                        // 8
+    `    Debug.Print "${TOKEN}Item in string"`,                   // 9
+    "End Sub",                                                    // 10
+    "",                                                           // 11
+    "Public Sub Beta()",                                          // 12
+    `    Dim ${TOKEN.toUpperCase()}ITEM_BETA As Long`,            // 13
+    `    ${TOKEN.toUpperCase()}ITEM_BETA = 10`,                   // 14
+    `    ${TOKEN.toUpperCase()}ITEM_BETA = ${TOKEN.toUpperCase()}ITEM_BETA + 5`, // 15
+    "End Sub",                                                    // 16
+    "",
+  ].join("\r\n");
+
+  await api.writeModule(name, SCOPED_SRC, project.projectId);
+  await agree("writing the scoped search fixture");
+
+  // 1. Procedure scope inside Sub Alpha (with codeOnly=1: ignores comment on line 7 and string on line 9)
+  await api.act("select", { clear: 1, line: 6 });
+  await api.act("search", { query: `${TOKEN}Item`, scope: "procedure", codeOnly: 1 });
+  await waitFor("procedure search in Alpha to count 4 code matches", async () => (await searchState()).matches === 4);
+  const alphaState = await searchState();
+  check("procedure + codeOnly in Sub Alpha finds 4 code hits and ignores comments/strings and Sub Beta",
+    alphaState.matches === 4 && (alphaState.scopeLabel ?? "").startsWith("In Sub Alpha"),
+    JSON.stringify(alphaState));
+
+  await api.act("search", {
+    query: `${TOKEN}Item`,
+    scope: "procedure",
+    codeOnly: 1,
+    replacement: `${TOKEN}AlphaVal`,
+    run: "replaceAll",
+  });
+  await agree("a procedure-scoped replaceAll in Sub Alpha");
+  const afterProc = await moduleText();
+  check("procedure-scoped replaceAll rewrites Sub Alpha code while preserving comments, strings, Declarations, and Sub Beta",
+    afterProc.includes(`Dim ${TOKEN}AlphaVal As Long`)
+      && afterProc.includes(`' ${TOKEN}Item trailing comment`)
+      && afterProc.includes(`"${TOKEN}Item in string"`)
+      && afterProc.includes(`Private ${TOKEN.toLowerCase()}item_decl As Long`)
+      && afterProc.includes(`Dim ${TOKEN.toUpperCase()}ITEM_BETA As Long`),
+    afterProc);
+
+  // 2. Selection scope inside Sub Beta (lines 14-14 only, leaving lines 13 and 15 untouched)
+  await api.act("search", { close: 1 });
+  await api.act("select", { startLine: 14, endLine: 14 });
+  await api.act("search", {
+    query: `${TOKEN}Item`,
+    scope: "selection",
+    replacement: `${TOKEN}SelVal`,
+    run: "replaceAll",
+  });
+  await agree("a selection-scoped replaceAll on line 14");
+  const afterSel = await moduleText();
+  check("selection-scoped replaceAll rewrites only the selected line in Sub Beta",
+    afterSel.includes(`    ${TOKEN}SelVal_BETA = 10`)
+      && afterSel.includes(`    Dim ${TOKEN.toUpperCase()}ITEM_BETA As Long`)
+      && afterSel.includes(`    ${TOKEN.toUpperCase()}ITEM_BETA = ${TOKEN.toUpperCase()}ITEM_BETA + 5`),
+    afterSel);
+
+  // 3. Project-scope codeOnly + preserveCase through the host & engine RPC path
+  // Use distinct VBA variable names (_a, _B, _C) so VBE7's project-wide identifier table does not
+  // collapse identical identifiers to a single casing.
+  const CASE_TOKEN = `ZzqCase`;
+  const CASE_SRC = [
+    "Option Explicit",
+    `' ${CASE_TOKEN} in comment`,
+    "Public Sub Demo()",
+    `    Dim ${CASE_TOKEN.toLowerCase()}_a As Long`,
+    `    Dim ${CASE_TOKEN.toUpperCase()}_B As Long`,
+    `    Dim ${CASE_TOKEN}_C As Long`,
+    `    Debug.Print "${CASE_TOKEN}"`,
+    "End Sub",
+    "",
+  ].join("\r\n");
+  await api.writeModule(name, CASE_SRC, project.projectId);
+  await agree("writing the preserveCase fixture");
+
+  await api.act("search", {
+    query: CASE_TOKEN,
+    scope: "project",
+    codeOnly: 1,
+    preserveCase: 1,
+    replacement: "orderTotal",
+    run: "replaceAll",
+  });
+  await waitFor("the project preserveCase replace to complete", async () => (await searchState()).scopedReplaced === 3);
+  await agree("a project-wide codeOnly + preserveCase replace");
+  const afterCase = await moduleText();
+  check("project-scope codeOnly + preserveCase adapts ALL CAPS, lowercase, and PascalCase while leaving comments and strings untouched",
+    afterCase.includes(`' ${CASE_TOKEN} in comment`)
+      && afterCase.includes(`Debug.Print "${CASE_TOKEN}"`)
+      && afterCase.includes("Dim ordertotal_a As Long")
+      && afterCase.includes("Dim ORDERTOTAL_B As Long")
+      && afterCase.includes("Dim OrderTotal_C As Long"),
+    afterCase);
+
   await api.act("search", { close: 1 });
   check("the find box closes", !(await searchState()).open);
 } finally {

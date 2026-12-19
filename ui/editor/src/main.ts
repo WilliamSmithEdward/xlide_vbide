@@ -1168,10 +1168,10 @@ function boot(): void {
   });
 
   searchWidget = new SearchWidget(() => workspace.activeEditor(), {
-    search: (query, matchCase, wholeWord, regex, scope) =>
-      bridge.requestSearch(query, matchCase, wholeWord, regex, scope),
-    replaceAll: (query, matchCase, wholeWord, regex, scope, replacement) =>
-      bridge.requestReplaceAll(query, matchCase, wholeWord, regex, scope, replacement),
+    search: (query, matchCase, wholeWord, regex, codeOnly, scope) =>
+      bridge.requestSearch(query, matchCase, wholeWord, regex, codeOnly, scope),
+    replaceAll: (query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, replacement) =>
+      bridge.requestReplaceAll(query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, replacement),
     navigate: (module, line, column, selectLine, project) => {
       bridge.navigate(module, line, column, selectLine, project);
     },

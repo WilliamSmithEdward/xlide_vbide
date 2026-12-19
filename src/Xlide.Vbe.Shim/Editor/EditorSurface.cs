@@ -1160,10 +1160,10 @@ internal sealed partial class EditorSurface : IDisposable
     public Action<int>? CaretLineSettled { get; set; }
 
     /// <summary>The page asked to search: id, query, matchCase, wholeWord, regex, scope.</summary>
-    public Action<int, string, bool, bool, bool, string>? SearchRequested { get; set; }
+    public Action<int, string, bool, bool, bool, bool, string>? SearchRequested { get; set; }
 
-    /// <summary>The page asked to replace across a scope: the search's shape plus the replacement.</summary>
-    public Action<int, string, bool, bool, bool, string, string>? ReplaceAllRequested { get; set; }
+    /// <summary>The page asked to replace across a scope: the search's shape plus the replacement and preserveCase flag.</summary>
+    public Action<int, string, bool, bool, bool, bool, bool, string, string>? ReplaceAllRequested { get; set; }
 
     /// <summary>
     /// Answers a search, echoing its id; replaced counts a replace-all's edits, and invalid
@@ -3924,20 +3924,24 @@ internal sealed partial class EditorSurface : IDisposable
                             && wordElement.ValueKind is JsonValueKind.True;
                         var asPattern = document.RootElement.TryGetProperty("regex", out var patternElement)
                             && patternElement.ValueKind is JsonValueKind.True;
+                        var codeOnly = document.RootElement.TryGetProperty("codeOnly", out var codeOnlyElement)
+                            && codeOnlyElement.ValueKind is JsonValueKind.True;
+                        var preserveCase = document.RootElement.TryGetProperty("preserveCase", out var preserveCaseElement)
+                            && preserveCaseElement.ValueKind is JsonValueKind.True;
                         var scope = document.RootElement.TryGetProperty("scope", out var scopeElement)
                             ? scopeElement.GetString() ?? "module"
                             : "module";
 
                         if (type.GetString() == "search")
                         {
-                            SearchRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, scope);
+                            SearchRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, codeOnly, scope);
                         }
                         else
                         {
                             var replacement = document.RootElement.TryGetProperty("replacement", out var replacementElement)
                                 ? replacementElement.GetString() ?? string.Empty
                                 : string.Empty;
-                            ReplaceAllRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, scope, replacement);
+                            ReplaceAllRequested?.Invoke(searchRequestId, query, matchCase, wholeWord, asPattern, codeOnly, preserveCase, scope, replacement);
                         }
                     }
 

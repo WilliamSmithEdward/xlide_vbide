@@ -214,14 +214,20 @@ export interface UiSnapshot {
     query: string;
     replacement: string;
     scope: string;
+    scopeLabel: string | null;
     matchCase: boolean;
     wholeWord: boolean;
     /** Whether the query is read as a regular expression, and whether it fails to parse as one. */
     regex: boolean;
+    codeOnly: boolean;
+    preserveCase: boolean;
     invalid: boolean;
     matches: number;
     current: number;
     replaceShown: boolean;
+    scopedMatches: number;
+    scopedTruncated: boolean;
+    scopedReplaced: number;
   };
   /** The bookmark lines of the model on screen, read from its live decorations. */
   bookmarks: number[];
@@ -346,13 +352,23 @@ export interface DevSurfaceParts {
   };
   search: {
     state(): UiSnapshot["search"];
-    find(query: string, options?: { scope?: string; matchCase?: boolean; wholeWord?: boolean; regex?: boolean }): void;
-    open(options?: { scope?: string; withReplace?: boolean }): void;
+    find(
+      query: string,
+      options?: {
+        scope?: string;
+        matchCase?: boolean;
+        wholeWord?: boolean;
+        regex?: boolean;
+        codeOnly?: boolean;
+        preserveCase?: boolean;
+      },
+    ): void;
+    open(options?: { scope?: string; withReplace?: boolean; autoScope?: boolean }): void;
     close(): void;
     /**
      * The panel's buttons. `find` types a query and raises `input`, whose only handler searches
-     * when the scope is "module" - so under any other scope it types and searches nothing, which
-     * is what a person sees too before they press Find All. These are those presses.
+     * when the scope is local ("selection", "procedure", "module") - so under "project" or "all"
+     * it types and searches nothing until Find All or Replace All is pressed.
      */
     runFindAll(): void;
     setReplacement(text: string): void;
@@ -360,6 +376,7 @@ export interface DevSurfaceParts {
     runReplaceCurrent(): void;
     goToNextMatch(): void;
     goToPreviousMatch(): void;
+    selectAllMatches(): boolean;
   };
   bookmarks: { marksOn(model: monaco.editor.ITextModel): number[] };
   bookmarksPane: { rows(): BookmarkRow[]; state(): BookmarksPaneState; showFile(file: string | null): boolean; goTo(i: number): boolean; removeAt(i: number): boolean; clearAll(): void };
@@ -2773,7 +2790,11 @@ export function installDevSurface(parts: DevSurfaceParts): void {
 
       const query = args.query === undefined ? null : String(args.query);
       if (query === null) {
-        parts.search.open(args.scope ? { scope: String(args.scope) } : undefined);
+        parts.search.open({
+          ...(args.scope ? { scope: String(args.scope) } : {}),
+          ...(args.withReplace !== undefined ? { withReplace: flag(args.withReplace, false) } : {}),
+          ...(args.autoScope !== undefined ? { autoScope: flag(args.autoScope, false) } : {}),
+        });
         return { did: true, detail: "the find box is open" };
       }
 
@@ -2782,17 +2803,13 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         matchCase: flag(args.matchCase, false),
         wholeWord: flag(args.wholeWord, false),
         regex: flag(args.regex, false),
+        codeOnly: flag(args.codeOnly, false),
+        preserveCase: flag(args.preserveCase, false),
       });
 
-      // TYPING IS NOT SEARCHING outside module scope, and this used to stop here and answer as
-      // though it were. `find` raises an `input` event; the only handler for it searches when the
-      // scope is "module" and does nothing otherwise. So a project search typed a query, searched
-      // nothing, and answered did:true - and the field a probe would then check, `matches`, is
-      // structurally 0 for every non-module scope, so the two agreed and the feature looked fine.
-      //
-      // `run` is the press that follows the typing, and it is the same method the button's own
-      // click listener calls. Without it, Replace All - a text rewrite across every module of a
-      // project, and the most destructive thing on this surface - could not be triggered at all.
+      // TYPING IS NOT SEARCHING outside local scopes ("selection", "procedure", "module").
+      // `find` raises an `input` event; its handler searches immediately for local scopes and
+      // waits for `run` ("findAll" / "replaceAll") under "project" and "all".
       if (args.replacement !== undefined) {
         parts.search.setReplacement(String(args.replacement));
       }
@@ -2809,13 +2826,14 @@ export function installDevSurface(parts: DevSurfaceParts): void {
         previous: () => parts.search.goToPreviousMatch(),
         replace: () => parts.search.runReplaceCurrent(),
         replaceall: () => parts.search.runReplaceAll(),
+        selectall: () => { parts.search.selectAllMatches(); },
       };
 
       const pressed = press[run];
       if (!pressed) {
         return {
           did: false,
-          detail: `run must be findAll, next, previous, replace or replaceAll; got ${run}`,
+          detail: `run must be findAll, next, previous, replace, replaceAll or selectAll; got ${run}`,
         };
       }
 
@@ -3419,9 +3437,33 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       if (!model) { return { did: false, detail: "nothing is open" }; }
 
       if (args.clear !== undefined) {
-        const at = editor.getPosition() ?? new monacoApi.Position(1, 1);
+        const at = args.line !== undefined
+          ? new monacoApi.Position(
+            Math.min(Math.max(1, Math.trunc(Number(args.line)) || 1), model.getLineCount()),
+            Math.max(1, Math.trunc(Number(args.column ?? 1)) || 1),
+          )
+          : (editor.getPosition() ?? new monacoApi.Position(1, 1));
         editor.setSelection(new monacoApi.Range(at.lineNumber, at.column, at.lineNumber, at.column));
+        editor.focus();
         return { did: true, detail: `nothing selected, caret at ${at.lineNumber}:${at.column}` };
+      }
+
+      if (Array.isArray(args.ranges) && args.ranges.length > 0) {
+        const maxLine = model.getLineCount();
+        const selections = args.ranges.map((item) => {
+          const r = item as Record<string, unknown>;
+          const sLine = Math.min(Math.max(1, Math.trunc(Number(r.startLine ?? 1)) || 1), maxLine);
+          const eLine = Math.min(Math.max(sLine, Math.trunc(Number(r.endLine ?? sLine)) || sLine), maxLine);
+          const sCol = Math.min(Math.max(1, Math.trunc(Number(r.startColumn ?? 1)) || 1), model.getLineMaxColumn(sLine));
+          const eCol = Math.min(
+            Math.max(1, Math.trunc(Number(r.endColumn ?? model.getLineMaxColumn(eLine))) || model.getLineMaxColumn(eLine)),
+            model.getLineMaxColumn(eLine),
+          );
+          return new monacoApi.Selection(sLine, sCol, eLine, eCol);
+        });
+        editor.setSelections(selections);
+        editor.focus();
+        return { did: true, detail: `${selections.length} selection(s) set` };
       }
 
       const startLine = Number(args.startLine ?? 0);
