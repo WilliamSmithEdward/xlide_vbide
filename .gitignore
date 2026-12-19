@@ -32,6 +32,7 @@ npm-debug.log*
 *.userprefs
 
 # Test and harness output
+/shot.png
 TestResults/
 harness-runs/
 *.trx
