@@ -83,9 +83,7 @@ export function translateStaticShellDom(): void {
   setButtonLabelKeepIcon("#watch-quick", null, "ui.vbide.shell.watchQuick", "ui.vbide.shell.watchQuickTitle");
 
   setAttr("#tests-actions", "aria-label", "ui.vbide.shell.testRunnerAria");
-  setButtonLabelKeepIcon("#tests-run", ".tests-label", "ui.vbide.shell.runAllTests", "ui.vbide.shell.runAllTestsTitle");
   setButtonLabelKeepIcon("#tests-run-failed", ".tests-label", "ui.vbide.shell.runFailedTests", "ui.vbide.shell.runFailedTestsTitle");
-  setButtonLabelKeepIcon("#tests-run-displayed", ".tests-label", "ui.vbide.shell.runDisplayedTests", "ui.vbide.shell.runDisplayedTestsTitle");
   setTitleAndAria("#tests-refresh", "ui.vbide.shell.rediscoverTests");
   setAttr("#tests-filters", "aria-label", "ui.vbide.shell.filterTestsOutcomeAria");
   setAttr("#tests-list", "aria-label", "ui.vbide.pane.tests");
@@ -135,7 +133,6 @@ export function translateStaticShellDom(): void {
   setAttr("#tags-list", "aria-label", "ui.vbide.pane.tags");
 
   setAttr("#bookmarks-actions", "aria-label", "ui.vbide.pane.bookmarks");
-  setButtonLabelKeepIcon("#bookmarks-clear", "span:not(.codicon)", "ui.vbide.shell.bookmarksClearAll", "ui.vbide.shell.bookmarksClearAllTitle");
   setAttr("#bookmarks-list", "aria-label", "ui.vbide.pane.bookmarks");
   setAttr("#status-zoom", "aria-label", "ui.vbide.shell.codeZoomAria");
 }

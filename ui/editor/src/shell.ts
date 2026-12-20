@@ -411,7 +411,7 @@ export class Shell {
       if (this.activeModuleFace === "pq") {
         showContextMenu(event.clientX, event.clientY, [
           {
-            label: "Copy Query Name",
+            label: uiT("ui.vbide.tabs.copyQueryName"),
             run: () => { void navigator.clipboard?.writeText(mod).catch(() => {}); },
           },
         ]);
@@ -420,11 +420,11 @@ export class Shell {
       const proj = this.activeModuleProject;
       showContextMenu(event.clientX, event.clientY, [
         {
-          label: "Copy Module Name",
+          label: uiT("ui.vbide.tabs.copyModuleName"),
           run: () => { void navigator.clipboard?.writeText(mod).catch(() => {}); },
         },
         {
-          label: "Rename...",
+          label: uiT("ui.vbide.common.renameMenu"),
           run: () => this.beginRename(mod, proj),
         },
       ]);
@@ -600,8 +600,8 @@ export class Shell {
     // worked on is a per-minute gesture, not a setting.
     this.problemsScope = new ScopeSelect(
       "problems-scope",
-      uiT("ui.vbide.problems.scopeAria"),
-      uiT("ui.vbide.problems.scopeNoun"),
+      () => uiT("ui.vbide.problems.scopeAria"),
+      () => uiT("ui.vbide.problems.scopeNoun"),
       () => this.renderPanel(),
     );
     const problemsFilter = document.createElement("input");
@@ -929,13 +929,13 @@ export class Shell {
         const items: ContextMenuItem[] = [];
         if (val) {
           items.push({
-            label: "Copy Value",
+            label: uiT("ui.vbide.locals.copyValue"),
             run: () => { void navigator.clipboard?.writeText(val).catch(() => {}); },
           });
         }
         if (expr) {
           items.push({
-            label: "Copy Expression",
+            label: uiT("ui.vbide.locals.copyExpression"),
             run: () => { void navigator.clipboard?.writeText(expr).catch(() => {}); },
           });
           items.push({});
@@ -2602,19 +2602,20 @@ export class Shell {
     this.lastPositionState = { line, column, selectedChars, selectedLines };
     const sel = selectedChars > 0
       ? selectedLines > 1
-        ? ` (${selectedLines} lines, ${selectedChars} selected)`
-        : ` (${selectedChars} selected)`
+        ? ` ${uiT("ui.vbide.status.selectedLinesChars", { lines: selectedLines, chars: selectedChars })}`
+        : ` ${uiT("ui.vbide.status.selectedChars", { chars: selectedChars })}`
       : "";
     this.statusPosition.hidden = false;
     this.statusPosition.textContent = `${uiT("ui.vbide.status.position", { line, column })}${sel}`;
   }
 
-  /**
-   * Shows which procedure the caret is in, beside the module (#23): "Sub Recalculate", or
-   * "(Declarations)" above the first procedure, which is what the editor's own procedure box
-   * says there. Nothing at all when no code module is showing. The tree marks the same row.
-   */
+  private lastPqCaretStepName: string | null = null;
+  private lastPqCaretHasQuery = false;
+
+  /** Shows which procedure the caret is in, beside the module (#23). */
   setCaret(module: string | null, project: string | null, line: number, procedure: ProcedureRange | null): void {
+    this.lastPqCaretHasQuery = false;
+    this.lastPqCaretStepName = null;
     this.statusProcedure.textContent = module === null ? "" : procedure === null ? "(Declarations)" : describeProcedure(procedure);
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setPowerQueryCaret(null, null, 1, null);
@@ -2632,10 +2633,12 @@ export class Shell {
     stepName: string | null,
     caretLine: number = stepLine,
   ): void {
+    this.lastPqCaretHasQuery = queryName !== null;
+    this.lastPqCaretStepName = stepName;
     this.statusProcedure.textContent = queryName === null
       ? ""
       : stepName
-        ? `Step: ${stepName}`
+        ? uiT("ui.vbide.status.pqStep", { step: stepName })
         : "Power Query M";
     this.statusProcedure.hidden = !this.statusProcedure.textContent;
     this.explorer.setCaret(null, null, 1, null);
@@ -2722,6 +2725,11 @@ export class Shell {
     if (this.lastPositionState && !this.statusPosition.hidden) {
       const { line, column, selectedChars, selectedLines } = this.lastPositionState;
       this.setPosition(line, column, selectedChars, selectedLines);
+    }
+    if (this.lastPqCaretHasQuery && !this.statusProcedure.hidden) {
+      this.statusProcedure.textContent = this.lastPqCaretStepName
+        ? uiT("ui.vbide.status.pqStep", { step: this.lastPqCaretStepName })
+        : "Power Query M";
     }
 
     const problemsFilter = this.problemsFilters.querySelector<HTMLInputElement>("#problems-text-filter");

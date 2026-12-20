@@ -142,7 +142,6 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
     copy.type = "button";
     copy.className = "sponsor-copy";
     copy.textContent = uiT("ui.vbide.sponsor.copy");
-    copy.title = uiT("ui.vbide.sponsor.copy");
     copy.addEventListener("click", () => {
       void navigator.clipboard?.writeText(link.url).then(
         () => {

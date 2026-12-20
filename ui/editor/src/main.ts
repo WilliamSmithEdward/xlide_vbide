@@ -841,17 +841,20 @@ function boot(): void {
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
 
-  const openLanguagePicker = (): void => {
-    openLanguageDialog({
-      apply: (language, dontShowAgain) => {
-        bridge.changeSettings({ language, languageWelcomeDismissed: dontShowAgain });
+  const openLanguagePicker = (showDontShowAgain = false): void => {
+    openLanguageDialog(
+      {
+        apply: (language, dontShowAgain) => {
+          bridge.changeSettings({ language, languageWelcomeDismissed: dontShowAgain });
+        },
+        updateDismissed: (dontShowAgain) => {
+          bridge.changeSetting("languageWelcomeDismissed", dontShowAgain);
+        },
+        openExternal: (url) => bridge.openExternal(url),
+        closed: () => workspace?.activeEditor().focus(),
       },
-      updateDismissed: (dontShowAgain) => {
-        bridge.changeSetting("languageWelcomeDismissed", dontShowAgain);
-      },
-      openExternal: (url) => bridge.openExternal(url),
-      closed: () => workspace?.activeEditor().focus(),
-    });
+      { showDontShowAgain },
+    );
   };
 
   const openQuickOpen = (): void => {
@@ -2676,7 +2679,7 @@ function boot(): void {
     projectName: (key) =>
       shell?.currentProjects().find((one) => namesTheSameProject(one.name, key))?.name ?? null,
     files: () => (shell?.currentProjects() ?? []).map((one) => one.name).filter((name) => name.length > 0),
-    badge: (count) => shell?.setTabBadge("bookmarks", "Bookmarks", count),
+    badge: (count) => shell?.setTabBadge("bookmarks", uiT("ui.vbide.pane.bookmarks"), count),
     focusEditor: () => workspace.activeEditor().focus(),
   });
 
@@ -2685,7 +2688,7 @@ function boot(): void {
     navigate: (module, line, column, project) => bridge.navigate(module, line, column, false, project ?? undefined),
     request: (refresh) => bridge.requestTags(refresh),
     files: () => (shell?.currentProjects() ?? []).filter((one) => !one.ignored).map((one) => one.name).filter((name) => name.length > 0),
-    badge: (count) => shell?.setTabBadge("tags", "Tags", count),
+    badge: (count) => shell?.setTabBadge("tags", uiT("ui.vbide.pane.tags"), count),
     focusEditor: () => workspace.activeEditor().focus(),
   });
   bridge.tagsChanged = (tags) => tagsPane?.update(tags);
@@ -3507,12 +3510,12 @@ function boot(): void {
     };
 
     showContextMenu(event.clientX, event.clientY, [
-      { label: "Undo", run: () => { run("undo"); } },
+      { label: uiT("ui.vbide.edit.undo"), run: () => { run("undo"); } },
       {},
-      { label: "Cut", enabled: has, run: () => { run("cut"); } },
-      { label: "Copy", enabled: has, run: () => { run("copy"); } },
+      { label: uiT("ui.vbide.edit.cut"), enabled: has, run: () => { run("cut"); } },
+      { label: uiT("ui.vbide.edit.copy"), enabled: has, run: () => { run("copy"); } },
       {
-        label: "Paste",
+        label: uiT("ui.vbide.edit.paste"),
         run: () => {
           field.focus();
           navigator.clipboard.readText().then((text) => {
@@ -3530,7 +3533,7 @@ function boot(): void {
         },
       },
       {},
-      { label: "Select All", run: () => { run("selectAll"); } },
+      { label: uiT("ui.vbide.edit.selectAll"), run: () => { run("selectAll"); } },
     ]);
   });
 
@@ -4650,7 +4653,7 @@ function boot(): void {
     if (!welcomeChecked) {
       welcomeChecked = true;
       if (!next.languageWelcomeDismissed && !next.suppressLanguageWelcome) {
-        openLanguagePicker();
+        openLanguagePicker(true);
       }
     }
   });
@@ -4668,7 +4671,6 @@ function boot(): void {
         }
       }
     }
-    void offRules();
   });
   watchPreferredTheme(() => bridge.applyTheme(currentSettings().theme, { report: settingsArrived }));
 
@@ -5358,7 +5360,7 @@ function installMarginMenu(
     if (id && isPowerQueryFace(id)) {
       showContextMenu(event.event.posx, event.event.posy, [
         {
-          label: "Copy Line Reference",
+          label: uiT("ui.vbide.margin.copyLineReference"),
           enabled: line !== undefined,
           run: () => {
             if (line !== undefined) {
@@ -5387,7 +5389,7 @@ function installMarginMenu(
       },
       {},
       {
-        label: "Toggle Bookmark",
+        label: uiT("ui.vbide.margin.toggleBookmark"),
         enabled: line !== undefined && editor.getAction("xlide.bookmark.toggle") !== null,
         run: () => {
           if (line !== undefined) {
@@ -5397,7 +5399,7 @@ function installMarginMenu(
         },
       },
       {
-        label: "Copy Line Reference",
+        label: uiT("ui.vbide.margin.copyLineReference"),
         enabled: line !== undefined && id !== null,
         run: () => {
           if (line !== undefined && id !== null) {
@@ -5410,7 +5412,7 @@ function installMarginMenu(
       // The blame layer's own action, so the gutter offers it where a line's author is asked
       // about: on the line's number.
       {
-        label: "Toggle Blame",
+        label: uiT("ui.vbide.margin.toggleBlame"),
         enabled: editor.getAction("xlide.blame.toggle") !== null,
         run: () => void editor.getAction("xlide.blame.toggle")?.run(),
       },

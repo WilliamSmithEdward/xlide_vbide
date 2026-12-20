@@ -105,6 +105,7 @@ export function openLanguageDialog(
   const closeX = document.createElement("button");
   closeX.type = "button";
   closeX.id = "language-welcome-close";
+  closeX.className = "modal-close";
   closeX.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
   head.append(title, closeX);
@@ -113,13 +114,12 @@ export function openLanguageDialog(
   banner.id = "language-welcome-banner";
   banner.className = "language-welcome-banner";
   const bannerBefore = document.createElement("span");
-  const bannerLink = document.createElement("a");
+  const bannerLink = document.createElement("button");
+  bannerLink.type = "button";
   bannerLink.id = "language-welcome-readme-link";
   bannerLink.className = "language-welcome-link";
-  bannerLink.href = LOCALIZATION_README_URL;
   bannerLink.dir = "ltr";
-  bannerLink.addEventListener("click", (event) => {
-    event.preventDefault();
+  bannerLink.addEventListener("click", () => {
     handlers.openExternal(LOCALIZATION_README_URL);
   });
   const bannerAfter = document.createElement("span");
@@ -181,13 +181,12 @@ export function openLanguageDialog(
   disclaimer.id = "language-welcome-disclaimer";
   disclaimer.className = "language-welcome-disclaimer";
   const disclaimerBefore = document.createElement("span");
-  const disclaimerLink = document.createElement("a");
+  const disclaimerLink = document.createElement("button");
+  disclaimerLink.type = "button";
   disclaimerLink.id = "language-welcome-issues-link";
   disclaimerLink.className = "language-welcome-link";
-  disclaimerLink.href = LOCALIZATION_ISSUES_URL;
   disclaimerLink.dir = "ltr";
-  disclaimerLink.addEventListener("click", (event) => {
-    event.preventDefault();
+  disclaimerLink.addEventListener("click", () => {
     handlers.openExternal(LOCALIZATION_ISSUES_URL);
   });
   const disclaimerAfter = document.createElement("span");
@@ -200,7 +199,9 @@ export function openLanguageDialog(
   card.append(buttons, disclaimer);
 
   const paintCopy = (lang: XlideLanguage): void => {
-    const copy = LOCALIZATION_POPUP_COPY[lang] ?? LOCALIZATION_POPUP_COPY.en;
+    const copy = Object.hasOwn(LOCALIZATION_POPUP_COPY, lang)
+      ? LOCALIZATION_POPUP_COPY[lang]
+      : LOCALIZATION_POPUP_COPY.en;
     const dir = textDirectionForLanguage(lang);
     card.lang = lang;
     card.dir = dir;
@@ -226,6 +227,12 @@ export function openLanguageDialog(
 
   select.addEventListener("change", () => {
     paintCopy(normalizeXlideLanguage(select.value));
+  });
+  select.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      applyButton.click();
+    }
   });
 
   applyButton.addEventListener("click", () => {

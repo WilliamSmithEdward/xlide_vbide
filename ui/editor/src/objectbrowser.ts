@@ -108,6 +108,10 @@ class PaletteHost {
     this.transport.post({ type: "close" });
   }
 
+  setTitle(title: string): void {
+    this.transport.post({ type: "setTitle", title });
+  }
+
   private ask<T>(message: (id: number) => Parameters<HostTransport["post"]>[0]): Promise<T | null> {
     const id = this.nextId++;
     return new Promise((resolve) => {
@@ -179,9 +183,7 @@ function demoPaletteTransport(): HostTransport {
 /** Boots the palette page: builds the whole document and starts asking. */
 export function bootObjectBrowserPage(): void {
   const initialLang = new URLSearchParams(window.location.search).get("uiLang");
-  if (initialLang) {
-    void loadAndApplyUiLanguage(initialLang);
-  }
+  const initialLangPromise = initialLang ? loadAndApplyUiLanguage(initialLang) : null;
   document.title = uiT("ui.vbide.objbrowser.title");
   document.body.classList.add("objbrowser-page");
 
@@ -189,6 +191,7 @@ export function bootObjectBrowserPage(): void {
   document.getElementById("shell")?.remove();
 
   const host = new PaletteHost(webView2Transport() ?? demoPaletteTransport());
+  host.setTitle(document.title);
 
   const root = document.createElement("div");
   root.id = "objbrowser-card";
@@ -263,15 +266,31 @@ export function bootObjectBrowserPage(): void {
 
   detail.append(detailSignature, detailContext, detailDescription);
 
-  const setDetail = (signature: string, context = "", description = ""): void => {
+  let activeDetailUpdater: (() => void) | null = null;
+  let showingInitialLoading = true;
+
+  const setDetail = (signature: string, context = "", description = "", prose = false): void => {
     detailSignature.textContent = signature;
+    if (prose) {
+      detailSignature.dataset.prose = "true";
+    } else {
+      delete detailSignature.dataset.prose;
+    }
     detailContext.textContent = context;
     detailContext.hidden = context.length === 0;
     detailDescription.textContent = description;
     detailDescription.hidden = description.length === 0;
   };
 
-  setDetail(uiT("ui.vbide.objbrowser.loading"));
+  if (initialLangPromise && initialLang !== "en") {
+    void initialLangPromise.then(() => {
+      if (showingInitialLoading) {
+        setDetail(uiT("ui.vbide.objbrowser.loading"), "", "", true);
+      }
+    });
+  } else {
+    setDetail(uiT("ui.vbide.objbrowser.loading"), "", "", true);
+  }
 
   const sizeDetail = (height: number): void => {
     const clamped = Math.max(48, Math.min(Math.round(window.innerHeight * 0.6), height));
@@ -582,6 +601,8 @@ export function bootObjectBrowserPage(): void {
 
           item.addEventListener("click", () => {
             selectedMemberKey = rowKey;
+            showingInitialLoading = false;
+            activeDetailUpdater = describe;
             describe();
             for (const other of membersPane.querySelectorAll<HTMLElement>(".objbrowser-row")) {
               const chosen = other === item;
@@ -624,7 +645,7 @@ export function bootObjectBrowserPage(): void {
       const isFailed = currentKey !== null && failedMembers.has(currentKey);
       if (isFailed && selectedType) {
         const retryType = selectedType;
-        empty.append("Could not load members. ");
+        empty.append(uiT("ui.vbide.objbrowser.failedMembers"));
         const retry = document.createElement("button");
         retry.type = "button";
         retry.className = "modal-button";
@@ -1076,6 +1097,7 @@ export function bootObjectBrowserPage(): void {
 
   onDidChangeUiLanguage(() => {
     document.title = uiT("ui.vbide.objbrowser.title");
+    host.setTitle(document.title);
     picker.setAttribute("aria-label", uiT("ui.vbide.objbrowser.libraryAria"));
     search.placeholder = uiT("ui.vbide.objbrowser.searchPlaceholder");
     search.setAttribute("aria-label", uiT("ui.vbide.objbrowser.searchAria"));
@@ -1103,5 +1125,10 @@ export function bootObjectBrowserPage(): void {
     }
     renderTypes();
     renderMembers();
+    if (activeDetailUpdater && selectedMemberKey !== null) {
+      activeDetailUpdater();
+    } else if (showingInitialLoading) {
+      setDetail(uiT("ui.vbide.objbrowser.loading"), "", "", true);
+    }
   });
 }

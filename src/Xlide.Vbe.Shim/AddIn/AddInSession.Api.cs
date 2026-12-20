@@ -5446,6 +5446,7 @@ internal sealed partial class AddInSession
                     }).Normalized();
 
                     OnSettingsChanged(settings);
+                    settings = _settings;
                 }
 
                 return System.Text.Json.JsonSerializer.Serialize(

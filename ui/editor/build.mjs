@@ -258,13 +258,17 @@ async function main() {
   await ensureCodicon();
 
   const localesSrc = path.resolve(root, "../../locales");
-  if (await exists(localesSrc)) {
-    const localesDst = path.join(dist, "locales");
-    await mkdir(localesDst, { recursive: true });
-    const localeEntries = (await readdir(localesSrc)).filter((name) => name.endsWith(".json")).sort();
-    for (const file of localeEntries) {
-      await copyFile(path.join(localesSrc, file), path.join(localesDst, file));
-    }
+  if (!(await exists(localesSrc))) {
+    throw new Error(`Bundled locale directory is missing at ${localesSrc}.`);
+  }
+  const localesDst = path.join(dist, "locales");
+  await mkdir(localesDst, { recursive: true });
+  const localeEntries = (await readdir(localesSrc)).filter((name) => name.endsWith(".json")).sort();
+  if (localeEntries.length !== 46) {
+    throw new Error(`Expected 46 locale JSON catalogs in ${localesSrc}, found ${localeEntries.length}.`);
+  }
+  for (const file of localeEntries) {
+    await copyFile(path.join(localesSrc, file), path.join(localesDst, file));
   }
 
   async function entryBytes(fullPath) {

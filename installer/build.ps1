@@ -228,6 +228,12 @@ Build it first:
 "@
 }
 
+$uiLocalesDir = Join-Path $uiSource 'locales'
+$uiLocaleCount = @(Get-ChildItem -LiteralPath $uiLocalesDir -Filter '*.json' -File -ErrorAction SilentlyContinue).Count
+if ($uiLocaleCount -ne 46) {
+    throw "Expected 46 bundled locale JSON files in $uiLocalesDir, found $uiLocaleCount. Rebuild ui\editor first."
+}
+
 $uiTarget = Join-Path $payloadDir $uiRelative
 New-Item -ItemType Directory -Path $uiTarget -Force | Out-Null
 Copy-Item (Join-Path $uiSource '*') $uiTarget -Recurse -Force

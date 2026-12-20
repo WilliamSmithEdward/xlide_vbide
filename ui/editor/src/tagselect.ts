@@ -183,7 +183,9 @@ export class TagSelect {
       parts.push(uiT("ui.vbide.tags.untagged"));
     }
 
-    return `tag${parts.length === 1 ? "" : "s"} ${parts.join(", ")}`;
+    return getActiveUiLanguage() === "en"
+      ? `tag${parts.length === 1 ? "" : "s"} ${parts.join(", ")}`
+      : parts.join(", ");
   }
 
   /** Presses one tag in or out - the row chips' own gesture. */

@@ -13,6 +13,8 @@
 
 import type { BookmarkEntry, Bookmarks } from "./bookmarks.js";
 import { showContextMenu } from "./contextmenu.js";
+import "./i18nCatalog.js";
+import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 
 export interface BookmarksPaneHost {
@@ -64,13 +66,19 @@ export class BookmarksPane {
     this.clear = root.querySelector("#bookmarks-clear") as HTMLButtonElement;
     this.summary = root.querySelector("#bookmarks-summary") as HTMLElement;
 
-    this.scope = new ScopeSelect("bookmarks-scope", "Show bookmarks from", "bookmarks", () => this.render());
+    this.scope = new ScopeSelect(
+      "bookmarks-scope",
+      () => uiT("ui.vbide.pane.bookmarks"),
+      () => uiT("ui.vbide.pane.bookmarks").toLocaleLowerCase(getActiveUiLanguage()),
+      () => this.render(),
+    );
     this.summary.before(this.scope.files);
 
     // Narrowed to a file, the button clears what the list shows and says so: clearing marks in
     // files the developer cannot see from here would be a loss they find later.
     this.clear.addEventListener("click", () => this.clearShown());
     store.onDidChange(() => this.schedule());
+    onDidChangeUiLanguage(() => this.render());
 
     this.list.addEventListener("click", (event) => {
       const row = (event.target as HTMLElement).closest<HTMLElement>("[data-i]");
@@ -115,8 +123,8 @@ export class BookmarksPane {
       const i = Number(row.dataset.i);
       const entry = this.entries[i];
       showContextMenu(event.clientX, event.clientY, [
-        { label: "Go To", run: () => this.goTo(i) },
-        { label: "Remove Bookmark", run: () => this.removeAt(i) },
+        { label: uiT("ui.vbide.common.goTo"), run: () => this.goTo(i) },
+        { label: uiT("ui.vbide.margin.removeBookmark"), run: () => this.removeAt(i) },
         {},
         {
           label: "Copy Location",
@@ -282,10 +290,12 @@ export class BookmarksPane {
     }
 
     this.clear.disabled = this.entries.length === 0;
-    (this.clear.lastElementChild as HTMLElement).textContent = narrowed ? "Clear File" : "Clear All";
+    (this.clear.lastElementChild as HTMLElement).textContent = narrowed
+      ? uiT("ui.vbide.bookmarks.clearFile")
+      : uiT("ui.vbide.shell.bookmarksClearAll");
     this.clear.title = narrowed
-      ? `Clear the bookmarks in ${this.scope.scopeName() ?? "this file"}`
-      : "Clear all bookmarks (Ctrl+Alt+Shift+K)";
+      ? uiT("ui.vbide.bookmarks.clearFileTitle", { file: this.scope.scopeName() ?? uiT("ui.vbide.scope.oneFile") })
+      : uiT("ui.vbide.shell.bookmarksClearAllTitle");
     this.summary.textContent = this.entries.length === 0
       ? ""
       : `${this.entries.length} bookmark${this.entries.length === 1 ? "" : "s"}`;

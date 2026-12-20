@@ -241,6 +241,9 @@ export class PanelDocks {
       this.syncGroupCloseButton(host.head, host.group);
       host.scroller.update();
     }
+    for (const splitter of document.querySelectorAll<HTMLElement>(".dock-pane-splitter")) {
+      splitter.setAttribute("aria-label", uiT("ui.vbide.pane.resizePanesAria"));
+    }
   }
 
   /** Restore the first-run pane arrangement and save it through the shared preferences store. */
@@ -1161,10 +1164,10 @@ export class PanelDocks {
   /** The divider between two panes inside a section. */
   private buildPaneSplitter(node: TreeSplit<string>, index: number, container: HTMLElement): HTMLElement {
     const splitter = document.createElement("div");
-    splitter.className = `group-splitter split-${node.direction}`;
+    splitter.className = `group-splitter dock-pane-splitter split-${node.direction}`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
-    splitter.setAttribute("aria-label", "Resize panes");
+    splitter.setAttribute("aria-label", uiT("ui.vbide.pane.resizePanesAria"));
     splitter.tabIndex = 0;
 
     const apply = (deltaPixels: number): void => {

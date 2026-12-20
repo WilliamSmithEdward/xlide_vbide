@@ -9,6 +9,7 @@ internal sealed partial class AddInSession
     private WindowPreferences? _framePreferences;
     private bool _uiStatePresented;
     private string? _cachedOfficeUiLanguage;
+    private long _nextOfficeLanguageProbeTick;
 
     private static string PreferencesDataRoot()
     {
@@ -45,24 +46,31 @@ internal sealed partial class AddInSession
         if (_cachedOfficeUiLanguage is { Length: > 0 } cached)
             return cached;
 
-        try
+        var now = Environment.TickCount64;
+        if (now >= _nextOfficeLanguageProbeTick
+            && Engine.HostApp.Name is "excel" or "word" or "powerpoint" or "access")
         {
-            using var app = Interop.HostApplication.Find(quiet: true);
-            if (app is not null && app.GetDispId("LanguageSettings") != Com.DispId.Unknown)
+            try
             {
-                using var ls = app.GetObject("LanguageSettings");
-                if (ls is not null
-                    && ls.TryGetInt32Indexed("LanguageID", 2, out var officeLcid)
-                    && Interop.Win32.LocaleNameFromLcid(officeLcid) is { Length: > 0 } officeLocale)
+                using var app = Interop.HostApplication.Find(quiet: true);
+                if (app is not null && app.GetDispId("LanguageSettings") != Com.DispId.Unknown)
                 {
-                    _cachedOfficeUiLanguage = officeLocale;
-                    return officeLocale;
+                    using var ls = app.GetObject("LanguageSettings");
+                    if (ls is not null
+                        && ls.TryGetInt32Indexed("LanguageID", 2, out var officeLcid)
+                        && Interop.Win32.LocaleNameFromLcid(officeLcid) is { Length: > 0 } officeLocale)
+                    {
+                        _cachedOfficeUiLanguage = officeLocale;
+                        return officeLocale;
+                    }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            Log.Verbose($"preferences: Office LanguageSettings probe skipped ({ex.GetType().Name})");
+            catch (Exception ex)
+            {
+                Log.Verbose($"preferences: Office LanguageSettings probe skipped ({ex.GetType().Name})");
+            }
+
+            _nextOfficeLanguageProbeTick = now + 5_000;
         }
 
         return Interop.Win32.LocaleNameFromLcid(Interop.Win32.GetUserDefaultUiLanguage()) is { Length: > 0 } osLocale

@@ -44,20 +44,26 @@ export const ENGINE_LANGUAGE_CODES = [
 
 export type EngineLanguageCode = (typeof ENGINE_LANGUAGE_CODES)[number];
 
-/** Constant lookup map so file stems used on disk are untainted literal constants. */
-const SAFE_LOCALE_STEMS: Readonly<Record<string, EngineLanguageCode>> = Object.freeze(
-    Object.fromEntries(ENGINE_LANGUAGE_CODES.map((code) => [code, code])) as Record<string, EngineLanguageCode>,
-);
+/** Constant null-prototype lookup map so file stems used on disk are untainted literal constants. */
+const SAFE_LOCALE_STEMS: Readonly<Record<string, EngineLanguageCode>> = (() => {
+    const map = Object.create(null) as Record<string, EngineLanguageCode>;
+    for (const code of ENGINE_LANGUAGE_CODES) {
+        map[code] = code;
+    }
+    return Object.freeze(map);
+})();
 
 const PLACEHOLDER_RE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
-const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = {
-    'ui.commands.codeAction.addLibraryReference': 'Add a reference to the {library} object library',
-    'ui.engine.fixDryRun.refused': 'Not offered: applying it would leave an error that is not there now ({code}: {detail})',
-    'ui.engine.moduleNotHeld': 'This module is not one the engine holds.',
-    'ui.engine.notWorkbookModule': "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
-    'ui.engine.nothingSeeded': '(nothing)',
-};
+const CANONICAL_ENGINE_UI_MESSAGES: Readonly<Record<string, string>> = Object.freeze(
+    Object.assign(Object.create(null) as Record<string, string>, {
+        'ui.commands.codeAction.addLibraryReference': 'Add a reference to the {library} object library',
+        'ui.engine.fixDryRun.refused': 'Not offered: applying it would leave an error that is not there now ({code}: {detail})',
+        'ui.engine.moduleNotHeld': 'This module is not one the engine holds.',
+        'ui.engine.notWorkbookModule': "'{moduleName}' is not a module of this workbook. The engine was seeded with: {known}.",
+        'ui.engine.nothingSeeded': '(nothing)',
+    }),
+);
 
 let activeEngineUiOverrides: Map<string, string> | null = null;
 const diskCatalogCache = new Map<string, Readonly<Record<string, string>> | null>();
@@ -71,7 +77,7 @@ export function normalizeEngineLocale(raw: unknown): EngineLanguageCode {
     if (!cleaned) {
         return 'en';
     }
-    if (Object.prototype.hasOwnProperty.call(SAFE_LOCALE_STEMS, cleaned)) {
+    if (Object.hasOwn(SAFE_LOCALE_STEMS, cleaned)) {
         return SAFE_LOCALE_STEMS[cleaned]!;
     }
     if (cleaned === 'zh-hans' || cleaned.startsWith('zh-hans-') || cleaned.startsWith('zh-cn') || cleaned.startsWith('zh-sg')) {
@@ -96,7 +102,7 @@ export function normalizeEngineLocale(raw: unknown): EngineLanguageCode {
     if (primary === 'zh') {
         return 'zh-cn';
     }
-    if (Object.prototype.hasOwnProperty.call(SAFE_LOCALE_STEMS, primary)) {
+    if (Object.hasOwn(SAFE_LOCALE_STEMS, primary)) {
         return SAFE_LOCALE_STEMS[primary]!;
     }
     return 'en';
@@ -122,31 +128,34 @@ export function engineUiT(
     key: string,
     params?: Readonly<Record<string, string | number | boolean | null | undefined>>,
 ): string {
-    const template = activeEngineUiOverrides?.get(key) ?? CANONICAL_ENGINE_UI_MESSAGES[key] ?? key;
+    const template = activeEngineUiOverrides?.get(key)
+        ?? (Object.hasOwn(CANONICAL_ENGINE_UI_MESSAGES, key) ? CANONICAL_ENGINE_UI_MESSAGES[key] : undefined)
+        ?? key;
     if (!params) {
         return template;
     }
     return template.replace(PLACEHOLDER_RE, (whole, name: string) => (
-        Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : whole
+        Object.hasOwn(params, name) && params[name] !== undefined && params[name] !== null
+            ? String(params[name])
+            : whole
     ));
 }
 
 function candidateLocaleDirectories(): string[] {
     const roots = new Set<string>();
     const seeds: string[] = [];
-    if (typeof process.execPath === 'string' && process.execPath.length > 0) {
-        seeds.push(dirname(process.execPath));
-    }
     if (typeof __dirname === 'string' && __dirname.length > 0) {
         seeds.push(__dirname);
     }
-    seeds.push(process.cwd());
+    if (typeof process.execPath === 'string' && process.execPath.length > 0) {
+        seeds.push(dirname(process.execPath));
+    }
 
     for (const seed of seeds) {
         let current = resolve(seed);
         for (let depth = 0; depth < 4; depth++) {
-            roots.add(join(current, 'ui', 'editor', 'dist', 'locales'));
             roots.add(join(current, 'locales'));
+            roots.add(join(current, 'ui', 'editor', 'dist', 'locales'));
             const parent = dirname(current);
             if (parent === current) {
                 break;
@@ -165,7 +174,7 @@ export function loadBundledLocaleCatalog(
     locale: EngineLanguageCode,
     kind: 'analyzer' | 'ui',
 ): Readonly<Record<string, string>> | null {
-    if (locale === 'en') {
+    if (locale === 'en' || !Object.hasOwn(SAFE_LOCALE_STEMS, locale)) {
         return null;
     }
     const safeStem = SAFE_LOCALE_STEMS[locale];
@@ -186,7 +195,7 @@ export function loadBundledLocaleCatalog(
         try {
             const parsed = JSON.parse(readFileSync(candidate, 'utf8')) as unknown;
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                const clean: Record<string, string> = {};
+                const clean = Object.create(null) as Record<string, string>;
                 for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
                     if (typeof value === 'string' && value.length > 0) {
                         clean[key] = value;

@@ -679,6 +679,7 @@ export type ClientMessage =
   | { type: "obTypes"; id: number; library: string }
   | { type: "obMembers"; id: number; library: string; typeName: string }
   | { type: "close" }
+  | { type: "setTitle"; title: string }
   | { type: "search"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; codeOnly: boolean; scope: string }
   | { type: "replaceAll"; id: number; query: string; matchCase: boolean; wholeWord: boolean; regex: boolean; codeOnly: boolean; preserveCase: boolean; scope: string; replacement: string }
   // Spread rather than restated, and that is the whole fix. Written out member by member, this
@@ -4664,10 +4665,41 @@ export function demoTransport(): HostTransport {
       if (message.type === "scm") {
         send({ type: "scmResult", id: message.id, json: JSON.stringify(demoScmAnswer(message)) });
       }
+      if (message.type === "powerQuery") {
+        const pqEnabled = typeof window !== "undefined"
+          && new URLSearchParams(window.location.search).get("pq") === "1";
+        send({
+          type: "powerQueryResult",
+          id: message.id,
+          json: JSON.stringify(
+            pqEnabled
+              ? {
+                ok: true,
+                supported: true,
+                host: "excel",
+                stamp: 1,
+                workbooks: [
+                  {
+                    projectId: DEMO_PROJECT,
+                    display: DEMO_PROJECT,
+                    supported: true,
+                    fastCombine: false,
+                    groups: [],
+                    queries: [],
+                  },
+                ],
+              }
+              : { ok: true, supported: false, host: "demo", stamp: 0, workbooks: [] },
+          ),
+        });
+      }
       if (message.type === "updateSettings") {
         // As the host does it: a field that was not sent stays as it is.
         const { type: _sent, ...changed } = message;
         send({ ...currentSettings(), ...changed, type: "setSettings" });
+      }
+      if (message.type === "openExternal") {
+        console.info("[xlide demo] openExternal:", message.url);
       }
       // The demo has no engine; answering the recase requests empty keeps a keystroke an
       // ordinary keystroke. Smart Enter, Smart Tab, and loop sync are page-local and need no

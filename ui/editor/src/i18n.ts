@@ -59,7 +59,7 @@ export const XLIDE_LANGUAGE_OPTIONS: readonly XlideLanguageOption[] = [
   { code: "zh-tw", label: "Mandarin Chinese (Traditional)", nativeLabel: "繁體中文 (Mandarin Chinese, Traditional)", dir: "ltr" },
   { code: "mr", label: "Marathi", nativeLabel: "मराठी (Marathi)", dir: "ltr" },
   { code: "pcm", label: "Nigerian Pidgin", nativeLabel: "Naijá (Nigerian Pidgin)", dir: "ltr" },
-  { code: "pt-br", label: "Portuguese", nativeLabel: "Português (Brasil)", dir: "ltr" },
+  { code: "pt-br", label: "Portuguese", nativeLabel: "Português, Brasil (Portuguese)", dir: "ltr" },
   { code: "ru", label: "Russian", nativeLabel: "Русский (Russian)", dir: "ltr" },
   { code: "es", label: "Spanish", nativeLabel: "Español (Spanish)", dir: "ltr" },
   { code: "ar", label: "Standard Arabic", nativeLabel: "العربية الفصحى · Standard Arabic", dir: "rtl" },
@@ -405,23 +405,25 @@ export const LOCALIZATION_POPUP_COPY: Readonly<Record<XlideLanguage, Localizatio
   },
 };
 
-const REGIONAL_LANGUAGE_ALIASES: Readonly<Record<string, XlideLanguage>> = {
-  zh: "zh-cn",
-  "zh-hans": "zh-cn",
-  "zh-sg": "zh-cn",
-  "zh-hant": "zh-tw",
-  "zh-hk": "zh-tw",
-  "zh-mo": "zh-tw",
-  pt: "pt-br",
-  "pt-pt": "pt-br",
-  "ar-eg": "arz",
-  "arz-eg": "arz",
-  in: "id",
-  "in-id": "id",
-  iw: "he",
-  "iw-il": "he",
-  "pcm-ng": "pcm",
-};
+const REGIONAL_LANGUAGE_ALIASES: Readonly<Record<string, XlideLanguage>> = Object.freeze(
+  Object.assign(Object.create(null) as Record<string, XlideLanguage>, {
+    zh: "zh-cn",
+    "zh-hans": "zh-cn",
+    "zh-sg": "zh-cn",
+    "zh-hant": "zh-tw",
+    "zh-hk": "zh-tw",
+    "zh-mo": "zh-tw",
+    pt: "pt-br",
+    "pt-pt": "pt-br",
+    "ar-eg": "arz",
+    "arz-eg": "arz",
+    in: "id",
+    "in-id": "id",
+    iw: "he",
+    "iw-il": "he",
+    "pcm-ng": "pcm",
+  }),
+);
 
 const RTL_PRIMARY_SUBTAGS = new Set(["ar", "arz", "ur", "fa", "he"]);
 
@@ -459,9 +461,8 @@ export function normalizeConfiguredLanguage(value: unknown): XlideLanguage | "" 
   if (available.includes(lower)) {
     return lower as XlideLanguage;
   }
-  const aliased = REGIONAL_LANGUAGE_ALIASES[lower];
-  if (aliased) {
-    return aliased;
+  if (Object.hasOwn(REGIONAL_LANGUAGE_ALIASES, lower)) {
+    return REGIONAL_LANGUAGE_ALIASES[lower]!;
   }
   if (lower.startsWith("zh-hans-") || lower.startsWith("zh-cn") || lower.startsWith("zh-sg")) {
     return "zh-cn";
@@ -479,7 +480,7 @@ export function normalizeConfiguredLanguage(value: unknown): XlideLanguage | "" 
   if (primary && available.includes(primary)) {
     return primary as XlideLanguage;
   }
-  if (primary && REGIONAL_LANGUAGE_ALIASES[primary]) {
+  if (primary && Object.hasOwn(REGIONAL_LANGUAGE_ALIASES, primary)) {
     return REGIONAL_LANGUAGE_ALIASES[primary]!;
   }
   return "";
@@ -517,7 +518,7 @@ export function xlideLanguageOptionFor(code: XlideLanguage): XlideLanguageOption
 export type UiMessageParams = Readonly<Record<string, string | number | boolean | null | undefined>>;
 
 export interface UiLocaleCatalogValidationIssue {
-  kind: "unknown-key" | "placeholder-mismatch" | "empty-template";
+  kind: "unknown-key" | "placeholder-mismatch" | "malformed-placeholder" | "empty-template";
   key: string;
   missingPlaceholders?: string[];
   extraPlaceholders?: string[];
@@ -647,6 +648,10 @@ export function validateUiLocaleCatalog(
       issues.push({ kind: "empty-template", key });
       continue;
     }
+    const stripped = value.replace(/\$\{\d+:[^}]+\}/g, "").replace(PLACEHOLDER_RE, "");
+    if (stripped.includes("{") || stripped.includes("}")) {
+      issues.push({ kind: "malformed-placeholder", key });
+    }
     const expected = extractUiPlaceholders(canonical);
     const actual = extractUiPlaceholders(value);
     const missing = [...expected].filter((name) => !actual.has(name)).sort();
@@ -673,6 +678,7 @@ export function applyDocumentLanguageDirection(language: XlideLanguage): void {
 }
 
 const fetchedCatalogCache = new Map<XlideLanguage, Readonly<Record<string, string>>>();
+const inFlightCatalogFetches = new Map<XlideLanguage, Promise<Readonly<Record<string, string>> | null>>();
 let loadSequence = 0;
 
 /**
@@ -681,6 +687,20 @@ let loadSequence = 0;
  */
 export async function loadAndApplyUiLanguage(rawLanguage: unknown): Promise<XlideLanguage> {
   const target = normalizeXlideLanguage(rawLanguage);
+
+  // Fast-path no-op when repeated settings echoes (for example Ctrl+Wheel zoom) arrive while
+  // the requested language is already loaded and no later language switch is in flight.
+  if (
+    inFlightCatalogFetches.size === 0
+    && target === activeUiLanguage
+    && (target === DEFAULT_XLIDE_LANGUAGE
+      ? activeUiOverrides === null
+      : activeUiOverrides !== null && activeUiOverrides.size > 0)
+  ) {
+    applyDocumentLanguageDirection(target);
+    return target;
+  }
+
   const seq = ++loadSequence;
 
   if (target === DEFAULT_XLIDE_LANGUAGE) {
@@ -695,33 +715,56 @@ export async function loadAndApplyUiLanguage(rawLanguage: unknown): Promise<Xlid
 
   let catalog = fetchedCatalogCache.get(target) ?? null;
   if (!catalog && typeof fetch === "function" && typeof document !== "undefined") {
-    try {
-      const url = new URL(`./locales/ui.${target}.json`, document.baseURI).toString();
-      const response = await fetch(url);
-      if (response.ok) {
-        const parsed = (await response.json()) as unknown;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          const clean: Record<string, string> = {};
-          for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-            if (typeof val === "string" && val.length > 0) {
-              clean[key] = val;
+    let pending = inFlightCatalogFetches.get(target);
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const url = new URL(`./locales/ui.${target}.json`, document.baseURI).toString();
+          const response = await fetch(url);
+          if (response.ok) {
+            const parsed = (await response.json()) as unknown;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              const clean = Object.create(null) as Record<string, string>;
+              for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+                if (typeof val === "string" && val.length > 0) {
+                  clean[key] = val;
+                }
+              }
+              fetchedCatalogCache.set(target, clean);
+              return clean;
             }
           }
-          catalog = clean;
-          fetchedCatalogCache.set(target, clean);
+        } catch {
+          // Fall back cleanly to canonical English templates if the pack cannot be fetched.
+        } finally {
+          inFlightCatalogFetches.delete(target);
         }
-      }
-    } catch {
-      // Fall back cleanly to canonical English templates if the pack cannot be fetched.
+        return null;
+      })();
+      inFlightCatalogFetches.set(target, pending);
     }
+    catalog = await pending;
   }
 
   if (seq !== loadSequence) {
     return activeUiLanguage;
   }
 
-  const changed = activeUiLanguage !== target || (catalog !== null && activeUiOverrides === null);
-  setUiMessages(catalog ?? {}, target);
+  if (!catalog) {
+    // Keep activeUiOverrides null and document direction LTR when a non-English catalog could
+    // not be loaded, so English fallback copy never renders RTL and a subsequent retry fires
+    // notifyUiLanguageChanged().
+    const changed = activeUiLanguage !== DEFAULT_XLIDE_LANGUAGE || activeUiOverrides !== null;
+    setUiMessages(null, DEFAULT_XLIDE_LANGUAGE);
+    applyDocumentLanguageDirection(DEFAULT_XLIDE_LANGUAGE);
+    if (changed) {
+      notifyUiLanguageChanged();
+    }
+    return DEFAULT_XLIDE_LANGUAGE;
+  }
+
+  const changed = activeUiLanguage !== target || activeUiOverrides === null || activeUiOverrides.size === 0;
+  setUiMessages(catalog, target);
   applyDocumentLanguageDirection(target);
   if (changed) {
     notifyUiLanguageChanged();

@@ -501,9 +501,10 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
 
   document.body.appendChild(flyout);
 
-  // Under its button, pulled back on-screen when the button sits near the right edge.
+  // Under its button, pulled back on-screen when the button sits near the edge.
   const box = button.getBoundingClientRect();
-  flyout.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - flyout.offsetWidth - 4))}px`;
+  const rawLeft = document.documentElement.dir === "rtl" ? box.right - flyout.offsetWidth : box.left;
+  flyout.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - flyout.offsetWidth - 4))}px`;
   flyout.style.top = `${box.bottom + 2}px`;
 
   // Anything that moves the button out from under the rows closes them: the strip sliding, the

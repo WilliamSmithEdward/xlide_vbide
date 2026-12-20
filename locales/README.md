@@ -24,7 +24,7 @@ XLIDE supports localization across the VBA / Power Query analyzer and the Visual
 | `zh-tw` | Mandarin Chinese (Traditional) | 繁體中文 | LTR | `locales/zh-tw.json` | `locales/ui.zh-tw.json` |
 | `mr` | Marathi | मराठी | LTR | `locales/mr.json` | `locales/ui.mr.json` |
 | `pcm` | Nigerian Pidgin | Naijá | LTR | `locales/pcm.json` | `locales/ui.pcm.json` |
-| `pt-br` | Portuguese | Português (Brasil) | LTR | `locales/pt-br.json` | `locales/ui.pt-br.json` |
+| `pt-br` | Portuguese | Português, Brasil | LTR | `locales/pt-br.json` | `locales/ui.pt-br.json` |
 | `ru` | Russian | Русский | LTR | `locales/ru.json` | `locales/ui.ru.json` |
 | `es` | Spanish | Español | LTR | `locales/es.json` | `locales/ui.es.json` |
 | `ar` | Standard Arabic | العربية الفصحى | RTL | `locales/ar.json` | `locales/ui.ar.json` |
@@ -37,10 +37,10 @@ XLIDE supports localization across the VBA / Power Query analyzer and the Visual
 
 All locale catalogs live inside the top-level `locales/` folder and are bundled directly into `ui/editor/dist/locales/` during the editor build so localization works completely offline:
 
-1. **`locales/<bcp47>.json`** (shared analyzer catalog, synchronized with `WilliamSmithEdward/xlide_vscode`):
+1. **`locales/<bcp47>.json`** (shared analyzer catalog, 1,174 keys, synchronized with `WilliamSmithEdward/xlide_vscode`):
    - Covers `vba.diag.*`, `pq.diag.*`, `vba.fix.*`, `vba.hover.*`, `vba.refactor.*`, and `rule.*.title`.
    - Loaded by `xlide-engine` when the active language changes via `workspace/setLocale`.
-2. **`locales/ui.<bcp47>.json`** (Visual Basic Editor WebView2 UI and engine-synthesized quick-fix catalog):
+2. **`locales/ui.<bcp47>.json`** (Visual Basic Editor WebView2 UI and engine-synthesized quick-fix catalog, 534 keys):
    - Covers `ui.vbide.*`, `ui.views.*`, `ui.webviews.*`, `ui.commands.*`, and `ui.engine.*` (toolbar, dock panes, Explorer, Outline, Problems, Properties, Immediate, Locals, Watch, Search & Replace, Settings, Analyzer Rules, Snippets, References, Quick Open, CodeLens, and Object Browser).
    - Canonical English (`en`) templates live in `ui/editor/src/i18nCatalog.ts`, and startup welcome dialog copy lives in `ui/editor/src/i18n.ts`.
 
@@ -58,14 +58,25 @@ Any key omitted or left empty in a locale file automatically falls back to canon
 1. Fork and clone [WilliamSmithEdward/xlide_vbide](https://github.com/WilliamSmithEdward/xlide_vbide).
 2. Create or edit `locales/<bcp47>.json` and `locales/ui.<bcp47>.json`.
 3. If adding a new language, keep every enumerated list of languages sorted A to Z by the English spelling of the language name across `ui/editor/src/i18n.ts`, `engine/src/engineI18n.ts`, `src/Xlide.Vbe.Core/Editor/ProductSettings.cs`, and `locales/README.md`.
-4. Run the build and localization validation tests:
+4. Run the build and localization validation tests from the repository root:
 
    ```powershell
-   cd ui\editor
+   $pin = (Get-Content .github\analyzer.json -Raw | ConvertFrom-Json).commit
+   $env:XLIDE_ANALYZER_ROOT = (.\tools\Pin-Analyzer.ps1 -Ref $pin)
+
+   Push-Location ui\editor
+   npm ci
    npm run build
    npm test
-   cd ..\..\engine
+   Pop-Location
+
+   Push-Location engine
+   npm ci
+   npm run build
    npm test
+   Pop-Location
+
+   node tools\harness\localization-page-probe.mjs
    ```
 
    The localization test suites automatically verify key coverage, placeholder parity, script purity, reserved technical tokens, A-to-Z language ordering, and multi-language layout rendering.

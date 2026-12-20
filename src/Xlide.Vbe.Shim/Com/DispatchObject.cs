@@ -439,15 +439,16 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         {
             using var a = ComVariant.Create(argument);
             using var value = InvokeCore(dispId, InvokeKind.PropertyGet | InvokeKind.Method, [a]);
-            result = value.VarType switch
+            (var ok, result) = value.VarType switch
             {
-                VarEnum.VT_I4 => value.As<int>(),
-                VarEnum.VT_I2 => value.As<short>(),
-                VarEnum.VT_INT => value.As<int>(),
-                VarEnum.VT_BOOL => value.As<bool>() ? 1 : 0,
-                _ => 0,
+                VarEnum.VT_I4 or VarEnum.VT_INT => (true, value.As<int>()),
+                VarEnum.VT_I2 => (true, (int)value.As<short>()),
+                VarEnum.VT_UI4 or VarEnum.VT_UINT => (true, unchecked((int)value.As<uint>())),
+                VarEnum.VT_UI2 => (true, (int)value.As<ushort>()),
+                VarEnum.VT_BOOL => (true, value.As<bool>() ? 1 : 0),
+                _ => (false, 0),
             };
-            return result != 0 || value.VarType is VarEnum.VT_I4 or VarEnum.VT_I2 or VarEnum.VT_INT;
+            return ok;
         }
         catch (Exception)
         {

@@ -133,7 +133,11 @@ export function reporter() {
         for (const failure of failures) {
             console.log(`  ${failure}`);
         }
-        return failures.length === 0 ? 0 : 1;
+        if (failures.length > 0) {
+            process.exitCode = 1;
+            return 1;
+        }
+        return 0;
     }
 
     return { check, done };

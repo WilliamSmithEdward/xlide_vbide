@@ -276,7 +276,7 @@ export class Explorer {
   /** Power Query workbook store & handlers (active when host is Excel). */
   private pqStore: PowerQueryStore | null = null;
   private pqHandlers: ExplorerPowerQueryHandlers | null = null;
-  private readonly collapsedPqSections = new Set<string>();
+  private readonly expandedPqSections = new Set<string>();
   private readonly collapsedPqGroups = new Set<string>();
   private readonly expandedPqQueries = new Set<string>();
   private activePqQuery: { project: string; name: string } | null = null;
@@ -651,8 +651,8 @@ export class Explorer {
       const pqRoot = (event.target as HTMLElement).closest("[data-pq-root]") as HTMLElement | null;
       if (pqRoot?.dataset.pqRoot) {
         const key = pqRoot.dataset.pqRoot.toLowerCase();
-        if (this.collapsedPqSections.has(key)) this.collapsedPqSections.delete(key);
-        else this.collapsedPqSections.add(key);
+        if (this.expandedPqSections.has(key)) this.expandedPqSections.delete(key);
+        else this.expandedPqSections.add(key);
         this.render();
         return;
       }
@@ -758,7 +758,7 @@ export class Explorer {
           event.preventDefault();
           const proj = row.dataset.pqRoot;
           if (row.getAttribute("aria-expanded") !== "true") {
-            this.collapsedPqSections.delete(proj.toLowerCase());
+            this.expandedPqSections.add(proj.toLowerCase());
             this.render(true);
             this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
           } else {
@@ -858,7 +858,7 @@ export class Explorer {
           event.preventDefault();
           if (row.getAttribute("aria-expanded") === "true") {
             const proj = row.dataset.pqRoot;
-            this.collapsedPqSections.add(proj.toLowerCase());
+            this.expandedPqSections.delete(proj.toLowerCase());
             this.render(true);
             this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
           } else {
@@ -969,8 +969,8 @@ export class Explorer {
         event.preventDefault();
         const proj = row.dataset.pqRoot;
         const key = proj.toLowerCase();
-        if (this.collapsedPqSections.has(key)) this.collapsedPqSections.delete(key);
-        else this.collapsedPqSections.add(key);
+        if (this.expandedPqSections.has(key)) this.expandedPqSections.delete(key);
+        else this.expandedPqSections.add(key);
         this.render();
         this.root.querySelector<HTMLElement>(`[data-pq-root="${CSS.escape(proj)}"]`)?.focus();
         return;
@@ -1402,7 +1402,7 @@ export class Explorer {
     const soleProject = this.projects.length <= 1;
 
     const hasOpenPq = this.expandedPqQueries.size > 0
-      || (this.pqStore?.isSupported() === true && this.projects.some((p) => !this.collapsedPqSections.has(p.name.toLowerCase())));
+      || this.expandedPqSections.size > 0;
 
     const wasUnfolded = this.expandedModule !== null
       || hasOpenPq
@@ -1417,9 +1417,9 @@ export class Explorer {
     this.expandedModule = null;
     this.expandedModuleProject = null;
     this.expandedPqQueries.clear();
+    this.expandedPqSections.clear();
     if (this.pqStore?.isSupported()) {
       for (const project of this.projects) {
-        this.collapsedPqSections.add(project.name.toLowerCase());
         const wb = this.pqStore.findWorkbook(project.name);
         for (const g of wb?.groups ?? []) {
           this.collapsedPqGroups.add(`${project.name.toLowerCase()}\0${g.id}`);
@@ -1498,7 +1498,7 @@ export class Explorer {
             workbooks: this.pqStore.getSnapshot().workbooks.map((wb) => ({
               project: wb.display,
               queries: wb.queries.length,
-              expanded: !this.collapsedPqSections.has(wb.display.toLowerCase()),
+              expanded: this.expandedPqSections.has(wb.display.toLowerCase()),
               dirty: wb.queries.filter((q) => this.pqStore!.isDirty(wb.display, q.name)).length,
               problems: wb.queries.reduce((sum, q) => sum + this.pqStore!.getDiagnostics(wb.display, q.name).length, 0),
             })),
@@ -2340,8 +2340,8 @@ export class Explorer {
           }
         }
       }
-      for (const k of [...this.collapsedPqSections]) {
-        if (!liveWbs.has(k)) this.collapsedPqSections.delete(k);
+      for (const k of [...this.expandedPqSections]) {
+        if (!liveWbs.has(k)) this.expandedPqSections.delete(k);
       }
       for (const k of [...this.collapsedPqGroups]) {
         if (!liveGroups.has(k)) this.collapsedPqGroups.delete(k);
@@ -2362,7 +2362,7 @@ export class Explorer {
     }
     this.activePqQuery = next;
     if (next) {
-      this.collapsedPqSections.delete(next.project.toLowerCase());
+      this.expandedPqSections.add(next.project.toLowerCase());
       // Auto-expand ancestor QueryGroups so activating a nested query reveals it in the tree.
       const found = this.pqStore?.findQuery(next.project, next.name);
       if (found?.query.groupId) {
@@ -2472,7 +2472,7 @@ export class Explorer {
       return [...list];
     };
     const queries = sortPq(filteredQueries);
-    const isOpen = needle.length > 0 || !this.collapsedPqSections.has(project.toLowerCase());
+    const isOpen = (needle.length > 0 && queries.length > 0) || this.expandedPqSections.has(project.toLowerCase());
 
     const row = document.createElement("div");
     row.className = "tree-folder tree-pq-root";
@@ -2481,7 +2481,9 @@ export class Explorer {
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-level", "2");
     row.setAttribute("aria-expanded", String(isOpen));
-    row.title = `Power Query (${wb.queries.length} quer${wb.queries.length === 1 ? "y" : "ies"} in ${project})`;
+    row.title = wb.queries.length === 1
+      ? uiT("ui.vbide.explorer.pqRootTitleOne", { project })
+      : uiT("ui.vbide.explorer.pqRootTitleMany", { count: wb.queries.length, project });
 
     const chevron = document.createElement("span");
     chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
@@ -2506,15 +2508,15 @@ export class Explorer {
     modalBtn.type = "button";
     modalBtn.className = "tree-pq-action-btn codicon codicon-window";
     modalBtn.dataset.pqModal = project;
-    modalBtn.title = "Open Power Query Explorer & Editor";
-    modalBtn.setAttribute("aria-label", `Open Power Query Explorer for ${project}`);
+    modalBtn.title = uiT("ui.vbide.explorer.pqOpenWorkbench");
+    modalBtn.setAttribute("aria-label", uiT("ui.vbide.explorer.pqOpenWorkbenchAria", { project }));
 
     const addBtn = document.createElement("button");
     addBtn.type = "button";
     addBtn.className = "tree-pq-action-btn codicon codicon-add";
     addBtn.dataset.pqAdd = project;
-    addBtn.title = "New Power Query";
-    addBtn.setAttribute("aria-label", `New Power Query in ${project}`);
+    addBtn.title = uiT("ui.vbide.explorer.pqNewQuery");
+    addBtn.setAttribute("aria-label", uiT("ui.vbide.explorer.pqNewQueryAria", { project }));
 
     actions.append(modalBtn, addBtn);
     row.append(chevron, glyph, label, count, actions);
@@ -2528,7 +2530,7 @@ export class Explorer {
       const empty = document.createElement("div");
       empty.className = "tree-pq-empty";
       indent(empty, 1);
-      empty.textContent = "No queries yet (click + to create)";
+      empty.textContent = uiT("ui.vbide.explorer.pqEmpty");
       this.rows.appendChild(empty);
       return;
     }

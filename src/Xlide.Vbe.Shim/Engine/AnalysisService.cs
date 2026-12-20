@@ -61,6 +61,7 @@ internal sealed class AnalysisService : IAsyncDisposable
     private volatile IReadOnlyList<string>? _ignoredProjects;
 
     /// <summary>Active display/analyzer locale ("en" by default, or one of ProductSettings.SupportedLanguages).</summary>
+    private readonly object _localeGate = new();
     private volatile string _locale = "en";
 
     /// <summary>
@@ -70,34 +71,56 @@ internal sealed class AnalysisService : IAsyncDisposable
     {
         var normalized = ProductSettings.NormalizeLanguage(locale);
         var adopted = normalized is { Length: > 0 } ? normalized : "en";
-        var previous = Interlocked.Exchange(ref _locale, adopted);
-        if (string.Equals(previous, adopted, StringComparison.Ordinal))
+        Task? switching = null;
+        lock (_localeGate)
         {
-            return;
+            if (string.Equals(_locale, adopted, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _locale = adopted;
+            if (_engine is { IsRunning: true } engine)
+            {
+                // Reserved synchronously under _localeGate so both engine lanes enter their
+                // CallKind.Barrier queues in strict FIFO call order before UseLocale returns.
+                switching = engine.SetLocaleAsync(adopted, _stoppingToken);
+            }
+            else
+            {
+                Interlocked.Increment(ref _policyEdition);
+            }
         }
 
-        Interlocked.Increment(ref _policyEdition);
-        if (_engine is { IsRunning: true } engine)
+        if (switching is not null)
         {
-            _ = Task.Run(async () =>
+            _ = CompleteLocaleSwitchAsync(adopted, switching, reanalyse);
+        }
+    }
+
+    private async Task CompleteLocaleSwitchAsync(string adopted, Task switching, bool reanalyse)
+    {
+        try
+        {
+            await switching.ConfigureAwait(false);
+            Interlocked.Increment(ref _policyEdition);
+            if (reanalyse && !_stoppingToken.IsCancellationRequested)
             {
-                try
-                {
-                    await engine.SetLocaleAsync(adopted, _stoppingToken).ConfigureAwait(false);
-                    if (reanalyse && !_stoppingToken.IsCancellationRequested)
-                    {
-                        Reanalyse();
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    // Session shutting down.
-                }
-                catch (Exception ex)
-                {
-                    Log.Warn($"engine: locale switch to '{adopted}' failed ({ex.GetType().Name})");
-                }
-            });
+                Reanalyse();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Session shutting down.
+        }
+        catch (Exception ex)
+        {
+            Interlocked.Increment(ref _policyEdition);
+            Log.Warn($"engine: locale switch to '{adopted}' failed ({ex.GetType().Name})");
+            if (reanalyse && !_stoppingToken.IsCancellationRequested && _engine is { IsRunning: false })
+            {
+                Reanalyse();
+            }
         }
     }
 
@@ -444,12 +467,40 @@ internal sealed class AnalysisService : IAsyncDisposable
             try
             {
                 EngineClient? started;
+                Task? catchupLocale = null;
+                string catchupTarget = "en";
                 try
                 {
                     started = await EngineClient.StartAsync(enginePath, _stoppingToken).ConfigureAwait(false);
                     if (started is not null)
                     {
-                        var previous = Interlocked.Exchange(ref _engine, started);
+                        // Apply the configured locale BEFORE publishing `started` to `_engine`, so no
+                        // concurrent caller on either lane can observe a newly started engine in English
+                        // ahead of `workspace/setLocale`.
+                        var prePublishLocale = _locale;
+                        if (!string.Equals(prePublishLocale, "en", StringComparison.Ordinal))
+                        {
+                            try
+                            {
+                                await started.SetLocaleAsync(prePublishLocale, _stoppingToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                Log.Warn($"engine: initial locale '{prePublishLocale}' could not be applied ({ex.GetType().Name})");
+                            }
+                        }
+
+                        EngineClient? previous;
+                        lock (_localeGate)
+                        {
+                            previous = Interlocked.Exchange(ref _engine, started);
+                            if (!string.Equals(_locale, prePublishLocale, StringComparison.Ordinal))
+                            {
+                                catchupTarget = _locale;
+                                catchupLocale = started.SetLocaleAsync(catchupTarget, _stoppingToken);
+                            }
+                        }
+
                         if (previous is not null && !ReferenceEquals(previous, started))
                         {
                             await previous.DisposeAsync().ConfigureAwait(false);
@@ -489,6 +540,19 @@ internal sealed class AnalysisService : IAsyncDisposable
                     return;
                 }
 
+                if (catchupLocale is not null)
+                {
+                    try
+                    {
+                        await catchupLocale.ConfigureAwait(false);
+                        Interlocked.Increment(ref _policyEdition);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Log.Warn($"engine: catch-up locale '{catchupTarget}' could not be applied ({ex.GetType().Name})");
+                    }
+                }
+
                 // Remembered so that "analysis has stopped" is only ever said about analysis that
                 // was running. The engine starts asynchronously, and a pass asked for in the
                 // second before it connects takes the same early return as a pass asked for after
@@ -497,19 +561,6 @@ internal sealed class AnalysisService : IAsyncDisposable
                 _engineHasBeenUp = true;
                 Volatile.Write(ref _reportedEngineDown, 0);
                 Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
-
-                var initialLocale = _locale;
-                if (!string.Equals(initialLocale, "en", StringComparison.Ordinal))
-                {
-                    try
-                    {
-                        await started.SetLocaleAsync(initialLocale, _stoppingToken).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        Log.Warn($"engine: initial locale '{initialLocale}' could not be applied ({ex.GetType().Name})");
-                    }
-                }
 
                 EngineReady?.Invoke();
 

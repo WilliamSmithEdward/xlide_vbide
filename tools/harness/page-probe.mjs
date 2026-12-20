@@ -266,7 +266,7 @@ export async function runPageProbe({ label, drive, serve, after, path = "/", nee
     }
 
     if (after) {
-      await after({ verdict, inPage, send, sessionId });
+      await after({ verdict, inPage, send, once, sessionId });
       verdict.pass = verdict.checks.every((one) => one.ok);
     }
 

@@ -4561,7 +4561,7 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        var palette = BrowserPalette.Open(_frame, _editorSurface?.Browser, UserPreferences);
+        var palette = BrowserPalette.Open(_frame, _editorSurface?.Browser, UserPreferences, _settings.EffectiveLanguage);
         if (palette is null)
         {
             _editorSurface?.Notify("The Object Browser window could not be opened.");
@@ -8274,10 +8274,12 @@ internal sealed partial class AddInSession : IDisposable
         "https://github.com/sponsors/WilliamSmithEdward",
         "https://www.paypal.com/donate/?business=ML855BRLNR838&no_recurring=0&item_name=VBA+has+always+treated+me+well.+It+was+how+I+first+grew+professional+as+a+programmer%2C+I%27m+happy+to+show+it+some+love+%E2%9D%A4%EF%B8%8F&currency_code=USD",
         "https://cash.app/$williamesmithjcil",
+        "https://github.com/WilliamSmithEdward/xlide_vbide/blob/main/locales/README.md",
+        "https://github.com/WilliamSmithEdward/xlide_vbide/issues",
     ];
 
     /// <summary>
-    /// Opens an address in whatever browser the machine uses, if it is one of the three above.
+    /// Opens an address in whatever browser the machine uses, if it is one of the allowed product URLs above.
     ///
     /// The surface is a page that is not allowed to navigate anywhere, so a link on it would look
     /// like a link and do nothing. The host has no such restriction, and this is the one thing it
@@ -8295,11 +8297,11 @@ internal sealed partial class AddInSession : IDisposable
         if ((long)result <= Win32.ShellExecuteFailure)
         {
             Log.Error($"external: the shell would not open the address (result {(long)result})");
-            _editorSurface?.Notify("That address could not be opened. It is in the About dialog to copy.");
+            _editorSurface?.Notify("That address could not be opened. You can copy the repository address from the About dialog.");
             return;
         }
 
-        Log.Info("external: opened a sponsorship address");
+        Log.Info("external: opened an allowed external address");
     }
 
     /*
@@ -10075,13 +10077,17 @@ internal sealed partial class AddInSession : IDisposable
     /// Null until the engine has answered once; a caller that gets null says "not yet", never
     /// "no rules".
     /// </summary>
-    private EngineAnalysisRules? _analysisRuleCatalog;
+    private sealed record LocalizedRuleCatalog(string Locale, EngineAnalysisRules Rules);
+
+    private volatile LocalizedRuleCatalog? _analysisRuleCatalog;
 
     private async Task<EngineAnalysisRules?> AnalysisRuleCatalogAsync()
     {
-        if (_analysisRuleCatalog is { } held)
+        var wantedLocale = _settings.EffectiveLanguage;
+        if (_analysisRuleCatalog is { } held
+            && string.Equals(held.Locale, wantedLocale, StringComparison.Ordinal))
         {
-            return held;
+            return held.Rules;
         }
 
         if (_analysis is not { } analysis)
@@ -10090,9 +10096,10 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var fetched = await analysis.RulesAsync(CancellationToken.None).ConfigureAwait(false);
-        if (fetched is not null)
+        if (fetched is not null
+            && string.Equals(_settings.EffectiveLanguage, wantedLocale, StringComparison.Ordinal))
         {
-            _analysisRuleCatalog = fetched;
+            _analysisRuleCatalog = new LocalizedRuleCatalog(wantedLocale, fetched);
         }
 
         return fetched;
@@ -10211,7 +10218,8 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void OnSuppressFindingRequested(string module, string? projectDisplay, int line, string code)
     {
-        if (_analysisRuleCatalog is null && _analysis is not null && _editorSurface is { } surface)
+        var cachedRules = _analysisRuleCatalog?.Rules;
+        if (cachedRules is null && _analysis is not null && _editorSurface is { } surface)
         {
             _ = Task.Run(async () =>
             {
@@ -10227,7 +10235,7 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
-        if (SuppressFinding(module, projectDisplay, line, code, _analysisRuleCatalog) is { } refused)
+        if (SuppressFinding(module, projectDisplay, line, code, cachedRules) is { } refused)
         {
             _editorSurface?.Notify(refused);
         }
@@ -10279,7 +10287,7 @@ internal sealed partial class AddInSession : IDisposable
              * next-line directive above the finding. The analyzer's own quick fix offers only
              * next-line today, module-scoped rules included - filed upstream.
              */
-            var scopes = (catalog ?? _analysisRuleCatalog)?.Rules
+            var scopes = (catalog ?? _analysisRuleCatalog?.Rules)?.Rules
                 .FirstOrDefault(one => string.Equals(one.Code, ruleCode, StringComparison.OrdinalIgnoreCase))
                 ?.SuppressionScopes ?? [];
             var wholeModule = scopes.Contains("module", StringComparer.OrdinalIgnoreCase)

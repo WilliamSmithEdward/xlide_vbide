@@ -259,6 +259,7 @@ export class SearchWidget {
       uiT("ui.vbide.search.codeOnly"),
     );
     this.scopeSelect = document.createElement("select");
+    this.scopeSelect.id = "search-scope";
     this.scopeSelect.setAttribute("aria-label", uiT("ui.vbide.search.scopeAria"));
     this.scopeSelect.title = uiT("ui.vbide.search.scopeTitle");
     for (const [value, key] of [
@@ -486,14 +487,16 @@ export class SearchWidget {
       }
       const headers = [...this.results.querySelectorAll<HTMLButtonElement>(".search-group")];
       const anyOpen = headers.some((h) => h.getAttribute("aria-expanded") !== "false");
-      toggleAllBtn.textContent = anyOpen ? "Collapse All" : "Expand All";
+      toggleAllBtn.textContent = anyOpen
+        ? uiT("ui.vbide.outline.collapseAll")
+        : uiT("ui.vbide.outline.expandAll");
     };
     if (grouped.length > 1) {
       const toggleAll = document.createElement("button");
       toggleAllBtn = toggleAll;
       toggleAll.type = "button";
       toggleAll.className = "search-collapse-all";
-      toggleAll.textContent = "Collapse All";
+      toggleAll.textContent = uiT("ui.vbide.outline.collapseAll");
       toggleAll.addEventListener("click", () => {
         const headers = [...this.results.querySelectorAll<HTMLButtonElement>(".search-group")];
         const anyOpen = headers.some((h) => h.getAttribute("aria-expanded") !== "false");

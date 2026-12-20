@@ -13,6 +13,8 @@
 
 import type { SetTestsState, TestRow } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import "./i18nCatalog.js";
+import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
 import { TagSelect, type TagEntry } from "./tagselect.js";
 
@@ -174,10 +176,16 @@ export class TestsPane {
     // outcome filters: which tests first, then which outcomes of them. The tag facet sits
     // between the two, because that is its place in the same sentence: which file, which
     // module, which tags, then which outcomes.
-    this.scope = new ScopeSelect("tests-scope", "Show tests from", "tests", () => this.paint(this.state));
+    this.scope = new ScopeSelect(
+      "tests-scope",
+      () => uiT("ui.vbide.pane.tests"),
+      () => uiT("ui.vbide.pane.tests").toLocaleLowerCase(getActiveUiLanguage()),
+      () => this.paint(this.state),
+    );
     (root.querySelector("#tests-scope-seat") as HTMLElement).appendChild(this.scope.element);
     this.tags = new TagSelect("tests-tags", () => this.paint(this.state));
     (root.querySelector("#tests-tags-seat") as HTMLElement).appendChild(this.tags.element);
+    onDidChangeUiLanguage(() => this.paint(this.state));
 
     // A run follows the scope. Scoped to a module or a file, Run All runs that, and Failed
     // reruns its failures alone - a button that ran tests the pane is not showing would be a
@@ -525,11 +533,19 @@ export class TestsPane {
     const canRun = shownInstalled && !state.running;
     const howMany = `${shown.length} test${shown.length === 1 ? "" : "s"}`;
     this.runAll.disabled = !canRun;
-    this.runAllLabel.textContent = kind === "all" ? "Run All" : kind === "file" ? "Run File" : "Run Module";
-    this.runAll.title = only ? `Run the ${howMany} in ${only}` : "Run every test in every open file";
+    this.runAllLabel.textContent = kind === "all"
+      ? uiT("ui.vbide.shell.runAllTests")
+      : kind === "file"
+        ? uiT("ui.vbide.tests.runFile")
+        : uiT("ui.vbide.tests.runModule");
+    this.runAll.title = only ? `Run the ${howMany} in ${only}` : uiT("ui.vbide.shell.runAllTestsTitle");
     this.runFailed.disabled = !canRun
       || !shown.some((row) => row.status === "failed" || row.status === "error" || row.status === "xpass");
-    this.runFailed.title = only ? `Rerun what failed in ${only}` : "Rerun what failed";
+    const runFailedLabel = this.runFailed.querySelector<HTMLElement>(".tests-label");
+    if (runFailedLabel) {
+      runFailedLabel.textContent = uiT("ui.vbide.shell.runFailedTests");
+    }
+    this.runFailed.title = only ? `Rerun what failed in ${only}` : uiT("ui.vbide.shell.runFailedTestsTitle");
 
     // Run Displayed's whole promise is the number on its face: exactly the rows the filters
     // are showing, project and all. Its title says which filters are doing the narrowing,
@@ -540,15 +556,17 @@ export class TestsPane {
     const showing = `${visible.length} test${visible.length === 1 ? "" : "s"}`;
     const visibleInstalled = visible.length > 0 && visible.every((row) => installedFiles.has(row.file.toLowerCase()));
     this.runShown.disabled = !visibleInstalled || state.running;
-    this.runShownLabel.textContent = `Run Displayed (${visible.length})`;
-    this.runShown.title = narrowingTags || narrowingChips
-      ? `Run the ${showing} the filters are showing: ${[
-        narrowingTags ? this.tags.words() : null,
-        narrowingChips
-          ? `${GROUP_ORDER.filter((group) => this.filters[group]).map((group) => GROUP_SHAPE[group].many).join(", ")} only`
-          : null,
-      ].filter(Boolean).join("; ")}`
-      : `No filter is on, so this runs all ${showing} in view`;
+    this.runShownLabel.textContent = `${uiT("ui.vbide.shell.runDisplayedTests")} (${visible.length})`;
+    this.runShown.title = visible.length === 0
+      ? uiT("ui.vbide.shell.runDisplayedTestsTitle")
+      : narrowingTags || narrowingChips
+        ? `Run the ${showing} the filters are showing: ${[
+          narrowingTags ? this.tags.words() : null,
+          narrowingChips
+            ? `${GROUP_ORDER.filter((group) => this.filters[group]).map((group) => GROUP_SHAPE[group].many).join(", ")} only`
+            : null,
+        ].filter(Boolean).join("; ")}`
+        : `No filter is on, so this runs all ${showing} in view`;
 
     // Every row is new after this, so the control the keyboard was on is gone: Run pressed by
     // key on one test left the focus on the page, and the next Tab started from the top. Capture

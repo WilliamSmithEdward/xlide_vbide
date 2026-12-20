@@ -153,7 +153,8 @@ export function showContextMenu(
   document.body.appendChild(menu);
 
   // Clamped after it has a size, so it never opens half off screen.
-  menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4))}px`;
+  const rawLeft = document.documentElement.dir === "rtl" ? x - menu.offsetWidth : x;
+  menu.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - menu.offsetWidth - 4))}px`;
   const top = placement === "above" ? y - menu.offsetHeight : y;
   menu.style.top = `${Math.max(4, Math.min(top, window.innerHeight - menu.offsetHeight - 4))}px`;
 

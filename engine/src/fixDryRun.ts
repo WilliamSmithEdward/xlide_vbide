@@ -123,7 +123,8 @@ export function refusalFor(
 }
 
 function firstSentence(message: string): string {
-    const end = message.search(/[.:](\s|$)/);
+    const end = message.search(/[.:](\s|$)|[\u3002\uFF01\uFF1F\u0964\u06D4]/u);
     const sentence = end > 0 ? message.slice(0, end) : message;
-    return sentence.length <= 140 ? sentence : `${sentence.slice(0, 137)}...`;
+    const codePoints = Array.from(sentence);
+    return codePoints.length <= 140 ? sentence : `${codePoints.slice(0, 137).join('')}...`;
 }
