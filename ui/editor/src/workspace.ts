@@ -26,6 +26,8 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import { closeContextMenu } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { showContextMenu } from "./contextmenu.js";
+import { getActiveUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { docKeyOf, historyShortOf, isDesignFace, isHistoryFace, isPowerQueryFace, knownFace, type DocumentId, type DocumentStore } from "./documents.js";
 import type { PqCodeBar } from "./powerquery/pqbar.js";
 import { groupHolding, prune, resizeAt, splitBeside, type TreeGroup, type TreeNode, type TreeSplit } from "./docktree.js";
@@ -560,7 +562,7 @@ class EditorGroup {
       isPowerQueryFace(id)
         ? (pqCounts.get(id.module.toLowerCase()) ?? 0) > 1
         : (counts.get(id.module.toLowerCase()) ?? 0) > 1;
-    const renderKey = this.tabs
+    const renderKey = getActiveUiLanguage() + " " + this.tabs
       .map((tab) => this.key(tab.id)
         + "\0" + tab.id.module + "\0" + (tab.id.project ?? "")
         + "" + this.workspace.problemCountFor(tab.id)
@@ -618,7 +620,9 @@ class EditorGroup {
         const badge = document.createElement("span");
         badge.className = "tab-badge";
         badge.textContent = String(count);
-        badge.title = `${count} problem${count === 1 ? "" : "s"} in ${id.module}`;
+        badge.title = count === 1
+          ? uiT("ui.vbide.tabs.problemOne", { module: id.module })
+          : uiT("ui.vbide.tabs.problemMany", { count, module: id.module });
         tab.appendChild(badge);
       }
 
@@ -628,17 +632,17 @@ class EditorGroup {
       const unsaved = document.createElement("span");
       unsaved.className = "tab-dirty codicon codicon-circle-filled";
       unsaved.title = isPowerQueryFace(id)
-        ? "Unapplied Power Query edits"
+        ? uiT("ui.vbide.tabs.dirtyPq")
         : isDesignFace(id)
-          ? "Unapplied form designer edits"
-          : "Unsaved changes in this project";
+          ? uiT("ui.vbide.tabs.dirtyDesigner")
+          : uiT("ui.vbide.tabs.dirtyVba");
       tab.appendChild(unsaved);
 
       const close = document.createElement("span");
       close.className = "tab-close codicon codicon-close";
-      close.title = "Close (Ctrl+W)";
+      close.title = uiT("ui.vbide.tabs.closeShortcut");
       close.setAttribute("role", "button");
-      close.setAttribute("aria-label", `Close ${id.module}`);
+      close.setAttribute("aria-label", uiT("ui.vbide.tabs.closeNamed", { name: id.module }));
       tab.appendChild(close);
 
       fragment.appendChild(tab);
@@ -825,6 +829,17 @@ export class Workspace {
 
   groupCount(): number {
     return this.groups.length;
+  }
+
+  /** Re-renders every editor group's tab strip and aria landmarks after a UI language switch. */
+  refreshLocalization(): void {
+    for (const group of this.groups) {
+      group.strip.setAttribute("aria-label", uiT("ui.vbide.tabs.openModulesAria"));
+      group.renderTabs();
+    }
+    for (const splitter of this.area.querySelectorAll<HTMLElement>(".group-splitter")) {
+      splitter.setAttribute("aria-label", uiT("ui.vbide.tabs.resizeGroupsAria"));
+    }
   }
 
   /**
@@ -1984,7 +1999,7 @@ export class Workspace {
         const every = this.groups.flatMap((g) => [...g.tabs]);
         showContextMenu(event.clientX, event.clientY, [
           {
-            label: "Reopen Closed Tab",
+            label: uiT("ui.vbide.tabs.reopenClosed"),
             enabled: this.hasClosedTab(),
             run: () => {
               const last = this.popClosedTab();
@@ -1995,7 +2010,7 @@ export class Workspace {
           },
           {},
           {
-            label: "Close All",
+            label: uiT("ui.vbide.tabs.menuCloseAll"),
             enabled: every.length > 0,
             run: () => every.forEach((tab) => this.closeTab(tab.id)),
           },
@@ -2012,24 +2027,24 @@ export class Workspace {
       const toTheRight = tabIndex >= 0 ? group.tabs.slice(tabIndex + 1) : [];
 
       showContextMenu(event.clientX, event.clientY, [
-        { label: "Close", run: () => this.closeTab(id) },
+        { label: uiT("ui.vbide.tabs.menuClose"), run: () => this.closeTab(id) },
         {
-          label: "Close Others",
+          label: uiT("ui.vbide.tabs.menuCloseOthers"),
           enabled: others.length > 0,
           run: () => others.forEach((tab) => this.closeTab(tab.id)),
         },
         {
-          label: "Close to the Right",
+          label: uiT("ui.vbide.tabs.menuCloseRight"),
           enabled: toTheRight.length > 0,
           run: () => toTheRight.forEach((tab) => this.closeTab(tab.id)),
         },
         {
-          label: "Close All",
+          label: uiT("ui.vbide.tabs.menuCloseAll"),
           run: () => this.groups.flatMap((g) => [...g.tabs]).forEach((tab) => this.closeTab(tab.id)),
         },
         {},
         {
-          label: "Reopen Closed Tab",
+          label: uiT("ui.vbide.tabs.reopenClosed"),
           enabled: this.hasClosedTab(),
           run: () => {
             const last = this.popClosedTab();
@@ -2039,7 +2054,7 @@ export class Workspace {
           },
         },
         {
-          label: isPowerQueryFace(id) ? "Copy Query Name" : "Copy Module Name",
+          label: isPowerQueryFace(id) ? uiT("ui.vbide.tabs.copyQueryName") : uiT("ui.vbide.tabs.copyModuleName"),
           run: () => { void navigator.clipboard?.writeText(id.module).catch(() => {}); },
         },
         // Splitting is not offered here. It is a placement, and every other way of placing a tab

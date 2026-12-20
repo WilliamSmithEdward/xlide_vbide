@@ -136,8 +136,8 @@ export type HostMessage =
   | { type: "setWatches"; stopped: boolean; rows: { expression: string; value: string; kind: string; context: string }[] }
   | { type: "setDebugState"; mode: string }
   | { type: "obLibrariesResult"; id: number; libraries: ObLibrary[] }
-  /** The Object Browser palette's theme, from the host, which hears it from the editor (#114). */
-  | { type: "setTheme"; light: boolean; theme?: string }
+  /** The Object Browser palette's theme and language, from the host, which hears it from the editor (#114, #438). */
+  | { type: "setTheme"; light: boolean; theme?: string; language?: string }
   | { type: "obTypesResult"; id: number; types: ObType[] }
   | { type: "obMembersResult"; id: number; members: ObMember[] }
   | { type: "searchResult"; id: number; matches: HostSearchMatch[]; truncated: boolean; replaced?: number; invalid?: boolean }
@@ -1477,6 +1477,11 @@ export class EditorBridge {
    */
   changeSetting<K extends keyof EditorSettings>(key: K, value: EditorSettings[K]): void {
     this.transport.post({ type: "updateSettings", [key]: value } as { type: "updateSettings" } & Partial<EditorSettings>);
+  }
+
+  /** Posts multiple setting fields atomically in one `updateSettings` message (for example language + welcome dismissal). */
+  changeSettings(patch: Partial<EditorSettings>): void {
+    this.transport.post({ type: "updateSettings", ...patch });
   }
 
   /**
@@ -4314,6 +4319,7 @@ export function demoTransport(): HostTransport {
         send({ type: "openDocument", moduleName: "Module1", project: DEMO_PROJECT, text: DEMO_MODULE });
         send({ type: "openDocument", moduleName: "Module2", project: DEMO_PROJECT, text: DEMO_MODULE_2 });
         sendModules();
+        const demoParams = new URLSearchParams(globalThis.location?.search ?? "");
         send({
           type: "setSettings",
           blockLayout: "comfy",
@@ -4322,6 +4328,9 @@ export function demoTransport(): HostTransport {
           insertOptionExplicit: true,
           treeFollowsEditor: true,
           formatIndentSize: 4,
+          language: demoParams.get("uiLang") ?? "",
+          detectedLanguage: demoParams.get("lang") ?? "en-US",
+          suppressLanguageWelcome: demoParams.get("welcome") !== "1",
         });
         send({
           type: "setLocals",

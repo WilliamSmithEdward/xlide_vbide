@@ -10,6 +10,8 @@
  * is something unexpected, should not leave anyone with no way to reach the page.
  */
 
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 interface SponsorLink {
@@ -68,7 +70,7 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
   const { card, dismiss } = openModal({
     backdropId: "sponsor-backdrop",
     cardId: "sponsor-card",
-    label: "Support xlide",
+    label: uiT("ui.vbide.toolbar.cmd.openSponsor"),
     closed,
   });
 
@@ -78,22 +80,20 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
 
   const title = document.createElement("div");
   title.id = "sponsor-title";
-  title.textContent = "Support xlide";
+  title.textContent = uiT("ui.vbide.toolbar.cmd.openSponsor");
 
   const close = document.createElement("button");
   close.type = "button";
   close.id = "sponsor-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
   head.append(title, close);
 
   const blurb = document.createElement("p");
   blurb.className = "sponsor-blurb";
-  blurb.textContent =
-    "VBA has always treated me well. It is how I first grew professional as a programmer, and "
-    + "xlide is what I wish it had come with. If it has been useful, here is where to say so.";
+  blurb.textContent = uiT("ui.vbide.sponsor.blurb");
 
   const list = document.createElement("div");
   list.id = "sponsor-list";
@@ -141,13 +141,13 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "sponsor-copy";
-    copy.textContent = "Copy";
-    copy.title = "Copy the address";
+    copy.textContent = uiT("ui.vbide.sponsor.copy");
+    copy.title = uiT("ui.vbide.sponsor.copy");
     copy.addEventListener("click", () => {
       void navigator.clipboard?.writeText(link.url).then(
         () => {
-          copy.textContent = "Copied";
-          window.setTimeout(() => (copy.textContent = "Copy"), 1200);
+          copy.textContent = uiT("ui.vbide.sponsor.copied");
+          window.setTimeout(() => (copy.textContent = uiT("ui.vbide.sponsor.copy")), 1200);
         },
         () => {
           copy.textContent = "Press Ctrl+C";
@@ -161,7 +161,7 @@ export function openSponsorDialog(handlers: SponsorHandlers, closed?: () => void
 
   const thanks = document.createElement("p");
   thanks.className = "sponsor-thanks";
-  thanks.textContent = "Nothing here is ever required. Thank you for using it either way.";
+  thanks.textContent = uiT("ui.vbide.sponsor.thanks");
 
   card.append(head, blurb, list, thanks);
   close.addEventListener("click", () => dismiss());

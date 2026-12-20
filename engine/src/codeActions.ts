@@ -13,6 +13,7 @@ import { normalizeDiagnosticCode, resolveDiagnosticCodeActions } from '../../../
 // esbuild shakes out the container-format code that module also holds.
 import { HOST_LIBRARIES } from '../../../xlide_vscode/src/vba/vbaProjectReferences';
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
+import { engineUiT } from './engineI18n';
 import type { CodeActionPayload } from './protocol';
 
 export function codeActionsFor(
@@ -85,7 +86,7 @@ export function codeActionsFor(
         const library = missing ? HOST_LIBRARIES[missing.library.toLowerCase()] : undefined;
         if (missing && library) {
             const action: CodeActionPayload = {
-                title: `Add a reference to the ${library.name} object library`,
+                title: engineUiT('ui.commands.codeAction.addLibraryReference', { library: library.name }),
                 // Ahead of the suppression, which is the other thing offered here. Hiding a
                 // compile error is a last resort and adding the reference is the fix.
                 isPreferred: true,

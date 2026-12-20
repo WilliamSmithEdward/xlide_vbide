@@ -21,6 +21,8 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { showContextMenu } from "./contextmenu.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { PatternGuard } from "./patternguard.js";
 import { getModelMParse } from "./powerquery/mLanguage.js";
 import {
@@ -129,6 +131,7 @@ export class SearchWidget {
   private readonly counter: HTMLElement;
   private readonly previousButton: HTMLButtonElement;
   private readonly nextButton: HTMLButtonElement;
+  private readonly closeButton: HTMLButtonElement;
   private readonly findAllButton: HTMLButtonElement;
   private readonly replaceButton: HTMLButtonElement;
   private readonly replaceAllButton: HTMLButtonElement;
@@ -245,29 +248,29 @@ export class SearchWidget {
     const findRow = document.createElement("div");
     findRow.className = "search-widget-row";
     this.findInput = this.makeInput(
-      "Find",
-      "Search text (Ctrl+Enter for new line, Alt+Up/Down for history, Alt+Enter to select all matches)",
+      uiT("ui.webviews.moduleSearch.findPlaceholder"),
+      uiT("ui.vbide.search.findAria"),
     );
-    this.caseButton = this.makeToggle("Aa", "Match case (Alt+C)");
-    this.wordButton = this.makeToggle("ab", "Whole word (Alt+W)");
-    this.regexButton = this.makeToggle(".*", "Use regular expression (Alt+R)");
+    this.caseButton = this.makeToggle("Aa", uiT("ui.vbide.search.matchCase"));
+    this.wordButton = this.makeToggle("ab", uiT("ui.vbide.search.wholeWord"));
+    this.regexButton = this.makeToggle(".*", uiT("ui.vbide.search.useRegex"));
     this.codeOnlyButton = this.makeToggle(
       "{}",
-      "Match in code only, ignoring comments and strings (Alt+K)",
+      uiT("ui.vbide.search.codeOnly"),
     );
     this.scopeSelect = document.createElement("select");
-    this.scopeSelect.setAttribute("aria-label", "Search scope");
-    this.scopeSelect.title = "Search scope (Alt+L: Selection, Alt+U: Procedure)";
-    for (const [value, label] of [
-      ["selection", "Selection"],
-      ["procedure", "Procedure"],
-      ["module", "Module"],
-      ["project", "Project"],
-      ["all", "All projects"],
+    this.scopeSelect.setAttribute("aria-label", uiT("ui.vbide.search.scopeAria"));
+    this.scopeSelect.title = uiT("ui.vbide.search.scopeTitle");
+    for (const [value, key] of [
+      ["selection", "ui.vbide.search.scopeSelection"],
+      ["procedure", "ui.vbide.search.scopeProcedure"],
+      ["module", "ui.vbide.search.scopeModule"],
+      ["project", "ui.vbide.search.scopeProject"],
+      ["all", "ui.vbide.search.scopeAll"],
     ] as const) {
       const option = document.createElement("option");
       option.value = value;
-      option.textContent = label;
+      option.textContent = uiT(key);
       this.scopeSelect.appendChild(option);
     }
     this.scopeSelect.value = "module";
@@ -275,10 +278,10 @@ export class SearchWidget {
     this.counter = document.createElement("span");
     this.counter.className = "search-widget-counter";
     this.counter.setAttribute("aria-live", "polite");
-    this.findAllButton = this.makeTextButton("Find All");
-    this.previousButton = this.makeIconButton("arrow-up", "Previous match (Shift+Enter)");
-    this.nextButton = this.makeIconButton("arrow-down", "Next match (Enter)");
-    const closeButton = this.makeIconButton("close", "Close (Escape)");
+    this.findAllButton = this.makeTextButton(uiT("ui.vbide.search.findAll"));
+    this.previousButton = this.makeIconButton("arrow-up", uiT("ui.vbide.search.previousMatch"));
+    this.nextButton = this.makeIconButton("arrow-down", uiT("ui.vbide.search.nextMatch"));
+    this.closeButton = this.makeIconButton("close", uiT("ui.vbide.search.closeEscape"));
     findRow.append(
       this.findInput,
       this.caseButton,
@@ -290,18 +293,18 @@ export class SearchWidget {
       this.counter,
       this.previousButton,
       this.nextButton,
-      closeButton,
+      this.closeButton,
     );
 
     this.replaceRow = document.createElement("div");
     this.replaceRow.className = "search-widget-row";
     this.replaceInput = this.makeInput(
-      "Replace",
-      "Replacement text (Ctrl+Enter for new line, Alt+Up/Down for history)",
+      uiT("ui.vbide.search.replacePlaceholder"),
+      uiT("ui.vbide.search.replaceAria"),
     );
-    this.preserveCaseButton = this.makeToggle("AB", "Preserve case when replacing (Alt+P)");
-    this.replaceButton = this.makeTextButton("Replace");
-    this.replaceAllButton = this.makeTextButton("Replace All");
+    this.preserveCaseButton = this.makeToggle("AB", uiT("ui.vbide.search.preserveCase"));
+    this.replaceButton = this.makeTextButton(uiT("ui.webviews.moduleSearch.replaceOne"));
+    this.replaceAllButton = this.makeTextButton(uiT("ui.webviews.moduleSearch.replaceAll"));
     this.replaceRow.append(
       this.replaceInput,
       this.preserveCaseButton,
@@ -322,8 +325,8 @@ export class SearchWidget {
     this.scopeWidenButton = document.createElement("button");
     this.scopeWidenButton.type = "button";
     this.scopeWidenButton.className = "search-scope-widen";
-    this.scopeWidenButton.textContent = "Search module";
-    this.scopeWidenButton.title = "Widen search scope to the entire module";
+    this.scopeWidenButton.textContent = uiT("ui.vbide.search.widenToModule");
+    this.scopeWidenButton.title = uiT("ui.vbide.search.widenToModuleTitle");
     this.scopeBar.append(this.scopeBarIcon, this.scopeBarLabel, this.scopeWidenButton);
 
     // The expander: find-only until asked, the way the developer wants it and the way
@@ -332,8 +335,8 @@ export class SearchWidget {
     this.expandButton = document.createElement("button");
     this.expandButton.type = "button";
     this.expandButton.className = "search-widget-expand";
-    this.expandButton.title = "Toggle replace";
-    this.expandButton.setAttribute("aria-label", "Toggle replace");
+    this.expandButton.title = uiT("ui.vbide.search.toggleReplace");
+    this.expandButton.setAttribute("aria-label", uiT("ui.vbide.search.toggleReplace"));
     this.expandButton.setAttribute("aria-expanded", "false");
     const chevron = document.createElement("span");
     chevron.className = "codicon codicon-chevron-right";
@@ -352,13 +355,14 @@ export class SearchWidget {
     this.results = document.createElement("div");
     this.results.id = "search-widget-results";
     this.results.setAttribute("role", "list");
-    this.results.setAttribute("aria-label", "Search results");
+    this.results.setAttribute("aria-label", uiT("ui.vbide.search.resultsAria"));
     this.results.hidden = true;
 
     this.root.append(head, this.results);
-    closeButton.addEventListener("click", () => this.close());
+    this.closeButton.addEventListener("click", () => this.close());
 
     this.wire();
+    onDidChangeUiLanguage(() => this.refreshLocalization());
   }
 
   /**
@@ -435,7 +439,7 @@ export class SearchWidget {
     this.results.hidden = false;
 
     if (invalid) {
-      this.results.replaceChildren(this.note(SearchWidget.RUNAWAY_PATTERN));
+      this.results.replaceChildren(this.note(uiT("ui.vbide.search.runawayNote")));
       return;
     }
 
@@ -449,7 +453,7 @@ export class SearchWidget {
     if (matches.length === 0) {
       fragment.appendChild(this.note(
         replaced > 0 && truncated ? "More matches remain. Replace All again for the rest."
-          : replaced > 0 ? "No matches remain." : "No matches."));
+          : replaced > 0 ? "No matches remain." : uiT("ui.vbide.search.noMatches")));
       this.results.replaceChildren(fragment);
       return;
     }
@@ -597,11 +601,6 @@ export class SearchWidget {
 
     this.results.replaceChildren(fragment);
   }
-
-  private static readonly INVALID_PATTERN = "Not a valid regular expression.";
-
-  // An explanation, so it wraps where it has to.
-  private static readonly RUNAWAY_PATTERN = "This pattern takes too long to match. Try a simpler one.";
 
   /** The most lines a box grows to before it scrolls. */
   private static readonly MOST_INPUT_LINES = 6;
@@ -1525,7 +1524,7 @@ export class SearchWidget {
       this.askedScope = null;
       this.scopedResult = { matches: 0, truncated: false, replaced: 0, invalid: true };
       this.lastScopedPayload = null;
-      this.results.replaceChildren(this.note(SearchWidget.INVALID_PATTERN));
+      this.results.replaceChildren(this.note(uiT("ui.vbide.search.invalidRegexNote")));
       return;
     }
 
@@ -1750,24 +1749,34 @@ export class SearchWidget {
 
   private describeSelectionRanges(ranges: readonly monaco.Range[]): string {
     if (ranges.length === 0) {
-      return "No selection (select text in editor)";
+      return uiT("ui.vbide.search.scopeNoSelectionHint");
     }
     if (ranges.length > 1) {
-      return `In ${ranges.length} selections`;
+      return uiT("ui.vbide.search.scopeInSelections", { count: ranges.length });
     }
     const r = ranges[0]!;
     if (r.startLineNumber === r.endLineNumber) {
-      return `In selection (line ${r.startLineNumber}, cols ${r.startColumn}-${r.endColumn})`;
+      return uiT("ui.vbide.search.scopeInSelectionSingleLine", {
+        line: r.startLineNumber,
+        startCol: r.startColumn,
+        endCol: r.endColumn,
+      });
     }
     const count = r.endLineNumber - r.startLineNumber + 1;
-    return `In selection (${count} lines, ${r.startLineNumber}-${r.endLineNumber})`;
+    return uiT("ui.vbide.search.scopeInSelectionLines", {
+      count,
+      start: r.startLineNumber,
+      end: r.endLineNumber,
+    });
   }
 
   private describeProcedureBounds(proc: ResolvedProcedureScope): string {
     const start = proc.range.startLineNumber;
     const end = proc.range.endLineNumber;
-    const span = start === end ? `line ${start}` : `lines ${start}-${end}`;
-    return `In ${proc.label} (${span})`;
+    if (start === end) {
+      return uiT("ui.vbide.search.scopeInProcedureSingleLine", { label: proc.label, line: start });
+    }
+    return uiT("ui.vbide.search.scopeInProcedureLines", { label: proc.label, start, end });
   }
 
   // ---- The local-scope engine: live matches in the current model. ----
@@ -2007,17 +2016,17 @@ export class SearchWidget {
     }
 
     if (this.invalidPattern) {
-      this.results.replaceChildren(this.note(SearchWidget.INVALID_PATTERN));
+      this.results.replaceChildren(this.note(uiT("ui.vbide.search.invalidRegexNote")));
       return;
     }
 
     if (this.runawayPattern) {
-      this.results.replaceChildren(this.note(SearchWidget.RUNAWAY_PATTERN));
+      this.results.replaceChildren(this.note(uiT("ui.vbide.search.runawayNote")));
       return;
     }
 
     if (this.matches.length === 0) {
-      this.results.replaceChildren(this.note("No matches."));
+      this.results.replaceChildren(this.note(uiT("ui.vbide.search.noMatches")));
       return;
     }
 
@@ -2119,18 +2128,83 @@ export class SearchWidget {
 
   private updateCounter(): void {
     if (this.emptySelectionScope) {
-      this.counter.textContent = "No selection";
+      this.counter.textContent = uiT("ui.vbide.search.noSelection");
     } else if (this.findInput.value.length === 0) {
       this.counter.textContent = "";
     } else if (this.invalidPattern) {
-      this.counter.textContent = "Invalid pattern";
+      this.counter.textContent = uiT("ui.vbide.search.invalidPattern");
     } else if (this.runawayPattern) {
-      this.counter.textContent = "Pattern too slow";
+      this.counter.textContent = uiT("ui.vbide.search.patternTooSlow");
     } else if (this.matches.length === 0) {
-      this.counter.textContent = "No results";
+      this.counter.textContent = uiT("ui.vbide.search.noResults");
     } else {
-      this.counter.textContent = `${this.current + 1} of ${this.matches.length}`;
+      this.counter.textContent = uiT("ui.vbide.search.countOfTotal", {
+        current: this.current + 1,
+        total: this.matches.length,
+      });
     }
+  }
+
+  refreshLocalization(): void {
+    this.findInput.placeholder = uiT("ui.webviews.moduleSearch.findPlaceholder");
+    const findAria = uiT("ui.vbide.search.findAria");
+    this.findInput.title = findAria;
+    this.findInput.setAttribute("aria-label", findAria);
+
+    this.caseButton.title = uiT("ui.vbide.search.matchCase");
+    this.wordButton.title = uiT("ui.vbide.search.wholeWord");
+    this.regexButton.title = uiT("ui.vbide.search.useRegex");
+    this.codeOnlyButton.title = uiT("ui.vbide.search.codeOnly");
+
+    this.scopeSelect.setAttribute("aria-label", uiT("ui.vbide.search.scopeAria"));
+    this.scopeSelect.title = uiT("ui.vbide.search.scopeTitle");
+    const scopeKeys: Record<string, string> = {
+      selection: "ui.vbide.search.scopeSelection",
+      procedure: "ui.vbide.search.scopeProcedure",
+      module: "ui.vbide.search.scopeModule",
+      project: "ui.vbide.search.scopeProject",
+      all: "ui.vbide.search.scopeAll",
+    };
+    for (const option of this.scopeSelect.options) {
+      const key = scopeKeys[option.value];
+      if (key) {
+        option.textContent = uiT(key);
+      }
+    }
+
+    this.findAllButton.textContent = uiT("ui.vbide.search.findAll");
+    const prevLabel = uiT("ui.vbide.search.previousMatch");
+    this.previousButton.title = prevLabel;
+    this.previousButton.setAttribute("aria-label", prevLabel);
+    const nextLabel = uiT("ui.vbide.search.nextMatch");
+    this.nextButton.title = nextLabel;
+    this.nextButton.setAttribute("aria-label", nextLabel);
+    const closeLabel = uiT("ui.vbide.search.closeEscape");
+    this.closeButton.title = closeLabel;
+    this.closeButton.setAttribute("aria-label", closeLabel);
+
+    this.replaceInput.placeholder = uiT("ui.vbide.search.replacePlaceholder");
+    const replaceAria = uiT("ui.vbide.search.replaceAria");
+    this.replaceInput.title = replaceAria;
+    this.replaceInput.setAttribute("aria-label", replaceAria);
+    this.preserveCaseButton.title = uiT("ui.vbide.search.preserveCase");
+    this.replaceButton.textContent = uiT("ui.webviews.moduleSearch.replaceOne");
+    this.replaceAllButton.textContent = uiT("ui.webviews.moduleSearch.replaceAll");
+
+    this.scopeWidenButton.textContent = uiT("ui.vbide.search.widenToModule");
+    this.scopeWidenButton.title = uiT("ui.vbide.search.widenToModuleTitle");
+
+    const toggleReplace = uiT("ui.vbide.search.toggleReplace");
+    this.expandButton.title = toggleReplace;
+    this.expandButton.setAttribute("aria-label", toggleReplace);
+    this.results.setAttribute("aria-label", uiT("ui.vbide.search.resultsAria"));
+
+    if (this.isOpen && this.isLocalScope()) {
+      this.findInLocalScope(true);
+    } else {
+      this.updateCounter();
+    }
+    this.refreshOpenResultsPreview();
   }
 
   private next(): void {
@@ -2291,7 +2365,7 @@ export class SearchWidget {
     this.refindTimer = undefined;
     this.vouchForPattern();
     this.findInLocalScope(false);
-    this.counter.textContent = `${count} replaced`;
+    this.counter.textContent = uiT("ui.vbide.search.replacedCount", { count });
   }
 
   /**

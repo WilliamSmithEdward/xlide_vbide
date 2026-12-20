@@ -60,6 +60,47 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// <summary>Projects excluded from analysis and Problems (#344).</summary>
     private volatile IReadOnlyList<string>? _ignoredProjects;
 
+    /// <summary>Active display/analyzer locale ("en" by default, or one of ProductSettings.SupportedLanguages).</summary>
+    private volatile string _locale = "en";
+
+    /// <summary>
+    /// Adopts the developer's chosen locale across both engine lanes and re-runs analysis when changed.
+    /// </summary>
+    public void UseLocale(string? locale, bool reanalyse = true)
+    {
+        var normalized = ProductSettings.NormalizeLanguage(locale);
+        var adopted = normalized is { Length: > 0 } ? normalized : "en";
+        var previous = Interlocked.Exchange(ref _locale, adopted);
+        if (string.Equals(previous, adopted, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref _policyEdition);
+        if (_engine is { IsRunning: true } engine)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await engine.SetLocaleAsync(adopted, _stoppingToken).ConfigureAwait(false);
+                    if (reanalyse && !_stoppingToken.IsCancellationRequested)
+                    {
+                        Reanalyse();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // Session shutting down.
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"engine: locale switch to '{adopted}' failed ({ex.GetType().Name})");
+                }
+            });
+        }
+    }
+
     /// <summary>Adopts the developer's ignored-project list for every analysis from here on.</summary>
     public void UseIgnoredProjects(IReadOnlyList<string>? ignoredProjects)
     {
@@ -456,6 +497,20 @@ internal sealed class AnalysisService : IAsyncDisposable
                 _engineHasBeenUp = true;
                 Volatile.Write(ref _reportedEngineDown, 0);
                 Volatile.Write(ref _engineStartedAt, Environment.TickCount64);
+
+                var initialLocale = _locale;
+                if (!string.Equals(initialLocale, "en", StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        await started.SetLocaleAsync(initialLocale, _stoppingToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Log.Warn($"engine: initial locale '{initialLocale}' could not be applied ({ex.GetType().Name})");
+                    }
+                }
+
                 EngineReady?.Invoke();
 
                 // Through the gate, but NOT through Reanalyse: that returns early unless the

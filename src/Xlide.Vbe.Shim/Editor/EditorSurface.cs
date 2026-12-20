@@ -2074,7 +2074,10 @@ internal sealed partial class EditorSurface : IDisposable
     private ProductSettings _settingsAsSent = new();
 
     /// <summary>Sends the developer's settings, for the page's dialog and typing behaviour.</summary>
-    public void ShowSettings(ProductSettings settings)
+    public void ShowSettings(
+        ProductSettings settings,
+        string detectedLanguage = "en-US",
+        bool suppressLanguageWelcome = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -2103,7 +2106,11 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.UiFontSize,
                 settings.Minimap,
                 settings.IgnoredProjects?.ToArray() ?? [],
-                settings.OutlineAutoExpand),
+                settings.OutlineAutoExpand,
+                settings.Language,
+                settings.LanguageWelcomeDismissed,
+                detectedLanguage,
+                suppressLanguageWelcome),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3152,6 +3159,13 @@ internal sealed partial class EditorSurface : IDisposable
                     var outlineAutoExpand = document.RootElement.TryGetProperty("outlineAutoExpand", out var outlineExpandValue)
                         ? outlineExpandValue.ValueKind is not JsonValueKind.False
                         : held.OutlineAutoExpand;
+                    var language = document.RootElement.TryGetProperty("language", out var languageValue)
+                        && languageValue.ValueKind == JsonValueKind.String
+                            ? languageValue.GetString() ?? held.Language
+                            : held.Language;
+                    var languageWelcomeDismissed = document.RootElement.TryGetProperty("languageWelcomeDismissed", out var welcomeValue)
+                        ? welcomeValue.ValueKind is JsonValueKind.True
+                        : held.LanguageWelcomeDismissed;
                     List<string>? ignoredProjects = held.IgnoredProjects;
                     if (document.RootElement.TryGetProperty("ignoredProjects", out var ignoredValue)
                         && ignoredValue.ValueKind == JsonValueKind.Array)
@@ -3196,6 +3210,8 @@ internal sealed partial class EditorSurface : IDisposable
                         Minimap = minimap,
                         IgnoredProjects = ignoredProjects,
                         OutlineAutoExpand = outlineAutoExpand,
+                        Language = language,
+                        LanguageWelcomeDismissed = languageWelcomeDismissed,
                     }).Normalized());
                     break;
                 }

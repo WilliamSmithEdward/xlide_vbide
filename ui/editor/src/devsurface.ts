@@ -40,6 +40,7 @@ import { saveSnippets, snippetProblem, snippets, type Snippet } from "./snippets
 import type { BookmarkRow, BookmarksPaneState } from "./bookmarkspane.js";
 import type { CodeTagItem, TagsGroupMode } from "./codetags.js";
 import type { TagsPaneState } from "./tagspane.js";
+import type { LanguageDialogSnapshot } from "./languagedialog.js";
 import type { LensDrawn, LensReading } from "./lenses.js";
 import type { VimModeState } from "./vimmode.js";
 
@@ -161,6 +162,8 @@ export interface UiSnapshot {
     busy: boolean;
     refused: string | null;
   } | null;
+  /** Startup language welcome / Select Language modal state when open, null otherwise. */
+  languageDialog: LanguageDialogSnapshot | null;
   changes: {
     project: string;
     files: string[];
@@ -448,6 +451,8 @@ export interface DevSurfaceParts {
    */
   openReferences(position: { line: number; column: number }): Promise<boolean>;
   openSettings(): void;
+  openLanguageDialog(): void;
+  languageDialogState(): LanguageDialogSnapshot | null;
   openSponsors(): void;
   /**
    * The update dialog: bare, opens it the way the wrench's Check for updates does, which also
@@ -904,6 +909,7 @@ export function installDevSurface(parts: DevSurfaceParts): void {
     },
     agent: agentDialogProbe()?.state() ?? null,
     extract: extractDialogProbe()?.state() ?? null,
+    languageDialog: parts.languageDialogState(),
     longTasks: [...longTasks],
     semanticMisfits: readSemanticMisfits(),
     census: bridge.modelCensus(),
@@ -4149,6 +4155,47 @@ export function installDevSurface(parts: DevSurfaceParts): void {
       }
 
       return Promise.resolve(found.run()).then(() => ({ did: true, detail: `ran ${id}` }));
+    },
+
+    /** Opens or drives the Language Welcome / Select Language modal (#438). */
+    languageDialog: (args) => {
+      if (!parts.languageDialogState()) {
+        parts.openLanguageDialog();
+      }
+      const selectCode = typeof args.select === "string" ? args.select.trim() : null;
+      if (selectCode) {
+        const select = document.getElementById("language-welcome-select") as HTMLSelectElement | null;
+        if (!select) {
+          return { did: false, detail: "language-welcome-select is not mounted" };
+        }
+        select.value = selectCode;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      if (typeof args.dontShowAgain === "boolean") {
+        const checkbox = document.getElementById("language-welcome-dismiss") as HTMLInputElement | null;
+        if (checkbox) {
+          checkbox.checked = args.dontShowAgain;
+          checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      const press = typeof args.press === "string" ? args.press.trim().toLowerCase() : "";
+      if (press === "apply") {
+        const btn = document.getElementById("language-welcome-apply") as HTMLButtonElement | null;
+        if (!btn) {
+          return { did: false, detail: "language-welcome-apply is not mounted" };
+        }
+        btn.click();
+        return { did: true, detail: "applied language dialog" };
+      }
+      if (press === "close" || press === "cancel") {
+        const btn = document.getElementById("language-welcome-cancel") as HTMLButtonElement | null;
+        if (!btn) {
+          return { did: false, detail: "language-welcome-cancel is not mounted" };
+        }
+        btn.click();
+        return { did: true, detail: "closed language dialog" };
+      }
+      return { did: true, detail: "language dialog open", data: parts.languageDialogState() };
     },
   };
 

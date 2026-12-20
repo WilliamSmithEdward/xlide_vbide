@@ -8,6 +8,7 @@
  */
 
 import { CONTRAST_SYSTEM, paletteById } from "./palettes.js";
+import { normalizeConfiguredLanguage } from "./i18n.js";
 
 /**
  * Whether a value is one the Theme setting takes: the three that were there, a color theme,
@@ -82,6 +83,14 @@ export interface EditorSettings {
   minimap: boolean;
   /** Projects excluded from linting, Problems, and the Tests pane (#344). */
   ignoredProjects: string[];
+  /** Explicit display/analyzer language code (`""` until chosen by the developer). */
+  language: string;
+  /** Whether the startup language welcome modal has been dismissed. */
+  languageWelcomeDismissed: boolean;
+  /** Host-detected Office or OS UI language tag (BCP-47, e.g. `"ja-JP"`). */
+  detectedLanguage: string;
+  /** True under isolated automated test harnesses unless testing the welcome modal. */
+  suppressLanguageWelcome: boolean;
 }
 
 /** The code text's zoom until somebody changes it, and the range the setting is held to. */
@@ -161,6 +170,10 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   minimap: true,
   ignoredProjects: [],
   outlineAutoExpand: true,
+  language: "",
+  languageWelcomeDismissed: false,
+  detectedLanguage: "en-US",
+  suppressLanguageWelcome: false,
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -213,6 +226,14 @@ export function applySettings(next: IncomingSettings): void {
           .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
           .map((entry) => entry.trim())
       : [],
+    language: normalizeConfiguredLanguage(next.language),
+    languageWelcomeDismissed: next.languageWelcomeDismissed === true,
+    detectedLanguage: typeof next.detectedLanguage === "string" && next.detectedLanguage.trim().length > 0
+      ? next.detectedLanguage.trim()
+      : current.detectedLanguage || "en-US",
+    suppressLanguageWelcome: typeof next.suppressLanguageWelcome === "boolean"
+      ? next.suppressLanguageWelcome
+      : current.suppressLanguageWelcome,
   };
 
   for (const listener of listeners) {

@@ -4,6 +4,8 @@
  */
 
 import { ComponentKind, type ExplorerProject } from "./explorer.js";
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 export interface QuickOpenPowerQueryEntry {
@@ -131,7 +133,7 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   const { card, dismiss } = openModal({
     backdropId: "quickopen-backdrop",
     cardId: "quickopen-card",
-    label: "Quick Open Module",
+    label: uiT("ui.vbide.quickOpen.title"),
     closed: () => {
       activeClose = null;
       handlers.closed?.();
@@ -144,13 +146,13 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   input.type = "search";
   input.className = "modal-text-input";
   input.placeholder = hasPq
-    ? "Go to module or Power Query by name, sheet caption, or folder..."
-    : "Go to module by name, sheet caption, or folder...";
+    ? uiT("ui.vbide.quickOpen.placeholderWithPq")
+    : uiT("ui.vbide.quickOpen.placeholder");
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-controls", "quickopen-list");
   input.setAttribute("aria-expanded", "true");
   input.setAttribute("aria-autocomplete", "list");
-  input.setAttribute("aria-label", hasPq ? "Go to module or Power Query" : "Go to module");
+  input.setAttribute("aria-label", uiT("ui.vbide.quickOpen.title"));
   input.dataset.escapeClear = "true";
 
   const list = document.createElement("div");
@@ -161,8 +163,8 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
   const hint = document.createElement("div");
   hint.id = "quickopen-hint";
   hint.textContent = hasPq
-    ? "Enter to open code · Ctrl+Enter for Designer or PQ Workbench · Esc to close"
-    : "Enter to open code · Ctrl+Enter to open Form Designer · Esc to close";
+    ? uiT("ui.vbide.quickOpen.hintWithPq")
+    : uiT("ui.vbide.quickOpen.hint");
 
   card.append(input, list, hint);
 
@@ -238,7 +240,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       renderedRows = [];
       const empty = document.createElement("div");
       empty.className = "quickopen-empty";
-      empty.textContent = entries.length === 0 ? "No open modules." : `No modules matching "${input.value.trim()}".`;
+      empty.textContent = entries.length === 0
+        ? uiT("ui.vbide.quickOpen.emptyOpen")
+        : uiT("ui.vbide.quickOpen.noMatchesNamed", { query: input.value.trim() });
       list.replaceChildren(empty);
       selectedIndex = -1;
       input.removeAttribute("aria-activedescendant");

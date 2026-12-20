@@ -35,6 +35,8 @@
  */
 
 import { currentSettings, onSettingsApplied, type EditorSettings } from "./settings.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
 import { memberGlyphElement, pqQueryGlyphClass, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
@@ -299,19 +301,20 @@ export class Explorer {
     const label = document.createElement("label");
     label.className = "explorer-sort";
     const text = document.createElement("span");
-    text.textContent = "Sort";
+    text.className = "explorer-sort-label";
+    text.textContent = uiT("ui.vbide.explorer.sortLabel");
     const select = document.createElement("select");
     select.id = "explorer-sort";
-    select.title = "Sort modules and members";
-    for (const [value, title] of [
-      ["code", "As in code"],
-      ["name", "By name"],
-      ["kind", "By kind"],
-      ["visibility", "By visibility"],
+    select.title = uiT("ui.vbide.explorer.sortTitle");
+    for (const [value, key] of [
+      ["code", "ui.vbide.explorer.sortCode"],
+      ["name", "ui.vbide.explorer.sortName"],
+      ["kind", "ui.vbide.explorer.sortKind"],
+      ["visibility", "ui.vbide.explorer.sortVisibility"],
     ] as const) {
       const option = document.createElement("option");
       option.value = value;
-      option.textContent = title;
+      option.textContent = uiT(key);
       select.appendChild(option);
     }
     select.value = currentSettings().explorerSort;
@@ -340,13 +343,13 @@ export class Explorer {
       const tabs = document.createElement("div");
       tabs.className = "explorer-view-tabs";
       tabs.setAttribute("role", "tablist");
-      tabs.setAttribute("aria-label", "Explorer layout");
+      tabs.setAttribute("aria-label", uiT("ui.vbide.explorer.layoutAria"));
 
       const collapseBtn = document.createElement("button");
       collapseBtn.type = "button";
       collapseBtn.className = "explorer-collapse-btn";
-      collapseBtn.title = "Collapse All";
-      collapseBtn.setAttribute("aria-label", "Collapse all folders and modules");
+      collapseBtn.title = uiT("ui.vbide.explorer.collapseAll");
+      collapseBtn.setAttribute("aria-label", uiT("ui.vbide.explorer.collapseAllAria"));
       collapseBtn.innerHTML = '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
       collapseBtn.addEventListener("click", () => this.collapseAll(true));
 
@@ -355,8 +358,8 @@ export class Explorer {
       const filterInput = document.createElement("input");
       filterInput.id = "explorer-filter";
       filterInput.type = "search";
-      filterInput.placeholder = "Filter modules...";
-      filterInput.setAttribute("aria-label", "Filter modules in explorer");
+      filterInput.placeholder = uiT("ui.vbide.explorer.filterPlaceholder");
+      filterInput.setAttribute("aria-label", uiT("ui.vbide.explorer.filterAria"));
       let filterTimer: ReturnType<typeof setTimeout> | null = null;
       filterInput.addEventListener("input", () => {
         this.filterText = filterInput.value.trim().toLowerCase();
@@ -398,12 +401,12 @@ export class Explorer {
       });
 
       views.replaceChildren(topRow, filterInput);
-      for (const [view, title] of [["tree", "Tree"], ["folders", "Folders"]] as const) {
+      for (const [view, key] of [["tree", "ui.vbide.explorer.tabTree"], ["folders", "ui.vbide.explorer.tabFolders"]] as const) {
         const tab = document.createElement("button");
         tab.type = "button";
         tab.className = "explorer-view";
         tab.dataset.view = view;
-        tab.textContent = title;
+        tab.textContent = uiT(key);
         tab.setAttribute("role", "tab");
         tab.addEventListener("click", () => {
           if (currentSettings().explorerView !== view) {
@@ -451,6 +454,11 @@ export class Explorer {
         this.paintViewTabs();
         this.render();
       }
+    });
+
+    onDidChangeUiLanguage(() => {
+      this.refreshHeaderLocalization();
+      this.render();
     });
 
     // A row can be DRAGGED to the editor: a module row opens where it lands, a procedure row
@@ -1886,7 +1894,7 @@ export class Explorer {
     if (needle.length > 0 && !matchedAny) {
       const empty = document.createElement("div");
       empty.className = "explorer-empty";
-      empty.textContent = `No modules matching "${needle}".`;
+      empty.textContent = uiT("ui.vbide.explorer.noMatches", { query: needle });
       this.rows.appendChild(empty);
     }
 
@@ -2045,7 +2053,9 @@ export class Explorer {
       const count = countModules(folder);
       const badge = document.createElement("span");
       badge.className = "tree-kind";
-      badge.textContent = `${count} module${count === 1 ? "" : "s"}`;
+      badge.textContent = count === 1
+        ? uiT("ui.views.explorer.oneModule")
+        : uiT("ui.views.explorer.manyModules", { count });
       row.appendChild(badge);
     }
 
@@ -2115,12 +2125,14 @@ export class Explorer {
     if (locked) {
       const badge = document.createElement("span");
       badge.className = "tree-kind";
-      badge.textContent = ignored ? "locked, ignored" : "locked";
+      badge.textContent = ignored
+        ? `${uiT("ui.views.explorer.badgeLocked")}, ${uiT("ui.vbide.explorer.badgeIgnored")}`
+        : uiT("ui.views.explorer.badgeLocked");
       row.append(chevron, icon, label, badge);
     } else if (ignored) {
       const badge = document.createElement("span");
       badge.className = "tree-kind";
-      badge.textContent = "ignored";
+      badge.textContent = uiT("ui.vbide.explorer.badgeIgnored");
       row.append(chevron, icon, label, badge, add);
     } else {
       row.append(chevron, icon, label, add);
@@ -2210,8 +2222,53 @@ export class Explorer {
     glyph.className = "codicon codicon-symbol-color";
     glyph.setAttribute("aria-hidden", "true");
 
-    button.append(glyph, document.createTextNode("Designer"));
+    button.append(glyph, document.createTextNode(uiT("ui.views.explorer.designerLabel")));
     return button;
+  }
+
+  private refreshHeaderLocalization(): void {
+    if (!this.views) {
+      return;
+    }
+    const tabs = this.views.querySelector<HTMLElement>(".explorer-view-tabs");
+    tabs?.setAttribute("aria-label", uiT("ui.vbide.explorer.layoutAria"));
+    const treeTab = this.views.querySelector<HTMLElement>('[data-view="tree"]');
+    if (treeTab) {
+      treeTab.textContent = uiT("ui.vbide.explorer.tabTree");
+    }
+    const foldersTab = this.views.querySelector<HTMLElement>('[data-view="folders"]');
+    if (foldersTab) {
+      foldersTab.textContent = uiT("ui.vbide.explorer.tabFolders");
+    }
+    const sortLabel = this.views.querySelector<HTMLElement>(".explorer-sort-label");
+    if (sortLabel) {
+      sortLabel.textContent = uiT("ui.vbide.explorer.sortLabel");
+    }
+    if (this.sortSelect) {
+      this.sortSelect.title = uiT("ui.vbide.explorer.sortTitle");
+      const sortKeys: Record<string, string> = {
+        code: "ui.vbide.explorer.sortCode",
+        name: "ui.vbide.explorer.sortName",
+        kind: "ui.vbide.explorer.sortKind",
+        visibility: "ui.vbide.explorer.sortVisibility",
+      };
+      for (const option of this.sortSelect.options) {
+        const key = sortKeys[option.value];
+        if (key) {
+          option.textContent = uiT(key);
+        }
+      }
+    }
+    const collapseBtn = this.views.querySelector<HTMLButtonElement>(".explorer-collapse-btn");
+    if (collapseBtn) {
+      collapseBtn.title = uiT("ui.vbide.explorer.collapseAll");
+      collapseBtn.setAttribute("aria-label", uiT("ui.vbide.explorer.collapseAllAria"));
+    }
+    const filterInput = this.views.querySelector<HTMLInputElement>("#explorer-filter");
+    if (filterInput) {
+      filterInput.placeholder = uiT("ui.vbide.explorer.filterPlaceholder");
+      filterInput.setAttribute("aria-label", uiT("ui.vbide.explorer.filterAria"));
+    }
   }
 
   private procedureRow(module: string, procedure: ExplorerProcedure, project: string, depth = 0, isCurrent = false): HTMLElement {

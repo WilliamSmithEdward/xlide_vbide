@@ -422,6 +422,40 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         return VariantToString(value);
     }
 
+    /// <summary>
+    /// Reads an indexed numeric property or single-argument method (such as Office's
+    /// <c>LanguageSettings.LanguageID(msoLanguageIDUI)</c>), returning false when absent or failing.
+    /// </summary>
+    public bool TryGetInt32Indexed(string name, int argument, out int result)
+    {
+        var dispId = GetDispId(name);
+        if (dispId == DispId.Unknown)
+        {
+            result = 0;
+            return false;
+        }
+
+        try
+        {
+            using var a = ComVariant.Create(argument);
+            using var value = InvokeCore(dispId, InvokeKind.PropertyGet | InvokeKind.Method, [a]);
+            result = value.VarType switch
+            {
+                VarEnum.VT_I4 => value.As<int>(),
+                VarEnum.VT_I2 => value.As<short>(),
+                VarEnum.VT_INT => value.As<int>(),
+                VarEnum.VT_BOOL => value.As<bool>() ? 1 : 0,
+                _ => 0,
+            };
+            return result != 0 || value.VarType is VarEnum.VT_I4 or VarEnum.VT_I2 or VarEnum.VT_INT;
+        }
+        catch (Exception)
+        {
+            result = 0;
+            return false;
+        }
+    }
+
     /// <summary>Writes a numeric property.</summary>
     public void SetInt32(string name, int value) => SetProperty(name, ComVariant.Create(value));
 

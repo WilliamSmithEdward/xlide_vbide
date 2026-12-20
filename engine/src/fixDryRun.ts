@@ -17,6 +17,7 @@
 
 import { normalizeDiagnosticCode } from '../../../xlide_vscode/src/analyzer';
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
+import { engineUiT } from './engineI18n';
 import type { CodeActionPayload, TextEditPayload } from './protocol';
 
 /** The fixes whose whole point is to surface errors that were there all along. */
@@ -49,13 +50,22 @@ export function applyFixEdits(source: string, edits: readonly TextEditPayload[])
     return parts.join('');
 }
 
+function isSuppressionAction(action: CodeActionPayload): boolean {
+    if (action.title.startsWith('Suppress ')) {
+        return true;
+    }
+    return action.edits.length === 1
+        && action.edits[0]!.start === action.edits[0]!.end
+        && /^[ \t]*'[ \t]*@xlide-analysis-disable-(?:next-line|file)\b/.test(action.edits[0]!.text);
+}
+
 /** Whether a fix is one a dry run can say anything about: it edits text, is not a comment, and is not meant to surface errors. */
 export function isDryRunnable(action: CodeActionPayload): boolean {
     // A suppression writes a comment, which cannot fail to compile, and there is one beside
     // every finding: trying each would double the work of every lightbulb for no answer. Fixes
     // that intentionally surface existing errors (like Option Explicit) also never fail a dry run.
     return action.edits.length > 0
-        && !action.title.startsWith('Suppress ')
+        && !isSuppressionAction(action)
         && !(action.code !== undefined && SURFACES_ERRORS.has(action.code));
 }
 
@@ -102,7 +112,10 @@ export function refusalFor(
         seen.set(code, count);
 
         if (count > (before.get(code) ?? 0)) {
-            return `Not offered: applying it would leave an error that is not there now (${code}: ${firstSentence(one.message)})`;
+            return engineUiT('ui.engine.fixDryRun.refused', {
+                code,
+                detail: firstSentence(one.message),
+            });
         }
     }
 

@@ -446,6 +446,16 @@ internal sealed class EngineClient : IAsyncDisposable
             .ConfigureAwait(false);
     }
 
+    /// <summary>Switches the active locale across both engine lanes (`workspace/setLocale`).</summary>
+    public async Task SetLocaleAsync(string locale, CancellationToken cancellation)
+    {
+        var payload = new Dictionary<string, object>
+        {
+            ["locale"] = string.IsNullOrWhiteSpace(locale) ? "en" : locale.Trim(),
+        };
+        _ = await CallAsync("workspace/setLocale", payload, cancellation).ConfigureAwait(false);
+    }
+
     /// <summary>Runs upstream xlide_vscode Power Query M static analysis in the bundled engine.</summary>
     public async Task<JsonElement?> PowerQueryAnalyzeAsync(string? formula, CancellationToken cancellation)
     {
@@ -1262,7 +1272,8 @@ internal sealed class EngineClient : IAsyncDisposable
     /// </summary>
     private static bool ChangesWhatBothLanesHold(string method) => method
         is "project/open"
-        or "project/close";
+        or "project/close"
+        or "workspace/setLocale";
 
     /// <summary>The second process, while it is there to be used.</summary>
     private EngineClient? QuickLane()

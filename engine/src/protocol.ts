@@ -1245,3 +1245,17 @@ export interface PowerQueryFormatResult {
     source: 'upstream';
     formatted: string;
 }
+
+/** workspace/setLocale: switches the active analyzer and engine message catalogs. */
+export interface SetLocaleParams {
+    locale: string;
+    /** Optional in-memory shared analyzer catalog override (`locales/<lang>.json`). */
+    messages?: Record<string, string> | null;
+    /** Optional in-memory engine UI catalog override (`locales/ui.<lang>.json`). */
+    uiMessages?: Record<string, string> | null;
+}
+
+export interface SetLocaleResult {
+    locale: string;
+    loadedKeys: number;
+}

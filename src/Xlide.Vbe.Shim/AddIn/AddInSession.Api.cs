@@ -5439,6 +5439,10 @@ internal sealed partial class AddInSession
                             ? [.. ignoredRaw.Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
                             : settings.IgnoredProjects,
                         OutlineAutoExpand = Flag("outlineAutoExpand", settings.OutlineAutoExpand),
+                        Language = request.Query.TryGetValue("language", out var language)
+                            ? language
+                            : settings.Language,
+                        LanguageWelcomeDismissed = Flag("languageWelcomeDismissed", settings.LanguageWelcomeDismissed),
                     }).Normalized();
 
                     OnSettingsChanged(settings);
@@ -5466,7 +5470,10 @@ internal sealed partial class AddInSession
                         settings.UiFontSize,
                         settings.Minimap,
                         settings.IgnoredProjects?.ToArray() ?? [],
-                        settings.OutlineAutoExpand),
+                        settings.OutlineAutoExpand,
+                        settings.Language,
+                        settings.LanguageWelcomeDismissed,
+                        DetectHostUiLanguage()),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

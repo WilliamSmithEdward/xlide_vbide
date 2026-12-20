@@ -257,11 +257,32 @@ async function main() {
   await writeFile(path.join(dist, "boot.js"), BOOT_JS, "utf8");
   await ensureCodicon();
 
+  const localesSrc = path.resolve(root, "../../locales");
+  if (await exists(localesSrc)) {
+    const localesDst = path.join(dist, "locales");
+    await mkdir(localesDst, { recursive: true });
+    const localeEntries = (await readdir(localesSrc)).filter((name) => name.endsWith(".json")).sort();
+    for (const file of localeEntries) {
+      await copyFile(path.join(localesSrc, file), path.join(localesDst, file));
+    }
+  }
+
+  async function entryBytes(fullPath) {
+    const info = await stat(fullPath);
+    if (!info.isDirectory()) {
+      return info.size;
+    }
+    let sum = 0;
+    for (const child of await readdir(fullPath)) {
+      sum += await entryBytes(path.join(fullPath, child));
+    }
+    return sum;
+  }
+
   const names = (await readdir(dist)).sort();
   const rows = [];
   for (const name of names) {
-    const info = await stat(path.join(dist, name));
-    rows.push({ name, bytes: info.size });
+    rows.push({ name, bytes: await entryBytes(path.join(dist, name)) });
   }
 
   const width = Math.max(...rows.map((row) => row.name.length));

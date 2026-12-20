@@ -301,19 +301,24 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
     private void Post(string json) => _browser?.PostMessage(json);
 
-    /// <summary>The theme the page should show, and whether the page has spoken yet.</summary>
+    /// <summary>The theme and language the page should show, and whether the page has spoken yet.</summary>
     private bool _light;
     private string? _theme;
+    private string _language = "en";
     private bool _pageSpoke;
 
     /// <summary>
-    /// Shows the editor's theme here too (#114): told now if the page is listening, otherwise on
-    /// its first word, which is its first question.
+    /// Shows the editor's theme and active language here too (#114, #438): told now if the page is
+    /// listening, otherwise on its first word, which is its first question.
     /// </summary>
-    public void ShowTheme(bool light, string? theme = null)
+    public void ShowTheme(bool light, string? theme = null, string? language = null)
     {
         _light = light;
         _theme = theme;
+        if (!string.IsNullOrWhiteSpace(language))
+        {
+            _language = language;
+        }
         if (_pageSpoke)
         {
             PostTheme();
@@ -321,7 +326,7 @@ internal sealed unsafe class BrowserPalette : IDisposable
     }
 
     private void PostTheme() => Post(JsonSerializer.Serialize(
-        new SetThemeMessage("setTheme", _light, _theme),
+        new SetThemeMessage("setTheme", _light, _theme, _language),
         EditorMessageContext.Default.SetThemeMessage));
 
     private void FitBrowser()

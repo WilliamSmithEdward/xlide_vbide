@@ -447,6 +447,31 @@ internal static unsafe partial class Win32
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleFileNameW", SetLastError = true)]
     public static partial uint GetModuleFileName(nint module, char* fileName, uint size);
 
+    public const uint LocaleAllowNeutralNames = 0x08000000;
+    public const int LocaleNameMaxLength = 85;
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetUserDefaultUILanguage")]
+    public static partial ushort GetUserDefaultUiLanguage();
+
+    [LibraryImport("kernel32.dll", EntryPoint = "LCIDToLocaleName", SetLastError = true)]
+    public static partial int LcidToLocaleName(uint locale, char* lpName, int cchName, uint dwFlags);
+
+    /// <summary>
+    /// Converts a Win32 or Office LCID (such as 1041 for ja-JP) to a BCP-47 locale tag without
+    /// depending on managed globalization tables (safe under InvariantGlobalization=true).
+    /// </summary>
+    public static string? LocaleNameFromLcid(int lcid)
+    {
+        if (lcid <= 0)
+        {
+            return null;
+        }
+
+        var buffer = stackalloc char[LocaleNameMaxLength];
+        var written = LcidToLocaleName((uint)lcid, buffer, LocaleNameMaxLength, LocaleAllowNeutralNames);
+        return written > 1 ? new string(buffer, 0, written - 1) : null;
+    }
+
     /// <summary>
     /// Hands a thing to whatever the machine has registered to open it. Used for one purpose here:
     /// opening a sponsorship address in the developer's own browser, because the surface itself is

@@ -14,6 +14,8 @@
  * hidden filter is how a pane lies about an empty list.
  */
 
+import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { registerModalBeforeOpen } from "./modal.js";
 
 /** One tag the facet can press, with how many scoped tests wear it right now. */
@@ -66,7 +68,7 @@ export class TagSelect {
     this.popup = document.createElement("div");
     this.popup.className = "tag-select-popup";
     this.popup.setAttribute("role", "group");
-    this.popup.setAttribute("aria-label", "Filter tests by tag");
+    this.popup.setAttribute("aria-label", uiT("ui.vbide.tags.filterTestsByTagAria"));
     this.popup.hidden = true;
     // Heard on the button as well as the rows: the popup is open while the focus is on either.
     this.element.addEventListener("keydown", (event) => {
@@ -96,6 +98,10 @@ export class TagSelect {
 
     this.element.append(this.button, this.popup);
     this.setEntries([], 0);
+    onDidChangeUiLanguage(() => {
+      this.popup.setAttribute("aria-label", uiT("ui.vbide.tags.filterTestsByTagAria"));
+      this.setEntries(this.entries, this.untaggedCount);
+    });
   }
 
   /**
@@ -123,6 +129,7 @@ export class TagSelect {
     }
 
     const signature = JSON.stringify([
+      getActiveUiLanguage(),
       this.entries.map((entry) => [entry.name, entry.count]),
       untaggedCount,
       [...this.chosen.keys()].sort(),
@@ -173,7 +180,7 @@ export class TagSelect {
   words(): string {
     const parts = [...this.chosen.values()];
     if (this.untaggedChosen) {
-      parts.push("(untagged)");
+      parts.push(uiT("ui.vbide.tags.untagged"));
     }
 
     return `tag${parts.length === 1 ? "" : "s"} ${parts.join(", ")}`;
@@ -246,14 +253,14 @@ export class TagSelect {
       rows.push(this.row("(untagged)", this.untaggedCount, this.untaggedChosen, () => {
         this.untaggedChosen = !this.untaggedChosen;
         this.onChange();
-      }));
+      }, uiT("ui.vbide.tags.untagged")));
     }
 
     if (this.active()) {
       const clear = document.createElement("button");
       clear.type = "button";
       clear.className = "tag-select-clear";
-      clear.textContent = "Clear";
+      clear.textContent = uiT("ui.vbide.tags.clear");
       clear.addEventListener("click", () => this.clear());
       rows.push(clear);
     }
@@ -272,7 +279,7 @@ export class TagSelect {
     }
   }
 
-  private row(name: string, count: number, checked: boolean, toggle: () => void): HTMLElement {
+  private row(name: string, count: number, checked: boolean, toggle: () => void, displayLabel = name): HTMLElement {
     const label = document.createElement("label");
     label.className = "tag-select-row";
 
@@ -284,7 +291,7 @@ export class TagSelect {
 
     const said = document.createElement("span");
     said.className = "tag-select-name";
-    said.textContent = name;
+    said.textContent = displayLabel;
 
     const tally = document.createElement("span");
     tally.className = "tag-select-count";
@@ -299,13 +306,17 @@ export class TagSelect {
     const picked = this.chosen.size + (this.untaggedChosen ? 1 : 0);
     const offered = this.entries.length + (this.untaggedCount > 0 ? 1 : 0);
     this.label.textContent = picked === 0
-      ? "Tags"
+      ? uiT("ui.vbide.tags.button")
       : picked === 1
-        ? `Tags: ${this.untaggedChosen && this.chosen.size === 0 ? "(untagged)" : [...this.chosen.values()][0]}`
-        : `Tags: ${picked} of ${Math.max(offered, picked)}`;
+        ? uiT("ui.vbide.tags.buttonNamed", {
+          name: this.untaggedChosen && this.chosen.size === 0
+            ? uiT("ui.vbide.tags.untagged")
+            : [...this.chosen.values()][0],
+        })
+        : uiT("ui.vbide.tags.buttonPickedOf", { picked, total: Math.max(offered, picked) });
     this.button.classList.toggle("tag-narrowed", this.active());
     this.button.title = this.active()
-      ? `Showing only tests with ${this.words()}. Click to change or clear.`
-      : "Filter the list by tag";
+      ? uiT("ui.vbide.tags.titleActive", { tags: this.words() })
+      : uiT("ui.vbide.tags.titleInactive");
   }
 }

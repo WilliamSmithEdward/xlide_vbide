@@ -25,8 +25,10 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { docKeyOf, type DocumentId } from "./documents.js";
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
 import {
-  DEBUG_TEST_TITLE, RUN_TEST_TITLE, planLenses, referencesTitle, type PlannedLens,
+  debugTestTitle, planLenses, referencesTitle, runTestTitle, type PlannedLens,
 } from "./lensplan.js";
 import type { ProcedureRange } from "./procedureat.js";
 
@@ -185,10 +187,10 @@ export class Lenses {
           planned,
           command: {
             id: run ? RUN_TEST_COMMAND : DEBUG_TEST_COMMAND,
-            title: run ? RUN_TEST_TITLE : DEBUG_TEST_TITLE,
+            title: run ? runTestTitle() : debugTestTitle(),
             tooltip: run
-              ? `Run ${planned.procedure} and show the outcome in the Tests pane`
-              : `Run ${planned.procedure} under the debugger, stopping at its first line`,
+              ? uiT("ui.vbide.lens.runTestTooltip", { procedure: planned.procedure })
+              : uiT("ui.vbide.lens.debugTestTooltip", { procedure: planned.procedure }),
             arguments: [planned.test, fileOf.get(planned.test ?? "") ?? ""],
           },
         };
@@ -253,7 +255,7 @@ export class Lenses {
     lens.command = {
       id: SHOW_REFERENCES_COMMAND,
       title: referencesTitle(count),
-      tooltip: `Show where ${planned.procedure} is used`,
+      tooltip: uiT("ui.vbide.lens.referencesTooltip", { procedure: planned.procedure }),
       arguments: [model.uri.toString(), planned.line, planned.column],
     };
     return lens;

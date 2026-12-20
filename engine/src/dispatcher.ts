@@ -34,6 +34,12 @@ import { forgetAccessDesigns, moduleTypeWithDesign, withAccessDesigns } from './
 import { registerReferenceLibraries } from './referenceLibraries.js';
 import { referencedProjectFacts, type ReferencedProjectFacts } from './referencedProjects.js';
 import { codeActionsFor } from './codeActions';
+import {
+    engineUiT,
+    loadBundledLocaleCatalog,
+    normalizeEngineLocale,
+    setEngineUiMessages,
+} from './engineI18n';
 import { applyFixEdits, errorCounts, isDryRunnable, refusalFor } from './fixDryRun';
 import { completionsFor } from './completion';
 import { codeObjectsFor } from './codeObjects';
@@ -122,6 +128,8 @@ import {
     type SearchResult,
     type SemanticTokensParams,
     type SemanticTokensResult,
+    type SetLocaleParams,
+    type SetLocaleResult,
     type SignatureHelpParams,
     type SignatureHelpResult,
     type LiveSourceParams,
@@ -525,6 +533,7 @@ export class Dispatcher {
 
     private nextRequestId = 1;
     private initialized = false;
+    private locale = 'en';
 
     /**
      * True in the SECOND engine process the host runs (#219), which answers only the questions
@@ -683,9 +692,35 @@ export class Dispatcher {
             case 'powerQuery/format':
                 return formatPowerQuery(this.require<PowerQueryFormatParams>(params));
 
+            case 'workspace/setLocale':
+                return this.setLocale(this.require<SetLocaleParams>(params));
+
             default:
                 throw new RpcError(ErrorCode.MethodNotFound, `Unknown method: ${method}`);
         }
+    }
+
+    private setLocale(params: SetLocaleParams): SetLocaleResult {
+        const locale = normalizeEngineLocale(params.locale);
+        const analyzerMessages = params.messages !== undefined
+            ? params.messages
+            : loadBundledLocaleCatalog(locale, 'analyzer');
+        const uiMessages = params.uiMessages !== undefined
+            ? params.uiMessages
+            : loadBundledLocaleCatalog(locale, 'ui');
+
+        this.analysis.handle({ kind: 'setMessages', messages: analyzerMessages });
+        setEngineUiMessages(uiMessages);
+        this.locale = locale;
+        this.lastAnalysis.clear();
+        for (const key of [...this.dryRuns.keys()]) {
+            this.dropDryRuns(key);
+        }
+
+        return {
+            locale,
+            loadedKeys: analyzerMessages ? Object.keys(analyzerMessages).length : 0,
+        };
     }
 
     /** Every module in scope, live text over seeded, streamed to the matcher. */
@@ -1097,7 +1132,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { modules: [], refused: 'This module is not one the engine holds.' };
+            return { modules: [], refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
@@ -1109,7 +1144,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { refused: 'This module is not one the engine holds.' };
+            return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
@@ -1127,7 +1162,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { modules: [], refused: 'This module is not one the engine holds.' };
+            return { modules: [], refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
@@ -1139,7 +1174,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { modules: [], refused: 'This module is not one the engine holds.' };
+            return { modules: [], refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
@@ -1151,7 +1186,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { refused: 'This module is not one the engine holds.' };
+            return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
@@ -1163,7 +1198,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { refused: 'This module is not one the engine holds.' };
+            return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         return extractVariableFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source));
@@ -1174,7 +1209,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { refused: 'This module is not one the engine holds.' };
+            return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         const context = assembleContext(
@@ -1193,7 +1228,7 @@ export class Dispatcher {
 
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { refused: 'This module is not one the engine holds.' };
+            return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
         const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
@@ -1212,7 +1247,7 @@ export class Dispatcher {
         const candidates: readonly unknown[] = Array.isArray(params.candidates) ? params.candidates : [];
         const source = this.sourceFor(params);
         if (source === undefined) {
-            return { verdicts: refusingEvery(candidates, 'This module is not one the engine holds.') };
+            return { verdicts: refusingEvery(candidates, engineUiT('ui.engine.moduleNotHeld')) };
         }
 
         const live = this.liveRequest(params, source);
@@ -1262,8 +1297,10 @@ export class Dispatcher {
             return {
                 modules: [],
                 oldName: params.moduleName,
-                refused: `'${params.moduleName}' is not a module of this workbook. `
-                    + `The engine was seeded with: ${known.join(', ') || '(nothing)'}.`,
+                refused: engineUiT('ui.engine.notWorkbookModule', {
+                    moduleName: params.moduleName,
+                    known: known.join(', ') || engineUiT('ui.engine.nothingSeeded'),
+                }),
             };
         }
 
@@ -2087,10 +2124,11 @@ export class Dispatcher {
             // And the projects it references, by each one's generation: a Public procedure added
             // to the library clears `Variable not defined` here without this module changing.
             refProjectsToken,
-            // Project conditional compilation constants (`#If` flags) and effective implicit
-            // members also decide diagnostics without moving module text.
+            // Project conditional compilation constants (`#If` flags), effective implicit
+            // members, and active locale also decide diagnostics without moving module text.
             conditionalConstants,
             effectiveImplicitMembers ?? null,
+            this.locale,
         ]);
 
         const caret = params.activeIncompleteExpressionOffset ?? null;
