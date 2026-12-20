@@ -1056,11 +1056,16 @@ export class DesignerView {
     const selfClosing = body.trimEnd().endsWith("/");
     const inner = selfClosing ? body.slice(0, body.lastIndexOf("/")) : body;
 
-    // Always write the explicit attribute into the draft so resetting a previously non-default
-    // property back to its default is actually applied on Ctrl+S; canonical re-projection omits
-    // defaults once the live control holds them. Escape quotes using VBA doubled quotes (`""`).
+    // Omit default values when the last canonical projection already holds the default (keeping
+    // draft edits clean and unspoken). When canonical currently spells a non-default value, keep
+    // the explicit attribute in the draft so resetting back to default applies on Ctrl+S; canonical
+    // re-projection omits defaults once the live control holds them. Escape quotes using VBA
+    // doubled quotes (`""`).
+    const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
     const escaped = value.replace(/"/g, '""');
-    const spelled = ` ${property}="${escaped}"`;
+    const spelled = !this.canonicalSpells(target, property) && this.isDefaultFor(kind, property, value)
+      ? ""
+      : ` ${property}="${escaped}"`;
     const match = scanTagAttributes(inner).find(
       (attr) => attr.name.toLowerCase() === property.toLowerCase());
     const rebuilt = match
@@ -1110,6 +1115,52 @@ export class DesignerView {
     const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
     const known = markupVocabulary().find((row) => row.kind.toLowerCase() === kind.toLowerCase());
     return known?.properties.some((row) => row.name.toLowerCase() === property.toLowerCase()) === true;
+  }
+
+  /** Whether a value matches what an untouched control of that kind holds, by name or enum value. */
+  private isDefaultFor(kind: string, property: string, value: string): boolean {
+    const known = markupVocabulary().find((row) => row.kind.toLowerCase() === kind.toLowerCase());
+    const shape = known?.properties.find((row) => row.name.toLowerCase() === property.toLowerCase());
+    if (!shape || shape.default === null || shape.default === undefined) {
+      return false;
+    }
+    if (shape.default.toLowerCase() === value.toLowerCase()) {
+      return true;
+    }
+    const member = shape.members?.find(
+      (m) => m.name.toLowerCase() === value.toLowerCase() || String(m.value) === value.trim());
+    return member !== undefined
+      && (member.name.toLowerCase() === shape.default.toLowerCase()
+        || String(member.value) === shape.default.trim());
+  }
+
+  /** Whether the last canonical projection explicitly spells `property` on `target`. */
+  private canonicalSpells(target: string, property: string): boolean {
+    if (!this.canonical) {
+      return false;
+    }
+    const isForm = target.toLowerCase() === this.id.module.toLowerCase();
+    for (const rawLine of this.canonical.split(/\r?\n/)) {
+      const open = rawLine.indexOf("<");
+      if (open < 0 || rawLine[open + 1] === "/") {
+        continue;
+      }
+      const end = findTagClose(rawLine, open);
+      if (end < 0) {
+        continue;
+      }
+      const body = rawLine.slice(open, end);
+      const inner = body.trimEnd().endsWith("/") ? body.slice(0, body.lastIndexOf("/")) : body;
+      const attrs = scanTagAttributes(inner);
+      const named = attrs.find((a) => a.name.toLowerCase() === "name")?.value;
+      const matchesTarget = isForm
+        ? /^\s*<Form\b/i.test(rawLine)
+        : named !== undefined && named.toLowerCase() === target.toLowerCase();
+      if (matchesTarget) {
+        return attrs.some((a) => a.name.toLowerCase() === property.toLowerCase());
+      }
+    }
+    return false;
   }
 
   /*
@@ -2487,15 +2538,7 @@ export class DesignerView {
       && Math.abs(event.clientX - this.lastPress.x) < 6
       && Math.abs(event.clientY - this.lastPress.y) < 6) {
       this.lastPress = null;
-      let stubTarget: string | null = pressedName === "" ? null : pressedName;
-      if (stubTarget) {
-        const hit = (this.shownPayload?.controls ?? [])
-          .find((row) => row.name.toLowerCase() === stubTarget!.toLowerCase());
-        if (hit && hit.type.toLowerCase() === "page" && hit.parent) {
-          stubTarget = hit.parent;
-        }
-      }
-      this.deps.eventStub(stubTarget);
+      this.deps.eventStub(pressedName === "" ? null : pressedName);
       return;
     }
     this.lastPress = pressedName === null

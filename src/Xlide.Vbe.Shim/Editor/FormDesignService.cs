@@ -126,6 +126,7 @@ internal static partial class FormDesignService
             lastWalkFormInsideWidth = TryNumber(designer, "InsideWidth");
             lastWalkFormInsideHeight = TryNumber(designer, "InsideHeight");
             lastWalkFormPicture = PictureFaceOf(designer);
+            lastWalkFingerprint = FingerprintOf(designer);
             return spec;
         }
         finally
@@ -146,6 +147,7 @@ internal static partial class FormDesignService
     [ThreadStatic] internal static double? lastWalkFormInsideWidth;
     [ThreadStatic] internal static double? lastWalkFormInsideHeight;
     [ThreadStatic] internal static PictureFace? lastWalkFormPicture;
+    [ThreadStatic] internal static string? lastWalkFingerprint;
 
     internal static void ClearLastWalk()
     {
@@ -155,6 +157,7 @@ internal static partial class FormDesignService
         lastWalkFormInsideWidth = null;
         lastWalkFormInsideHeight = null;
         lastWalkFormPicture = null;
+        lastWalkFingerprint = null;
     }
 
     /// <summary>An OLE colour as CSS: system indexes through the live system palette, the

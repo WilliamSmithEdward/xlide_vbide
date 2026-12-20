@@ -171,27 +171,27 @@ const faces = await api.ask(`[...document.querySelectorAll('#toolbar button[data
 check("the faces stand in reading order", faces === "stopped,find,lines,bookmarks,folding,more", faces);
 
 for (const command of ["save", "undo", "redo", "compile", "run", "break", "reset", "designMode",
-  "stepInto", "stepOver", "stepOut", "toggleBreakpoint", "clearAllBreakpoints", "objectBrowser",
-  "openSync", "openAgent", "openPanes"]) {
+  "stepInto", "stepOver", "stepOut", "runToCursor", "toggleBreakpoint", "clearAllBreakpoints", "objectBrowser",
+  "openSync", "openPowerQuery", "openAgent", "openPanes"]) {
   check(`${command} keeps its own button`, toolbar.includes(command) && groupOf(command) === null
     && await api.ask(`document.querySelector('#toolbar [data-command="${command}"]') !== null`));
 }
 
 for (const [group, ids] of Object.entries({
-  stopped: ["runToCursor", "setNextStatement", "showNextStatement", "callStack"],
+  stopped: ["setNextStatement", "showNextStatement", "callStack"],
   find: ["xlide.search.open", "xlide.search.replace", "editor.action.gotoLine", "editor.action.quickCommand"],
   lines: ["editor.action.addCommentLine", "editor.action.removeCommentLine", "editor.action.commentLine",
     "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument"],
   folding: ["editor.foldAll", "editor.unfoldAll"],
-  // Code snippets joined the wrench after Analyzer Rules (#256).
-  more: ["openSettings", "openAnalysisRules", "openSnippets", "restorePaneDefaults", "checkUpdates", "openHelp", "openSponsor"],
+  // Language picker (#438), Code snippets (#256), and Analyzer Rules under the gear face.
+  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "restorePaneDefaults", "checkUpdates", "openHelp", "openSponsor"],
 })) {
   const under = listed.filter((one) => one.group === group).map((one) => one.id);
   check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());
 }
 
 const buttons = await api.ask(`document.querySelectorAll('#toolbar button[data-command], #toolbar button[data-group]').length`);
-check("the strip is 23 buttons, down from 40", buttons === 23, String(buttons));
+check("the strip is 25 buttons, down from 40", buttons === 25, String(buttons));
 
 // The face of the commands that only exist while stopped is greyed with them: a face that
 // opened onto four dead rows would be the click into silence the greying is there to prevent.

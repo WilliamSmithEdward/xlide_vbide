@@ -8418,9 +8418,9 @@ internal sealed partial class AddInSession : IDisposable
 
         foreach (var tab in tabs)
         {
-            // The tab now shows whatever the form holds, so the liveness key is stale by
-            // definition. Forgotten rather than recomputed: the next check re-seeds it silently,
-            // where a stale one would report this product's own edit as somebody else's.
+            // The tab is about to re-project whatever the form holds, so the prior liveness key is
+            // dropped now (avoiding a false alarm before the queued projection runs) and re-seeded
+            // inside PublishFormMarkup from the same walk that feeds the tab.
             _designerFingerprints.Remove(DesignerFingerprintKey(tab.ProjectId, tab.Module));
             PublishFormMarkup(tab.Module, DisplayFromProjectId(tab.ProjectId));
 
@@ -8911,6 +8911,7 @@ internal sealed partial class AddInSession : IDisposable
 
         if (removed > 0)
         {
+            _designerFingerprints.Remove(DesignerFingerprintKey(projectId, moduleName));
             Log.Info($"designer tab: closed {moduleName}");
             PublishModules();
         }
@@ -9071,10 +9072,24 @@ internal sealed partial class AddInSession : IDisposable
                     owner = stillOwned ?? owner;
                 }
 
+                var shape = FormDesignService.lastWalkFingerprint;
                 var markup = Core.Forms.FormMarkup.Print(spec);
                 Log.Info($"form markup: publishing {moduleName}, {(markup?.Length ?? 0)} char(s), "
                     + $"{spec?.Controls.Count ?? 0} control(s){(reason is null ? "" : $" ({reason})")}");
                 surface.PublishFormMarkup(moduleName, DisplayFromProjectId(owner ?? projectId), markup, reason, spec);
+
+                if (shape is not null)
+                {
+                    var resolvedProjectId = owner ?? projectId ?? string.Empty;
+                    foreach (var tab in _designerTabs)
+                    {
+                        if (string.Equals(tab.Module, moduleName, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(tab.ProjectId, resolvedProjectId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _designerFingerprints[DesignerFingerprintKey(tab.ProjectId, tab.Module)] = shape;
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {

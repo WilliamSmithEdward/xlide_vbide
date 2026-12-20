@@ -1325,6 +1325,7 @@ internal sealed partial class EditorSurface : IDisposable
     {
         if (!_loaded)
         {
+            FormDesignService.ClearLastWalk();
             return;
         }
 
