@@ -15,6 +15,8 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import "monaco-editor/features/placeholderText/register.js";
+import "./i18nCatalog.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
 /** The scheme the providers recognise the entry line by. */
@@ -65,8 +67,11 @@ export class ImmediateEntry {
       fixedOverflowWidgets: true,
       suggest: { showStatusBar: false },
       quickSuggestions: { other: true, comments: false, strings: false },
-      ariaLabel: "Evaluate an expression or run a statement",
+      ariaLabel: uiT("ui.vbide.shell.immediateInputAria"),
       placeholder: "? 1 + 1",
+    });
+    onDidChangeUiLanguage(() => {
+      this.editor.updateOptions({ ariaLabel: uiT("ui.vbide.shell.immediateInputAria") });
     });
 
     // ONE LINE. A newline typed or pasted becomes a space: the native window runs one line per

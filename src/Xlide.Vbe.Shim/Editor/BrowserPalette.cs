@@ -63,7 +63,11 @@ internal sealed unsafe class BrowserPalette : IDisposable
             || Win32.SendMessage(_handle, Win32.WmGetIcon, Win32.IconBig, 0) != 0);
 
     /// <summary>Creates the palette over <paramref name="owner"/> and starts its page.</summary>
-    public static BrowserPalette? Open(nint owner, WebView2Surface? editorBrowser, UserStateStore preferences)
+    public static BrowserPalette? Open(
+        nint owner,
+        WebView2Surface? editorBrowser,
+        UserStateStore preferences,
+        string initialLanguage = "en")
     {
         if (owner == 0 || editorBrowser is null || !EnsureClassRegistered())
         {
@@ -107,10 +111,11 @@ internal sealed unsafe class BrowserPalette : IDisposable
 
         Rect client;
         Win32.GetClientRect(handle, &client);
+        var langParam = string.IsNullOrWhiteSpace(initialLanguage) ? "en" : Uri.EscapeDataString(initialLanguage.Trim());
         palette._browser = WebView2Surface.Start(
             handle,
             new PixelRect(0, 0, client.Right - client.Left, client.Bottom - client.Top),
-            "?view=objbrowser",
+            $"?view=objbrowser&uiLang={langParam}",
             editorBrowser);
 
         if (palette._browser is null)
@@ -273,6 +278,16 @@ internal sealed unsafe class BrowserPalette : IDisposable
                             ? projectElement.GetString()
                             : null;
                         NavigateRequested?.Invoke(module, line, project);
+                    }
+
+                    break;
+
+                case "setTitle":
+                    if (_handle != 0
+                        && document.RootElement.TryGetProperty("title", out var titleElement)
+                        && titleElement.GetString() is { Length: > 0 } windowTitle)
+                    {
+                        Win32.SetWindowText(_handle, windowTitle);
                     }
 
                     break;

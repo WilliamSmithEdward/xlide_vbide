@@ -16,6 +16,8 @@ import {
   type TagTreeNode,
 } from "./codetags.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import "./i18nCatalog.js";
+import { getActiveUiLanguage, uiT } from "./i18n.js";
 import { openModal } from "./modal.js";
 import { ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 
@@ -79,7 +81,12 @@ export class TagsPane {
     this.summary = root.querySelector("#tags-summary") as HTMLElement;
 
     const scopeSeat = root.querySelector("#tags-scope-seat") as HTMLElement;
-    this.scope = new ScopeSelect("tags-scope", "Show tags from", "tags", () => this.render());
+    this.scope = new ScopeSelect(
+      "tags-scope",
+      () => uiT("ui.vbide.pane.tags"),
+      () => uiT("ui.vbide.pane.tags").toLocaleLowerCase(getActiveUiLanguage()),
+      () => this.render(),
+    );
     scopeSeat.replaceWith(this.scope.element);
 
     this.groupSelect.addEventListener("change", () => {

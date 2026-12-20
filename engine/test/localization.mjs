@@ -1,8 +1,9 @@
 // Multi-language localization over the engine pipe (#438).
 //
 // Proves `workspace/setLocale` hot-reloads bundled `locales/<lang>.json` and `locales/ui.<lang>.json`
-// catalogs across VBA diagnostics, rule listings, hover details, Power Query M diagnostics, and
-// dry-run quick-fix refusals without spoiling translated inline suppression edits.
+// catalogs across VBA diagnostics, rule listings, hover details (both full and quick lanes),
+// Power Query M diagnostics, library-reference code actions, and dry-run quick-fix refusals
+// without spoiling translated inline suppression edits.
 //
 //   node test/localization.mjs
 //   node test/localization.mjs --exe
@@ -11,7 +12,13 @@ import assert from 'node:assert/strict';
 import { reporter, startEngine } from './harness.mjs';
 
 const { call, stop } = await startEngine('localization');
+const quick = await startEngine('localization-quick');
 const { check, done } = reporter();
+
+const NON_ENGLISH_LOCALES = [
+    'bn', 'arz', 'fr', 'de', 'ha', 'he', 'hi', 'id', 'it', 'ja', 'ko',
+    'zh-cn', 'zh-tw', 'mr', 'pcm', 'pt-br', 'ru', 'es', 'ar', 'sw', 'te', 'ur', 'vi',
+];
 
 const SAMPLE_MODULE = [
     'Public Sub Demo()',
@@ -36,6 +43,17 @@ const SPOILED_MODULE = [
     '',
 ].join('\r\n');
 
+const MISSING_LIB_MODULE = [
+    'Option Explicit',
+    '',
+    'Public Sub AutomateWord()',
+    '    Dim wd As Word.Application',
+    '    Set wd = New Word.Application',
+    '    wd.Visible = True',
+    'End Sub',
+    '',
+].join('\r\n');
+
 const PQ_FORMULA = [
     'let',
     '    Source = #table({"Qty"}, {{1}}),',
@@ -46,15 +64,21 @@ const PQ_FORMULA = [
 
 try {
     await call('initialize', {});
+    await quick.call('initialize', { lane: 'quick' });
 
-    await call('project/open', {
+    const seed = {
         projectId: 'L10n',
         generation: 1,
+        references: [],
         modules: [
             { moduleName: 'Sample', source: SAMPLE_MODULE, type: 'standard' },
             { moduleName: 'Spoiled', source: SPOILED_MODULE, type: 'standard' },
+            { moduleName: 'MissingLib', source: MISSING_LIB_MODULE, type: 'standard' },
         ],
-    });
+    };
+
+    await call('project/open', seed);
+    await quick.call('project/open', seed);
 
     const sampleParams = {
         documentKey: 'L10n/Sample',
@@ -74,38 +98,73 @@ try {
         moduleType: 'standard',
     };
 
+    const missingLibParams = {
+        documentKey: 'L10n/MissingLib',
+        projectId: 'L10n',
+        generation: 1,
+        source: MISSING_LIB_MODULE,
+        moduleName: 'MissingLib',
+        moduleType: 'standard',
+    };
+
+    const localVarHoverOffset = SAMPLE_MODULE.indexOf('unusedCount = 42') + 2;
+
     const enDiag = await call('textDocument/diagnostics', sampleParams);
     const enRules = await call('analysis/rules', {});
     const enPq = await call('powerQuery/analyze', { formula: PQ_FORMULA });
+    const enHover = await call('textDocument/hover', { ...sampleParams, offset: localVarHoverOffset });
+    const enQuickHover = await quick.call('textDocument/hover', { ...sampleParams, offset: localVarHoverOffset });
     const enSpoiledActions = await call('textDocument/codeAction', {
         ...spoiledParams,
         start: 0,
         end: SPOILED_MODULE.length,
+    });
+    await call('textDocument/diagnostics', missingLibParams);
+    const enMissingLibActions = await call('textDocument/codeAction', {
+        ...missingLibParams,
+        start: 0,
+        end: MISSING_LIB_MODULE.length,
     });
 
     const enOptExplicit = enDiag.diagnostics.find((d) => d.code === 'option-explicit-missing');
     const enRuleOptExplicit = enRules.rules.find((r) => r.code === 'option-explicit-missing');
     const enPqDivZero = enPq.diagnostics.find((d) => d.code === 'pq-division-by-zero');
     const enWithheld = enSpoiledActions.actions.find((a) => typeof a.refused === 'string');
+    const enAddRef = enMissingLibActions.actions.find((a) => a.command === 'addLibraryReference');
 
-    check('baseline English diagnostics, rules, PQ findings, and dry-run refusal are present', () => {
+    check('baseline English diagnostics, rules, hover details, PQ findings, addReference, and dry-run refusal are present', () => {
         assert.ok(enOptExplicit, `expected option-explicit-missing in ${JSON.stringify(enDiag.diagnostics)}`);
         assert.ok(enRuleOptExplicit, 'expected option-explicit-missing in analysis/rules');
+        assert.ok(enHover?.hover?.details?.length > 0, `expected hover details on local variable, got ${JSON.stringify(enHover)}`);
+        assert.deepEqual(enQuickHover?.hover?.details, enHover.hover.details);
         assert.ok(enPqDivZero, 'expected pq-division-by-zero in Power Query');
         assert.ok(enWithheld, 'expected withheld action on spoiled module in English');
         assert.match(enWithheld.refused, /^Not offered:/);
+        assert.ok(enAddRef, `expected addLibraryReference action in ${JSON.stringify(enMissingLibActions.actions)}`);
+        assert.match(enAddRef.title, /^Add a reference to the /);
     });
+
+    for (const code of NON_ENGLISH_LOCALES) {
+        const switched = await call('workspace/setLocale', { locale: code });
+        check(`bundled analyzer catalog loads all 1174 keys for ${code}`, () => {
+            assert.equal(switched.locale, code);
+            assert.equal(switched.loadedKeys, 1174);
+        });
+    }
 
     for (const [locale, scriptPattern] of [
         ['ja', /[\u3040-\u30FF\u4E00-\u9FFF]/],
-        ['de', /[A-Za-z\u00C0-\u017F]/],
+        ['de', /\b(?:Modul|Fehl|Option|Variabl|Ausdruck|Nicht|Division|Durch|Lokal|Verweis|Bibliothek)\w*|[\u00C4\u00D6\u00DC\u00E4\u00F6\u00FC\u00DF]/i],
         ['ar', /[\u0600-\u06FF]/],
         ['hi', /[\u0900-\u097F]/],
     ]) {
         const switched = await call('workspace/setLocale', { locale });
-        check(`workspace/setLocale applies ${locale}`, () => {
+        const quickSwitched = await quick.call('workspace/setLocale', { locale });
+        check(`workspace/setLocale applies ${locale} on both full and quick lanes`, () => {
             assert.equal(switched.locale, locale);
-            assert.ok(switched.loadedKeys > 500, `expected >500 loadedKeys, got ${switched.loadedKeys}`);
+            assert.equal(quickSwitched.locale, locale);
+            assert.equal(switched.loadedKeys, 1174);
+            assert.equal(quickSwitched.loadedKeys, 1174);
         });
 
         // Calling diagnostics on the exact same documentKey and generation without editing must not
@@ -126,13 +185,19 @@ try {
             assert.match(locRuleOptExplicit.title, scriptPattern);
         });
 
-        const hoverOffset = SAMPLE_MODULE.indexOf('MsgBox');
         const hover = await call('textDocument/hover', {
             ...sampleParams,
-            offset: hoverOffset + 2,
+            offset: localVarHoverOffset,
         });
-        check(`hover output succeeds under ${locale}`, () => {
-            assert.ok(hover && hover.hover && typeof hover.hover.signature === 'string' && hover.hover.signature.length > 0);
+        const quickHover = await quick.call('textDocument/hover', {
+            ...sampleParams,
+            offset: localVarHoverOffset,
+        });
+        check(`hover details are localized identically on full and quick lanes under ${locale}`, () => {
+            assert.ok(hover?.hover?.details?.length > 0);
+            assert.deepEqual(quickHover?.hover?.details, hover.hover.details);
+            assert.notDeepEqual(hover.hover.details, enHover.hover.details);
+            assert.match(hover.hover.details.join(' '), scriptPattern);
         });
 
         const locPq = await call('powerQuery/analyze', { formula: PQ_FORMULA });
@@ -141,6 +206,19 @@ try {
             assert.ok(locPqDivZero, `pq-division-by-zero missing in ${locale}`);
             assert.notEqual(locPqDivZero.message, enPqDivZero.message);
             assert.match(locPqDivZero.message, scriptPattern);
+        });
+
+        await call('textDocument/diagnostics', missingLibParams);
+        const locMissingLibActions = await call('textDocument/codeAction', {
+            ...missingLibParams,
+            start: 0,
+            end: MISSING_LIB_MODULE.length,
+        });
+        const locAddRef = locMissingLibActions.actions.find((a) => a.command === 'addLibraryReference');
+        check(`addLibraryReference code action title is localized in ${locale}`, () => {
+            assert.ok(locAddRef, `addLibraryReference missing in ${locale}`);
+            assert.notEqual(locAddRef.title, enAddRef.title);
+            assert.match(locAddRef.title, scriptPattern);
         });
     }
 
@@ -178,23 +256,29 @@ try {
         }
     });
 
-    // Regional alias and unknown locale normalization.
+    // Regional alias, Object.prototype keys, and unknown locale normalization.
     const aliasZh = await call('workspace/setLocale', { locale: 'zh-Hans-CN' });
     check('regional alias zh-Hans-CN normalizes to zh-cn', () => {
         assert.equal(aliasZh.locale, 'zh-cn');
-        assert.ok(aliasZh.loadedKeys > 500);
+        assert.equal(aliasZh.loadedKeys, 1174);
     });
 
-    const fallbackEn = await call('workspace/setLocale', { locale: 'tlh-KL' });
+    for (const protoKey of ['constructor', '__proto__', 'toString', 'tlh-KL']) {
+        const fallback = await call('workspace/setLocale', { locale: protoKey });
+        check(`unsupported or prototype locale '${protoKey}' falls back cleanly to English`, () => {
+            assert.equal(fallback.locale, 'en');
+            assert.equal(fallback.loadedKeys, 0);
+        });
+    }
+
     const restoredDiag = await call('textDocument/diagnostics', sampleParams);
     const restoredOptExplicit = restoredDiag.diagnostics.find((d) => d.code === 'option-explicit-missing');
-    check('unsupported locale falls back cleanly to English and restores canonical messages', () => {
-        assert.equal(fallbackEn.locale, 'en');
-        assert.equal(fallbackEn.loadedKeys, 0);
+    check('English fallback restores canonical diagnostic messages', () => {
         assert.equal(restoredOptExplicit?.message, enOptExplicit.message);
     });
 } finally {
     await stop();
+    await quick.stop();
 }
 
-done();
+process.exit(done());

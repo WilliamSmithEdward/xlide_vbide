@@ -55,7 +55,8 @@ export class ScopeSelect {
   readonly files: HTMLSelectElement;
   readonly modules: HTMLSelectElement;
 
-  private readonly noun: string;
+  private readonly ariaLabelSource: string | (() => string);
+  private readonly nounSource: string | (() => string);
   private entries: ScopeEntry[] = [];
   private known: ScopeFile[] = [];
   private currentKey: string | null = null;
@@ -70,8 +71,14 @@ export class ScopeSelect {
    * @param id base for the two selects' ids: `<id>-file` and `<id>-module`.
    * @param noun what the counts are counting, said in the labels ("problems", "tests").
    */
-  constructor(id: string, ariaLabel: string, noun: string, onChange: () => void) {
-    this.noun = noun;
+  constructor(
+    id: string,
+    ariaLabel: string | (() => string),
+    noun: string | (() => string),
+    onChange: () => void,
+  ) {
+    this.ariaLabelSource = ariaLabel;
+    this.nounSource = noun;
 
     this.element = document.createElement("span");
     this.element.className = "scope-select-pair";
@@ -80,12 +87,11 @@ export class ScopeSelect {
     this.files = document.createElement("select");
     this.files.id = `${id}-file`;
     this.files.className = "scope-select scope-select-file";
-    this.files.setAttribute("aria-label", `${ariaLabel}: file`);
 
     this.modules = document.createElement("select");
     this.modules.id = `${id}-module`;
     this.modules.className = "scope-select scope-select-module";
-    this.modules.setAttribute("aria-label", `${ariaLabel}: module`);
+    this.refreshAriaLabels();
 
     // A file choice changes WHICH MODULES EXIST, so the module list is rebuilt under it before
     // anyone is told the scope moved.
@@ -103,6 +109,7 @@ export class ScopeSelect {
     this.element.append(this.files, this.modules);
     this.setEntries([], null, []);
     onDidChangeUiLanguage(() => {
+      this.refreshAriaLabels();
       this.setEntries(
         this.entries,
         this.currentKey && this.currentName
@@ -111,6 +118,20 @@ export class ScopeSelect {
         this.known,
       );
     });
+  }
+
+  private resolveAriaLabel(): string {
+    return typeof this.ariaLabelSource === "function" ? this.ariaLabelSource() : this.ariaLabelSource;
+  }
+
+  private resolveNoun(): string {
+    return typeof this.nounSource === "function" ? this.nounSource() : this.nounSource;
+  }
+
+  private refreshAriaLabels(): void {
+    const label = this.resolveAriaLabel();
+    this.files.setAttribute("aria-label", uiT("ui.vbide.scope.fileAria", { label }));
+    this.modules.setAttribute("aria-label", uiT("ui.vbide.scope.moduleAria", { label }));
   }
 
   /**
@@ -232,16 +253,17 @@ export class ScopeSelect {
    * empty list as a clean project. Whichever select is doing the narrowing wears it.
    */
   private mark(): void {
+    const noun = this.resolveNoun();
     const narrowedFile = this.files.value !== SCOPE_ALL_FILES;
     const narrowedModule = this.modules.value !== SCOPE_ALL;
     this.files.classList.toggle("scope-narrowed", narrowedFile);
     this.modules.classList.toggle("scope-narrowed", narrowedModule);
     this.files.title = narrowedFile
-      ? uiT("ui.vbide.scope.showingFileOnly", { noun: this.noun, file: this.fileName() ?? uiT("ui.vbide.scope.oneFile") })
-      : uiT("ui.vbide.scope.showingAllFiles", { noun: this.noun });
+      ? uiT("ui.vbide.scope.showingFileOnly", { noun, file: this.fileName() ?? uiT("ui.vbide.scope.oneFile") })
+      : uiT("ui.vbide.scope.showingAllFiles", { noun });
     this.modules.title = narrowedModule
-      ? uiT("ui.vbide.scope.showingModuleOnly", { noun: this.noun, module: this.moduleName() ?? uiT("ui.vbide.scope.oneModule") })
-      : uiT("ui.vbide.scope.showingAllModules", { noun: this.noun });
+      ? uiT("ui.vbide.scope.showingModuleOnly", { noun, module: this.moduleName() ?? uiT("ui.vbide.scope.oneModule") })
+      : uiT("ui.vbide.scope.showingAllModules", { noun });
   }
 
   /** True when a row with this module key, in this file, belongs in the current scope. */

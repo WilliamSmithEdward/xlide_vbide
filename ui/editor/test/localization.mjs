@@ -15,19 +15,6 @@ const distLocalesDir = path.join(editorRoot, "dist", "locales");
 
 const scratch = await mkdtemp(path.join(tmpdir(), "xlide-i18n-"));
 
-const compile = async (name) => {
-  const outfile = path.join(scratch, `${name}.mjs`);
-  await build({
-    entryPoints: [path.join(editorRoot, "src", `${name}.ts`)],
-    outfile,
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    logLevel: "silent",
-  });
-  return import(pathToFileURL(outfile).href);
-};
-
 // Bundle i18nCatalog + i18n together in one module instance so canonical keys are registered.
 const bundleOut = path.join(scratch, "i18n_bundle.mjs");
 await build({
@@ -76,6 +63,9 @@ const PRESERVED_TOKENS = [
   "VBA",
 ];
 
+// Disallow bidi overrides/isolates/marks, BOM, zero-width space, ASCII control chars, and U+FFFD.
+const DISALLOWED_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFFD]/;
+
 function walkTsFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -98,7 +88,6 @@ check("24 supported languages are strictly sorted A to Z by English spelling eve
   const expectedCodes = i18n.XLIDE_LANGUAGE_OPTIONS.map((opt) => opt.code);
   assert.deepEqual([...i18n.XLIDE_LANGUAGE_VALUES], expectedCodes);
 
-  // Verify C# ProductSettings.SupportedLanguages matches the exact A-to-Z order.
   const csSource = readFileSync(
     path.join(repoRoot, "src", "Xlide.Vbe.Core", "Editor", "ProductSettings.cs"),
     "utf8",
@@ -108,21 +97,20 @@ check("24 supported languages are strictly sorted A to Z by English spelling eve
   const csCodes = [...csBlock[1].matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(csCodes, expectedCodes, "ProductSettings.SupportedLanguages order mismatch");
 
-  // Verify engine ENGINE_LANGUAGE_CODES matches the exact A-to-Z order.
   const engineSource = readFileSync(path.join(repoRoot, "engine", "src", "engineI18n.ts"), "utf8");
   const engineBlock = engineSource.match(/ENGINE_LANGUAGE_CODES\s*=\s*\[([\s\S]*?)\]\s*as const/);
   assert.ok(engineBlock, "Could not locate ENGINE_LANGUAGE_CODES");
   const engineCodes = [...engineBlock[1].matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
   assert.deepEqual(engineCodes, expectedCodes, "ENGINE_LANGUAGE_CODES order mismatch");
 
-  // Verify locales/README.md table lists all 24 languages in exact A-to-Z English-name order.
   const readme = readFileSync(path.join(localesDir, "README.md"), "utf8");
   const tableCodes = [...readme.matchAll(/^\|\s*`([a-z-]+)`\s*\|/gm)].map((m) => m[1]);
   assert.deepEqual(tableCodes, expectedCodes, "locales/README.md language table order mismatch");
 });
 
-check("Office and OS locale detection maps regional aliases and falls back to English", () => {
+check("Office and OS locale detection maps regional aliases, guards Object.prototype keys, and falls back to English", () => {
   assert.equal(i18n.detectPreferredXlideLanguage("ja-JP"), "ja");
+  assert.equal(i18n.detectPreferredXlideLanguage("zh"), "zh-cn");
   assert.equal(i18n.detectPreferredXlideLanguage("zh-Hans-CN"), "zh-cn");
   assert.equal(i18n.detectPreferredXlideLanguage("zh-SG"), "zh-cn");
   assert.equal(i18n.detectPreferredXlideLanguage("zh-Hant-HK"), "zh-tw");
@@ -130,13 +118,23 @@ check("Office and OS locale detection maps regional aliases and falls back to En
   assert.equal(i18n.detectPreferredXlideLanguage("pt-PT"), "pt-br");
   assert.equal(i18n.detectPreferredXlideLanguage("pt-BR"), "pt-br");
   assert.equal(i18n.detectPreferredXlideLanguage("ar-EG"), "arz");
+  assert.equal(i18n.detectPreferredXlideLanguage("arz-EG"), "arz");
   assert.equal(i18n.detectPreferredXlideLanguage("ar-SA"), "ar");
   assert.equal(i18n.detectPreferredXlideLanguage("iw-IL"), "he");
   assert.equal(i18n.detectPreferredXlideLanguage("in-ID"), "id");
+  assert.equal(i18n.detectPreferredXlideLanguage("pcm-NG"), "pcm");
   assert.equal(i18n.detectPreferredXlideLanguage("fr-CA"), "fr");
   assert.equal(i18n.detectPreferredXlideLanguage("tlh-KL"), "en");
   assert.equal(i18n.detectPreferredXlideLanguage(""), "en");
   assert.equal(i18n.detectPreferredXlideLanguage(undefined), "en");
+
+  for (const protoKey of ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"]) {
+    assert.equal(i18n.normalizeConfiguredLanguage(protoKey), "");
+    assert.equal(i18n.normalizeXlideLanguage(protoKey), "en");
+    assert.equal(i18n.detectPreferredXlideLanguage(protoKey), "en");
+    assert.equal(i18n.resolveInitialPopupLanguage(protoKey, "de-DE"), "de");
+    assert.equal(i18n.textDirectionForLanguage(protoKey), "ltr");
+  }
 
   assert.equal(i18n.resolveInitialPopupLanguage("", "de-DE"), "de");
   assert.equal(i18n.resolveInitialPopupLanguage("ko", "de-DE"), "ko");
@@ -156,32 +154,104 @@ check("Office and OS locale detection maps regional aliases and falls back to En
   }
 });
 
-check("every static uiT(...) and engineUiT(...) key in source exists in CANONICAL_VBIDE_UI_MESSAGES", () => {
+check("every UI key in source exists in CANONICAL_VBIDE_UI_MESSAGES and zero canonical keys sit unused", () => {
   const canonical = i18n.CANONICAL_VBIDE_UI_MESSAGES;
   const sourceFiles = [
-    ...walkTsFiles(path.join(editorRoot, "src")),
+    ...walkTsFiles(path.join(editorRoot, "src")).filter((f) => !f.endsWith("i18nCatalog.ts")),
     ...walkTsFiles(path.join(repoRoot, "engine", "src")),
   ];
   const missing = [];
+  const referenced = new Set();
   for (const file of sourceFiles) {
     const text = readFileSync(file, "utf8");
     for (const match of text.matchAll(/\b(?:uiT|engineUiT)\(\s*["'](ui\.[A-Za-z0-9_.]+)["']/g)) {
       const key = match[1];
+      referenced.add(key);
       if (!(key in canonical)) {
         missing.push(`${path.relative(repoRoot, file)}: ${key}`);
       }
     }
-    // Also check data-i18n / StaticDomBinding string keys in staticDomI18n.ts.
-    if (file.endsWith("staticDomI18n.ts")) {
-      for (const match of text.matchAll(/["'](ui\.vbide\.[A-Za-z0-9_.]+)["']/g)) {
-        const key = match[1];
-        if (!(key in canonical)) {
-          missing.push(`${path.relative(repoRoot, file)}: ${key}`);
-        }
+    for (const match of text.matchAll(/["'](ui\.(?:vbide|views|webviews|commands|engine)\.[A-Za-z0-9_.]+)["']/g)) {
+      const key = match[1];
+      referenced.add(key);
+      if (file.endsWith("staticDomI18n.ts") && !(key in canonical)) {
+        missing.push(`${path.relative(repoRoot, file)}: ${key}`);
       }
     }
   }
   assert.deepEqual(missing, [], `Unregistered UI keys:\n${missing.join("\n")}`);
+
+  const unused = Object.keys(canonical).filter((key) => !referenced.has(key));
+  assert.deepEqual(unused, [], `Unused canonical UI keys:\n${unused.join("\n")}`);
+});
+
+check("validateUiLocaleCatalog detects unknown keys, missing/extra placeholders, and malformed stray braces", () => {
+  const bad = i18n.validateUiLocaleCatalog({
+    "ui.vbide.unknown.fake": "Hello",
+    "ui.vbide.status.position": "Ln {line}, Col {col}",
+    "ui.vbide.pane.closeNamed": "Close {title",
+  });
+  assert.ok(bad.some((one) => one.kind === "unknown-key" && one.key === "ui.vbide.unknown.fake"));
+  assert.ok(bad.some((one) => one.kind === "placeholder-mismatch" && one.key === "ui.vbide.status.position"));
+  assert.ok(bad.some((one) => one.kind === "malformed-placeholder" && one.key === "ui.vbide.pane.closeNamed"));
+});
+
+check("loadAndApplyUiLanguage recovers from transient fetch failure and deduplicates repeated calls", async () => {
+  const prevFetch = globalThis.fetch;
+  const prevDoc = globalThis.document;
+  let fetchCalls = 0;
+  let shouldFail = true;
+  const fakeDocElement = { lang: "en", dir: "ltr" };
+  globalThis.document = {
+    baseURI: "https://xlide.local/index.html",
+    documentElement: fakeDocElement,
+  };
+  globalThis.fetch = async () => {
+    fetchCalls++;
+    if (shouldFail) {
+      throw new Error("simulated network failure");
+    }
+    return {
+      ok: true,
+      json: async () => ({ "ui.vbide.pane.explorer": "مستكشف" }),
+    };
+  };
+
+  try {
+    i18n.resetUiMessages();
+    let notifications = 0;
+    const stop = i18n.onDidChangeUiLanguage(() => { notifications++; });
+
+    // 1. Transient failure for RTL Arabic keeps active language English LTR (never RTL English).
+    const first = await i18n.loadAndApplyUiLanguage("ar");
+    assert.equal(first, "en");
+    assert.equal(i18n.getActiveUiLanguage(), "en");
+    assert.equal(fakeDocElement.dir, "ltr");
+    assert.equal(notifications, 0);
+
+    // 2. Subsequent retry succeeds, flips dir=rtl, and notifies listeners.
+    shouldFail = false;
+    const second = await i18n.loadAndApplyUiLanguage("ar");
+    assert.equal(second, "ar");
+    assert.equal(i18n.getActiveUiLanguage(), "ar");
+    assert.equal(fakeDocElement.dir, "rtl");
+    assert.equal(i18n.uiT("ui.vbide.pane.explorer"), "مستكشف");
+    assert.equal(notifications, 1);
+
+    // 3. Repeated settings echo for the same loaded language is a fast-path no-op.
+    const callsBeforeRepeat = fetchCalls;
+    const third = await i18n.loadAndApplyUiLanguage("ar");
+    assert.equal(third, "ar");
+    assert.equal(fetchCalls, callsBeforeRepeat);
+    assert.equal(notifications, 1);
+
+    stop();
+    await i18n.loadAndApplyUiLanguage("en");
+  } finally {
+    i18n.resetUiMessages();
+    globalThis.fetch = prevFetch;
+    globalThis.document = prevDoc;
+  }
 });
 
 check("repository root has zero loose localization files and locales/ holds all 46 packs + README.md", () => {
@@ -200,19 +270,21 @@ check("repository root has zero loose localization files and locales/ holds all 
   assert.deepEqual(localeFiles, expectedFiles);
 });
 
-check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, placeholder, token, script, and no-em-dash checks", () => {
+check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, key parity, placeholder, token, script, and character hygiene checks", () => {
   const canonical = i18n.CANONICAL_VBIDE_UI_MESSAGES;
   const canonicalKeys = Object.keys(canonical);
-  assert.ok(canonicalKeys.length >= 500, `expected >= 500 canonical UI keys, got ${canonicalKeys.length}`);
+  assert.equal(canonicalKeys.length, 534, `expected 534 canonical UI keys, got ${canonicalKeys.length}`);
 
-  // Check canonical TS files and README for em dashes or stray control chars.
   for (const rel of ["locales/README.md", "ui/editor/src/i18n.ts", "ui/editor/src/i18nCatalog.ts"]) {
     const raw = readFileSync(path.join(repoRoot, rel));
     assert.ok(!(raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf), `UTF-8 BOM in ${rel}`);
     const text = raw.toString("utf8");
     assert.ok(!text.includes("\u2014"), `Em dash (U+2014) found in ${rel}`);
-    assert.ok(!/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFD]/.test(text), `Control/replacement char in ${rel}`);
+    assert.ok(!DISALLOWED_CHAR_RE.test(text), `Disallowed control/bidi char in ${rel}`);
   }
+
+  let referenceAnalyzerKeys = null;
+  let referenceAnalyzerPlaceholders = null;
 
   for (const code of NON_ENGLISH_CODES) {
     // 1. Analyzer pack (`locales/<code>.json`)
@@ -221,9 +293,34 @@ check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, placeholder, tok
     assert.ok(!(analyzerRaw[0] === 0xef && analyzerRaw[1] === 0xbb && analyzerRaw[2] === 0xbf), `BOM in ${code}.json`);
     const analyzerText = analyzerRaw.toString("utf8");
     assert.ok(!analyzerText.includes("\u2014"), `Em dash in locales/${code}.json`);
-    assert.ok(!/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFD]/.test(analyzerText), `Control char in locales/${code}.json`);
+    assert.ok(!DISALLOWED_CHAR_RE.test(analyzerText), `Disallowed control/bidi char in locales/${code}.json`);
     const analyzerJson = JSON.parse(analyzerText);
-    assert.ok(Object.keys(analyzerJson).length > 500, `Analyzer catalog ${code}.json looks incomplete`);
+    const analyzerKeys = Object.keys(analyzerJson).sort();
+    assert.equal(analyzerKeys.length, 1174, `Expected 1174 keys in locales/${code}.json, got ${analyzerKeys.length}`);
+
+    if (!referenceAnalyzerKeys) {
+      referenceAnalyzerKeys = analyzerKeys;
+      referenceAnalyzerPlaceholders = new Map(
+        analyzerKeys.map((k) => [k, [...i18n.extractUiPlaceholders(analyzerJson[k])].sort().join(",")]),
+      );
+    } else {
+      assert.deepEqual(analyzerKeys, referenceAnalyzerKeys, `Analyzer key set mismatch in locales/${code}.json`);
+      for (const k of analyzerKeys) {
+        const val = analyzerJson[k];
+        assert.ok(typeof val === "string" && val.trim().length > 0, `Empty value for ${k} in locales/${code}.json`);
+        const stripped = val.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g, "");
+        assert.ok(
+          !stripped.includes("{") && !stripped.includes("}"),
+          `Malformed brace in locales/${code}.json [${k}]`,
+        );
+        const actualPh = [...i18n.extractUiPlaceholders(val)].sort().join(",");
+        assert.equal(
+          actualPh,
+          referenceAnalyzerPlaceholders.get(k),
+          `Placeholder mismatch in locales/${code}.json [${k}]: expected {${referenceAnalyzerPlaceholders.get(k)}}, got {${actualPh}}`,
+        );
+      }
+    }
 
     // 2. UI pack (`locales/ui.<code>.json`)
     const uiPath = path.join(localesDir, `ui.${code}.json`);
@@ -231,11 +328,13 @@ check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, placeholder, tok
     assert.ok(!(uiRaw[0] === 0xef && uiRaw[1] === 0xbb && uiRaw[2] === 0xbf), `BOM in ui.${code}.json`);
     const uiText = uiRaw.toString("utf8");
     assert.ok(!uiText.includes("\u2014"), `Em dash in locales/ui.${code}.json`);
-    assert.ok(!/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFD]/.test(uiText), `Control char in locales/ui.${code}.json`);
+    assert.ok(!DISALLOWED_CHAR_RE.test(uiText), `Disallowed control/bidi char in locales/ui.${code}.json`);
+    assert.ok(!uiText.includes("\u200C"), `Unexpected U+200C in locales/ui.${code}.json`);
     const uiJson = JSON.parse(uiText);
 
     const issues = i18n.validateUiLocaleCatalog(uiJson);
     assert.deepEqual(issues, [], `Validation issues in ui.${code}.json: ${JSON.stringify(issues.slice(0, 5))}`);
+    assert.equal(Object.keys(uiJson).length, canonicalKeys.length, `Key count mismatch in ui.${code}.json`);
 
     for (const key of canonicalKeys) {
       assert.ok(
@@ -254,15 +353,22 @@ check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, placeholder, tok
 
     const scriptRe = SCRIPT_PATTERNS[code];
     if (scriptRe) {
-      let scriptMatches = 0;
+      let uiScriptMatches = 0;
       for (const val of Object.values(uiJson)) {
-        if (scriptRe.test(val)) {
-          scriptMatches++;
-        }
+        if (scriptRe.test(val)) uiScriptMatches++;
       }
       assert.ok(
-        scriptMatches >= Math.floor(canonicalKeys.length * 0.75),
-        `ui.${code}.json has too few target-script entries (${scriptMatches}/${canonicalKeys.length})`,
+        uiScriptMatches >= Math.floor(canonicalKeys.length * 0.75),
+        `ui.${code}.json has too few target-script entries (${uiScriptMatches}/${canonicalKeys.length})`,
+      );
+
+      let analyzerScriptMatches = 0;
+      for (const val of Object.values(analyzerJson)) {
+        if (scriptRe.test(val)) analyzerScriptMatches++;
+      }
+      assert.ok(
+        analyzerScriptMatches >= Math.floor(analyzerKeys.length * 0.75),
+        `${code}.json has too few target-script entries (${analyzerScriptMatches}/${analyzerKeys.length})`,
       );
     }
 
@@ -272,7 +378,6 @@ check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, placeholder, tok
     }
   }
 
-  // Test runtime switching and interpolation across one pack.
   const jaJson = JSON.parse(readFileSync(path.join(localesDir, "ui.ja.json"), "utf8"));
   i18n.setUiMessages(jaJson, "ja");
   assert.equal(i18n.getActiveUiLanguage(), "ja");
@@ -286,7 +391,7 @@ check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, placeholder, tok
 let failed = 0;
 for (const [name, body] of checks) {
   try {
-    body();
+    await body();
     console.log(`ok   ${name}`);
   } catch (error) {
     failed++;

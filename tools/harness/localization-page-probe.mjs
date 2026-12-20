@@ -151,7 +151,7 @@ const DRIVE = `(async () => {
 
     const findTextLeaks = (root) => {
       const bad = [];
-      const leakRe = /(?:\\bui\\.(?:vbide|commands|engine)\\.[A-Za-z0-9_.]+|&amp;|&lt;|&gt;|&quot;|&#39;|\\uFFFD|\\u2014)/;
+      const leakRe = /(?:\\bui\\.(?:vbide|views|webviews|commands|engine)\\.[A-Za-z0-9_.]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}|&amp;|&lt;|&gt;|&quot;|&#39;|\\uFFFD|\\u2014)/;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
       let node = root;
       while (node) {
@@ -193,16 +193,16 @@ const DRIVE = `(async () => {
         && JSON.stringify(optionCodes) === JSON.stringify(EXPECTED_CODES),
       optionCodes.join(','));
 
-    const links = [...document.querySelectorAll('#language-welcome-card a')];
-    const readmeLink = links.find((a) => (a.textContent || '').includes('locales/README.md'));
-    const issuesLink = links.find((a) => (a.textContent || '').includes('WilliamSmithEdward/xlide_vbide'));
+    const links = [...document.querySelectorAll('#language-welcome-card button.language-welcome-link')];
+    const anchorCount = document.querySelectorAll('#language-welcome-card a').length;
+    const readmeLink = links.find((b) => (b.textContent || '').includes('locales/README.md'));
+    const issuesLink = links.find((b) => (b.textContent || '').includes('WilliamSmithEdward/xlide_vbide'));
     const disclaimerText = document.getElementById('language-welcome-disclaimer')?.textContent || '';
-    check('welcome modal renders contributor README link, Japanese AI disclaimer, and repository issues link with dir=ltr',
-      !!readmeLink
-        && readmeLink.getAttribute('href') === 'https://github.com/WilliamSmithEdward/xlide_vbide/blob/main/locales/README.md'
+    check('welcome modal renders safe button links (zero <a href>), Japanese AI disclaimer, and dir=ltr repository identifiers',
+      anchorCount === 0
+        && !!readmeLink
         && readmeLink.getAttribute('dir') === 'ltr'
         && !!issuesLink
-        && issuesLink.getAttribute('href') === 'https://github.com/WilliamSmithEdward/xlide_vbide/issues'
         && issuesLink.getAttribute('dir') === 'ltr'
         && /[\\u3040-\\u30FF\\u4E00-\\u9FFF]/.test(disclaimerText),
       disclaimerText);
@@ -241,6 +241,31 @@ const DRIVE = `(async () => {
         && afterApply.settings?.languageWelcomeDismissed === true
         && /[\\u3040-\\u30FF\\u4E00-\\u9FFF]/.test(firstDockTabText),
       JSON.stringify({ language: afterApply.settings?.language, dismissed: afterApply.settings?.languageWelcomeDismissed, firstDockTabText }));
+
+    // Verify manual language picker omits "Don't show this again" checkbox, and Power Query tree starts collapsed by default.
+    act('languageDialog');
+    const manualHasCheckbox = Boolean(document.getElementById('language-welcome-dismiss'));
+    act('languageDialog', { press: 'close' });
+    check('manual language picker omits startup-only "Don\\'t show this again" checkbox', !manualHasCheckbox, String(manualHasCheckbox));
+
+    await waitFor(() => document.querySelectorAll('.tree-pq-root').length > 0, 3000);
+    const pqRoots = [...document.querySelectorAll('.tree-pq-root')];
+    const pqWorkbooks = state().explorer?.powerQuery?.workbooks ?? [];
+    const pqStartsCollapsed = pqRoots.length > 0
+      && pqWorkbooks.length > 0
+      && pqRoots.every((r) => r.getAttribute('aria-expanded') === 'false')
+      && document.querySelectorAll('.tree-pq-item, .tree-pq-empty').length === 0
+      && pqWorkbooks.every((w) => w.expanded === false);
+    // Click to expand and verify localized Japanese empty state, then click again to collapse.
+    pqRoots[0]?.click();
+    const expandedEmptyText = document.querySelector('.tree-pq-empty')?.textContent || '';
+    const expandedLocalized = /[\\u3040-\\u30FF\\u4E00-\\u9FFF]/.test(expandedEmptyText);
+    document.querySelector('.tree-pq-root')?.click();
+    const recollapsed = document.querySelector('.tree-pq-root')?.getAttribute('aria-expanded') === 'false'
+      && document.querySelectorAll('.tree-pq-empty').length === 0;
+    check('Explorer Power Query tree sections start collapsed by default and localize empty state when expanded',
+      pqStartsCollapsed && expandedLocalized && recollapsed,
+      JSON.stringify({ pqStartsCollapsed, expandedEmptyText, recollapsed, powerQuery: state().explorer?.powerQuery }));
 
     // ---- 2. Full 24-language visual & UI/UX audit across main editor surfaces ----
     act('search', { withReplace: 1, query: 'total', scope: 'module' });
@@ -355,8 +380,11 @@ const DRIVE = `(async () => {
         // Tall-script vertical clipping check on buttons, tabs, and selects.
         if (TALL_CODES.has(code)) {
           const controls = [
-            ...document.querySelectorAll('.panel-tab, .explorer-view-tab, .search-action-btn, #dock-bottom button, #search-scope'),
+            ...document.querySelectorAll('.panel-tab, .explorer-view, .search-widget-run, #dock-bottom button, #search-scope'),
           ];
+          if (controls.length < 4) {
+            auditFailures.push(code + '/' + theme + ':missing-tall-controls(' + controls.length + ')');
+          }
           for (const ctrl of controls) {
             if (!(ctrl instanceof HTMLElement) || ctrl.getClientRects().length === 0) continue;
             const cs = getComputedStyle(ctrl);
@@ -387,14 +415,18 @@ const DRIVE = `(async () => {
         }
         const singleLineSelectors = [
           '.panel-tab',
-          '.tab .tab-label',
-          '.explorer-view-tab',
-          '.tree-row .tree-label',
-          '.row:not(.bookmark-row) .message',
-          '.search-action-btn',
+          '.tab',
+          '.explorer-view',
+          '.tree-item .tree-item-name, .tree-project-name, .tree-folder-name',
+          '.search-widget-run',
         ];
         for (const sel of singleLineSelectors) {
-          for (const el of document.querySelectorAll(sel)) {
+          const matched = document.querySelectorAll(sel);
+          if (matched.length === 0) {
+            auditFailures.push(code + '/' + theme + ':dead-selector(' + sel + ')');
+            continue;
+          }
+          for (const el of matched) {
             if (!(el instanceof HTMLElement) || el.getClientRects().length === 0) continue;
             const lines = countLines(el);
             if (lines > 1) {
@@ -431,18 +463,16 @@ const DRIVE = `(async () => {
 
 await runPageProbe({
   label: "xlide-localization",
-  path: "/index.html?welcome=1&lang=ja-JP",
+  path: "/index.html?welcome=1&lang=ja-JP&pq=1",
   drive: DRIVE,
-  after: async ({ verdict, inPage, send, sessionId }) => {
+  after: async ({ verdict, inPage, send, once, sessionId }) => {
     const origin = verdict.origin;
     if (!origin) return;
 
     const navigateAndWait = async (subpath) => {
+      const loaded = once("Page.loadEventFired", sessionId);
       await send("Page.navigate", { url: `${origin}${subpath}` }, sessionId);
-      await inPage(`new Promise((resolve) => {
-        if (document.readyState === 'complete') resolve(true);
-        else window.addEventListener('load', () => resolve(true), { once: true });
-      })`);
+      await loaded;
     };
 
     // 1. Narrow 480px viewport check on RTL Arabic welcome modal (`/index.html?welcome=1&lang=ar-SA`)

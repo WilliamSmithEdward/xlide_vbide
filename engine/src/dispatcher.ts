@@ -702,11 +702,30 @@ export class Dispatcher {
 
     private setLocale(params: SetLocaleParams): SetLocaleResult {
         const locale = normalizeEngineLocale(params.locale);
+        const sanitizeCatalog = (
+            raw: unknown,
+            fieldName: string,
+        ): Readonly<Record<string, string>> | null => {
+            if (raw === null) {
+                return null;
+            }
+            if (typeof raw !== 'object' || Array.isArray(raw)) {
+                throw new RpcError(ErrorCode.InvalidParams, `${fieldName} must be an object or null`);
+            }
+            const clean = Object.create(null) as Record<string, string>;
+            for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+                if (typeof value === 'string' && value.length > 0) {
+                    clean[key] = value;
+                }
+            }
+            return clean;
+        };
+
         const analyzerMessages = params.messages !== undefined
-            ? params.messages
+            ? sanitizeCatalog(params.messages, 'messages')
             : loadBundledLocaleCatalog(locale, 'analyzer');
         const uiMessages = params.uiMessages !== undefined
-            ? params.uiMessages
+            ? sanitizeCatalog(params.uiMessages, 'uiMessages')
             : loadBundledLocaleCatalog(locale, 'ui');
 
         this.analysis.handle({ kind: 'setMessages', messages: analyzerMessages });

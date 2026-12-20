@@ -262,24 +262,29 @@ export class Menubar {
   private position(level: Level): void {
     const rect = level.anchor.getBoundingClientRect();
     const depth = this.levels.indexOf(level);
+    const isRtl = document.documentElement.dir === "rtl";
+    const width = level.dropdown.offsetWidth;
+    const height = level.dropdown.offsetHeight;
 
+    let left: number;
     if (depth <= 0) {
-      level.dropdown.style.left = `${rect.left}px`;
+      left = isRtl ? rect.right - width : rect.left;
       level.dropdown.style.top = `${rect.bottom}px`;
     } else {
-      // Hung off the item's right edge, pulled in slightly so the two read as one surface.
-      level.dropdown.style.left = `${rect.right - 2}px`;
+      // Hung off the item's inline-end edge, flipping to the opposite side if off-screen.
+      left = isRtl ? rect.left - width + 2 : rect.right - 2;
+      if (isRtl && left < 4) {
+        left = rect.right - 2;
+      } else if (!isRtl && left + width > window.innerWidth - 4) {
+        left = rect.left - width + 2;
+      }
       level.dropdown.style.top = `${rect.top - 4}px`;
     }
 
-    // Clamped after it has a size, which is only known once it is in the document.
+    level.dropdown.style.left = `${Math.max(4, Math.min(left, window.innerWidth - width - 4))}px`;
     const box = level.dropdown.getBoundingClientRect();
-    if (box.right > window.innerWidth) {
-      const flipped = depth <= 0 ? window.innerWidth - box.width - 4 : rect.left - box.width + 2;
-      level.dropdown.style.left = `${Math.max(4, flipped)}px`;
-    }
     if (box.bottom > window.innerHeight) {
-      level.dropdown.style.top = `${Math.max(4, window.innerHeight - box.height - 4)}px`;
+      level.dropdown.style.top = `${Math.max(4, window.innerHeight - height - 4)}px`;
     }
   }
 

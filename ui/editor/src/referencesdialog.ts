@@ -66,7 +66,6 @@ export function openReferencesDialog(
   copyAll.id = "references-copy-all";
   copyAll.className = "references-copy-btn";
   copyAll.textContent = uiT("ui.vbide.references.copyAll");
-  copyAll.title = uiT("ui.vbide.references.copyAll");
   copyAll.hidden = count === 0;
 
   const close = document.createElement("button");

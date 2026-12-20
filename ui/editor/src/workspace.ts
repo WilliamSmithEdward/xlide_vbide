@@ -191,7 +191,7 @@ class EditorGroup {
   private lastTabsKey: string | null = null;
 
   /** Closes this group while it stands empty; hidden otherwise. */
-  private readonly closer: HTMLButtonElement;
+  readonly closer: HTMLButtonElement;
 
   constructor(private readonly workspace: Workspace) {
     this.root = document.createElement("div");
@@ -201,7 +201,7 @@ class EditorGroup {
     this.strip = document.createElement("div");
     this.strip.className = "group-tabs";
     this.strip.setAttribute("role", "tablist");
-    this.strip.setAttribute("aria-label", "Open modules");
+    this.strip.setAttribute("aria-label", uiT("ui.vbide.tabs.openModulesAria"));
 
     // The strip is wrapped so its edges have somewhere to sit that does not scroll with it.
     // The strip itself keeps its class and its element identity, because the tab drag handlers
@@ -215,8 +215,9 @@ class EditorGroup {
     this.closer = document.createElement("button");
     this.closer.type = "button";
     this.closer.className = "group-close";
-    this.closer.title = "Close this empty group";
-    this.closer.setAttribute("aria-label", "Close this empty group");
+    const closeEmptyLabel = uiT("ui.vbide.tabs.closeEmptyGroup");
+    this.closer.title = closeEmptyLabel;
+    this.closer.setAttribute("aria-label", closeEmptyLabel);
     this.closer.hidden = true;
     const cross = document.createElement("span");
     cross.className = "codicon codicon-close";
@@ -833,8 +834,11 @@ export class Workspace {
 
   /** Re-renders every editor group's tab strip and aria landmarks after a UI language switch. */
   refreshLocalization(): void {
+    const closeEmptyLabel = uiT("ui.vbide.tabs.closeEmptyGroup");
     for (const group of this.groups) {
       group.strip.setAttribute("aria-label", uiT("ui.vbide.tabs.openModulesAria"));
+      group.closer.title = closeEmptyLabel;
+      group.closer.setAttribute("aria-label", closeEmptyLabel);
       group.renderTabs();
     }
     for (const splitter of this.area.querySelectorAll<HTMLElement>(".group-splitter")) {
@@ -1407,7 +1411,7 @@ export class Workspace {
     splitter.className = `group-splitter split-${node.direction}`;
     splitter.setAttribute("role", "separator");
     splitter.setAttribute("aria-orientation", node.direction === "row" ? "vertical" : "horizontal");
-    splitter.setAttribute("aria-label", "Resize editor groups");
+    splitter.setAttribute("aria-label", uiT("ui.vbide.tabs.resizeGroupsAria"));
     splitter.tabIndex = 0;
 
     const apply = (deltaPixels: number): void => {

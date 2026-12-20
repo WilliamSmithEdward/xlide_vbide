@@ -56,6 +56,7 @@ $parts = [ordered] @{
     'the 32-bit library'       = Join-Path $install 'x86\Xlide.Vbe.Shim.dll'
     'the 32-bit loader'        = Join-Path $install 'x86\WebView2Loader.dll'
     'the editor page'          = Join-Path $install 'ui\editor\dist\index.html'
+    'the bundled locales'      = Join-Path $install 'ui\editor\dist\locales'
     'the 64-bit add-in key'    = "HKCU:\Software\Microsoft\VBA\VBE\6.0\Addins64\$progId"
     'the 32-bit add-in key'    = "HKCU:\Software\Microsoft\VBA\VBE\6.0\Addins\$progId"
     'the class, 64-bit view'   = "HKCU:\Software\Classes\CLSID\$class"
@@ -75,7 +76,9 @@ if ($code -ne 0) { throw "The installer answered $code." }
 
 $missing = @($parts.Keys | Where-Object { -not (Test-Path -LiteralPath $parts[$_]) })
 if ($missing.Count -gt 0) { throw "Not there after the install: $($missing -join ', ')." }
-Write-Host "    all $($parts.Count) parts of both widths are there"
+$installedLocales = @(Get-ChildItem -LiteralPath $parts['the bundled locales'] -Filter '*.json' -File -ErrorAction SilentlyContinue).Count
+if ($installedLocales -ne 46) { throw "Expected 46 bundled locale JSON files in $($parts['the bundled locales']), found $installedLocales." }
+Write-Host "    all $($parts.Count) parts of both widths are there ($installedLocales locale catalogs)"
 
 foreach ($view in 'CLSID', 'WOW6432Node\CLSID') {
     $server = (Get-Item -LiteralPath "HKCU:\Software\Classes\$view\$class\InprocServer32").GetValue('')

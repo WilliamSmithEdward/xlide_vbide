@@ -1398,7 +1398,7 @@ internal sealed class EngineClient : IAsyncDisposable
     {
         if (QuickLane() is not { } quick)
         {
-            return SendAsync(method, parameters, cancellation, kind);
+            return SendAsync(method, parameters, cancellation, kind, offloadWork: ChangesWhatBothLanesHold(method));
         }
 
         // Background CodeLens reference counts stay on the main lane so they never head-of-line

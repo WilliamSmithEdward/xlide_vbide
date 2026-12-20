@@ -369,7 +369,8 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
 
   const box = anchor.getBoundingClientRect();
   const width = menu.offsetWidth;
-  menu.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - width - 4))}px`;
+  const rawLeft = document.documentElement.dir === "rtl" ? box.right - width : box.left;
+  menu.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - width - 4))}px`;
   menu.style.top = `${box.bottom + 2}px`;
 
   document.addEventListener("pointerdown", onPointerDown, true);
@@ -441,8 +442,9 @@ export function openSettingsDialog(
   emptyFilter.hidden = true;
   card.appendChild(emptyFilter);
 
-  let refreshers: (() => void)[] = [];
-  let optionRows: { row: HTMLElement; text: string }[] = [];
+  const refreshers: (() => void)[] = [];
+  const copyUpdaters: ((optionsByKey: ReadonlyMap<string, SettingRowDefinition>) => void)[] = [];
+  const optionRows: { row: HTMLElement; text: string }[] = [];
 
   const applyFilter = (): void => {
     const needle = filterInput.value.trim().toLowerCase();
@@ -466,311 +468,364 @@ export function openSettingsDialog(
     }
   };
 
-  const renderRows = (): void => {
-    const activeId = document.activeElement instanceof HTMLElement && card.contains(document.activeElement)
-      ? document.activeElement.id
-      : null;
-
+  const syncHeaderCopy = (): void => {
     card.setAttribute("aria-label", uiT("ui.vbide.settings.title"));
     title.textContent = uiT("ui.vbide.settings.title");
     close.title = uiT("ui.vbide.settings.closeEsc");
     close.setAttribute("aria-label", uiT("ui.vbide.settings.closeAria"));
     filterInput.placeholder = uiT("ui.webviews.globalSettings.searchPlaceholder");
     filterInput.setAttribute("aria-label", uiT("ui.vbide.settings.filterAria"));
+  };
 
-    refreshers = [];
-    optionRows = [];
-    rowsHost.replaceChildren();
-
-    for (const option of buildOptions()) {
-      const row = document.createElement("div");
-      row.className = "settings-row";
-      optionRows.push({ row, text: `${option.key} ${option.label} ${option.description}`.toLowerCase() });
-
-      const text = document.createElement("div");
-      text.className = "settings-text";
-
-      const label = document.createElement("label");
-      label.className = "settings-label";
-      label.textContent = option.label;
-      label.htmlFor = `setting-${option.key}`;
-
-      const description = document.createElement("div");
-      description.className = "settings-description";
-      description.textContent = option.description;
-
-      text.append(label, description);
-
-      let detailId: string | null = null;
-      if ("detail" in option && typeof option.detail === "string") {
-        detailId = `setting-${option.key}-detail`;
-
-        const more = document.createElement("button");
-        more.type = "button";
-        more.className = "settings-more";
-
-        const glyph = document.createElement("span");
-        glyph.setAttribute("aria-hidden", "true");
-        glyph.textContent = "i";
-        more.appendChild(glyph);
-
-        more.setAttribute("aria-label", uiT("ui.vbide.settings.aboutOption", { label: option.label }));
-        more.setAttribute("aria-expanded", "false");
-        more.setAttribute("aria-controls", detailId);
-        more.dataset.escapeFirst = "true";
-
-        const detail = document.createElement("div");
-        detail.className = "settings-detail";
-        detail.id = detailId;
-        detail.setAttribute("role", "tooltip");
-        detail.textContent = option.detail;
-
-        const show = (open: boolean): void => {
-          more.setAttribute("aria-expanded", String(open));
-          detail.classList.remove("above");
-          detail.classList.toggle("shown", open);
-
-          const limitBottom = Math.min(window.innerHeight, card.getBoundingClientRect().bottom) - 8;
-          if (open && detail.getBoundingClientRect().bottom > limitBottom) {
-            detail.classList.add("above");
-          }
-        };
-
-        more.addEventListener("pointerenter", () => show(true));
-        more.addEventListener("focus", () => show(true));
-        more.addEventListener("blur", () => show(false));
-        more.addEventListener("click", () => show(more.getAttribute("aria-expanded") !== "true"));
-
-        const leave = (event: PointerEvent): void => {
-          const to = event.relatedTarget;
-          if (!(to instanceof Node) || (!more.contains(to) && !detail.contains(to))) {
-            if (document.activeElement !== more) {
-              show(false);
-            }
-          }
-        };
-
-        more.addEventListener("pointerleave", leave);
-        detail.addEventListener("pointerleave", leave);
-
-        more.addEventListener("keydown", (event) => {
-          if (event.key === "Escape" && more.getAttribute("aria-expanded") === "true") {
-            event.preventDefault();
-            event.stopPropagation();
-            show(false);
-          }
-        });
-
-        const beside = document.createElement("span");
-        beside.className = "settings-label-row";
-        label.replaceWith(beside);
-        beside.append(label, more, detail);
+  const populateSelectChoices = (
+    select: HTMLSelectElement,
+    option: Extract<SettingRowDefinition, { kind: "choice" }>,
+  ): void => {
+    const groups = new Map<string, HTMLOptGroupElement>();
+    select.replaceChildren();
+    for (const choice of option.choices) {
+      const entry = document.createElement("option");
+      entry.value = choice.value;
+      entry.textContent = choice.label;
+      if (option.key === "language") {
+        entry.lang = choice.value;
       }
 
-      let control: HTMLElement;
-      if (option.kind === "choice") {
-        const select = document.createElement("select");
-        select.id = `setting-${option.key}`;
-        if (option.forceLtr) {
-          select.dir = "ltr";
-        }
-        const groups = new Map<string, HTMLOptGroupElement>();
-        for (const choice of option.choices) {
-          const entry = document.createElement("option");
-          entry.value = choice.value;
-          entry.textContent = choice.label;
-          if (option.key === "language") {
-            entry.lang = choice.value;
-          }
-
-          if (choice.group === undefined) {
-            select.appendChild(entry);
-            continue;
-          }
-
-          let group = groups.get(choice.group);
-          if (!group) {
-            group = document.createElement("optgroup");
-            group.label = choice.group;
-            groups.set(choice.group, group);
-            select.appendChild(group);
-          }
-
-          group.appendChild(entry);
-        }
-
-        select.addEventListener("change", () => {
-          update(option.key, select.value as never);
-        });
-
-        refreshers.push(() => {
-          if (option.key === "language") {
-            select.value = currentSettings().language || getActiveUiLanguage();
-          } else {
-            select.value = String(currentSettings()[option.key]);
-          }
-        });
-        control = select;
-      } else if (option.kind === "number") {
-        const field = document.createElement("input");
-        field.type = "number";
-        field.id = `setting-${option.key}`;
-        field.min = String(option.min);
-        field.max = String(option.max);
-        field.step = "1";
-
-        field.addEventListener("change", () => {
-          if (field.value.trim() === "") {
-            field.value = String(currentSettings()[option.key]);
-            return;
-          }
-
-          const asked = Math.round(Number(field.value));
-          const legal = Math.min(option.max, Math.max(option.min, Number.isFinite(asked) ? asked : option.min));
-          field.value = String(legal);
-          update(option.key, legal as never);
-        });
-
-        refreshers.push(() => {
-          field.value = String(currentSettings()[option.key]);
-        });
-        control = field;
-      } else {
-        const toggle = document.createElement("input");
-        toggle.type = "checkbox";
-        toggle.id = `setting-${option.key}`;
-
-        toggle.addEventListener("change", () => {
-          update(option.key, toggle.checked as never);
-        });
-
-        refreshers.push(() => {
-          toggle.checked = currentSettings()[option.key];
-        });
-        control = toggle;
+      if (choice.group === undefined) {
+        select.appendChild(entry);
+        continue;
       }
 
-      if (detailId !== null) {
-        control.setAttribute("aria-describedby", detailId);
+      let group = groups.get(choice.group);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = choice.group;
+        groups.set(choice.group, group);
+        select.appendChild(group);
       }
 
-      row.append(text, control);
-      rowsHost.appendChild(row);
-    }
-
-    // Ignored projects (#344): a list of project paths or file names excluded from Problems,
-    // linting, and the Tests pane.
-    {
-      const row = document.createElement("div");
-      row.className = "settings-row settings-row-stack";
-
-      const text = document.createElement("div");
-      text.className = "settings-text";
-
-      const label = document.createElement("label");
-      label.className = "settings-label";
-      label.textContent = uiT("ui.vbide.settings.ignored.label");
-      label.htmlFor = "setting-ignoredProjects-input";
-
-      const description = document.createElement("div");
-      description.className = "settings-description";
-      description.textContent = uiT("ui.vbide.settings.ignored.description");
-
-      text.append(label, description);
-
-      const addRow = document.createElement("div");
-      addRow.className = "settings-list-add-row";
-
-      const input = document.createElement("input");
-      input.type = "text";
-      input.id = "setting-ignoredProjects-input";
-      input.className = "settings-list-input";
-      input.placeholder = uiT("ui.vbide.settings.ignored.placeholder");
-
-      const addButton = document.createElement("button");
-      addButton.type = "button";
-      addButton.className = "settings-list-add";
-      addButton.textContent = uiT("ui.vbide.settings.ignored.add");
-
-      const addEntry = (): void => {
-        const value = input.value.trim();
-        if (value.length === 0) {
-          return;
-        }
-        const existing = currentSettings().ignoredProjects;
-        if (!existing.some((entry) => entry.toLowerCase() === value.toLowerCase())) {
-          update("ignoredProjects", [...existing, value]);
-        }
-        input.value = "";
-        input.focus();
-      };
-
-      addButton.addEventListener("click", addEntry);
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          addEntry();
-        }
-      });
-
-      addRow.append(input, addButton);
-
-      const list = document.createElement("div");
-      list.className = "settings-list";
-      list.id = "setting-ignoredProjects-list";
-
-      const renderIgnored = (): void => {
-        list.replaceChildren();
-        const entries = currentSettings().ignoredProjects;
-        if (entries.length === 0) {
-          const empty = document.createElement("div");
-          empty.className = "settings-list-empty";
-          empty.textContent = uiT("ui.vbide.settings.ignored.empty");
-          list.appendChild(empty);
-          return;
-        }
-
-        for (const entry of entries) {
-          const item = document.createElement("div");
-          item.className = "settings-list-item";
-
-          const caption = document.createElement("span");
-          caption.className = "settings-list-value";
-          caption.textContent = entry;
-
-          const remove = document.createElement("button");
-          remove.type = "button";
-          remove.className = "settings-list-remove";
-          remove.textContent = uiT("ui.vbide.settings.ignored.remove");
-          remove.setAttribute("aria-label", uiT("ui.vbide.settings.ignored.stopIgnoringAria", { entry }));
-          remove.addEventListener("click", () => {
-            const next = currentSettings().ignoredProjects.filter(
-              (existing) => existing.toLowerCase() !== entry.toLowerCase(),
-            );
-            update("ignoredProjects", next);
-          });
-
-          item.append(caption, remove);
-          list.appendChild(item);
-        }
-      };
-
-      refreshers.push(renderIgnored);
-      row.append(text, addRow, list);
-      optionRows.push({
-        row,
-        text: `ignored projects exclude linting problems tests ${label.textContent} ${description.textContent}`.toLowerCase(),
-      });
-      rowsHost.appendChild(row);
-    }
-
-    refresh();
-    applyFilter();
-
-    if (activeId) {
-      document.getElementById(activeId)?.focus();
+      group.appendChild(entry);
     }
   };
+
+  syncHeaderCopy();
+
+  for (const option of buildOptions()) {
+    const row = document.createElement("div");
+    row.className = "settings-row";
+    const rowEntry = { row, text: `${option.key} ${option.label} ${option.description}`.toLowerCase() };
+    optionRows.push(rowEntry);
+
+    const text = document.createElement("div");
+    text.className = "settings-text";
+
+    const label = document.createElement("label");
+    label.className = "settings-label";
+    label.textContent = option.label;
+    label.htmlFor = `setting-${option.key}`;
+
+    const description = document.createElement("div");
+    description.className = "settings-description";
+    description.textContent = option.description;
+
+    text.append(label, description);
+
+    let detailId: string | null = null;
+    let moreBtn: HTMLButtonElement | null = null;
+    let detailEl: HTMLDivElement | null = null;
+    if ("detail" in option && typeof option.detail === "string") {
+      detailId = `setting-${option.key}-detail`;
+
+      const more = document.createElement("button");
+      more.type = "button";
+      more.id = `setting-${option.key}-more`;
+      more.className = "settings-more";
+      moreBtn = more;
+
+      const glyph = document.createElement("span");
+      glyph.setAttribute("aria-hidden", "true");
+      glyph.textContent = "i";
+      more.appendChild(glyph);
+
+      more.setAttribute("aria-label", uiT("ui.vbide.settings.aboutOption", { label: option.label }));
+      more.setAttribute("aria-expanded", "false");
+      more.setAttribute("aria-controls", detailId);
+      more.dataset.escapeFirst = "true";
+
+      const detail = document.createElement("div");
+      detail.className = "settings-detail";
+      detail.id = detailId;
+      detail.setAttribute("role", "tooltip");
+      detail.textContent = option.detail;
+      detailEl = detail;
+
+      const show = (open: boolean): void => {
+        more.setAttribute("aria-expanded", String(open));
+        detail.classList.remove("above");
+        detail.classList.toggle("shown", open);
+
+        const limitBottom = Math.min(window.innerHeight, card.getBoundingClientRect().bottom) - 8;
+        if (open && detail.getBoundingClientRect().bottom > limitBottom) {
+          detail.classList.add("above");
+        }
+      };
+
+      more.addEventListener("pointerenter", () => show(true));
+      more.addEventListener("focus", () => show(true));
+      more.addEventListener("blur", () => show(false));
+      more.addEventListener("click", () => show(more.getAttribute("aria-expanded") !== "true"));
+
+      const leave = (event: PointerEvent): void => {
+        const to = event.relatedTarget;
+        if (!(to instanceof Node) || (!more.contains(to) && !detail.contains(to))) {
+          if (document.activeElement !== more) {
+            show(false);
+          }
+        }
+      };
+
+      more.addEventListener("pointerleave", leave);
+      detail.addEventListener("pointerleave", leave);
+
+      more.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && more.getAttribute("aria-expanded") === "true") {
+          event.preventDefault();
+          event.stopPropagation();
+          show(false);
+        }
+      });
+
+      const beside = document.createElement("span");
+      beside.className = "settings-label-row";
+      label.replaceWith(beside);
+      beside.append(label, more, detail);
+    }
+
+    let control: HTMLElement;
+    let choiceSelect: HTMLSelectElement | null = null;
+    if (option.kind === "choice") {
+      const select = document.createElement("select");
+      select.id = `setting-${option.key}`;
+      if (option.forceLtr) {
+        select.dir = "ltr";
+      }
+      populateSelectChoices(select, option);
+      choiceSelect = select;
+
+      select.addEventListener("change", () => {
+        update(option.key, select.value as never);
+      });
+
+      refreshers.push(() => {
+        if (option.key === "language") {
+          select.value = currentSettings().language || getActiveUiLanguage();
+        } else {
+          select.value = String(currentSettings()[option.key]);
+        }
+      });
+      control = select;
+    } else if (option.kind === "number") {
+      const field = document.createElement("input");
+      field.type = "number";
+      field.id = `setting-${option.key}`;
+      field.min = String(option.min);
+      field.max = String(option.max);
+      field.step = "1";
+
+      field.addEventListener("change", () => {
+        if (field.value.trim() === "") {
+          field.value = String(currentSettings()[option.key]);
+          return;
+        }
+
+        const asked = Math.round(Number(field.value));
+        const legal = Math.min(option.max, Math.max(option.min, Number.isFinite(asked) ? asked : option.min));
+        field.value = String(legal);
+        update(option.key, legal as never);
+      });
+
+      refreshers.push(() => {
+        field.value = String(currentSettings()[option.key]);
+      });
+      control = field;
+    } else {
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.id = `setting-${option.key}`;
+
+      toggle.addEventListener("change", () => {
+        update(option.key, toggle.checked as never);
+      });
+
+      refreshers.push(() => {
+        toggle.checked = currentSettings()[option.key];
+      });
+      control = toggle;
+    }
+
+    if (detailId !== null) {
+      control.setAttribute("aria-describedby", detailId);
+    }
+
+    copyUpdaters.push((optionsByKey) => {
+      const latest = optionsByKey.get(option.key);
+      if (!latest) {
+        return;
+      }
+      label.textContent = latest.label;
+      description.textContent = latest.description;
+      if (moreBtn) {
+        moreBtn.setAttribute("aria-label", uiT("ui.vbide.settings.aboutOption", { label: latest.label }));
+      }
+      if (detailEl && "detail" in latest && typeof latest.detail === "string") {
+        detailEl.textContent = latest.detail;
+      }
+      // Keep `<select id="setting-language">` option nodes untouched during keyboard navigation.
+      if (choiceSelect && latest.kind === "choice" && latest.key !== "language") {
+        const heldValue = choiceSelect.value;
+        populateSelectChoices(choiceSelect, latest);
+        choiceSelect.value = heldValue;
+      }
+      const nextSearchable = `${latest.label} ${latest.description}`.toLowerCase();
+      if (!rowEntry.text.includes(nextSearchable)) {
+        rowEntry.text = `${rowEntry.text} ${nextSearchable}`;
+      }
+    });
+
+    row.append(text, control);
+    rowsHost.appendChild(row);
+  }
+
+  // Ignored projects (#344): a list of project paths or file names excluded from Problems,
+  // linting, and the Tests pane.
+  {
+    const row = document.createElement("div");
+    row.className = "settings-row settings-row-stack";
+
+    const text = document.createElement("div");
+    text.className = "settings-text";
+
+    const label = document.createElement("label");
+    label.className = "settings-label";
+    label.textContent = uiT("ui.vbide.settings.ignored.label");
+    label.htmlFor = "setting-ignoredProjects-input";
+
+    const description = document.createElement("div");
+    description.className = "settings-description";
+    description.textContent = uiT("ui.vbide.settings.ignored.description");
+
+    text.append(label, description);
+
+    const addRow = document.createElement("div");
+    addRow.className = "settings-list-add-row";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.id = "setting-ignoredProjects-input";
+    input.className = "settings-list-input";
+    input.placeholder = uiT("ui.vbide.settings.ignored.placeholder");
+
+    const addButton = document.createElement("button");
+    addButton.type = "button";
+    addButton.className = "settings-list-add";
+    addButton.textContent = uiT("ui.vbide.settings.ignored.add");
+
+    const addEntry = (): void => {
+      const value = input.value.trim();
+      if (value.length === 0) {
+        return;
+      }
+      const existing = currentSettings().ignoredProjects;
+      if (!existing.some((entry) => entry.toLowerCase() === value.toLowerCase())) {
+        update("ignoredProjects", [...existing, value]);
+      }
+      input.value = "";
+      input.focus();
+    };
+
+    addButton.addEventListener("click", addEntry);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addEntry();
+      }
+    });
+
+    addRow.append(input, addButton);
+
+    const list = document.createElement("div");
+    list.className = "settings-list";
+    list.id = "setting-ignoredProjects-list";
+
+    const renderIgnored = (): void => {
+      list.replaceChildren();
+      const entries = currentSettings().ignoredProjects;
+      if (entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "settings-list-empty";
+        empty.textContent = uiT("ui.vbide.settings.ignored.empty");
+        list.appendChild(empty);
+        return;
+      }
+
+      for (const entry of entries) {
+        const item = document.createElement("div");
+        item.className = "settings-list-item";
+
+        const caption = document.createElement("span");
+        caption.className = "settings-list-value";
+        caption.textContent = entry;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "settings-list-remove";
+        remove.textContent = uiT("ui.vbide.settings.ignored.remove");
+        remove.setAttribute("aria-label", uiT("ui.vbide.settings.ignored.stopIgnoringAria", { entry }));
+        remove.addEventListener("click", () => {
+          const next = currentSettings().ignoredProjects.filter(
+            (existing) => existing.toLowerCase() !== entry.toLowerCase(),
+          );
+          update("ignoredProjects", next);
+        });
+
+        item.append(caption, remove);
+        list.appendChild(item);
+      }
+    };
+
+    refreshers.push(renderIgnored);
+    row.append(text, addRow, list);
+    const ignoredEntry = {
+      row,
+      text: `ignored projects exclude linting problems tests ${label.textContent} ${description.textContent}`.toLowerCase(),
+    };
+    optionRows.push(ignoredEntry);
+    copyUpdaters.push(() => {
+      label.textContent = uiT("ui.vbide.settings.ignored.label");
+      description.textContent = uiT("ui.vbide.settings.ignored.description");
+      input.placeholder = uiT("ui.vbide.settings.ignored.placeholder");
+      addButton.textContent = uiT("ui.vbide.settings.ignored.add");
+      renderIgnored();
+      const nextSearchable = `${label.textContent} ${description.textContent}`.toLowerCase();
+      if (!ignoredEntry.text.includes(nextSearchable)) {
+        ignoredEntry.text = `${ignoredEntry.text} ${nextSearchable}`;
+      }
+    });
+    rowsHost.appendChild(row);
+  }
+
+  const refreshLanguageCopyInPlace = (): void => {
+    syncHeaderCopy();
+    const optionsByKey = new Map<string, SettingRowDefinition>(buildOptions().map((opt) => [opt.key, opt]));
+    for (const applyCopy of copyUpdaters) {
+      applyCopy(optionsByKey);
+    }
+    refresh();
+    applyFilter();
+  };
+
+  refresh();
+  applyFilter();
 
   filterInput.addEventListener("input", applyFilter);
   filterInput.addEventListener("keydown", (event) => {
@@ -782,9 +837,8 @@ export function openSettingsDialog(
     }
   });
 
-  renderRows();
   stopSettings = onSettingsApplied(refresh);
-  stopLanguage = onDidChangeUiLanguage(renderRows);
+  stopLanguage = onDidChangeUiLanguage(refreshLanguageCopyInPlace);
 
   close.addEventListener("click", dismiss);
   (card.querySelector("select, input") as HTMLElement | null)?.focus();

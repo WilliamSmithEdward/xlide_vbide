@@ -1981,7 +1981,8 @@ body.live-resize .minimap {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 4px 12px 4px 8px;
+  padding-block: 4px;
+  padding-inline: 8px 12px;
   white-space: nowrap;
   cursor: default;
 }
@@ -2374,6 +2375,7 @@ body.live-resize .minimap {
 
 #help-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
@@ -2421,12 +2423,18 @@ body.live-resize .minimap {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 12px 14px 8px;
 }
 
 #sponsor-title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #sponsor-close {
@@ -2482,7 +2490,7 @@ body.live-resize .minimap {
   background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.12));
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -2895,7 +2903,7 @@ body.live-resize .minimap {
   background: transparent;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -3154,7 +3162,7 @@ body.live-resize .minimap {
 .settings-detail {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  inset-inline-start: 0;
   z-index: 5;
   width: max-content;
   max-width: min(360px, 70vw);
@@ -3362,7 +3370,7 @@ body.live-resize .minimap {
 #extract-problem {
   margin: 8px 0 0;
   padding: 6px 8px;
-  border-left: 2px solid var(--vscode-inputValidation-errorBorder, #be1100);
+  border-inline-start: 2px solid var(--vscode-inputValidation-errorBorder, #be1100);
   background: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 0, 0.12));
   font-size: 12px;
   line-height: 1.45;
@@ -3394,9 +3402,14 @@ body.live-resize .minimap {
 }
 
 #update-title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #update-close {
@@ -3591,6 +3604,8 @@ body.live-resize .minimap {
 }
 
 .modal-button {
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--vscode-button-border, var(--vscode-editorWidget-border, #454545));
   border-radius: 3px;
   background: var(--vscode-button-secondaryBackground, #3a3d41);
@@ -3598,6 +3613,8 @@ body.live-resize .minimap {
   font: inherit;
   padding: 4px 12px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -4944,6 +4961,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #objbrowser-library {
+  min-width: 0;
   max-width: 240px;
 }
 
@@ -5091,6 +5109,8 @@ body.objbrowser-page #objbrowser-card {
   opacity: 0.85;
   white-space: pre-wrap;
   max-width: 72ch;
+  unicode-bidi: plaintext;
+  text-align: start;
 }
 
 /* A command that cannot run right now says so by resting, not by clicking into silence. */
@@ -5647,12 +5667,17 @@ body.objbrowser-page #objbrowser-card {
 
 #search-widget select,
 .search-widget-run {
+  min-width: 0;
+  max-width: 100%;
   padding: 3px 8px;
   border: 1px solid transparent;
   border-radius: 3px;
   background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
   color: inherit;
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -5870,7 +5895,8 @@ body.objbrowser-page #objbrowser-card {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px 8px 14px;
+  padding-block: 10px 8px;
+  padding-inline: 14px 12px;
   border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
 }
 
@@ -6044,7 +6070,7 @@ body.objbrowser-page #objbrowser-card {
   background: transparent;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -9935,8 +9961,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .references-copy-btn {
-  margin-left: auto;
-  margin-right: 6px;
+  margin-inline-start: auto;
+  margin-inline-end: 6px;
   padding: 2px 8px;
   border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 3px;
@@ -9963,6 +9989,7 @@ body.objbrowser-page #objbrowser-card {
 
 .analysis-rules-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 8px 16px 0;
@@ -9970,7 +9997,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .analysis-rules-toolbar #analysis-rules-search {
-  flex: 1 1 auto;
+  flex: 1 1 160px;
   width: auto;
   min-width: 0;
   margin: 0;
@@ -12203,7 +12230,7 @@ body.objbrowser-page #objbrowser-card {
   justify-content: space-between;
   gap: 10px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 15px;
   top: -16px;
   margin: -16px -16px 0;
   padding: 16px 16px 8px;
@@ -12351,13 +12378,25 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .language-welcome-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   color: var(--vscode-textLink-foreground, #3794ff);
   text-decoration: none;
+  cursor: pointer;
   unicode-bidi: isolate;
 }
 
 .language-welcome-link:hover {
   text-decoration: underline;
+}
+
+.language-welcome-link:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /* Spatial splitters, dock grids, toolbars, and code/identifier surfaces keep physical LTR
@@ -12370,10 +12409,12 @@ body.objbrowser-page #objbrowser-card {
 :root[dir="rtl"] #sidebar-tree,
 :root[dir="rtl"] #outline-list,
 :root[dir="rtl"] #changes-body,
+:root[dir="rtl"] #changes-full-split,
 :root[dir="rtl"] #scm-body,
+:root[dir="rtl"] #sync-body,
 :root[dir="rtl"] #objbrowser-body,
-:root[dir="rtl"] .designer-root,
-:root[dir="rtl"] .pq-body,
+:root[dir="rtl"] .designer-view,
+:root[dir="rtl"] .pq-modal-body,
 :root[dir="rtl"] #status {
   direction: ltr;
 }
@@ -12387,27 +12428,35 @@ body.objbrowser-page #objbrowser-card {
 :root[dir="rtl"] code,
 :root[dir="rtl"] pre,
 :root[dir="rtl"] kbd,
-:root[dir="rtl"] .diff-view,
-:root[dir="rtl"] .codebar,
+:root[dir="rtl"] .sync-diff-row,
+:root[dir="rtl"] #sync-diff,
+:root[dir="rtl"] #changes-full-diff,
+:root[dir="rtl"] .code-bar,
 :root[dir="rtl"] .pq-codebar,
 :root[dir="rtl"] .pq-grid,
 :root[dir="rtl"] .settings-list-value,
 :root[dir="rtl"] .help-repo,
-:root[dir="rtl"] .help-path,
-:root[dir="rtl"] .help-facts dd,
-:root[dir="rtl"] #objbrowser-detail-signature,
+:root[dir="rtl"] #objbrowser-detail-signature:not([data-prose="true"]),
 :root[dir="rtl"] #snippet-keyword,
 :root[dir="rtl"] #snippet-body,
 :root[dir="rtl"] .snippets-row,
 :root[dir="rtl"] #extract-name,
-:root[dir="rtl"] #references-body,
+:root[dir="rtl"] #agent-paste:not(.agent-paste-shut) #agent-text,
+:root[dir="rtl"] .references-group,
 :root[dir="rtl"] #quickopen-input,
-:root[dir="rtl"] #quickopen-list {
+:root[dir="rtl"] .quickopen-row {
   direction: ltr;
   text-align: left;
   unicode-bidi: isolate;
 }
 
+:root[dir="rtl"] #quickopen-input:placeholder-shown,
+:root[dir="rtl"] :is(.tree-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note) {
+  direction: rtl;
+  text-align: right;
+}
+
+:root[dir="rtl"] .help-path,
 :root[dir="rtl"] #panel-list .where,
 :root[dir="rtl"] .analysis-rule-row .settings-description {
   direction: ltr;
@@ -12417,6 +12466,10 @@ body.objbrowser-page #objbrowser-card {
 
 :root[dir="rtl"] .toolbar-flyout .toolbar-flyout-item {
   text-align: right;
+}
+
+:root[dir="rtl"] .menu-sub {
+  transform: scaleX(-1);
 }
 
 :root[dir="rtl"] .menu-shortcut {
@@ -12432,6 +12485,10 @@ body.objbrowser-page #objbrowser-card {
 :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .settings-description,
 :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) #panel-list .message {
   line-height: 1.55;
+}
+
+:root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) .search-widget-row textarea {
+  line-height: 18px;
 }
 
 :root:is(:lang(ar), :lang(arz), :lang(ur), :lang(hi), :lang(mr), :lang(bn), :lang(te), :lang(vi)) button,

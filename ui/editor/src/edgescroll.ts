@@ -11,7 +11,7 @@
  */
 
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 
 /** How far one press travels: enough to feel like progress, short enough that nothing sails past. */
 const STEP = 4 * 28;
@@ -37,6 +37,14 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
 
   const back = edgeButton("chevron-left", uiT("ui.vbide.toolbar.scrollLeft"), "start", className);
   const forward = edgeButton("chevron-right", uiT("ui.vbide.toolbar.scrollRight"), "end", className);
+  const stopLanguage = onDidChangeUiLanguage(() => {
+    const left = uiT("ui.vbide.toolbar.scrollLeft");
+    const right = uiT("ui.vbide.toolbar.scrollRight");
+    back.title = left;
+    back.setAttribute("aria-label", left);
+    forward.title = right;
+    forward.setAttribute("aria-label", right);
+  });
   parent.insertBefore(back, strip);
   parent.insertBefore(forward, strip.nextSibling);
 
@@ -164,6 +172,7 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
       strip.removeEventListener("wheel", onWheel);
       strip.removeEventListener("scroll", update);
       for (const stop of [...held]) stop();
+      stopLanguage();
       back.remove();
       forward.remove();
     },

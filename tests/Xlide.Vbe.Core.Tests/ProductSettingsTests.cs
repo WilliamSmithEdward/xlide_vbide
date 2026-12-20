@@ -304,12 +304,17 @@ public class ProductSettingsTests
     [InlineData("en", "en", "en")]
     [InlineData("JA", "ja", "ja")]
     [InlineData("ja-JP", "ja", "ja")]
+    [InlineData("zh", "zh-cn", "zh-cn")]
+    [InlineData("zh-SG", "zh-cn", "zh-cn")]
     [InlineData("zh-CN", "zh-cn", "zh-cn")]
     [InlineData("zh_Hans_CN", "zh-cn", "zh-cn")]
     [InlineData("zh-TW", "zh-tw", "zh-tw")]
+    [InlineData("zh-HK", "zh-tw", "zh-tw")]
     [InlineData("zh-Hant-HK", "zh-tw", "zh-tw")]
     [InlineData("ar-EG", "arz", "arz")]
+    [InlineData("arz-EG", "arz", "arz")]
     [InlineData("ar-SA", "ar", "ar")]
+    [InlineData("pcm-NG", "pcm", "pcm")]
     [InlineData("pt-PT", "pt-br", "pt-br")]
     [InlineData("iw-IL", "he", "he")]
     [InlineData("in-ID", "id", "id")]
@@ -329,6 +334,14 @@ public class ProductSettingsTests
     [Fact]
     public void SupportedLanguagesContainsAllTwentyFourPacksInEnglishAlphabeticalOrder()
     {
+        Assert.Equal("", ProductSettings.Default.Language);
+        Assert.Equal("en", ProductSettings.Default.EffectiveLanguage);
+        Assert.False(ProductSettings.Default.LanguageWelcomeDismissed);
+
+        var nullLanguage = ProductSettings.Parse("{ \"language\": null }");
+        Assert.Equal("", nullLanguage.Language);
+        Assert.Equal("en", nullLanguage.EffectiveLanguage);
+
         string[] expectedOrder =
         [
             "bn", "arz", "en", "fr", "de", "ha", "he", "hi",
@@ -338,14 +351,19 @@ public class ProductSettingsTests
 
         Assert.Equal(expectedOrder, ProductSettings.SupportedLanguages);
 
-        var roundTripped = ProductSettings.Parse(new ProductSettings
+        foreach (var code in ProductSettings.SupportedLanguages)
         {
-            Language = "de",
-            LanguageWelcomeDismissed = true,
-        }.ToJson());
+            var json = new ProductSettings
+            {
+                Language = code,
+                LanguageWelcomeDismissed = true,
+            }.ToJson();
+            Assert.DoesNotContain("EffectiveLanguage", json, StringComparison.OrdinalIgnoreCase);
 
-        Assert.Equal("de", roundTripped.Language);
-        Assert.Equal("de", roundTripped.EffectiveLanguage);
-        Assert.True(roundTripped.LanguageWelcomeDismissed);
+            var roundTripped = ProductSettings.Parse(json);
+            Assert.Equal(code, roundTripped.Language);
+            Assert.Equal(code, roundTripped.EffectiveLanguage);
+            Assert.True(roundTripped.LanguageWelcomeDismissed);
+        }
     }
 }

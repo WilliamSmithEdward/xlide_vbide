@@ -242,7 +242,9 @@ export function openQuickOpenDialog(handlers: QuickOpenHandlers): void {
       empty.className = "quickopen-empty";
       empty.textContent = entries.length === 0
         ? uiT("ui.vbide.quickOpen.emptyOpen")
-        : uiT("ui.vbide.quickOpen.noMatchesNamed", { query: input.value.trim() });
+        : input.value.trim().length > 0
+          ? uiT("ui.vbide.quickOpen.noMatchesNamed", { query: input.value.trim() })
+          : uiT("ui.vbide.quickOpen.noMatches");
       list.replaceChildren(empty);
       selectedIndex = -1;
       input.removeAttribute("aria-activedescendant");

@@ -179,7 +179,8 @@ jobs:
           node test/run-parallel.mjs \
             smoke language forms positions freshness search quick-lane knowledge powerquery \
             extract-method implement-interface encapsulate-field extract-variable \
-            inline-variable move-to-module introduce-parameter refactorings
+            inline-variable move-to-module introduce-parameter refactorings fix-dry-run \
+            localization
 
       # Ratio-sensitive performance suites run serially so CPU contention cannot skew their ratios.
       - name: Performance ratio suites
@@ -196,7 +197,7 @@ jobs:
         if: matrix.os == 'windows-2025'
         shell: bash
         working-directory: xlide_vbide/engine
-        run: node test/run-parallel.mjs language smoke
+        run: node test/run-parallel.mjs language smoke localization
 
   # The editor page: built, typechecked and tested here, then handed to the shim jobs, which
   # have to carry it.
@@ -356,6 +357,10 @@ jobs:
             $file = Join-Path $root $needed
             if (-not (Test-Path $file)) { throw "The published shim is missing $needed; it would show the native pane." }
           }
+
+          $localesDir = Join-Path $root 'locales'
+          $localesCount = @(Get-ChildItem -LiteralPath $localesDir -Filter '*.json' -File -ErrorAction SilentlyContinue).Count
+          if ($localesCount -ne 46) { throw "Expected 46 bundled locale JSON files under $localesDir, found $localesCount." }
 
           $bundle = (Get-Item (Join-Path $root 'editor.js')).Length / 1MB
           Write-Host ('Editor bundle is {0:N2} MB.' -f $bundle)

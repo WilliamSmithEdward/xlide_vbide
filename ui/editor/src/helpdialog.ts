@@ -271,7 +271,6 @@ export function openHelpDialog(closed?: () => void): void {
   copyDiag.type = "button";
   copyDiag.className = "help-copy";
   copyDiag.textContent = uiT("ui.vbide.help.copyDiagnostics");
-  copyDiag.title = uiT("ui.vbide.help.copyDiagnostics");
   copyDiag.addEventListener("click", () => {
     const lines = [
       `xlide ${__XLIDE_VERSION__} (build ${__XLIDE_BUILD_NUMBER__})`,
@@ -294,7 +293,6 @@ export function openHelpDialog(closed?: () => void): void {
   copy.type = "button";
   copy.className = "help-copy";
   copy.textContent = uiT("ui.vbide.sponsor.copy");
-  copy.title = uiT("ui.vbide.sponsor.copy");
   copy.addEventListener("click", () => {
     void navigator.clipboard?.writeText(REPOSITORY).then(
       () => {
