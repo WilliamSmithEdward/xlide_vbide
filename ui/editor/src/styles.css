@@ -10083,10 +10083,12 @@ body.objbrowser-page #objbrowser-card {
 
 .designer-bounds {
   flex: 0 1 auto;
+  align-self: center;
   min-width: 0;
   margin-left: auto;
   padding: 0 6px;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--vscode-descriptionForeground, #858585);
   white-space: nowrap;
   overflow: hidden;
