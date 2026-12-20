@@ -27,7 +27,8 @@ internal sealed partial class AddInSession
 #if DEBUG
         if (Environment.GetEnvironmentVariable("XLIDE_TEST_SHOW_LANGUAGE_WELCOME") == "1")
             return false;
-        if (Environment.GetEnvironmentVariable("XLIDE_TEST_PREFERENCES_ROOT") is { Length: > 0 })
+        if (Environment.GetEnvironmentVariable("XLIDE_TEST_PREFERENCES_ROOT") is { Length: > 0 }
+            || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
             return true;
 #endif
         return false;
