@@ -7,6 +7,8 @@
  * one has, no code - says why under the fields, and what was last saved stays as it was.
  */
 
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 import { saveSnippets, snippetProblem, snippets, type Snippet } from "./snippets.js";
 
@@ -23,7 +25,7 @@ export function openSnippetsDialog(closed: () => void): void {
   const { card, dismiss } = openModal({
     backdropId: "snippets-backdrop",
     cardId: "snippets-card",
-    label: "Code snippets",
+    label: uiT("ui.vbide.snippets.title"),
     closed: () => {
       flushOnClose?.();
       closed?.();
@@ -34,22 +36,35 @@ export function openSnippetsDialog(closed: () => void): void {
   head.id = "snippets-head";
   head.className = "modal-head";
   const title = document.createElement("span");
-  title.textContent = "Code snippets";
+  title.textContent = uiT("ui.vbide.snippets.title");
   const close = document.createElement("button");
   close.type = "button";
   close.id = "snippets-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close code snippets");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
   close.addEventListener("click", dismiss);
   head.append(title, close);
 
   const about = document.createElement("div");
   about.className = "snippets-about";
-  about.textContent = "Type a snippet's keyword in a module and pick it from the completion "
-    + "list to put its code in. In the code, $1 and $2 are places Tab moves to, ${1:name} is "
-    + "one that starts with text in it, and $0 is where the cursor ends. Write \\$ for a "
-    + "dollar sign. Saved for you on this machine, for every Office application.";
+  const aboutText = uiT("ui.vbide.snippets.about");
+  const tokenPattern = /\\\$|\$(?:\{\d+:[^}]+\}|\d+|\$)/g;
+  let lastIdx = 0;
+  for (const match of aboutText.matchAll(tokenPattern)) {
+    const at = match.index ?? 0;
+    if (at > lastIdx) {
+      about.appendChild(document.createTextNode(aboutText.slice(lastIdx, at)));
+    }
+    const codeSpan = document.createElement("code");
+    codeSpan.dir = "ltr";
+    codeSpan.textContent = match[0];
+    about.appendChild(codeSpan);
+    lastIdx = at + match[0].length;
+  }
+  if (lastIdx < aboutText.length) {
+    about.appendChild(document.createTextNode(aboutText.slice(lastIdx)));
+  }
 
   const body = document.createElement("div");
   body.className = "snippets-body";
@@ -61,18 +76,18 @@ export function openSnippetsDialog(closed: () => void): void {
   filter.id = "snippets-filter";
   filter.type = "search";
   filter.className = "modal-text-input";
-  filter.placeholder = "Filter snippets...";
-  filter.setAttribute("aria-label", "Filter snippets");
+  filter.placeholder = uiT("ui.vbide.snippets.filterPlaceholder");
+  filter.setAttribute("aria-label", uiT("ui.vbide.snippets.filterPlaceholder"));
   filter.dataset.escapeClear = "true";
   const list = document.createElement("div");
   list.id = "snippets-list";
   list.setAttribute("role", "listbox");
-  list.setAttribute("aria-label", "Snippets");
+  list.setAttribute("aria-label", uiT("ui.vbide.snippets.title"));
   const add = document.createElement("button");
   add.type = "button";
   add.id = "snippet-new";
   add.className = "modal-button";
-  add.textContent = "New snippet";
+  add.textContent = uiT("ui.vbide.snippets.new");
   side.append(filter, list, add);
 
   // ---- the one being edited ----
@@ -90,13 +105,13 @@ export function openSnippetsDialog(closed: () => void): void {
     return control;
   };
 
-  const keyword = field(document.createElement("input"), "snippet-keyword", "Keyword");
+  const keyword = field(document.createElement("input"), "snippet-keyword", uiT("ui.vbide.snippets.keyword"));
   keyword.type = "text";
   keyword.maxLength = 60;
-  const description = field(document.createElement("input"), "snippet-description", "Description (optional)");
+  const description = field(document.createElement("input"), "snippet-description", uiT("ui.vbide.snippets.descriptionOptional"));
   description.type = "text";
   description.maxLength = 120;
-  const code = field(document.createElement("textarea"), "snippet-body", "Code");
+  const code = field(document.createElement("textarea"), "snippet-body", uiT("ui.vbide.snippets.code"));
   code.rows = 10;
   code.wrap = "off";
   code.title = "Tab indents. Shift+Tab leaves the box.";
@@ -113,16 +128,16 @@ export function openSnippetsDialog(closed: () => void): void {
   duplicate.type = "button";
   duplicate.id = "snippet-duplicate";
   duplicate.className = "modal-button";
-  duplicate.textContent = "Duplicate";
+  duplicate.textContent = uiT("ui.vbide.snippets.duplicate");
   const remove = document.createElement("button");
   remove.type = "button";
   remove.id = "snippet-delete";
   remove.className = "modal-button";
-  remove.textContent = "Delete snippet";
+  remove.textContent = uiT("ui.vbide.snippets.delete");
   const done = document.createElement("button");
   done.type = "button";
   done.className = "modal-button primary";
-  done.textContent = "Done";
+  done.textContent = uiT("ui.vbide.snippets.done");
   done.addEventListener("click", dismiss);
   buttons.append(duplicate, remove, done);
 
@@ -149,7 +164,7 @@ export function openSnippetsDialog(closed: () => void): void {
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "snippets-empty";
-      empty.textContent = "No snippets yet. Give one a keyword and some code.";
+      empty.textContent = uiT("ui.vbide.snippets.empty");
       fragment.appendChild(empty);
     }
 
@@ -181,7 +196,7 @@ export function openSnippetsDialog(closed: () => void): void {
     if (items.length > 0 && shownCount === 0) {
       const empty = document.createElement("div");
       empty.className = "snippets-empty";
-      empty.textContent = `No snippets matching "${filter.value.trim()}".`;
+      empty.textContent = uiT("ui.vbide.snippets.noMatches", { query: filter.value.trim() });
       fragment.appendChild(empty);
     }
 

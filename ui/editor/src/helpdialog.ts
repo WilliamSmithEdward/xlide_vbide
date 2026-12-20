@@ -6,6 +6,8 @@
  * asking go and read a registry key.
  */
 
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 import { describeUpdateState, openUpdateDialog } from "./updatedialog.js";
 
@@ -52,7 +54,7 @@ function describeInstall(into: HTMLElement): void {
   if (!/\\Programs\\xlide$/i.test(installPath)) {
     const kind = document.createElement("span");
     kind.className = "help-kind";
-    kind.textContent = "development build";
+    kind.textContent = uiT("ui.vbide.help.devBuild");
     into.appendChild(kind);
   }
 }
@@ -118,7 +120,7 @@ export function openHelpDialog(closed?: () => void): void {
   const { card, dismiss } = openModal({
     backdropId: "help-backdrop",
     cardId: "help-card",
-    label: "About xlide",
+    label: uiT("ui.vbide.toolbar.cmd.openHelp"),
     closed: () => {
       if (!handingOff) {
         closed?.();
@@ -146,25 +148,23 @@ export function openHelpDialog(closed?: () => void): void {
   const close = document.createElement("button");
   close.type = "button";
   close.id = "help-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
   head.append(title, close);
 
   const blurb = document.createElement("p");
   blurb.className = "help-blurb";
-  blurb.textContent =
-    "A modern editing surface for VBA, inside the Visual Basic Editor. The native editor keeps " +
-    "running underneath as the text of record, the compile target, and the debugger.";
+  blurb.textContent = uiT("ui.vbide.help.blurb");
 
   const facts = document.createElement("dl");
   facts.className = "help-facts";
 
   for (const [label, value] of [
-    ["Version", __XLIDE_VERSION__],
-    ["Build", `${__XLIDE_BUILD_NUMBER__}`],
-    ["Built", __XLIDE_BUILD__.replace("T", " ")],
+    [uiT("ui.vbide.help.version"), __XLIDE_VERSION__],
+    [uiT("ui.vbide.help.build"), `${__XLIDE_BUILD_NUMBER__}`],
+    [uiT("ui.vbide.help.built"), __XLIDE_BUILD__.replace("T", " ")],
   ] as const) {
     const term = document.createElement("dt");
     term.textContent = label;
@@ -174,7 +174,7 @@ export function openHelpDialog(closed?: () => void): void {
   }
 
   const whereTerm = document.createElement("dt");
-  whereTerm.textContent = "Loaded from";
+  whereTerm.textContent = uiT("ui.vbide.help.loadedFrom");
   const whereDetail = document.createElement("dd");
   whereDetail.id = "help-install-path";
   describeInstall(whereDetail);
@@ -183,7 +183,7 @@ export function openHelpDialog(closed?: () => void): void {
   // What the updater knows, and the way to ask it now. The question "is there a newer one" is
   // asked in the same breath as "which one is this", so it is answered in the same place.
   const updateTerm = document.createElement("dt");
-  updateTerm.textContent = "Updates";
+  updateTerm.textContent = uiT("ui.vbide.help.updates");
   const updateDetail = document.createElement("dd");
   updateDetail.id = "help-updates";
 
@@ -195,7 +195,7 @@ export function openHelpDialog(closed?: () => void): void {
   check.type = "button";
   check.id = "help-check-updates";
   check.className = "help-copy";
-  check.textContent = "Check for updates";
+  check.textContent = uiT("ui.vbide.help.checkUpdates");
   check.addEventListener("click", () => {
     // One card at a time: this one goes, the update card comes, and the focus the About card
     // would have given back goes to the update card instead (without invoking closed twice).
@@ -209,14 +209,14 @@ export function openHelpDialog(closed?: () => void): void {
 
   const keysTitle = document.createElement("div");
   keysTitle.className = "help-section";
-  keysTitle.textContent = "Keys worth knowing";
+  keysTitle.textContent = uiT("ui.vbide.help.keysTitle");
 
   const keysFilter = document.createElement("input");
   keysFilter.id = "help-keys-filter";
   keysFilter.type = "search";
   keysFilter.className = "modal-text-input";
-  keysFilter.placeholder = "Filter shortcuts...";
-  keysFilter.setAttribute("aria-label", "Filter keyboard shortcuts");
+  keysFilter.placeholder = uiT("ui.vbide.help.filterShortcuts");
+  keysFilter.setAttribute("aria-label", uiT("ui.vbide.help.filterShortcuts"));
   keysFilter.dataset.escapeClear = "true";
 
   const keys = document.createElement("dl");
@@ -270,8 +270,8 @@ export function openHelpDialog(closed?: () => void): void {
   const copyDiag = document.createElement("button");
   copyDiag.type = "button";
   copyDiag.className = "help-copy";
-  copyDiag.textContent = "Copy diagnostics";
-  copyDiag.title = "Copy version, build, and install path for bug reports";
+  copyDiag.textContent = uiT("ui.vbide.help.copyDiagnostics");
+  copyDiag.title = uiT("ui.vbide.help.copyDiagnostics");
   copyDiag.addEventListener("click", () => {
     const lines = [
       `xlide ${__XLIDE_VERSION__} (build ${__XLIDE_BUILD_NUMBER__})`,
@@ -281,8 +281,8 @@ export function openHelpDialog(closed?: () => void): void {
     ];
     void navigator.clipboard?.writeText(lines.join("\n")).then(
       () => {
-        copyDiag.textContent = "Copied";
-        window.setTimeout(() => (copyDiag.textContent = "Copy diagnostics"), 1200);
+        copyDiag.textContent = uiT("ui.vbide.sponsor.copied");
+        window.setTimeout(() => (copyDiag.textContent = uiT("ui.vbide.help.copyDiagnostics")), 1200);
       },
       () => {
         copyDiag.textContent = "Press Ctrl+C";
@@ -293,13 +293,13 @@ export function openHelpDialog(closed?: () => void): void {
   const copy = document.createElement("button");
   copy.type = "button";
   copy.className = "help-copy";
-  copy.textContent = "Copy";
-  copy.title = "Copy the address";
+  copy.textContent = uiT("ui.vbide.sponsor.copy");
+  copy.title = uiT("ui.vbide.sponsor.copy");
   copy.addEventListener("click", () => {
     void navigator.clipboard?.writeText(REPOSITORY).then(
       () => {
-        copy.textContent = "Copied";
-        window.setTimeout(() => (copy.textContent = "Copy"), 1200);
+        copy.textContent = uiT("ui.vbide.sponsor.copied");
+        window.setTimeout(() => (copy.textContent = uiT("ui.vbide.sponsor.copy")), 1200);
       },
       () => {
         copy.textContent = "Press Ctrl+C";

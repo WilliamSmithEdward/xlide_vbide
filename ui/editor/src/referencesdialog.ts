@@ -12,6 +12,8 @@
  */
 
 import type { HostLocation } from "./bridge.js";
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 /** What the dialog needs of the world: where to go when a row is picked. */
@@ -34,10 +36,17 @@ export function openReferencesDialog(
 ): void {
   closeReferencesDialog();
 
+  const count = locations.length;
+  const headingText = count === 0
+    ? uiT("ui.vbide.references.noneTo", { symbol })
+    : count === 1
+      ? uiT("ui.vbide.references.oneTo", { symbol })
+      : uiT("ui.vbide.references.manyTo", { count, symbol });
+
   const { card: dialog, dismiss } = openModal({
     backdropId: "references-backdrop",
     cardId: "references-card",
-    label: `References to ${symbol}`,
+    label: headingText,
     closed: () => {
       open = null;
     },
@@ -50,24 +59,21 @@ export function openReferencesDialog(
 
   const title = document.createElement("h2");
   title.id = "references-title";
-  const count = locations.length;
-  title.textContent = count === 0
-    ? `No references to ${symbol}`
-    : `${count} reference${count === 1 ? "" : "s"} to ${symbol}`;
+  title.textContent = headingText;
 
   const copyAll = document.createElement("button");
   copyAll.type = "button";
   copyAll.id = "references-copy-all";
   copyAll.className = "references-copy-btn";
-  copyAll.textContent = "Copy All";
-  copyAll.title = "Copy all visible references";
+  copyAll.textContent = uiT("ui.vbide.references.copyAll");
+  copyAll.title = uiT("ui.vbide.references.copyAll");
   copyAll.hidden = count === 0;
 
   const close = document.createElement("button");
   close.type = "button";
   close.id = "references-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
   close.addEventListener("click", () => closeReferencesDialog());
 
@@ -77,8 +83,8 @@ export function openReferencesDialog(
   filterInput.id = "references-filter";
   filterInput.type = "search";
   filterInput.className = "modal-text-input";
-  filterInput.placeholder = "Filter references by module or line text...";
-  filterInput.setAttribute("aria-label", "Filter references");
+  filterInput.placeholder = uiT("ui.vbide.references.filterPlaceholder");
+  filterInput.setAttribute("aria-label", uiT("ui.vbide.references.filterPlaceholder"));
   filterInput.dataset.escapeClear = "true";
   filterInput.hidden = count === 0;
 
@@ -100,8 +106,8 @@ export function openReferencesDialog(
       const empty = document.createElement("p");
       empty.className = "references-empty";
       empty.textContent = count === 0
-        ? "Nothing in this project uses it."
-        : `No references matching "${filterInput.value.trim()}".`;
+        ? uiT("ui.vbide.references.emptyNone")
+        : uiT("ui.vbide.references.emptyNoMatch", { query: filterInput.value.trim() });
       body.replaceChildren(empty);
       return;
     }
@@ -193,11 +199,11 @@ export function openReferencesDialog(
       })
       .join("\n");
     void navigator.clipboard?.writeText(text).then(() => {
-      copyAll.textContent = "Copied";
+      copyAll.textContent = uiT("ui.vbide.references.copied");
       clearTimeout(copyTimer);
       copyTimer = setTimeout(() => {
         if (copyAll.isConnected) {
-          copyAll.textContent = "Copy All";
+          copyAll.textContent = uiT("ui.vbide.references.copyAll");
         }
       }, 1200);
     }).catch(() => {});

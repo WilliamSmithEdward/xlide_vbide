@@ -1,0 +1,243 @@
+/*
+ * Startup Language Welcome and Select Language modal (#438).
+ *
+ * Uses the shared openModal scaffold with explicit comfortable inset padding (#language-welcome-card)
+ * and previews the dialog copy and AI-generation disclaimer in whichever language is currently
+ * selected in the dropdown before the developer presses Apply.
+ */
+
+import {
+  LOCALIZATION_ISSUES_URL,
+  LOCALIZATION_POPUP_COPY,
+  LOCALIZATION_README_URL,
+  XLIDE_LANGUAGE_OPTIONS,
+  normalizeXlideLanguage,
+  resolveInitialPopupLanguage,
+  textDirectionForLanguage,
+  type XlideLanguage,
+} from "./i18n.js";
+import { openModal } from "./modal.js";
+import { currentSettings } from "./settings.js";
+
+export interface LanguageDialogHandlers {
+  apply(language: XlideLanguage, dontShowAgain: boolean): void;
+  updateDismissed(dontShowAgain: boolean): void;
+  openExternal(url: string): void;
+  closed?: () => void;
+}
+
+export interface LanguageDialogOptions {
+  /** Whether to show the "Don't show this again" checkbox (shown on startup and by default). */
+  showDontShowAgain?: boolean;
+}
+
+export interface LanguageDialogSnapshot {
+  open: boolean;
+  selectedLanguage: string;
+  dir: string;
+  title: string;
+  dontShowAgainVisible: boolean;
+  dontShowAgainChecked: boolean;
+  disclaimer: string;
+}
+
+export function isLanguageDialogOpen(): boolean {
+  return document.getElementById("language-welcome-backdrop") !== null;
+}
+
+export function languageDialogSnapshot(): LanguageDialogSnapshot | null {
+  const card = document.getElementById("language-welcome-card");
+  if (!card) {
+    return null;
+  }
+  const select = document.getElementById("language-welcome-select") as HTMLSelectElement | null;
+  const checkbox = document.getElementById("language-welcome-dismiss") as HTMLInputElement | null;
+  const title = document.getElementById("language-welcome-title");
+  const disclaimer = document.getElementById("language-welcome-disclaimer");
+  return {
+    open: true,
+    selectedLanguage: select?.value ?? "en",
+    dir: card.getAttribute("dir") ?? "ltr",
+    title: title?.textContent ?? "",
+    dontShowAgainVisible: checkbox !== null,
+    dontShowAgainChecked: checkbox?.checked ?? false,
+    disclaimer: disclaimer?.textContent ?? "",
+  };
+}
+
+export function openLanguageDialog(
+  handlers: LanguageDialogHandlers,
+  options?: LanguageDialogOptions,
+): void {
+  if (document.getElementById("language-welcome-backdrop")) {
+    (document.getElementById("language-welcome-select") as HTMLElement | null)?.focus();
+    return;
+  }
+
+  const settings = currentSettings();
+  const showDontShowAgain = options?.showDontShowAgain ?? true;
+  const initialLanguage = resolveInitialPopupLanguage(settings.language, settings.detectedLanguage);
+  const initialDismissed = settings.languageWelcomeDismissed;
+  const initialCopy = LOCALIZATION_POPUP_COPY[initialLanguage];
+
+  let applied = false;
+  let checkboxEl: HTMLInputElement | null = null;
+
+  const { card, dismiss } = openModal({
+    backdropId: "language-welcome-backdrop",
+    cardId: "language-welcome-card",
+    label: initialCopy.title,
+    closed: () => {
+      if (!applied && checkboxEl && checkboxEl.checked !== currentSettings().languageWelcomeDismissed) {
+        handlers.updateDismissed(checkboxEl.checked);
+      }
+      handlers.closed?.();
+    },
+  });
+
+  const head = document.createElement("div");
+  head.id = "language-welcome-head";
+  head.className = "modal-head";
+
+  const title = document.createElement("span");
+  title.id = "language-welcome-title";
+
+  const closeX = document.createElement("button");
+  closeX.type = "button";
+  closeX.id = "language-welcome-close";
+  closeX.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+
+  head.append(title, closeX);
+
+  const banner = document.createElement("div");
+  banner.id = "language-welcome-banner";
+  banner.className = "language-welcome-banner";
+  const bannerBefore = document.createElement("span");
+  const bannerLink = document.createElement("a");
+  bannerLink.id = "language-welcome-readme-link";
+  bannerLink.className = "language-welcome-link";
+  bannerLink.href = LOCALIZATION_README_URL;
+  bannerLink.dir = "ltr";
+  bannerLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    handlers.openExternal(LOCALIZATION_README_URL);
+  });
+  const bannerAfter = document.createElement("span");
+  banner.append(bannerBefore, bannerLink, bannerAfter);
+
+  const field = document.createElement("div");
+  field.className = "language-welcome-field";
+
+  const label = document.createElement("label");
+  label.id = "language-welcome-label";
+  label.htmlFor = "language-welcome-select";
+
+  const select = document.createElement("select");
+  select.id = "language-welcome-select";
+  select.dir = "ltr";
+  for (const option of XLIDE_LANGUAGE_OPTIONS) {
+    const entry = document.createElement("option");
+    entry.value = option.code;
+    entry.lang = option.code;
+    entry.textContent = option.nativeLabel;
+    select.appendChild(entry);
+  }
+  select.value = initialLanguage;
+  field.append(label, select);
+
+  let checkboxRow: HTMLLabelElement | null = null;
+  let dontShowLabel: HTMLSpanElement | null = null;
+  if (showDontShowAgain) {
+    checkboxRow = document.createElement("label");
+    checkboxRow.className = "language-welcome-checkbox";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.id = "language-welcome-dismiss";
+    checkbox.checked = initialDismissed;
+    checkboxEl = checkbox;
+
+    dontShowLabel = document.createElement("span");
+    dontShowLabel.id = "language-welcome-dismiss-label";
+    checkboxRow.append(checkbox, dontShowLabel);
+  }
+
+  const buttons = document.createElement("div");
+  buttons.className = "modal-buttons language-welcome-buttons";
+
+  const applyButton = document.createElement("button");
+  applyButton.type = "button";
+  applyButton.id = "language-welcome-apply";
+  applyButton.className = "modal-button primary";
+
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.id = "language-welcome-cancel";
+  closeButton.className = "modal-button";
+
+  buttons.append(applyButton, closeButton);
+
+  const disclaimer = document.createElement("p");
+  disclaimer.id = "language-welcome-disclaimer";
+  disclaimer.className = "language-welcome-disclaimer";
+  const disclaimerBefore = document.createElement("span");
+  const disclaimerLink = document.createElement("a");
+  disclaimerLink.id = "language-welcome-issues-link";
+  disclaimerLink.className = "language-welcome-link";
+  disclaimerLink.href = LOCALIZATION_ISSUES_URL;
+  disclaimerLink.dir = "ltr";
+  disclaimerLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    handlers.openExternal(LOCALIZATION_ISSUES_URL);
+  });
+  const disclaimerAfter = document.createElement("span");
+  disclaimer.append(disclaimerBefore, disclaimerLink, disclaimerAfter);
+
+  card.append(head, banner, field);
+  if (checkboxRow) {
+    card.appendChild(checkboxRow);
+  }
+  card.append(buttons, disclaimer);
+
+  const paintCopy = (lang: XlideLanguage): void => {
+    const copy = LOCALIZATION_POPUP_COPY[lang] ?? LOCALIZATION_POPUP_COPY.en;
+    const dir = textDirectionForLanguage(lang);
+    card.lang = lang;
+    card.dir = dir;
+    card.setAttribute("aria-label", copy.title);
+    title.textContent = copy.title;
+    closeX.title = `${copy.closeButton} (Esc)`;
+    closeX.setAttribute("aria-label", copy.closeButton);
+    bannerBefore.textContent = copy.bannerBefore;
+    bannerLink.textContent = copy.bannerLinkText;
+    bannerAfter.textContent = copy.bannerAfter;
+    label.textContent = copy.languageLabel;
+    if (dontShowLabel) {
+      dontShowLabel.textContent = copy.dontShowAgain;
+    }
+    applyButton.textContent = copy.applyButton;
+    closeButton.textContent = copy.closeButton;
+    disclaimerBefore.textContent = copy.disclaimerBefore;
+    disclaimerLink.textContent = copy.disclaimerLinkText;
+    disclaimerAfter.textContent = copy.disclaimerAfter;
+  };
+
+  paintCopy(initialLanguage);
+
+  select.addEventListener("change", () => {
+    paintCopy(normalizeXlideLanguage(select.value));
+  });
+
+  applyButton.addEventListener("click", () => {
+    applied = true;
+    const chosen = normalizeXlideLanguage(select.value);
+    const dismissed = checkboxEl ? checkboxEl.checked : currentSettings().languageWelcomeDismissed;
+    handlers.apply(chosen, dismissed);
+    dismiss();
+  });
+
+  closeButton.addEventListener("click", () => dismiss());
+  closeX.addEventListener("click", () => dismiss());
+
+  select.focus();
+}

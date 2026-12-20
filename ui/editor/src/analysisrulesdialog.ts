@@ -15,6 +15,8 @@
  */
 
 import { openModal } from "./modal.js";
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import type { HostAnalysisRule, HostAnalysisRules } from "./bridge.js";
 
 interface RulesAccess {
@@ -40,7 +42,7 @@ export function openAnalysisRulesDialog(
   const { card, dismiss } = openModal({
     backdropId: "analysis-rules-backdrop",
     cardId: "analysis-rules-card",
-    label: "Analyzer rules",
+    label: uiT("ui.vbide.rules.title"),
     closed,
   });
 
@@ -49,13 +51,13 @@ export function openAnalysisRulesDialog(
   head.className = "modal-head";
 
   const title = document.createElement("span");
-  title.textContent = "Analyzer rules";
+  title.textContent = uiT("ui.vbide.rules.title");
 
   const close = document.createElement("button");
   close.type = "button";
   close.id = "analysis-rules-close";
-  close.title = "Close (Esc)";
-  close.setAttribute("aria-label", "Close analyzer rules");
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeEsc"));
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
   head.append(title, close);
@@ -65,9 +67,7 @@ export function openAnalysisRulesDialog(
   // inline directives sitting two menu items away.
   const scope = document.createElement("div");
   scope.className = "analysis-rules-scope";
-  scope.textContent = "For this machine: saved in your user settings and applied to every "
-    + "project you open. To silence one finding at one line instead, use the inline "
-    + "suppression comment - it travels with the code.";
+  scope.textContent = uiT("ui.vbide.rules.scope");
   card.appendChild(scope);
 
   const filterBar = document.createElement("div");
@@ -76,20 +76,20 @@ export function openAnalysisRulesDialog(
   const search = document.createElement("input");
   search.type = "search";
   search.id = "analysis-rules-search";
-  search.placeholder = "Filter rules by code, title, or category";
+  search.placeholder = uiT("ui.vbide.rules.searchPlaceholder");
   search.dataset.escapeClear = "true";
-  search.setAttribute("aria-label", "Filter rules");
+  search.setAttribute("aria-label", uiT("ui.vbide.rules.searchPlaceholder"));
 
   const modifiedBtn = document.createElement("button");
   modifiedBtn.type = "button";
   modifiedBtn.className = "analysis-rules-btn";
   modifiedBtn.setAttribute("aria-pressed", "false");
-  modifiedBtn.textContent = "Modified only (0)";
+  modifiedBtn.textContent = uiT("ui.vbide.rules.modifiedOnly", { count: 0 });
 
   const resetBtn = document.createElement("button");
   resetBtn.type = "button";
   resetBtn.className = "analysis-rules-btn";
-  resetBtn.textContent = "Reset overrides";
+  resetBtn.textContent = uiT("ui.vbide.rules.resetOverrides");
   resetBtn.disabled = true;
 
   filterBar.append(search, modifiedBtn, resetBtn);
@@ -98,14 +98,14 @@ export function openAnalysisRulesDialog(
   let modifiedOnly = false;
   const syncOverrideButtons = (): void => {
     const count = overrides.size;
-    modifiedBtn.textContent = `Modified only (${count})`;
+    modifiedBtn.textContent = uiT("ui.vbide.rules.modifiedOnly", { count });
     modifiedBtn.setAttribute("aria-pressed", String(modifiedOnly));
     resetBtn.disabled = count === 0;
   };
 
   const body = document.createElement("div");
   body.id = "analysis-rules-body";
-  body.textContent = "Reading the rule catalog...";
+  body.textContent = uiT("ui.vbide.rules.loading");
   card.appendChild(body);
 
   close.addEventListener("click", dismiss);
@@ -174,7 +174,7 @@ export function openAnalysisRulesDialog(
       });
       const asWarning = document.createElement("label");
       asWarning.className = "analysis-rule-hint";
-      asWarning.textContent = "as warning";
+      asWarning.textContent = uiT("ui.vbide.rules.asWarning");
       asWarning.htmlFor = tick.id;
       control.append(asWarning, tick);
     }
@@ -208,10 +208,10 @@ export function openAnalysisRulesDialog(
       const empty = document.createElement("div");
       empty.className = "settings-description";
       empty.textContent = catalog.length === 0
-        ? "The rules could not be loaded. The analysis engine is not running."
+        ? uiT("ui.vbide.rules.engineNotRunning")
         : modifiedOnly && overrides.size === 0
-          ? "No rules have machine overrides."
-          : `Nothing matches "${search.value.trim()}".`;
+          ? uiT("ui.vbide.rules.noModified")
+          : uiT("ui.vbide.rules.noMatches", { query: search.value.trim() });
       body.replaceChildren(empty);
       return;
     }
@@ -243,14 +243,12 @@ export function openAnalysisRulesDialog(
     if (fixed.length > 0) {
       const heading = document.createElement("div");
       heading.className = "analysis-rules-category analysis-rules-always-on";
-      heading.textContent = "Always on";
+      heading.textContent = uiT("ui.vbide.rules.alwaysOn");
       fragment.appendChild(heading);
 
       const why = document.createElement("div");
       why.className = "settings-description";
-      why.textContent = "These mirror VBE compile failures or deterministic runtime errors, so "
-        + "the analyzer allows no override. An inline suppression comment still works on a "
-        + "single finding.";
+      why.textContent = uiT("ui.vbide.rules.alwaysOnWhy");
       fragment.appendChild(why);
 
       for (const rule of fixed) {

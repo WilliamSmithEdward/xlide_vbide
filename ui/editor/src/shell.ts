@@ -19,6 +19,9 @@ import { openModal } from "./modal.js";
 import { OutlinePane } from "./outlinepane.js";
 import { PanelDocks, type PanelSeat } from "./paneldocks.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
+import { getActiveUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
+import { translateStaticShellDom } from "./staticDomI18n.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
 import {
@@ -227,13 +230,6 @@ const SEVERITY_RANK: Record<FindingSeverity, number> = {
 /** The Error List's groups: errors, warnings, and everything informational. */
 type SeverityGroup = "errors" | "warnings" | "messages";
 
-/** Singular and plural for each toggle's label, the way the studio's Error List spells them. */
-const FILTER_LABELS: Record<SeverityGroup, [string, string]> = {
-  errors: ["Error", "Errors"],
-  warnings: ["Warning", "Warnings"],
-  messages: ["Message", "Messages"],
-};
-
 function severityGroup(severity: FindingSeverity): SeverityGroup {
   switch (severity) {
     case "error":
@@ -313,6 +309,18 @@ export class Shell {
   private immediateScrollQueued = false;
   private lastLocalsSignature: string | null = null;
   private lastWatchesSignature: string | null = null;
+  private lastLocalsState: {
+    stopped: boolean;
+    context: string | null;
+    rows: { expression: string; value: string; kind: string; depth?: number; expandable?: boolean; expanded?: boolean; nativeIndex?: number }[];
+  } = { stopped: false, context: null, rows: [] };
+  private lastWatchesState: {
+    stopped: boolean;
+    rows: { expression: string; value: string; kind: string; context: string }[];
+  } = { stopped: false, rows: [] };
+  private lastPositionState: { line: number; column: number; selectedChars: number; selectedLines: number } | null = null;
+  private debugMode = "design";
+  private powerQueryAvailable = true;
 
   private vbaFindings: ShellFinding[] = [];
   private pqFindings: ShellFinding[] = [];
@@ -359,7 +367,7 @@ export class Shell {
     this.statusProcedure = root.querySelector("#status-procedure") as HTMLElement;
     this.statusNotice = root.querySelector("#status-notice") as HTMLElement;
 
-    this.statusProblems.title = "Show Problems";
+    this.statusProblems.title = uiT("ui.vbide.status.showProblems");
     this.statusProblems.classList.add("status-clickable");
     this.statusProblems.addEventListener("click", () => this.docks.reveal("problems"));
     this.statusProblems.addEventListener("keydown", (event) => {
@@ -380,12 +388,12 @@ export class Shell {
       });
     };
 
-    this.statusPosition.title = "Go to Line (Ctrl+Shift+G)";
+    this.statusPosition.title = uiT("ui.vbide.status.goToLine");
     this.statusPosition.classList.add("status-clickable");
     this.statusPosition.addEventListener("click", () => handlers.goToLine?.());
     bindStatusKey(this.statusPosition, () => handlers.goToLine?.());
 
-    this.statusModule.title = "Reveal active module in Explorer (right-click for actions)";
+    this.statusModule.title = uiT("ui.vbide.status.revealModule");
     this.statusModule.classList.add("status-clickable");
     const revealActiveModule = (): void => {
       if (this.activeModuleName) {
@@ -422,7 +430,7 @@ export class Shell {
       ]);
     });
 
-    this.statusProcedure.title = "Go to Symbol in Module (Ctrl+Shift+O)";
+    this.statusProcedure.title = uiT("ui.vbide.status.goToSymbol");
     this.statusProcedure.classList.add("status-clickable");
     this.statusProcedure.hidden = true;
     this.statusModule.hidden = true;
@@ -591,13 +599,17 @@ export class Shell {
     // WHOSE. It sits beside them rather than in a menu because narrowing to the module being
     // worked on is a per-minute gesture, not a setting.
     this.problemsScope = new ScopeSelect(
-      "problems-scope", "Show problems from", "problems", () => this.renderPanel());
+      "problems-scope",
+      uiT("ui.vbide.problems.scopeAria"),
+      uiT("ui.vbide.problems.scopeNoun"),
+      () => this.renderPanel(),
+    );
     const problemsFilter = document.createElement("input");
     problemsFilter.id = "problems-text-filter";
     problemsFilter.type = "search";
     problemsFilter.className = "problems-text-filter";
-    problemsFilter.placeholder = "Filter...";
-    problemsFilter.setAttribute("aria-label", "Filter problems by message, module, or rule code");
+    problemsFilter.placeholder = uiT("ui.vbide.problems.textFilterPlaceholder");
+    problemsFilter.setAttribute("aria-label", uiT("ui.vbide.problems.textFilterAria"));
     problemsFilter.addEventListener("input", () => {
       this.problemsFilterText = problemsFilter.value.trim().toLowerCase();
       this.renderPanel();
@@ -646,37 +658,37 @@ export class Shell {
 
     const seats: PanelSeat[] = [
       // The layout tabs travel with the tree: they are the pane's own header row.
-      { ...seat("explorer", "Explorer", [
+      { ...seat("explorer", uiT("ui.vbide.pane.explorer"), [
         root.querySelector("#explorer-views") as HTMLElement,
         root.querySelector("#sidebar-tree") as HTMLElement,
       ]), permanent: true },
-      seat("properties", "Properties", [
+      seat("properties", uiT("ui.vbide.pane.properties"), [
         root.querySelector("#properties-object") as HTMLElement,
         this.propertiesFilter,
         this.propertiesList,
       ]),
-      seat("outline", "Outline", [
+      seat("outline", uiT("ui.vbide.pane.outline"), [
         root.querySelector("#outline-actions") as HTMLElement,
         root.querySelector("#outline-list") as HTMLElement,
       ], () => handlers.outlineShown()),
-      seat("problems", "Problems", [this.problemsFilters, this.problemsBody], () => this.renderPanel()),
-      seat("immediate", "Immediate", [this.immediateBody], () => {
+      seat("problems", uiT("ui.vbide.pane.problems"), [this.problemsFilters, this.problemsBody], () => this.renderPanel()),
+      seat("immediate", uiT("ui.vbide.pane.immediate"), [this.immediateBody], () => {
         this.immediateInput.focus();
         this.immediateLog.scrollTop = this.immediateLog.scrollHeight;
       }),
-      seat("locals", "Locals", [this.localsBody]),
-      seat("watch", "Watch", [this.watchBody]),
-      seat("tests", "Tests", [root.querySelector("#tests") as HTMLElement], () => handlers.testsShown()),
+      seat("locals", uiT("ui.vbide.pane.locals"), [this.localsBody]),
+      seat("watch", uiT("ui.vbide.pane.watch"), [this.watchBody]),
+      seat("tests", uiT("ui.vbide.pane.tests"), [root.querySelector("#tests") as HTMLElement], () => handlers.testsShown()),
       // The change log is READ when the pane is opened and not before: every count in it is a
       // comparison of two whole module texts, and that belongs nowhere near the write path.
-      seat("changes", "Changes", [root.querySelector("#changes") as HTMLElement], () => handlers.changesShown()),
+      seat("changes", uiT("ui.vbide.pane.changes"), [root.querySelector("#changes") as HTMLElement], () => handlers.changesShown()),
       // Source control runs git, which is seconds rather than milliseconds: read when the pane
       // is looked at and when the host taps it, never on the write path.
-      seat("scm", "Source Control", [root.querySelector("#scm") as HTMLElement], () => handlers.scmShown()),
+      seat("scm", uiT("ui.vbide.pane.scm"), [root.querySelector("#scm") as HTMLElement], () => handlers.scmShown()),
       // Structured comment tags ('TODO, 'BUG, 'FIXME, 'NOTE, 'HACK, 'TAG) across open projects (#352).
-      seat("tags", "Tags", [root.querySelector("#tags") as HTMLElement], () => handlers.tagsShown()),
+      seat("tags", uiT("ui.vbide.pane.tags"), [root.querySelector("#tags") as HTMLElement], () => handlers.tagsShown()),
       // Every module's bookmarks at once (#111), drawn by bookmarkspane.ts from the store.
-      seat("bookmarks", "Bookmarks", [root.querySelector("#bookmarks") as HTMLElement]),
+      seat("bookmarks", uiT("ui.vbide.pane.bookmarks"), [root.querySelector("#bookmarks") as HTMLElement]),
     ];
 
     const dockOf = (side: string) => root.querySelector(`#dock-${side}`) as HTMLElement;
@@ -742,11 +754,11 @@ export class Shell {
         try {
           const formattedFinding = `${module} (${line}, ${column})${code ? ` [${code}]` : ""}: ${message}`;
           const items: ContextMenuItem[] = [
-            { label: "Go To", run: () => this.goTo(row) },
-            { label: "Copy Message", run: () => { void navigator.clipboard?.writeText(message).catch(() => {}); } },
-            { label: "Copy Finding", run: () => { void navigator.clipboard?.writeText(formattedFinding).catch(() => {}); } },
+            { label: uiT("ui.vbide.common.goTo"), run: () => this.goTo(row) },
+            { label: uiT("ui.vbide.problems.copyMessage"), run: () => { void navigator.clipboard?.writeText(message).catch(() => {}); } },
+            { label: uiT("ui.vbide.problems.copyFinding"), run: () => { void navigator.clipboard?.writeText(formattedFinding).catch(() => {}); } },
             {
-              label: "Copy All Visible",
+              label: uiT("ui.vbide.problems.copyAllVisible"),
               run: () => {
                 const all = [...this.panelList.querySelectorAll<HTMLElement>(".row[data-line]")].map((r) => {
                   const m = r.dataset.moduleName ?? "";
@@ -786,7 +798,7 @@ export class Shell {
             try {
               const fixes = await this.handlers.quickFixesFor(module, project, line, column, face);
               if (fixes === null) {
-                items.push({ label: "Quick Fix...", run: () => this.handlers.quickFixAt(module, project, line, column, face) });
+                items.push({ label: uiT("ui.vbide.problems.quickFixMenu"), run: () => this.handlers.quickFixAt(module, project, line, column, face) });
                 items.push({});
               } else if (fixes.length > 0) {
                 for (const fix of fixes) {
@@ -804,19 +816,19 @@ export class Shell {
             // switch to offer - the dialog's Always-on section is where that fact lives.
             if (this.handlers.canSuppressRule(code)) {
               items.push({
-                label: `Suppress '${code}' Here (inline comment)`,
+                label: uiT("ui.vbide.problems.suppressInlineMenu", { code }),
                 run: () => this.handlers.suppressFinding(module, project, line, code),
               });
             }
 
             if (this.handlers.canTurnOffRule(code)) {
               items.push({
-                label: `Turn Off '${code}' on This Machine`,
+                label: uiT("ui.vbide.problems.turnOffRuleMenu", { code }),
                 run: () => this.handlers.turnOffRule(code),
               });
             }
 
-            items.push({ label: "Analyzer Rules...", run: () => this.handlers.openAnalysisRules(code) });
+            items.push({ label: uiT("ui.vbide.problems.analyzerRulesMenu"), run: () => this.handlers.openAnalysisRules(code) });
           }
 
           if (asked !== this.problemMenuAsked) {
@@ -928,7 +940,7 @@ export class Shell {
           });
           items.push({});
           items.push({
-            label: "Evaluate in Immediate",
+            label: uiT("ui.vbide.locals.evaluateInImmediate"),
             run: () => {
               this.immediateInput.setValue(`? ${expr}`);
               this.showImmediate();
@@ -1131,7 +1143,7 @@ export class Shell {
    * and the element they move is this one.
    */
   private setProblemsTabBadge(count: number): void {
-    this.setTabBadge("problems", "Problems", count);
+    this.setTabBadge("problems", uiT("ui.vbide.pane.problems"), count);
   }
 
   /** A pane tab's count, the way Problems wears one; zero takes it off. */
@@ -1153,7 +1165,7 @@ export class Shell {
       tab.appendChild(badge);
     }
     badge.textContent = String(count);
-    tab.setAttribute("aria-label", `${title}, ${count} shown`);
+    tab.setAttribute("aria-label", uiT("ui.vbide.pane.shownCount", { title, count }));
   }
 
   /**
@@ -1423,7 +1435,7 @@ export class Shell {
     this.propertiesObject.replaceChildren();
     const objectName = document.createElement("span");
     objectName.className = this.propertiesComponent ? "prop-object-name" : "prop-object-none";
-    objectName.textContent = this.propertiesComponent || "Nothing selected";
+    objectName.textContent = this.propertiesComponent || uiT("ui.vbide.properties.nothingSelected");
     const objectKind = document.createElement("span");
     objectKind.className = "prop-object-kind";
     objectKind.textContent = this.propertiesKind;
@@ -1439,10 +1451,10 @@ export class Shell {
       const empty = document.createElement("div");
       empty.className = "prop-empty";
       empty.textContent = needle.length > 0
-        ? `No properties matching "${this.propertiesFilterText.trim()}".`
+        ? uiT("ui.vbide.properties.emptyNoMatch", { query: this.propertiesFilterText.trim() })
         : this.propertiesComponent
-          ? "No properties to show."
-          : "Select a component in the explorer, or a control on a form.";
+          ? uiT("ui.vbide.properties.emptyNone")
+          : uiT("ui.vbide.properties.emptyIdle");
       this.propertiesList.replaceChildren(empty);
       return;
     }
@@ -1979,7 +1991,8 @@ export class Shell {
    * while the editor sits at a breakpoint, whatever the reader managed to see.
    */
   setLocals(stopped: boolean, context: string | null, rows: { expression: string; value: string; kind: string; depth?: number; expandable?: boolean; expanded?: boolean; nativeIndex?: number }[]): void {
-    const signature = `${stopped ? "1" : "0"}\u0000${context ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
+    this.lastLocalsState = { stopped, context, rows };
+    const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${context ?? ""}\u0000${rows.map((r) => `${r.depth ?? 0}|${r.nativeIndex ?? ""}|${r.expression}|${r.value}|${r.kind}|${r.expandable ? "1" : "0"}|${r.expanded ? "1" : "0"}`).join("\u0001")}`;
     if (signature === this.lastLocalsSignature) {
       return;
     }
@@ -1999,8 +2012,8 @@ export class Shell {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
       empty.textContent = stopped
-        ? "No variables to show."
-        : "Not stopped. Variables appear here in break mode.";
+        ? uiT("ui.vbide.locals.emptyStopped")
+        : uiT("ui.vbide.locals.emptyIdle");
       this.localsTable.replaceChildren(empty);
       return;
     }
@@ -2009,7 +2022,11 @@ export class Shell {
     const header = document.createElement("div");
     header.className = "locals-row locals-header";
     header.setAttribute("role", "row");
-    for (const title of ["Expression", "Value", "Type"]) {
+    for (const title of [
+      uiT("ui.vbide.locals.colExpression"),
+      uiT("ui.vbide.locals.colValue"),
+      uiT("ui.vbide.locals.colType"),
+    ]) {
       const cell = document.createElement("span");
       cell.setAttribute("role", "columnheader");
       cell.textContent = title;
@@ -2084,6 +2101,7 @@ export class Shell {
    * clicking into silence.
    */
   setDebugMode(mode: string): void {
+    this.debugMode = mode;
     const stopped = mode === "break";
     for (const button of this.toolbarRoot.querySelectorAll<HTMLButtonElement>("[data-needs-break]")) {
       button.disabled = !stopped;
@@ -2091,7 +2109,7 @@ export class Shell {
 
     const runButton = this.toolbarRoot.querySelector<HTMLButtonElement>('button[data-command="run"]');
     if (runButton) {
-      const label = stopped ? "Continue (F5)" : "Run (F5)";
+      const label = stopped ? uiT("ui.vbide.toolbar.cmd.continue") : uiT("ui.vbide.toolbar.cmd.run");
       runButton.title = label;
       runButton.setAttribute("aria-label", label);
     }
@@ -2101,13 +2119,13 @@ export class Shell {
       if (stopped) {
         badge.hidden = false;
         badge.dataset.mode = "break";
-        badge.textContent = "Paused";
-        badge.title = "Debugger paused in break mode (F5 to continue, Shift+F5 to reset)";
+        badge.textContent = uiT("ui.vbide.status.paused");
+        badge.title = uiT("ui.vbide.status.pausedTitle");
       } else if (mode === "run") {
         badge.hidden = false;
         badge.dataset.mode = "run";
-        badge.textContent = "Running";
-        badge.title = "VBA project is running (Ctrl+F5 to break, Shift+F5 to reset)";
+        badge.textContent = uiT("ui.vbide.status.running");
+        badge.title = uiT("ui.vbide.status.runningTitle");
       } else {
         badge.hidden = true;
         badge.textContent = "";
@@ -2125,7 +2143,8 @@ export class Shell {
    * means no watches are set.
    */
   setWatches(stopped: boolean, rows: { expression: string; value: string; kind: string; context: string }[]): void {
-    const signature = `${stopped ? "1" : "0"}\u0000${rows.map((r) => `${r.expression}|${r.value}|${r.kind}|${r.context}`).join("\u0001")}`;
+    this.lastWatchesState = { stopped, rows };
+    const signature = `${getActiveUiLanguage()}\u0000${stopped ? "1" : "0"}\u0000${rows.map((r) => `${r.expression}|${r.value}|${r.kind}|${r.context}`).join("\u0001")}`;
     if (signature === this.lastWatchesSignature) {
       return;
     }
@@ -2139,8 +2158,8 @@ export class Shell {
       const empty = document.createElement("div");
       empty.className = "locals-empty";
       empty.textContent = stopped
-        ? "No watches. Click Add above to watch an expression."
-        : "Not stopped. Watches report here in break mode.";
+        ? uiT("ui.vbide.watch.emptyStopped")
+        : uiT("ui.vbide.watch.emptyIdle");
       this.watchTable.replaceChildren(empty);
       return;
     }
@@ -2149,7 +2168,12 @@ export class Shell {
     const header = document.createElement("div");
     header.className = "locals-row watch-row locals-header";
     header.setAttribute("role", "row");
-    for (const title of ["Expression", "Value", "Type", "Context"]) {
+    for (const title of [
+      uiT("ui.vbide.locals.colExpression"),
+      uiT("ui.vbide.locals.colValue"),
+      uiT("ui.vbide.locals.colType"),
+      uiT("ui.vbide.locals.colContext"),
+    ]) {
       const cell = document.createElement("span");
       cell.setAttribute("role", "columnheader");
       cell.textContent = title;
@@ -2419,7 +2443,7 @@ export class Shell {
     const { card, dismiss } = openModal({
       backdropId: "restore-panes-backdrop",
       cardId: "restore-panes-card",
-      label: "Restore default pane layout?",
+      label: uiT("ui.vbide.confirm.restorePanesLabel"),
       role: "alertdialog",
       closed: () => {
         if (restore) this.docks.restoreDefaults();
@@ -2428,21 +2452,21 @@ export class Shell {
     });
     const title = document.createElement("div");
     title.className = "modal-title";
-    title.textContent = "Are you sure you want to restore the default pane layout?";
+    title.textContent = uiT("ui.vbide.confirm.restorePanesTitle");
     const detail = document.createElement("div");
     detail.className = "modal-detail";
-    detail.textContent = "This resets pane positions, sizes, active tabs, and closed panes. The default layout will be saved for future Office sessions. Your code and editor settings are unchanged.";
+    detail.textContent = uiT("ui.vbide.confirm.restorePanesDetail");
     const buttons = document.createElement("div");
     buttons.className = "modal-buttons";
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "modal-button primary";
-    cancel.textContent = "Cancel";
+    cancel.textContent = uiT("ui.vbide.confirm.cancel");
     cancel.addEventListener("click", dismiss);
     const apply = document.createElement("button");
     apply.type = "button";
     apply.className = "modal-button";
-    apply.textContent = "Restore defaults";
+    apply.textContent = uiT("ui.vbide.confirm.restoreDefaultsBtn");
     apply.addEventListener("click", () => { restore = true; dismiss(); });
     buttons.append(cancel, apply);
     card.append(title, detail, buttons);
@@ -2456,7 +2480,7 @@ export class Shell {
     const { card, dismiss } = openModal({
       backdropId: "break-edit-backdrop",
       cardId: "break-edit-card",
-      label: "Code edit requires Reset",
+      label: uiT("ui.vbide.confirm.breakEditLabel"),
       role: "alertdialog",
       closed: () => {
         this.handlers.menuClosed();
@@ -2465,21 +2489,21 @@ export class Shell {
     });
     const title = document.createElement("div");
     title.className = "modal-title";
-    title.textContent = `Reset VBA to apply changes to ${name}?`;
+    title.textContent = uiT("ui.vbide.confirm.breakEditTitle", { name });
     const detail = document.createElement("div");
     detail.className = "modal-detail";
-    detail.textContent = "This edit cannot be applied to the paused run. Reset ends the run and applies your code. Keep debugging leaves the edit in XLIDE until you reset or undo it.";
+    detail.textContent = uiT("ui.vbide.confirm.breakEditDetail");
     const buttons = document.createElement("div");
     buttons.className = "modal-buttons";
     const keep = document.createElement("button");
     keep.type = "button";
     keep.className = "modal-button primary";
-    keep.textContent = "Keep debugging";
+    keep.textContent = uiT("ui.vbide.confirm.keepDebugging");
     keep.addEventListener("click", dismiss);
     const apply = document.createElement("button");
     apply.type = "button";
     apply.className = "modal-button";
-    apply.textContent = "Reset and apply";
+    apply.textContent = uiT("ui.vbide.confirm.resetAndApply");
     apply.addEventListener("click", () => { reset = true; dismiss(); });
     buttons.append(keep, apply);
     card.append(title, detail, buttons);
@@ -2503,7 +2527,7 @@ export class Shell {
     const { card, dismiss } = openModal({
       backdropId: "close-confirm-backdrop",
       cardId: "close-confirm-card",
-      label: "Unsaved changes",
+      label: uiT("ui.vbide.confirm.unsavedLabel"),
       role: "alertdialog",
       closed: () => {
         this.askedCloseConfirm = null;
@@ -2534,15 +2558,15 @@ export class Shell {
         ? `${asked.name} [PQ]`
         : asked.name;
     title.textContent = asked.face === "pq"
-      ? `Do you want to apply the changes you made to ${shownName}?`
-      : `Do you want to save the changes you made to ${shownName}?`;
+      ? uiT("ui.vbide.confirm.closeApplyPqTitle", { name: shownName })
+      : uiT("ui.vbide.confirm.closeSaveTitle", { name: shownName });
 
     const detail = document.createElement("div");
     detail.id = "close-confirm-detail";
     detail.className = "modal-detail";
     detail.textContent = asked.face === "pq"
-      ? "Your unapplied Power Query edits will be lost if you don't save them."
-      : "Your changes will be lost if you don't save them.";
+      ? uiT("ui.vbide.confirm.closeApplyPqDetail")
+      : uiT("ui.vbide.confirm.closeSaveDetail");
 
     const buttons = document.createElement("div");
     buttons.id = "close-confirm-buttons";
@@ -2565,9 +2589,9 @@ export class Shell {
       return control;
     };
 
-    const save = button("Save", "save", true);
-    button("Don't Save", "discard");
-    button("Cancel", null);
+    const save = button(uiT("ui.vbide.confirm.save"), "save", true);
+    button(uiT("ui.vbide.confirm.dontSave"), "discard");
+    button(uiT("ui.vbide.confirm.cancel"), null);
 
     card.append(title, detail, buttons);
     save.focus();
@@ -2575,13 +2599,14 @@ export class Shell {
 
   /** Shows where the caret is, plus selection size when text is selected. */
   setPosition(line: number, column: number, selectedChars = 0, selectedLines = 0): void {
+    this.lastPositionState = { line, column, selectedChars, selectedLines };
     const sel = selectedChars > 0
       ? selectedLines > 1
         ? ` (${selectedLines} lines, ${selectedChars} selected)`
         : ` (${selectedChars} selected)`
       : "";
     this.statusPosition.hidden = false;
-    this.statusPosition.textContent = `Ln ${line}, Col ${column}${sel}`;
+    this.statusPosition.textContent = `${uiT("ui.vbide.status.position", { line, column })}${sel}`;
   }
 
   /**
@@ -2658,10 +2683,64 @@ export class Shell {
 
   /** Shows or hides the Power Query toolbar button based on whether the host is Excel. */
   setPowerQueryAvailable(available: boolean): void {
+    this.powerQueryAvailable = available;
     const btn = this.toolbarRoot.querySelector<HTMLElement>('[data-command="openPowerQuery"]');
     if (btn) {
       btn.hidden = !available;
     }
+  }
+
+  /** Re-translates static shell DOM, dock seat tabs, toolbar buttons, status bar, and panes in place. */
+  refreshLocalization(): void {
+    translateStaticShellDom();
+    this.docks.retitleSeats({
+      explorer: uiT("ui.vbide.pane.explorer"),
+      properties: uiT("ui.vbide.pane.properties"),
+      outline: uiT("ui.vbide.pane.outline"),
+      problems: uiT("ui.vbide.pane.problems"),
+      immediate: uiT("ui.vbide.pane.immediate"),
+      locals: uiT("ui.vbide.pane.locals"),
+      watch: uiT("ui.vbide.pane.watch"),
+      tests: uiT("ui.vbide.pane.tests"),
+      changes: uiT("ui.vbide.pane.changes"),
+      scm: uiT("ui.vbide.pane.scm"),
+      tags: uiT("ui.vbide.pane.tags"),
+      bookmarks: uiT("ui.vbide.pane.bookmarks"),
+    });
+    buildToolbar(
+      this.toolbarRoot,
+      (command) => this.handlers.command(command),
+      (command) => this.handlers.commandAvailable(command),
+    );
+    this.setPowerQueryAvailable(this.powerQueryAvailable);
+    this.setDebugMode(this.debugMode);
+
+    this.statusProblems.title = uiT("ui.vbide.status.showProblems");
+    this.statusPosition.title = uiT("ui.vbide.status.goToLine");
+    this.statusModule.title = uiT("ui.vbide.status.revealModule");
+    this.statusProcedure.title = uiT("ui.vbide.status.goToSymbol");
+    if (this.lastPositionState && !this.statusPosition.hidden) {
+      const { line, column, selectedChars, selectedLines } = this.lastPositionState;
+      this.setPosition(line, column, selectedChars, selectedLines);
+    }
+
+    const problemsFilter = this.problemsFilters.querySelector<HTMLInputElement>("#problems-text-filter");
+    if (problemsFilter) {
+      problemsFilter.placeholder = uiT("ui.vbide.problems.textFilterPlaceholder");
+      problemsFilter.setAttribute("aria-label", uiT("ui.vbide.problems.textFilterAria"));
+    }
+
+    this.lastPanelKey = null;
+    this.renderPanel();
+
+    this.propertiesKey = "";
+    this.renderProperties();
+
+    this.lastLocalsSignature = null;
+    this.setLocals(this.lastLocalsState.stopped, this.lastLocalsState.context, this.lastLocalsState.rows);
+
+    this.lastWatchesSignature = null;
+    this.setWatches(this.lastWatchesState.stopped, this.lastWatchesState.rows);
   }
 
   /** Attaches the Power Query store to the Explorer tree (Excel host). */
@@ -3040,6 +3119,7 @@ export class Shell {
 
     const hidden = this.panelList.hidden;
     const key = JSON.stringify([
+      getActiveUiLanguage(),
       this.findingsRevision,
       this.severityFilters,
       this.problemsFilterText,
@@ -3069,7 +3149,12 @@ export class Shell {
       const group = button.dataset.severityFilter as SeverityGroup;
       const label = button.querySelector(".filter-count");
       if (label) {
-        label.textContent = `${totals[group]} ${FILTER_LABELS[group][totals[group] === 1 ? 0 : 1]}`;
+        const n = totals[group];
+        label.textContent = group === "errors"
+          ? (n === 1 ? uiT("ui.vbide.problems.errorOne") : uiT("ui.vbide.problems.errorMany", { count: n }))
+          : group === "warnings"
+            ? (n === 1 ? uiT("ui.vbide.problems.warningOne") : uiT("ui.vbide.problems.warningMany", { count: n }))
+            : (n === 1 ? uiT("ui.vbide.problems.messageOne") : uiT("ui.vbide.problems.messageMany", { count: n }));
       }
     }
 
@@ -3106,9 +3191,13 @@ export class Shell {
     this.statusProblems.hidden = allErrors === 0 && allWarnings === 0;
     this.statusProblems.innerHTML = `<span class="codicon codicon-error" aria-hidden="true"></span>${allErrors}`
       + ` <span class="codicon codicon-warning" aria-hidden="true"></span>${allWarnings}`;
-    const summaryLabel = `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"}`;
+    const summaryLabel = allErrors === 1 && allWarnings === 1
+      ? uiT("ui.vbide.status.errorsWarningsOneOne")
+      : getActiveUiLanguage() === "en"
+        ? `${allErrors} error${allErrors === 1 ? "" : "s"}, ${allWarnings} warning${allWarnings === 1 ? "" : "s"}`
+        : uiT("ui.vbide.status.errorsWarnings", { errors: allErrors, warnings: allWarnings });
     this.statusProblems.setAttribute("aria-label", summaryLabel);
-    this.statusProblems.title = `${summaryLabel} (click to open Problems)`;
+    this.statusProblems.title = uiT("ui.vbide.status.errorsWarningsTitle", { summary: summaryLabel });
 
     if (hidden) {
       this.publishProblemCounts();
@@ -3235,12 +3324,16 @@ export class Shell {
     if (inScope > 0) {
       const byText = this.problemsFilterText.trim().length > 0;
       said.textContent = byText
-        ? `${inScope} problem${inScope === 1 ? "" : "s"} hidden by the active filter.`
-        : `${inScope} problem${inScope === 1 ? "" : "s"} hidden by the severity filters.`;
+        ? (inScope === 1
+          ? uiT("ui.vbide.problems.emptyHiddenByTextOne")
+          : uiT("ui.vbide.problems.emptyHiddenByTextMany", { count: inScope }))
+        : (inScope === 1
+          ? uiT("ui.vbide.problems.emptyHiddenBySeverityOne")
+          : uiT("ui.vbide.problems.emptyHiddenBySeverityMany", { count: inScope }));
       const clearBtn = document.createElement("button");
       clearBtn.type = "button";
       clearBtn.className = "panel-empty-act";
-      clearBtn.textContent = "Clear Filters";
+      clearBtn.textContent = uiT("ui.vbide.problems.clearFilters");
       clearBtn.addEventListener("click", () => {
         this.problemsFilterText = "";
         const input = this.problemsFilters.querySelector<HTMLInputElement>("#problems-text-filter");
@@ -3261,19 +3354,19 @@ export class Shell {
     // Unscoped and nothing in scope means nothing anywhere: the analyzer has read every module
     // of every open project and found nothing to say.
     if (this.problemsScope.showsEverything()) {
-      said.textContent = "No problems found.";
+      said.textContent = uiT("ui.vbide.problems.emptyNoneFound");
       return empty;
     }
 
     const where = this.problemsScope.scopeName();
     const elsewhere = this.findings.length;
-    said.textContent = (where ? `No problems in ${where}.` : "No module is open.")
-      + (elsewhere > 0 ? ` ${elsewhere} elsewhere.` : "");
+    said.textContent = (where ? uiT("ui.vbide.problems.emptyInWhere", { where }) : uiT("ui.vbide.shell.emptyTitle"))
+      + (elsewhere > 0 ? ` ${uiT("ui.vbide.problems.elsewhere", { count: elsewhere })}` : "");
 
     const showAll = document.createElement("button");
     showAll.type = "button";
     showAll.className = "panel-empty-act";
-    showAll.textContent = "Show All";
+    showAll.textContent = uiT("ui.vbide.problems.showAll");
     showAll.addEventListener("click", () => {
       this.problemsScope.reset();
       this.renderPanel();

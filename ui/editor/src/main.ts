@@ -119,6 +119,10 @@ import { registerFormatting } from "./format.js";
 import { currentSettings, editorFontPixels, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { Lenses } from "./lenses.js";
 import { openPanesMenu, openSettingsDialog } from "./settingsdialog.js";
+import { loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
+import { languageDialogSnapshot, openLanguageDialog } from "./languagedialog.js";
+import { translateStaticShellDom } from "./staticDomI18n.js";
 import { openAnalysisRulesDialog } from "./analysisrulesdialog.js";
 import { registerSnippetCompletion } from "./snippetcompletion.js";
 import { openSnippetsDialog } from "./snippetsdialog.js";
@@ -581,6 +585,7 @@ function modifierBits(modifiers: readonly string[] | null | undefined): number {
 }
 
 function boot(): void {
+  translateStaticShellDom();
   const editorArea = document.getElementById("editor-area");
   const emptyView = document.getElementById("empty-view");
   if (!editorArea || !emptyView) {
@@ -835,6 +840,19 @@ function boot(): void {
     activeEditor: () => workspace.activeEditor(),
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
+
+  const openLanguagePicker = (): void => {
+    openLanguageDialog({
+      apply: (language, dontShowAgain) => {
+        bridge.changeSettings({ language, languageWelcomeDismissed: dontShowAgain });
+      },
+      updateDismissed: (dontShowAgain) => {
+        bridge.changeSetting("languageWelcomeDismissed", dontShowAgain);
+      },
+      openExternal: (url) => bridge.openExternal(url),
+      closed: () => workspace?.activeEditor().focus(),
+    });
+  };
 
   const openQuickOpen = (): void => {
     if (!shell) {
@@ -1100,6 +1118,7 @@ function boot(): void {
         pqContextRefreshers.add(fn);
         return () => pqContextRefreshers.delete(fn);
       },
+      openLanguagePicker,
     });
     addZoomActions(editor);
     // The setting, flipped from the editor. Posted like the dialog's switch: every group follows
@@ -2440,6 +2459,11 @@ function boot(): void {
         return;
       }
 
+      if (command.id === "openLanguagePicker") {
+        openLanguagePicker();
+        return;
+      }
+
       // The agent card: the api's own switch, and the address it hands out. Its own dialog rather
       // than a settings row, because turning it on is opening a door rather than setting a taste.
       if (command.id === "openAnalysisRules") {
@@ -2557,7 +2581,8 @@ function boot(): void {
     // and the Panes menu are the page's own and always exist.
     commandAvailable: (command) =>
       command.id === "undo" || command.id === "redo"
-      || command.id === "openSettings" || command.id === "openPanes" || command.id === "openHelp"
+      || command.id === "openSettings" || command.id === "openLanguagePicker"
+      || command.id === "openPanes" || command.id === "openHelp"
       || command.id === "openSponsor" || command.id === "openSync" || command.id === "openPowerQuery" || command.id === "openAgent"
       || command.id === "restorePaneDefaults" || command.id === "checkUpdates"
       || command.id === "openAnalysisRules" || command.id === "openSnippets"
@@ -4529,6 +4554,8 @@ function boot(): void {
     },
     panes: shell.paneVisibility(),
     openSettings: () => bridge.openSettings?.(),
+    openLanguageDialog: () => openLanguagePicker(),
+    languageDialogState: () => languageDialogSnapshot(),
     statusNotice: () => shell.currentNotice(),
     statusPosition: () => shell.currentPosition(),
     statusModule: () => shell.currentModule(),
@@ -4614,10 +4641,34 @@ function boot(): void {
   // The theme follows the Theme setting, and under "system" Windows' app mode as it changes
   // (#114). Applied once now, from the settings the page holds before the host's arrive.
   let settingsArrived = false;
+  let welcomeChecked = false;
   bridge.applyTheme(currentSettings().theme, { report: false });
   onSettingsApplied((next) => {
     settingsArrived = true;
     bridge.applyTheme(next.theme);
+    void loadAndApplyUiLanguage(next.language || "en");
+    if (!welcomeChecked) {
+      welcomeChecked = true;
+      if (!next.languageWelcomeDismissed && !next.suppressLanguageWelcome) {
+        openLanguagePicker();
+      }
+    }
+  });
+  onDidChangeUiLanguage(() => {
+    shell?.refreshLocalization();
+    workspace.refreshLocalization();
+    lenses.switched();
+    if (pqStore.isSupported()) {
+      analyzeWorkbookPowerQueriesWithEngine(pqStore.getSnapshot());
+      for (const group of workspace.snapshot().groups) {
+        for (const tab of group.tabs) {
+          if (isPowerQueryFace(tab) && tab.project && pqStore.isDirty(tab.project, tab.module)) {
+            analyzePowerQueryWithEngine(tab.project, tab.module, pqStore.getEffectiveFormula(tab.project, tab.module));
+          }
+        }
+      }
+    }
+    void offRules();
   });
   watchPreferredTheme(() => bridge.applyTheme(currentSettings().theme, { report: settingsArrived }));
 
@@ -4752,11 +4803,13 @@ function registerHostActions(
     reloadPowerQueryList: () => void;
     isPowerQueryHost: () => boolean;
     registerHostContextRefresher: (fn: () => void) => () => void;
+    openLanguagePicker: () => void;
   },
 ): void {
   const disposables: monaco.IDisposable[] = [];
+  const actionDisposables: monaco.IDisposable[] = [];
   const addAction = (descriptor: monaco.editor.IActionDescriptor): void => {
-    disposables.push(editor.addAction(descriptor));
+    actionDisposables.push(editor.addAction(descriptor));
   };
 
   const hostIsExcelKey = editor.createContextKey<boolean>("xlideHostIsExcel", pqActions.isPowerQueryHost());
@@ -4780,102 +4833,100 @@ function registerHostActions(
   // statement of what the key means, which is what the menu draws - and a fallback that does the
   // same thing if the hook ever stops claiming them.
   const hostActions: Array<[string, string, string, number]> = [
-    ["xlide.run", "Run Sub/UserForm", "run", monaco.KeyCode.F5],
-    ["xlide.toggleBreakpoint", "Toggle Breakpoint", "toggleBreakpoint", monaco.KeyCode.F9],
-    ["xlide.runToCursor", "Run To Cursor", "runToCursor",
+    ["xlide.run", "ui.vbide.action.runSubUserForm", "run", monaco.KeyCode.F5],
+    ["xlide.toggleBreakpoint", "ui.vbide.action.toggleBreakpoint", "toggleBreakpoint", monaco.KeyCode.F9],
+    ["xlide.runToCursor", "ui.vbide.action.runToCursor", "runToCursor",
       monaco.KeyMod.CtrlCmd | monaco.KeyCode.F8],
     // The Call Stack is the native editor's own window still, on the native editor's key.
-    ["xlide.callStack", "Call Stack", "callStack", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL],
+    ["xlide.callStack", "ui.vbide.action.callStack", "callStack", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL],
   ];
 
-  for (const [id, label, command, key] of hostActions) {
+  const registerLocalizedCoreActions = (): void => {
     addAction({
-      id,
-      label,
-      contextMenuGroupId: "1_xlide",
-      contextMenuOrder: 1,
-      precondition: "editorLangId == vba",
-      keybindings: [key],
-      run: () => bridge.runCommand({ id: command, target: "host", icon: "", label }),
+      id: "xlide.selectLanguage",
+      label: uiT("ui.vbide.action.selectLanguage"),
+      run: () => pqActions.openLanguagePicker(),
     });
-  }
 
-  // THE NATIVE EDITOR'S WINDOW KEYS, answered by the panes that replaced those windows: Ctrl+G
-  // the Immediate window, Ctrl+R the Project Explorer, F4 the Properties window. The hook claims
-  // these too (VbeCommands.SurfaceCommandForKey), so they work from any pane as they do natively;
-  // declared here for the palette and as the fallback, like the three above. Palette only - the
-  // context menu is about the code under the pointer.
-  const paneActions: Array<[string, string, number, () => void]> = [
-    ["xlide.panel.immediate", "Immediate Window", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG,
-      () => bridge.shell?.showImmediate()],
-    ["xlide.panel.explorer", "Project Explorer", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR,
-      () => bridge.shell?.showExplorer()],
-    ["xlide.panel.properties", "Properties Window", monaco.KeyCode.F4,
-      () => bridge.shell?.revealProperties()],
-    ["xlide.panel.outline", "Go to Symbol in Module (Outline)", monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyO,
-      () => bridge.shell?.showOutline(true)],
-  ];
+    for (const [id, labelKey, command, key] of hostActions) {
+      const label = uiT(labelKey);
+      addAction({
+        id,
+        label,
+        contextMenuGroupId: "1_xlide",
+        contextMenuOrder: 1,
+        precondition: "editorLangId == vba",
+        keybindings: [key],
+        run: () => bridge.runCommand({ id: command, target: "host", icon: "", label }),
+      });
+    }
 
-  for (const [id, label, key, run] of paneActions) {
-    addAction({ id, label, keybindings: [key], run });
-  }
+    const paneActions: Array<[string, string, number, () => void]> = [
+      ["xlide.panel.immediate", "ui.vbide.action.immediateWindow", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG,
+        () => bridge.shell?.showImmediate()],
+      ["xlide.panel.explorer", "ui.vbide.action.projectExplorer", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR,
+        () => bridge.shell?.showExplorer()],
+      ["xlide.panel.properties", "ui.vbide.action.propertiesWindow", monaco.KeyCode.F4,
+        () => bridge.shell?.revealProperties()],
+      ["xlide.panel.outline", "ui.vbide.action.outlineGoToSymbol", monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyO,
+        () => bridge.shell?.showOutline(true)],
+    ];
 
-  // CTRL+Y IS CUT LINE in the native editor, a reflex in every VBA developer's hands; the
-  // editor's own Ctrl+Y was Redo, which keeps Ctrl+Shift+Z. The whole line goes, its line
-  // break with it, whatever the selection covered; on the last line the break before it goes
-  // instead, so the line is gone rather than left blank.
-  addAction({
-    id: "xlide.cutLine",
-    label: "Cut Line",
-    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY],
-    run: (target) => {
-      const model = target.getModel();
-      const selection = target.getSelection();
-      if (!model || !selection) {
-        return;
-      }
-      const first = selection.startLineNumber;
-      const last = selection.endLineNumber > first && selection.endColumn === 1
-        ? selection.endLineNumber - 1
-        : selection.endLineNumber;
-      const whole = last < model.getLineCount()
-        ? new monaco.Selection(first, 1, last + 1, 1)
-        : first > 1
-          ? new monaco.Selection(first - 1, model.getLineMaxColumn(first - 1), last, model.getLineMaxColumn(last))
-          : new monaco.Selection(first, 1, last, model.getLineMaxColumn(last));
-      target.setSelection(whole);
-      target.trigger("keyboard", "editor.action.clipboardCutAction", null);
-    },
-  });
+    for (const [id, labelKey, key, run] of paneActions) {
+      addAction({ id, label: uiT(labelKey), keybindings: [key], run });
+    }
 
-  // F7 AND SHIFT+F7 ARE VIEW CODE AND VIEW OBJECT, between a form's code and its designer; the
-  // editor's own defaults had the next and previous word highlight on them. From a designer tab
-  // the key never reaches this editor, so the designer answers F7 itself (designerview.ts).
-  addAction({
-    id: "xlide.viewCode",
-    label: "View Code",
-    precondition: "editorLangId == vba",
-    keybindings: [monaco.KeyCode.F7],
-    run: () => {
-      const active = bridge.workspace?.activeDocument();
-      if (active && !isPowerQueryFace(active)) {
-        bridge.activateModule(active.module, active.project ?? undefined);
-      }
-    },
-  });
+    addAction({
+      id: "xlide.cutLine",
+      label: uiT("ui.vbide.action.cutLine"),
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY],
+      run: (target) => {
+        const model = target.getModel();
+        const selection = target.getSelection();
+        if (!model || !selection) {
+          return;
+        }
+        const first = selection.startLineNumber;
+        const last = selection.endLineNumber > first && selection.endColumn === 1
+          ? selection.endLineNumber - 1
+          : selection.endLineNumber;
+        const whole = last < model.getLineCount()
+          ? new monaco.Selection(first, 1, last + 1, 1)
+          : first > 1
+            ? new monaco.Selection(first - 1, model.getLineMaxColumn(first - 1), last, model.getLineMaxColumn(last))
+            : new monaco.Selection(first, 1, last, model.getLineMaxColumn(last));
+        target.setSelection(whole);
+        target.trigger("keyboard", "editor.action.clipboardCutAction", null);
+      },
+    });
 
-  addAction({
-    id: "xlide.viewObject",
-    label: "View Object",
-    precondition: "editorLangId == vba",
-    keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F7],
-    run: () => {
-      const active = bridge.workspace?.activeDocument();
-      if (active && !isPowerQueryFace(active)) {
-        bridge.activateModule(active.module, active.project ?? undefined, "design");
-      }
-    },
-  });
+    addAction({
+      id: "xlide.viewCode",
+      label: uiT("ui.vbide.action.viewCode"),
+      precondition: "editorLangId == vba",
+      keybindings: [monaco.KeyCode.F7],
+      run: () => {
+        const active = bridge.workspace?.activeDocument();
+        if (active && !isPowerQueryFace(active)) {
+          bridge.activateModule(active.module, active.project ?? undefined);
+        }
+      },
+    });
+
+    addAction({
+      id: "xlide.viewObject",
+      label: uiT("ui.vbide.action.viewObject"),
+      precondition: "editorLangId == vba",
+      keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F7],
+      run: () => {
+        const active = bridge.workspace?.activeDocument();
+        if (active && !isPowerQueryFace(active)) {
+          bridge.activateModule(active.module, active.project ?? undefined, "design");
+        }
+      },
+    });
+  };
+  registerLocalizedCoreActions();
 
   /*
    * SUPPRESSION FROM THE CODE'S OWN RIGHT-CLICK, beside the problems pane and the lightbulb
@@ -4944,6 +4995,10 @@ function registerHostActions(
   );
   refreshRuleKeys.push(refreshFindingAtCursor);
   editor.onDidDispose(() => {
+    for (const one of actionDisposables) {
+      one.dispose();
+    }
+    actionDisposables.length = 0;
     for (const one of disposables) {
       one.dispose();
     }
@@ -4958,8 +5013,9 @@ function registerHostActions(
   const codeOf = (marker: monaco.editor.IMarker): string =>
     typeof marker.code === "string" ? marker.code : marker.code?.value ?? "";
 
-  addAction({
-    id: "xlide.suppressFinding",
+  const registerRemainingActions = (): void => {
+    addAction({
+      id: "xlide.suppressFinding",
     label: "Suppress Finding Here (inline comment)",
     // Its own group, not "1_xlide": Monaco draws its dividers BETWEEN groups, so a distinct id
     // is what puts a line above and below the suppression pair (the owner, 2026-08-27).
@@ -5263,6 +5319,17 @@ function registerHostActions(
     precondition: "xlideIsPowerQuery",
     run: (target) => pqActions.formatCurrentPowerQuery(target),
   });
+  };
+  registerRemainingActions();
+  const unsubLang = onDidChangeUiLanguage(() => {
+    for (const one of actionDisposables) {
+      one.dispose();
+    }
+    actionDisposables.length = 0;
+    registerLocalizedCoreActions();
+    registerRemainingActions();
+  });
+  disposables.push({ dispose: unsubLang });
 }
 
 /**
@@ -5305,17 +5372,17 @@ function installMarginMenu(
     }
     showContextMenu(event.event.posx, event.event.posy, [
       {
-        label: "Toggle Breakpoint",
+        label: uiT("ui.vbide.action.toggleBreakpoint"),
         enabled: line !== undefined,
         run: () => bridge.toggleBreakpoint(line ?? 1),
       },
       {
-        label: "Clear All Breakpoints",
+        label: uiT("ui.vbide.margin.clearAllBreakpoints"),
         run: () => bridge.runCommand({
           id: "clearAllBreakpoints",
           target: "host",
           icon: "",
-          label: "Clear All Breakpoints",
+          label: uiT("ui.vbide.margin.clearAllBreakpoints"),
         }),
       },
       {},

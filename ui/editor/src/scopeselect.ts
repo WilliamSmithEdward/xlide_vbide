@@ -22,6 +22,9 @@
  * session as files and modules come and go.
  */
 
+import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
+
 export const SCOPE_ALL = "@all";
 export const SCOPE_CURRENT = "@current";
 export const SCOPE_ALL_FILES = "@allfiles";
@@ -99,6 +102,15 @@ export class ScopeSelect {
 
     this.element.append(this.files, this.modules);
     this.setEntries([], null, []);
+    onDidChangeUiLanguage(() => {
+      this.setEntries(
+        this.entries,
+        this.currentKey && this.currentName
+          ? { key: this.currentKey, name: this.currentName, file: this.currentFile ?? "" }
+          : null,
+        this.known,
+      );
+    });
   }
 
   /**
@@ -114,13 +126,13 @@ export class ScopeSelect {
     this.currentFile = current?.file ?? null;
 
     const total = files.reduce((sum, file) => sum + file.count, 0);
-    const fileSignature = JSON.stringify([total, files.map((file) => [file.name, file.count])]);
+    const fileSignature = JSON.stringify([getActiveUiLanguage(), total, files.map((file) => [file.name, file.count])]);
     if (fileSignature !== this.fileSignature) {
       this.fileSignature = fileSignature;
       const chosen = this.files.value || SCOPE_ALL_FILES;
       const keep = chosen === SCOPE_ALL_FILES || files.some((file) => fileKey(file.name) === chosen);
 
-      const options = [option(SCOPE_ALL_FILES, `All Files (${total})`)];
+      const options = [option(SCOPE_ALL_FILES, uiT("ui.vbide.scope.allFiles", { total }))];
       for (const file of files) {
         options.push(option(fileKey(file.name), `${file.name} (${file.count})`));
       }
@@ -167,6 +179,7 @@ export class ScopeSelect {
     const current = this.currentInScope();
     const keepEmptyCurrent = current === null && this.modules.value === SCOPE_CURRENT;
     const signature = JSON.stringify([
+      getActiveUiLanguage(),
       file, total, keepEmptyCurrent, current?.key ?? "", current?.name ?? "", current?.count ?? -1,
       mine.map((entry) => [entry.key, entry.name, entry.file, entry.count]),
     ]);
@@ -180,14 +193,14 @@ export class ScopeSelect {
       && (chosen === SCOPE_ALL || chosen === SCOPE_CURRENT
         || mine.some((entry) => entry.key === chosen));
 
-    const options = [option(SCOPE_ALL, `All Modules (${total})`)];
+    const options = [option(SCOPE_ALL, uiT("ui.vbide.scope.allModules", { total }))];
     if (current !== null) {
-      options.push(option(SCOPE_CURRENT, `Current Module: ${current.name} (${current.count})`));
+      options.push(option(SCOPE_CURRENT, uiT("ui.vbide.scope.currentModuleNamed", { name: current.name, count: current.count })));
     } else if (keep && chosen === SCOPE_CURRENT) {
       // Chosen, and for the moment there is no current module (the last tab closed, or the
       // file chosen does not hold it). The option stays so the choice does: without it the
       // select went blank, and the next tab found the scope back on All Modules.
-      options.push(option(SCOPE_CURRENT, "Current Module (0)"));
+      options.push(option(SCOPE_CURRENT, uiT("ui.vbide.scope.currentModuleZero")));
     }
 
     for (const entry of mine) {
@@ -224,11 +237,11 @@ export class ScopeSelect {
     this.files.classList.toggle("scope-narrowed", narrowedFile);
     this.modules.classList.toggle("scope-narrowed", narrowedModule);
     this.files.title = narrowedFile
-      ? `Showing ${this.noun} from ${this.fileName() ?? "one file"} only.`
-      : `Showing ${this.noun} from every open file.`;
+      ? uiT("ui.vbide.scope.showingFileOnly", { noun: this.noun, file: this.fileName() ?? uiT("ui.vbide.scope.oneFile") })
+      : uiT("ui.vbide.scope.showingAllFiles", { noun: this.noun });
     this.modules.title = narrowedModule
-      ? `Showing ${this.noun} from ${this.moduleName() ?? "one module"} only.`
-      : `Showing ${this.noun} from every module in view.`;
+      ? uiT("ui.vbide.scope.showingModuleOnly", { noun: this.noun, module: this.moduleName() ?? uiT("ui.vbide.scope.oneModule") })
+      : uiT("ui.vbide.scope.showingAllModules", { noun: this.noun });
   }
 
   /** True when a row with this module key, in this file, belongs in the current scope. */

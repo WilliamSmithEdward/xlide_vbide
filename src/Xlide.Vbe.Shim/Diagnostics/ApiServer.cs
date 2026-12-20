@@ -1348,7 +1348,13 @@ public sealed record DebugSettingsReply(
     /// <summary>Projects excluded from linting, Problems, and Tests (#344).</summary>
     [property: JsonPropertyName("ignoredProjects")] string[]? IgnoredProjects = null,
     /// <summary>Whether the Outline pane auto-expands the active member on cursor follow.</summary>
-    [property: JsonPropertyName("outlineAutoExpand")] bool OutlineAutoExpand = true);
+    [property: JsonPropertyName("outlineAutoExpand")] bool OutlineAutoExpand = true,
+    /// <summary>Explicitly configured display/analyzer language code, or empty when unset.</summary>
+    [property: JsonPropertyName("language")] string Language = "",
+    /// <summary>Whether the startup language welcome popup has been dismissed.</summary>
+    [property: JsonPropertyName("languageWelcomeDismissed")] bool LanguageWelcomeDismissed = false,
+    /// <summary>Detected Office or Windows display language tag (BCP-47).</summary>
+    [property: JsonPropertyName("detectedLanguage")] string DetectedLanguage = "en-US");
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(

@@ -16,6 +16,8 @@
  */
 
 import { headerNameColumn, type ProcedureRange } from "./procedureat.js";
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
 
 export type LensKind = "runTest" | "debugTest" | "references";
 
@@ -76,6 +78,14 @@ export function planLenses(
 export const RUN_TEST_TITLE = "Run test";
 export const DEBUG_TEST_TITLE = "Debug test";
 
+export function runTestTitle(): string {
+  return uiT("ui.vbide.lens.runTest");
+}
+
+export function debugTestTitle(): string {
+  return uiT("ui.vbide.lens.debugTest");
+}
+
 /**
  * What the count says. Null is a count nobody could give - no engine, or no answer in time - and
  * reads as the bare word, which still opens the list: a lens that vanished whenever the engine
@@ -83,8 +93,12 @@ export const DEBUG_TEST_TITLE = "Debug test";
  */
 export function referencesTitle(count: number | null): string {
   if (count === null) {
-    return "references";
+    return uiT("ui.vbide.lens.referencesUnknown");
   }
 
-  return count === 0 ? "no references" : count === 1 ? "1 reference" : `${count} references`;
+  return count === 0
+    ? uiT("ui.vbide.lens.referencesZero")
+    : count === 1
+      ? uiT("ui.vbide.lens.referencesOne")
+      : uiT("ui.vbide.lens.referencesMany", { count });
 }

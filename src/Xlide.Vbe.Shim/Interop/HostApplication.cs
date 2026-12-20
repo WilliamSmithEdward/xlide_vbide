@@ -39,7 +39,7 @@ internal static class HostApplication
     /// harness launcher needed the same day (lessons.md 85): an empty answer from COM is a
     /// failure to see, never a fact about the world.
     /// </summary>
-    public static DispatchObject? Find()
+    public static DispatchObject? Find(bool quiet = false)
     {
         var tried = 0;
         var lastFailure = 0;
@@ -80,13 +80,16 @@ internal static class HostApplication
         // ONE LINE PER LOOKUP, naming what was tried. The old code logged an error per attempt
         // and a failing session wrote the same sentence a hundred times, which buries the first
         // one - the only one whose timestamp says when the host stopped answering.
-        if (tried == 0)
+        if (!quiet)
         {
-            Log.Warn($"host: no document window for {Engine.HostApp.Name} in this process, so its object model cannot be reached");
-        }
-        else
-        {
-            Log.Error($"host: none of {tried} window(s) in this process answered with an object model, last 0x{lastFailure:X8}");
+            if (tried == 0)
+            {
+                Log.Warn($"host: no document window for {Engine.HostApp.Name} in this process, so its object model cannot be reached");
+            }
+            else
+            {
+                Log.Error($"host: none of {tried} window(s) in this process answered with an object model, last 0x{lastFailure:X8}");
+            }
         }
 
         return null;

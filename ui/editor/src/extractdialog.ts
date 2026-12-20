@@ -10,6 +10,8 @@
  * moving off the field the developer is still in.
  */
 
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
 
 /** What the dialog needs of the world: somewhere to send the name. */
@@ -40,8 +42,8 @@ export const extractDialogProbe = (): ExtractDialogProbe | null => live;
 export function openExtractDialog(
   suggested: string,
   request: ExtractRequest,
-  heading = "Extract method",
-  fieldLabel = "New procedure name",
+  heading = uiT("ui.vbide.extract.defaultHeading"),
+  fieldLabel = uiT("ui.vbide.extract.defaultField"),
 ): void {
   closeExtractDialog();
 
@@ -89,14 +91,14 @@ export function openExtractDialog(
   cancel.type = "button";
   cancel.id = "extract-cancel";
   cancel.className = "modal-button";
-  cancel.textContent = "Cancel";
+  cancel.textContent = uiT("ui.vbide.confirm.cancel");
   cancel.addEventListener("click", () => closeExtractDialog());
 
   const extract = document.createElement("button");
   extract.type = "button";
   extract.id = "extract-go";
   extract.className = "modal-button primary";
-  extract.textContent = "Extract";
+  extract.textContent = uiT("ui.vbide.extract.extract");
 
   buttons.append(cancel, extract);
   card.append(title, label, name, problem, buttons);
@@ -120,14 +122,14 @@ export function openExtractDialog(
     }
 
     if (wanted.length === 0) {
-      refuse("Give the new procedure a name.");
+      refuse(uiT("ui.vbide.extract.emptyName"));
       return;
     }
 
     busy = true;
     name.readOnly = true;
     extract.disabled = true;
-    extract.textContent = "Extracting...";
+    extract.textContent = uiT("ui.vbide.extract.extracting");
 
     let answer: { signature: string | null; refused: string | null };
     try {
@@ -145,7 +147,7 @@ export function openExtractDialog(
     busy = false;
     name.readOnly = false;
     extract.disabled = false;
-    extract.textContent = "Extract";
+    extract.textContent = uiT("ui.vbide.extract.extract");
 
     if (answer.refused) {
       refuse(answer.refused);

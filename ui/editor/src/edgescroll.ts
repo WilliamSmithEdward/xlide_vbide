@@ -10,6 +10,9 @@
  * presses expecting a command.
  */
 
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
+
 /** How far one press travels: enough to feel like progress, short enough that nothing sails past. */
 const STEP = 4 * 28;
 
@@ -32,8 +35,8 @@ export function installEdgeScroll(strip: HTMLElement, className = "toolbar-edge"
     throw new Error("a strip must be in the document before its edges can be placed");
   }
 
-  const back = edgeButton("chevron-left", "Scroll left", "start", className);
-  const forward = edgeButton("chevron-right", "Scroll right", "end", className);
+  const back = edgeButton("chevron-left", uiT("ui.vbide.toolbar.scrollLeft"), "start", className);
+  const forward = edgeButton("chevron-right", uiT("ui.vbide.toolbar.scrollRight"), "end", className);
   parent.insertBefore(back, strip);
   parent.insertBefore(forward, strip.nextSibling);
 

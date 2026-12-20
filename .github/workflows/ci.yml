@@ -79,16 +79,16 @@ jobs:
             dotnet=true
             shim=true
           else
-            if printf '%s\n' "$changed" | grep -Eq '^(engine/|\.github/analyzer\.json)'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(engine/|locales/|\.github/analyzer\.json)'; then
               engine=true
             fi
             if printf '%s\n' "$changed" | grep -Eq '^(src/|tests/|tools/|installer/)'; then
               dotnet=true
             fi
-            if printf '%s\n' "$changed" | grep -Eq '^(src/|installer/|assets/|tools/Xlide\.Payload\.Pack/|tools/harness/Test-ShimLoad\.ps1|tools/harness/Test-InstallerWidths\.ps1)'; then
+            if printf '%s\n' "$changed" | grep -Eq '^(src/|installer/|assets/|locales/|tools/Xlide\.Payload\.Pack/|tools/harness/Test-ShimLoad\.ps1|tools/harness/Test-InstallerWidths\.ps1)'; then
               shim=true
             fi
-            if [ "$shim" = "true" ] || printf '%s\n' "$changed" | grep -Eq '^(ui/editor/|docs/xlide-api\.md|docs/driving-excel\.md|tools/harness/)'; then
+            if [ "$shim" = "true" ] || printf '%s\n' "$changed" | grep -Eq '^(ui/editor/|locales/|docs/xlide-api\.md|docs/driving-excel\.md|tools/harness/)'; then
               page=true
             fi
           fi
@@ -128,7 +128,7 @@ jobs:
         working-directory: xlide_vbide
         run: |
           $pin = Get-Content .github/analyzer.json -Raw | ConvertFrom-Json
-          if ($pin.commit -ne '79c4aa8c044490b5e7ed2dec058c386c6ee83286') {
+          if ($pin.commit -ne '90d112ffe51b1c543454a83e1a2c412d4b4a98d0') {
             throw 'Update the CI analyzer checkout when .github/analyzer.json changes.'
           }
 
@@ -136,7 +136,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: WilliamSmithEdward/xlide_vscode
-          ref: 79c4aa8c044490b5e7ed2dec058c386c6ee83286 # xlide_vscode v12.0.4
+          ref: 90d112ffe51b1c543454a83e1a2c412d4b4a98d0 # xlide_vscode v13.0.0
           path: xlide_vscode
           persist-credentials: false
 

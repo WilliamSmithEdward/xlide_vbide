@@ -1135,12 +1135,15 @@ internal sealed partial class AddInSession : IDisposable
         // analysis goes on with the record the file now holds.
         _analysis?.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
         _analysis?.UseIgnoredProjects(_settings.IgnoredProjects);
+        _analysis?.UseLocale(_settings.EffectiveLanguage);
         Log.Info($"settings: saved (blockLayout {_settings.BlockLayout}"
             + $", continueComment {_settings.ContinueCommentOnNewline}"
-            + $", mirrorSpacing {_settings.MirrorCommentSpacing})");
+            + $", mirrorSpacing {_settings.MirrorCommentSpacing}"
+            + $", language {(_settings.Language.Length > 0 ? _settings.Language : "unset->en")})");
 
         ScaleInterface();
-        _editorSurface?.ShowSettings(_settings);
+        _editorSurface?.ShowSettings(_settings, DetectHostUiLanguage(), SuppressLanguageWelcome());
+        _browserPalette?.ShowTheme(FramesLight(), _pageShowsTheme, _settings.EffectiveLanguage);
         RefreshAttributeFindingsForSeverityOverrides();
 
         if (!ProductSettings.SameIgnoredProjects(previousIgnored, _settings.IgnoredProjects))
@@ -1856,6 +1859,7 @@ internal sealed partial class AddInSession : IDisposable
         // overrides, and a record replaced without telling it is how the two came apart.
         _analysis?.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
         _analysis?.UseIgnoredProjects(_settings.IgnoredProjects);
+        _analysis?.UseLocale(_settings.EffectiveLanguage);
         ScaleInterface();
         _editorSurface.SettingsChangeRequested = OnSettingsChanged;
         _editorSurface.UiStateChangeRequested = SaveUiState;
@@ -1864,7 +1868,7 @@ internal sealed partial class AddInSession : IDisposable
         {
             _framePreferences?.Restore(host);
             RefreshSurfacePlacement();
-            _editorSurface?.ShowSettings(_settings);
+            _editorSurface?.ShowSettings(_settings, DetectHostUiLanguage(), SuppressLanguageWelcome());
             _editorSurface?.ShowUiState(LoadUiState(), preferShared: !_uiStatePresented);
             _uiStatePresented = true;
 
@@ -2231,7 +2235,8 @@ internal sealed partial class AddInSession : IDisposable
         {
             _analysis = new AnalysisService(_editor);
             _analysis.UseSeverityOverrides(_settings.AnalysisRuleSeverityOverrides);
-        _analysis.UseIgnoredProjects(_settings.IgnoredProjects);
+            _analysis.UseIgnoredProjects(_settings.IgnoredProjects);
+            _analysis.UseLocale(_settings.EffectiveLanguage, reanalyse: false);
 
             // The Tests pane rediscovers whenever a pass finds the text moved, from the very
             // snapshot the pass just read - no read of its own, and silent unless the
@@ -4579,7 +4584,7 @@ internal sealed partial class AddInSession : IDisposable
         };
 
         DressTitleBar(palette.Handle, FramesLight(), _pageGround);
-        palette.ShowTheme(FramesLight(), _pageShowsTheme);
+        palette.ShowTheme(FramesLight(), _pageShowsTheme, _settings.EffectiveLanguage);
         _browserPalette = palette;
         ScaleInterface();
     }
@@ -14057,7 +14062,7 @@ internal sealed partial class AddInSession : IDisposable
         if (_browserPalette is not null)
         {
             DressTitleBar(_browserPalette.Handle, light, _pageGround);
-            _browserPalette.ShowTheme(light, theme);
+            _browserPalette.ShowTheme(light, theme, _settings.EffectiveLanguage);
         }
     }
 

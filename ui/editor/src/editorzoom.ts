@@ -11,6 +11,8 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 
 import { showContextMenu } from "./contextmenu.js";
+import "./i18nCatalog.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   applySettings, currentSettings, drawnEditorZoom, lowestDrawnZoom, onSettingsApplied,
   DEFAULT_EDITOR_ZOOM, MAX_EDITOR_ZOOM, type EditorSettings,
@@ -75,37 +77,47 @@ export function resetEditorZoom(): number {
 
 /** The three keys, and the same three names in the command palette, on one code editor. */
 export function addZoomActions(editor: monaco.editor.IStandaloneCodeEditor): void {
-  const disposables: monaco.IDisposable[] = [
-    editor.addAction({
-      id: "xlide.zoomIn",
-      label: "Zoom In",
-      keybindings: [
-        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal,
-        monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadAdd,
-      ],
-      run: () => void stepEditorZoom(1),
-    }),
-    editor.addAction({
-      id: "xlide.zoomOut",
-      label: "Zoom Out",
-      keybindings: [
-        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus,
-        monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadSubtract,
-      ],
-      run: () => void stepEditorZoom(-1),
-    }),
-    editor.addAction({
-      id: "xlide.zoomReset",
-      label: "Reset Zoom",
-      keybindings: [
-        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0,
-        monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad0,
-      ],
-      run: () => void resetEditorZoom(),
-    }),
-  ];
+  let disposables: monaco.IDisposable[] = [];
+  const register = (): void => {
+    for (const one of disposables) {
+      one.dispose();
+    }
+    disposables = [
+      editor.addAction({
+        id: "xlide.zoomIn",
+        label: uiT("ui.vbide.zoom.in"),
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal,
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadAdd,
+        ],
+        run: () => void stepEditorZoom(1),
+      }),
+      editor.addAction({
+        id: "xlide.zoomOut",
+        label: uiT("ui.vbide.zoom.out"),
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus,
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadSubtract,
+        ],
+        run: () => void stepEditorZoom(-1),
+      }),
+      editor.addAction({
+        id: "xlide.zoomReset",
+        label: uiT("ui.vbide.zoom.reset"),
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0,
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad0,
+        ],
+        run: () => void resetEditorZoom(),
+      }),
+    ];
+  };
+
+  register();
+  const stopLang = onDidChangeUiLanguage(register);
 
   editor.onDidDispose(() => {
+    stopLang();
     for (const one of disposables) {
       one.dispose();
     }
@@ -164,22 +176,27 @@ export function installEditorZoom(options: {
     return made;
   };
 
-  const out = button("status-zoom-out", "codicon-remove", "Zoom out (Ctrl+-)", () => void stepEditorZoom(-1));
+  const out = button("status-zoom-out", "codicon-remove", uiT("ui.vbide.zoom.outTitle"), () => void stepEditorZoom(-1));
   const level = button("status-zoom-level", "", "", () => openLevels(level, options.focusBack));
   level.setAttribute("aria-haspopup", "menu");
-  const into = button("status-zoom-in", "codicon-add", "Zoom in (Ctrl+=)", () => void stepEditorZoom(1));
+  const into = button("status-zoom-in", "codicon-add", uiT("ui.vbide.zoom.inTitle"), () => void stepEditorZoom(1));
   options.status.replaceChildren(out, level, into);
 
   const show = (settings: EditorSettings): void => {
     const drawn = drawnEditorZoom(settings);
     level.textContent = `${drawn}%`;
-    const says = `Code zoom ${drawn}%. Click to choose a level; Ctrl+0 returns to 100%.`;
+    const says = uiT("ui.vbide.zoom.levelTitle", { drawn });
     level.title = says;
     level.setAttribute("aria-label", says);
+    out.title = uiT("ui.vbide.zoom.outTitle");
+    out.setAttribute("aria-label", uiT("ui.vbide.zoom.outTitle"));
+    into.title = uiT("ui.vbide.zoom.inTitle");
+    into.setAttribute("aria-label", uiT("ui.vbide.zoom.inTitle"));
     out.disabled = drawn <= lowestDrawnZoom(settings);
     into.disabled = drawn >= MAX_EDITOR_ZOOM;
   };
   onSettingsApplied(show);
+  onDidChangeUiLanguage(() => show(currentSettings()));
   show(currentSettings());
 
   // A step per notch of travel, not per event: a touchpad pinch is dozens of small events.

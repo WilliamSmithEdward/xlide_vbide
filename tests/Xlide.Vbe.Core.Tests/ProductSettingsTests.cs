@@ -297,4 +297,55 @@ public class ProductSettingsTests
         Assert.False(settings.IsProjectIgnored(@"C:\Work\MyWorkbook.xlsm", "MyWorkbook.xlsm", "VBAProject"));
         Assert.False(settings.IsProjectIgnored(@"C:\Other\CustomTools.xlam", "CustomTools.xlam", "CustomTools"));
     }
+
+    [Theory]
+    [InlineData("", "", "en")]
+    [InlineData("   ", "", "en")]
+    [InlineData("en", "en", "en")]
+    [InlineData("JA", "ja", "ja")]
+    [InlineData("ja-JP", "ja", "ja")]
+    [InlineData("zh-CN", "zh-cn", "zh-cn")]
+    [InlineData("zh_Hans_CN", "zh-cn", "zh-cn")]
+    [InlineData("zh-TW", "zh-tw", "zh-tw")]
+    [InlineData("zh-Hant-HK", "zh-tw", "zh-tw")]
+    [InlineData("ar-EG", "arz", "arz")]
+    [InlineData("ar-SA", "ar", "ar")]
+    [InlineData("pt-PT", "pt-br", "pt-br")]
+    [InlineData("iw-IL", "he", "he")]
+    [InlineData("in-ID", "id", "id")]
+    [InlineData("tlh-KL", "", "en")]
+    public void LanguageNormalizesRegionalTagsAndPreservesUnsetDefault(
+        string raw,
+        string expectedStored,
+        string expectedEffective)
+    {
+        var settings = ProductSettings.Parse($"{{ \"language\": \"{raw}\" }}");
+
+        Assert.Equal(expectedStored, settings.Language);
+        Assert.Equal(expectedEffective, settings.EffectiveLanguage);
+        Assert.False(settings.LanguageWelcomeDismissed);
+    }
+
+    [Fact]
+    public void SupportedLanguagesContainsAllTwentyFourPacksInEnglishAlphabeticalOrder()
+    {
+        string[] expectedOrder =
+        [
+            "bn", "arz", "en", "fr", "de", "ha", "he", "hi",
+            "id", "it", "ja", "ko", "zh-cn", "zh-tw", "mr", "pcm",
+            "pt-br", "ru", "es", "ar", "sw", "te", "ur", "vi",
+        ];
+
+        Assert.Equal(expectedOrder, ProductSettings.SupportedLanguages);
+
+        var roundTripped = ProductSettings.Parse(new ProductSettings
+        {
+            Language = "de",
+            LanguageWelcomeDismissed = true,
+        }.ToJson());
+
+        Assert.Equal("de", roundTripped.Language);
+        Assert.Equal("de", roundTripped.EffectiveLanguage);
+        Assert.True(roundTripped.LanguageWelcomeDismissed);
+    }
 }

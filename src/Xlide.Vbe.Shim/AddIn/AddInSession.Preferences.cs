@@ -8,6 +8,8 @@ internal sealed partial class AddInSession
 {
     private WindowPreferences? _framePreferences;
     private bool _uiStatePresented;
+    private string? _cachedOfficeUiLanguage;
+
     private static string PreferencesDataRoot()
     {
 #if DEBUG
@@ -17,6 +19,55 @@ internal sealed partial class AddInSession
             return root;
 #endif
         return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    }
+
+    private static bool SuppressLanguageWelcome()
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("XLIDE_TEST_SHOW_LANGUAGE_WELCOME") == "1")
+            return false;
+        if (Environment.GetEnvironmentVariable("XLIDE_TEST_PREFERENCES_ROOT") is { Length: > 0 })
+            return true;
+#endif
+        return false;
+    }
+
+    /// <summary>
+    /// Detects the active Office application UI language (`LanguageSettings.LanguageID(2)` where
+    /// `msoLanguageIDUI = 2`), falling back to the Windows user display language and `"en-US"`.
+    /// </summary>
+    private string DetectHostUiLanguage()
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("XLIDE_TEST_DETECTED_LANGUAGE") is { Length: > 0 } forced)
+            return forced.Trim();
+#endif
+        if (_cachedOfficeUiLanguage is { Length: > 0 } cached)
+            return cached;
+
+        try
+        {
+            using var app = Interop.HostApplication.Find(quiet: true);
+            if (app is not null && app.GetDispId("LanguageSettings") != Com.DispId.Unknown)
+            {
+                using var ls = app.GetObject("LanguageSettings");
+                if (ls is not null
+                    && ls.TryGetInt32Indexed("LanguageID", 2, out var officeLcid)
+                    && Interop.Win32.LocaleNameFromLcid(officeLcid) is { Length: > 0 } officeLocale)
+                {
+                    _cachedOfficeUiLanguage = officeLocale;
+                    return officeLocale;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"preferences: Office LanguageSettings probe skipped ({ex.GetType().Name})");
+        }
+
+        return Interop.Win32.LocaleNameFromLcid(Interop.Win32.GetUserDefaultUiLanguage()) is { Length: > 0 } osLocale
+            ? osLocale
+            : "en-US";
     }
 
     private static void ResetUiLayout()

@@ -11,6 +11,8 @@ import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import type { ExplorerProcedure } from "./explorer.js";
 import { memberGlyphElement, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers, type MemberSort } from "./memberorder.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { currentSettings, onSettingsApplied } from "./settings.js";
 
 export interface OutlinePaneHandlers {
@@ -147,6 +149,10 @@ export class OutlinePane {
         this.render();
       }
     });
+    onDidChangeUiLanguage(() => {
+      this.buildToolbar();
+      this.render();
+    });
     this.render();
   }
 
@@ -156,17 +162,17 @@ export class OutlinePane {
     const sort = document.createElement("select");
     sort.id = "outline-sort";
     sort.className = "outline-select";
-    sort.setAttribute("aria-label", "Sort outline symbols");
-    sort.title = "Sort outline symbols";
-    for (const [value, label] of [
-      ["code", "As in code"],
-      ["name", "By name"],
-      ["kind", "By kind"],
-      ["visibility", "By visibility"],
+    sort.setAttribute("aria-label", uiT("ui.vbide.outline.sortTitle"));
+    sort.title = uiT("ui.vbide.outline.sortTitle");
+    for (const [value, key] of [
+      ["code", "ui.vbide.explorer.sortCode"],
+      ["name", "ui.vbide.explorer.sortName"],
+      ["kind", "ui.vbide.explorer.sortKind"],
+      ["visibility", "ui.vbide.explorer.sortVisibility"],
     ] as const) {
       const opt = document.createElement("option");
       opt.value = value;
-      opt.textContent = label;
+      opt.textContent = uiT(key);
       sort.appendChild(opt);
     }
     sort.value = this.sort;
@@ -181,8 +187,9 @@ export class OutlinePane {
     filter.id = "outline-filter";
     filter.type = "search";
     filter.className = "outline-filter";
-    filter.placeholder = "Filter...";
-    filter.setAttribute("aria-label", "Filter outline symbols");
+    filter.placeholder = uiT("ui.vbide.outline.filterPlaceholder");
+    filter.setAttribute("aria-label", uiT("ui.vbide.outline.filterAria"));
+    filter.value = this.filter;
     filter.addEventListener("input", () => {
       const next = filter.value.trim();
       clearTimeout(this.filterTimer);
@@ -226,8 +233,8 @@ export class OutlinePane {
     expandAll.type = "button";
     expandAll.id = "outline-expand-all";
     expandAll.className = "outline-icon-btn";
-    expandAll.title = "Expand All";
-    expandAll.setAttribute("aria-label", "Expand All");
+    expandAll.title = uiT("ui.vbide.outline.expandAll");
+    expandAll.setAttribute("aria-label", uiT("ui.vbide.outline.expandAll"));
     expandAll.innerHTML = '<span class="codicon codicon-expand-all" aria-hidden="true"></span>';
     expandAll.addEventListener("click", () => this.expandAll());
 
@@ -235,8 +242,8 @@ export class OutlinePane {
     collapseAll.type = "button";
     collapseAll.id = "outline-collapse-all";
     collapseAll.className = "outline-icon-btn";
-    collapseAll.title = "Collapse All";
-    collapseAll.setAttribute("aria-label", "Collapse All");
+    collapseAll.title = uiT("ui.vbide.outline.collapseAll");
+    collapseAll.setAttribute("aria-label", uiT("ui.vbide.outline.collapseAll"));
     collapseAll.innerHTML = '<span class="codicon codicon-collapse-all" aria-hidden="true"></span>';
     collapseAll.addEventListener("click", () => this.collapseAll());
 
@@ -291,15 +298,15 @@ export class OutlinePane {
           return;
         }
         showContextMenu(event.clientX, event.clientY, [
-          { label: "Expand All", run: () => this.expandAll() },
-          { label: "Collapse All", run: () => this.collapseAll() },
+          { label: uiT("ui.vbide.outline.expandAll"), run: () => this.expandAll() },
+          { label: uiT("ui.vbide.outline.collapseAll"), run: () => this.collapseAll() },
         ]);
         return;
       }
       const fullSig = formatFullSignature(sym, this.moduleFace);
       const items: ContextMenuItem[] = [
         {
-          label: "Go To",
+          label: uiT("ui.vbide.common.goTo"),
           run: () => {
             if (this.moduleName) {
               this.handlers.navigate(this.moduleName, sym.line, this.projectName ?? undefined, this.moduleFace ?? undefined);
@@ -307,11 +314,11 @@ export class OutlinePane {
           },
         },
         {
-          label: "Copy Name",
+          label: uiT("ui.vbide.common.copyName"),
           run: () => { void navigator.clipboard?.writeText(sym.name).catch(() => {}); },
         },
         {
-          label: "Copy Signature",
+          label: uiT("ui.vbide.common.copySignature"),
           run: () => { void navigator.clipboard?.writeText(fullSig).catch(() => {}); },
         },
         {},
@@ -319,13 +326,13 @@ export class OutlinePane {
       if (row.hasAttribute("aria-expanded")) {
         const isExpanded = row.getAttribute("aria-expanded") === "true";
         items.push({
-          label: isExpanded ? "Collapse" : "Expand",
+          label: isExpanded ? uiT("ui.vbide.outline.collapse") : uiT("ui.vbide.outline.expand"),
           run: () => this.toggleExpand(key),
         });
       }
       items.push(
-        { label: "Expand All", run: () => this.expandAll() },
-        { label: "Collapse All", run: () => this.collapseAll() },
+        { label: uiT("ui.vbide.outline.expandAll"), run: () => this.expandAll() },
+        { label: uiT("ui.vbide.outline.collapseAll"), run: () => this.collapseAll() },
       );
       showContextMenu(event.clientX, event.clientY, items);
     });
@@ -544,7 +551,7 @@ export class OutlinePane {
     if (!this.moduleName) {
       const empty = document.createElement("div");
       empty.className = "outline-empty";
-      empty.textContent = "Open a module to inspect its symbols.";
+      empty.textContent = uiT("ui.vbide.outline.emptyNoModule");
       this.list.appendChild(empty);
       return;
     }
@@ -567,8 +574,8 @@ export class OutlinePane {
       const empty = document.createElement("div");
       empty.className = "outline-empty";
       empty.textContent = needle
-        ? `No symbols matching "${this.filter}".`
-        : "No symbols declared in this module.";
+        ? uiT("ui.vbide.outline.emptyNoMatches", { query: this.filter })
+        : uiT("ui.vbide.outline.emptyNoSymbols");
       this.list.appendChild(empty);
       return;
     }

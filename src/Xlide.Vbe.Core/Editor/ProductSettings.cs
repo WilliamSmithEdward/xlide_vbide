@@ -324,6 +324,100 @@ public sealed record ProductSettings
     [JsonPropertyName("projects.ignored")]
     public List<string>? IgnoredProjects { get; set; }
 
+    /// <summary>
+    /// Explicit display language chosen by the developer (one of <see cref="SupportedLanguages"/>),
+    /// or empty when no explicit choice has been saved yet.
+    /// </summary>
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "";
+
+    /// <summary>Whether the startup localization announcement dialog has been dismissed.</summary>
+    [JsonPropertyName("language.welcomeDismissed")]
+    public bool LanguageWelcomeDismissed { get; set; }
+
+    /// <summary>The active language code used by the UI and analyzer ("en" until explicitly set).</summary>
+    [JsonIgnore]
+    public string EffectiveLanguage => NormalizeLanguage(Language) is { Length: > 0 } explicitLanguage
+        ? explicitLanguage
+        : "en";
+
+    /// <summary>
+    /// All 24 supported XLIDE language codes, sorted A to Z by English language name:
+    /// Bengali, Egyptian Arabic, English, French, German, Hausa, Hebrew, Hindi,
+    /// Indonesian, Italian, Japanese, Korean, Mandarin Chinese (Simplified),
+    /// Mandarin Chinese (Traditional), Marathi, Nigerian Pidgin, Portuguese,
+    /// Russian, Spanish, Standard Arabic, Swahili, Telugu, Urdu, Vietnamese.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SupportedLanguages =
+    [
+        "bn", "arz", "en", "fr", "de", "ha", "he", "hi",
+        "id", "it", "ja", "ko", "zh-cn", "zh-tw", "mr", "pcm",
+        "pt-br", "ru", "es", "ar", "sw", "te", "ur", "vi",
+    ];
+
+    /// <summary>
+    /// Normalizes a raw BCP-47 language code to one of <see cref="SupportedLanguages"/>, or returns
+    /// empty string when unset or unsupported.
+    /// </summary>
+    public static string NormalizeLanguage(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "";
+        }
+
+        var cleaned = raw.Trim().ToLowerInvariant().Replace('_', '-');
+        if (SupportedLanguages.Contains(cleaned))
+        {
+            return cleaned;
+        }
+
+        if (cleaned == "zh-hans" || cleaned.StartsWith("zh-hans-", StringComparison.Ordinal)
+            || cleaned.StartsWith("zh-cn", StringComparison.Ordinal)
+            || cleaned.StartsWith("zh-sg", StringComparison.Ordinal))
+        {
+            return "zh-cn";
+        }
+
+        if (cleaned == "zh-hant" || cleaned.StartsWith("zh-hant-", StringComparison.Ordinal)
+            || cleaned.StartsWith("zh-tw", StringComparison.Ordinal)
+            || cleaned.StartsWith("zh-hk", StringComparison.Ordinal)
+            || cleaned.StartsWith("zh-mo", StringComparison.Ordinal))
+        {
+            return "zh-tw";
+        }
+
+        if (cleaned == "ar-eg" || cleaned.StartsWith("ar-eg-", StringComparison.Ordinal)
+            || cleaned.StartsWith("arz-", StringComparison.Ordinal))
+        {
+            return "arz";
+        }
+
+        if (cleaned == "pt" || cleaned.StartsWith("pt-", StringComparison.Ordinal))
+        {
+            return "pt-br";
+        }
+
+        if (cleaned == "iw" || cleaned.StartsWith("iw-", StringComparison.Ordinal))
+        {
+            return "he";
+        }
+
+        if (cleaned == "in" || cleaned.StartsWith("in-", StringComparison.Ordinal))
+        {
+            return "id";
+        }
+
+        var dash = cleaned.IndexOf('-');
+        var primary = dash > 0 ? cleaned[..dash] : cleaned;
+        if (primary == "zh")
+        {
+            return "zh-cn";
+        }
+
+        return SupportedLanguages.Contains(primary) ? primary : "";
+    }
+
     public static ProductSettings Default { get; } = new();
 
     /// <summary>The settings with every value forced into its legal range.</summary>
@@ -378,6 +472,7 @@ public sealed record ProductSettings
             "visibility" => "visibility",
             _ => "code",
         },
+        Language = NormalizeLanguage(Language),
     };
 
     /// <summary>

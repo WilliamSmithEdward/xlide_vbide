@@ -310,7 +310,15 @@ public sealed record SetSettingsMessage(
     /// <summary>Projects ignored by linting, Problems, and Tests (#344).</summary>
     [property: JsonPropertyName("ignoredProjects")] string[]? IgnoredProjects = null,
     /// <summary>Whether the Outline pane auto-expands the active member on cursor follow.</summary>
-    [property: JsonPropertyName("outlineAutoExpand")] bool OutlineAutoExpand = true);
+    [property: JsonPropertyName("outlineAutoExpand")] bool OutlineAutoExpand = true,
+    /// <summary>Explicitly chosen UI/analyzer language code, or empty when unset.</summary>
+    [property: JsonPropertyName("language")] string Language = "",
+    /// <summary>Whether the startup language welcome popup has been dismissed.</summary>
+    [property: JsonPropertyName("languageWelcomeDismissed")] bool LanguageWelcomeDismissed = false,
+    /// <summary>Detected Office or Windows display language tag (BCP-47, e.g. "ja-JP").</summary>
+    [property: JsonPropertyName("detectedLanguage")] string DetectedLanguage = "en-US",
+    /// <summary>True under isolated automated harness runs unless explicitly testing the welcome popup.</summary>
+    [property: JsonPropertyName("suppressLanguageWelcome")] bool SuppressLanguageWelcome = false);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(
@@ -383,11 +391,12 @@ public sealed record ObMembersResultMessage(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("members")] ObMemberRow[] Members);
 
-/// <summary>The Object Browser palette's theme: the editor's, passed on (#114).</summary>
+/// <summary>The Object Browser palette's theme and active UI language (#114, #438).</summary>
 public sealed record SetThemeMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("light")] bool Light,
-    [property: JsonPropertyName("theme")] string? Theme = null);
+    [property: JsonPropertyName("theme")] string? Theme = null,
+    [property: JsonPropertyName("language")] string Language = "en");
 
 /// <summary>Which debug mode the editor is in: design, run, or break.</summary>
 public sealed record SetDebugStateMessage(

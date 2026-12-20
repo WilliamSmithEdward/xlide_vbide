@@ -10,6 +10,8 @@
  */
 
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 
 export type CommandTarget = "host" | "editor";
@@ -23,6 +25,8 @@ export interface ToolbarCommand {
   icon: string;
   /** Spoken and hovered label. Includes the key, because that is how it is learned. */
   label: string;
+  /** Optional localization catalog key overriding `label` for the active UI language. */
+  labelKey?: string;
   /** Draws a divider before this one. */
   separatorBefore?: boolean;
   /** Only means something in break mode; drawn disabled until the host says stopped. */
@@ -45,13 +49,13 @@ export interface ToolbarCommand {
 }
 
 /** The face of each command group: the icon on the strip, and the name it is announced by. */
-export const GROUPS: Record<string, { icon: string; label: string }> = {
-  stopped: { icon: "debug-alt", label: "While stopped: next statement, call stack" },
-  find: { icon: "search", label: "Find, replace and go to" },
-  lines: { icon: "comment", label: "Comment, indent and format" },
-  bookmarks: { icon: "bookmark", label: "Bookmarks" },
-  folding: { icon: "fold", label: "Fold and unfold" },
-  more: { icon: "settings-gear", label: "Settings, rules and help" },
+export const GROUPS: Record<string, { icon: string; label: string; labelKey?: string }> = {
+  stopped: { icon: "debug-alt", label: "While stopped: next statement, call stack", labelKey: "ui.vbide.toolbar.group.stopped" },
+  find: { icon: "search", label: "Find, replace and go to", labelKey: "ui.vbide.toolbar.group.find" },
+  lines: { icon: "comment", label: "Comment, indent and format", labelKey: "ui.vbide.toolbar.group.lines" },
+  bookmarks: { icon: "bookmark", label: "Bookmarks", labelKey: "ui.vbide.toolbar.group.bookmarks" },
+  folding: { icon: "fold", label: "Fold and unfold", labelKey: "ui.vbide.toolbar.group.folding" },
+  more: { icon: "settings-gear", label: "Settings, rules and help", labelKey: "ui.vbide.toolbar.group.more" },
 };
 
 /*
@@ -73,24 +77,24 @@ export const GROUPS: Record<string, { icon: string; label: string }> = {
  * Monaco itself, and an unknown one is ignored rather than reported, so each is spelled once here.
  */
 export const COMMANDS: ToolbarCommand[] = [
-  { id: "save", target: "host", icon: "save", label: "Save (Ctrl+S)" },
-  { id: "undo", target: "editor", icon: "discard", label: "Undo (Ctrl+Z)" },
-  { id: "redo", target: "editor", icon: "redo", label: "Redo (Ctrl+Shift+Z)" },
+  { id: "save", target: "host", icon: "save", label: "Save (Ctrl+S)", labelKey: "ui.vbide.toolbar.cmd.save" },
+  { id: "undo", target: "editor", icon: "discard", label: "Undo (Ctrl+Z)", labelKey: "ui.vbide.toolbar.cmd.undo" },
+  { id: "redo", target: "editor", icon: "redo", label: "Redo (Ctrl+Shift+Z)", labelKey: "ui.vbide.toolbar.cmd.redo" },
 
   // Compile leads the run cluster the way it leads the editor's own Debug menu - the menu
   // that is gone as of 2026-08-05, its commands rehomed here.
-  { id: "compile", target: "host", icon: "check-all", label: "Compile project (Ctrl+Shift+C)", separatorBefore: true },
-  { id: "run", target: "host", icon: "play", label: "Run (F5)" },
-  { id: "break", target: "host", icon: "debug-pause", label: "Break (Ctrl+F5)" },
-  { id: "reset", target: "host", icon: "debug-stop", label: "Reset (Shift+F5)" },
+  { id: "compile", target: "host", icon: "check-all", label: "Compile project (Ctrl+Shift+C)", labelKey: "ui.vbide.toolbar.cmd.compile", separatorBefore: true },
+  { id: "run", target: "host", icon: "play", label: "Run (F5)", labelKey: "ui.vbide.toolbar.cmd.run" },
+  { id: "break", target: "host", icon: "debug-pause", label: "Break (Ctrl+F5)", labelKey: "ui.vbide.toolbar.cmd.break" },
+  { id: "reset", target: "host", icon: "debug-stop", label: "Reset (Shift+F5)", labelKey: "ui.vbide.toolbar.cmd.reset" },
   // The Run menu's last item without a home, rehomed here the day that menu went (2026-08-09).
   // A toggle: pressing it again is where you started, which is why the label says so rather than
   // naming a direction the button cannot know it is going in.
-  { id: "designMode", target: "host", icon: "edit", label: "Toggle design mode" },
+  { id: "designMode", target: "host", icon: "edit", label: "Toggle design mode", labelKey: "ui.vbide.toolbar.cmd.designMode" },
 
-  { id: "stepInto", target: "host", icon: "debug-step-into", label: "Step into (F8)", separatorBefore: true },
-  { id: "stepOver", target: "host", icon: "debug-step-over", label: "Step over (Shift+F8)" },
-  { id: "stepOut", target: "host", icon: "debug-step-out", label: "Step out (Ctrl+Shift+F8)" },
+  { id: "stepInto", target: "host", icon: "debug-step-into", label: "Step into (F8)", labelKey: "ui.vbide.toolbar.cmd.stepInto", separatorBefore: true },
+  { id: "stepOver", target: "host", icon: "debug-step-over", label: "Step over (Shift+F8)", labelKey: "ui.vbide.toolbar.cmd.stepOver" },
+  { id: "stepOut", target: "host", icon: "debug-step-out", label: "Step out (Ctrl+Shift+F8)", labelKey: "ui.vbide.toolbar.cmd.stepOut" },
   // The rest of the Debug menu's stepping half, greyed outside a break like the Call Stack
   // button: each is disabled in the editor when nothing is stopped, and a click into
   // silence reads as a defect.
@@ -98,55 +102,60 @@ export const COMMANDS: ToolbarCommand[] = [
   // native commands are disabled outside a break and a click into silence reads as a defect
   // ("won't appear again", 2026-08-05). Call Stack is the View menu's, rehomed when the menu
   // went: a break-mode dialog belongs beside the stepping it narrates.
-  { id: "runToCursor", target: "host", icon: "debug-continue", label: "Run to cursor (Ctrl+F8)" },
-  { id: "setNextStatement", target: "host", icon: "arrow-circle-right", label: "Set next statement (Ctrl+F9)", needsBreak: true, group: "stopped" },
-  { id: "showNextStatement", target: "host", icon: "target", label: "Show next statement", needsBreak: true, group: "stopped" },
-  { id: "callStack", target: "host", icon: "list-tree", label: "Call stack (Ctrl+L)", needsBreak: true, group: "stopped" },
-  { id: "toggleBreakpoint", target: "host", icon: "debug-breakpoint", label: "Toggle breakpoint (F9)" },
-  { id: "clearAllBreakpoints", target: "host", icon: "clear-all", label: "Clear all breakpoints (Ctrl+Shift+F9)" },
+  { id: "runToCursor", target: "host", icon: "debug-continue", label: "Run to cursor (Ctrl+F8)", labelKey: "ui.vbide.toolbar.cmd.runToCursor" },
+  { id: "setNextStatement", target: "host", icon: "arrow-circle-right", label: "Set next statement (Ctrl+F9)", labelKey: "ui.vbide.toolbar.cmd.setNextStatement", needsBreak: true, group: "stopped" },
+  { id: "showNextStatement", target: "host", icon: "target", label: "Show next statement", labelKey: "ui.vbide.toolbar.cmd.showNextStatement", needsBreak: true, group: "stopped" },
+  { id: "callStack", target: "host", icon: "list-tree", label: "Call stack (Ctrl+L)", labelKey: "ui.vbide.toolbar.cmd.callStack", needsBreak: true, group: "stopped" },
+  { id: "toggleBreakpoint", target: "host", icon: "debug-breakpoint", label: "Toggle breakpoint (F9)", labelKey: "ui.vbide.toolbar.cmd.toggleBreakpoint" },
+  { id: "clearAllBreakpoints", target: "host", icon: "clear-all", label: "Clear all breakpoints (Ctrl+Shift+F9)", labelKey: "ui.vbide.toolbar.cmd.clearAllBreakpoints" },
 
   // The editing cluster is four faces. Each of these has a key that is used instead of its
   // button, or is pressed several at a time.
-  { id: "xlide.search.open", target: "editor", icon: "search", label: "Find (Ctrl+F)", group: "find", separatorBefore: true },
-  { id: "xlide.search.replace", target: "editor", icon: "replace", label: "Replace (Ctrl+H)", group: "find" },
-  { id: "editor.action.gotoLine", target: "editor", icon: "go-to-file", label: "Go to line (Ctrl+Shift+G)", group: "find" },
-  { id: "editor.action.quickCommand", target: "editor", icon: "list-flat", label: "Command palette (F1)", group: "find" },
+  { id: "xlide.search.open", target: "editor", icon: "search", label: "Find (Ctrl+F)", labelKey: "ui.vbide.toolbar.cmd.find", group: "find", separatorBefore: true },
+  { id: "xlide.search.replace", target: "editor", icon: "replace", label: "Replace (Ctrl+H)", labelKey: "ui.vbide.toolbar.cmd.replace", group: "find" },
+  { id: "editor.action.gotoLine", target: "editor", icon: "go-to-file", label: "Go to line (Ctrl+Shift+G)", labelKey: "ui.vbide.toolbar.cmd.gotoLine", group: "find" },
+  { id: "editor.action.quickCommand", target: "editor", icon: "list-flat", label: "Command palette (F1)", labelKey: "ui.vbide.toolbar.cmd.quickCommand", group: "find" },
 
   // The comment suite, the way the native editor's Edit toolbar offered it: comment and
   // uncomment as their own rows for block work, the toggle for the quick single line.
-  { id: "editor.action.addCommentLine", target: "editor", icon: "comment", label: "Comment lines", group: "lines" },
-  { id: "editor.action.removeCommentLine", target: "editor", icon: "comment-draft", label: "Uncomment lines", group: "lines" },
-  { id: "editor.action.commentLine", target: "editor", icon: "comment-discussion", label: "Toggle comment (Ctrl+/)", group: "lines" },
-  { id: "editor.action.indentLines", target: "editor", icon: "arrow-right", label: "Indent (Tab)", group: "lines" },
-  { id: "editor.action.outdentLines", target: "editor", icon: "arrow-left", label: "Outdent (Shift+Tab)", group: "lines" },
-  { id: "editor.action.formatDocument", target: "editor", icon: "symbol-namespace", label: "Format module", group: "lines" },
+  { id: "editor.action.addCommentLine", target: "editor", icon: "comment", label: "Comment lines", labelKey: "ui.vbide.toolbar.cmd.commentLines", group: "lines" },
+  { id: "editor.action.removeCommentLine", target: "editor", icon: "comment-draft", label: "Uncomment lines", labelKey: "ui.vbide.toolbar.cmd.uncommentLines", group: "lines" },
+  { id: "editor.action.commentLine", target: "editor", icon: "comment-discussion", label: "Toggle comment (Ctrl+/)", labelKey: "ui.vbide.toolbar.cmd.toggleComment", group: "lines" },
+  { id: "editor.action.indentLines", target: "editor", icon: "arrow-right", label: "Indent (Tab)", labelKey: "ui.vbide.toolbar.cmd.indent", group: "lines" },
+  { id: "editor.action.outdentLines", target: "editor", icon: "arrow-left", label: "Outdent (Shift+Tab)", labelKey: "ui.vbide.toolbar.cmd.outdent", group: "lines" },
+  { id: "editor.action.formatDocument", target: "editor", icon: "symbol-namespace", label: "Format module", labelKey: "ui.vbide.toolbar.cmd.formatModule", group: "lines" },
 
   // The native Edit toolbar's bookmark four, which the surface hides with the rest of that bar
   // (#111). One button rather than four: the strip is wide already, and these are reached for
   // in bursts rather than one at a time between other commands.
-  { id: "xlide.bookmark.toggle", target: "editor", icon: "bookmark", label: "Toggle bookmark (Ctrl+Alt+K)", group: "bookmarks" },
-  { id: "xlide.bookmark.next", target: "editor", icon: "arrow-down", label: "Next bookmark (Ctrl+Alt+N)", group: "bookmarks" },
-  { id: "xlide.bookmark.previous", target: "editor", icon: "arrow-up", label: "Previous bookmark (Ctrl+Alt+P)", group: "bookmarks" },
-  { id: "xlide.bookmark.clearAll", target: "editor", icon: "clear-all", label: "Clear all bookmarks (Ctrl+Alt+Shift+K)", group: "bookmarks" },
+  { id: "xlide.bookmark.toggle", target: "editor", icon: "bookmark", label: "Toggle bookmark (Ctrl+Alt+K)", labelKey: "ui.vbide.toolbar.cmd.toggleBookmark", group: "bookmarks" },
+  { id: "xlide.bookmark.next", target: "editor", icon: "arrow-down", label: "Next bookmark (Ctrl+Alt+N)", labelKey: "ui.vbide.toolbar.cmd.nextBookmark", group: "bookmarks" },
+  { id: "xlide.bookmark.previous", target: "editor", icon: "arrow-up", label: "Previous bookmark (Ctrl+Alt+P)", labelKey: "ui.vbide.toolbar.cmd.previousBookmark", group: "bookmarks" },
+  { id: "xlide.bookmark.clearAll", target: "editor", icon: "clear-all", label: "Clear all bookmarks (Ctrl+Alt+Shift+K)", labelKey: "ui.vbide.toolbar.cmd.clearAllBookmarks", group: "bookmarks" },
 
-  { id: "editor.foldAll", target: "editor", icon: "fold", label: "Fold all", group: "folding" },
-  { id: "editor.unfoldAll", target: "editor", icon: "unfold", label: "Unfold all", group: "folding" },
+  { id: "editor.foldAll", target: "editor", icon: "fold", label: "Fold all", labelKey: "ui.vbide.toolbar.cmd.foldAll", group: "folding" },
+  { id: "editor.unfoldAll", target: "editor", icon: "unfold", label: "Unfold all", labelKey: "ui.vbide.toolbar.cmd.unfoldAll", group: "folding" },
 
-  { id: "objectBrowser", target: "host", icon: "library", label: "Object browser (F2)", separatorBefore: true },
+  { id: "objectBrowser", target: "host", icon: "library", label: "Object browser (F2)", labelKey: "ui.vbide.toolbar.cmd.objectBrowser", separatorBefore: true },
 
-  { id: "openSync", target: "editor", icon: "repo-sync", label: "Import and export modules", separatorBefore: true },
-  { id: "openPowerQuery", target: "editor", icon: "database", label: "Power Query Explorer & Editor" },
-  { id: "openAgent", target: "editor", icon: "robot", label: "Work with an AI agent" },
-  { id: "openPanes", target: "editor", icon: "layout", label: "Panes", separatorBefore: true },
+  { id: "openSync", target: "editor", icon: "repo-sync", label: "Import and export modules", labelKey: "ui.vbide.toolbar.cmd.openSync", separatorBefore: true },
+  { id: "openPowerQuery", target: "editor", icon: "database", label: "Power Query Explorer & Editor", labelKey: "ui.vbide.toolbar.cmd.openPowerQuery" },
+  { id: "openAgent", target: "editor", icon: "robot", label: "Work with an AI agent", labelKey: "ui.vbide.toolbar.cmd.openAgent" },
+  { id: "openPanes", target: "editor", icon: "layout", label: "Panes", labelKey: "ui.vbide.toolbar.cmd.openPanes", separatorBefore: true },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
-  { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings", group: "more" },
-  { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules", group: "more" },
-  { id: "openSnippets", target: "editor", icon: "symbol-snippet", label: "Code snippets", group: "more" },
-  { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout", group: "more" },
-  { id: "checkUpdates", target: "editor", icon: "cloud-download", label: "Check for updates", group: "more" },
-  { id: "openHelp", target: "editor", icon: "question", label: "About xlide", group: "more" },
-  { id: "openSponsor", target: "editor", icon: "heart", label: "Support xlide", group: "more" },
+  { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings", labelKey: "ui.vbide.toolbar.cmd.openSettings", group: "more" },
+  { id: "openLanguagePicker", target: "editor", icon: "globe", label: "Select language...", labelKey: "ui.vbide.toolbar.cmd.openLanguagePicker", group: "more" },
+  { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules", labelKey: "ui.vbide.toolbar.cmd.openAnalysisRules", group: "more" },
+  { id: "openSnippets", target: "editor", icon: "symbol-snippet", label: "Code snippets", labelKey: "ui.vbide.toolbar.cmd.openSnippets", group: "more" },
+  { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout", labelKey: "ui.vbide.toolbar.cmd.restorePaneDefaults", group: "more" },
+  { id: "checkUpdates", target: "editor", icon: "cloud-download", label: "Check for updates", labelKey: "ui.vbide.toolbar.cmd.checkUpdates", group: "more" },
+  { id: "openHelp", target: "editor", icon: "question", label: "About xlide", labelKey: "ui.vbide.toolbar.cmd.openHelp", group: "more" },
+  { id: "openSponsor", target: "editor", icon: "heart", label: "Support xlide", labelKey: "ui.vbide.toolbar.cmd.openSponsor", group: "more" },
 ];
+
+function commandLabel(command: ToolbarCommand): string {
+  return command.labelKey ? uiT(command.labelKey) : command.label;
+}
 
 /**
  * Builds the toolbar.
@@ -220,9 +229,10 @@ export function buildToolbar(
     button.type = "button";
     button.className = "toolbar-button";
     button.dataset.command = command.id;
-    button.title = command.label;
+    const spoken = commandLabel(command);
+    button.title = spoken;
     // The icon is decorative; the label is what carries the meaning.
-    button.setAttribute("aria-label", command.label);
+    button.setAttribute("aria-label", spoken);
 
     // Disabled until the host says break mode: the shell flips these with setDebugState.
     if (command.needsBreak) {
@@ -291,13 +301,14 @@ registerModalBeforeOpen(() => closeGroup());
 
 function buildGroup(name: string, items: ToolbarCommand[], run: (command: ToolbarCommand) => void): HTMLButtonElement {
   const face = GROUPS[name] ?? { icon: items[0]?.icon ?? "ellipsis", label: name };
+  const faceLabel = face.labelKey ? uiT(face.labelKey) : face.label;
 
   const button = document.createElement("button");
   button.type = "button";
   button.className = "toolbar-button toolbar-group";
   button.dataset.group = name;
-  button.title = face.label;
-  button.setAttribute("aria-label", face.label);
+  button.title = faceLabel;
+  button.setAttribute("aria-label", faceLabel);
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
 
@@ -399,7 +410,8 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   for (const command of group.items) {
     // The strip's labels carry their key in brackets, which is how a hover teaches it; in a row the
     // key is drawn apart, the way every other menu here draws it.
-    const [, caption = command.label, key] = /^(.*?)(?: \(([^)]*)\))?$/.exec(command.label) ?? [];
+    const spoken = commandLabel(command);
+    const [, caption = spoken, key] = /^(.*?)(?: \(([^)]*)\))?[ \t]*$/.exec(spoken) ?? [];
 
     const row = document.createElement("button");
     row.type = "button";
@@ -583,7 +595,7 @@ export function toolbarEntries(root: HTMLElement): { id: string; label: string; 
     const group = groups.get(button);
     if (group) {
       for (const command of group.items) {
-        entries.push({ id: command.id, label: command.label, disabled: button.disabled, group: group.name });
+        entries.push({ id: command.id, label: commandLabel(command), disabled: button.disabled, group: group.name });
       }
     } else {
       entries.push({ id: button.dataset.command ?? "", label: button.title, disabled: button.disabled });

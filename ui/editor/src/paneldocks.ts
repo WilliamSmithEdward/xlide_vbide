@@ -31,6 +31,8 @@ import { ALL_ZONES, DragCompass, EDGE_ZONES, STRIP_DRAG_REACH, zoneRect, type Dr
 import { showContextMenu } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import { installSplitterDrag } from "./livedrag.js";
+import { uiT } from "./i18n.js";
+import "./i18nCatalog.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
 
 export type DockSide = "left" | "right" | "top" | "bottom";
@@ -217,6 +219,29 @@ export class PanelDocks {
   }
 
   /* ------------------------------------------------------------------ public surface */
+
+  /** Updates localized seat titles, tab labels (preserving `.tab-badge`), and group close tooltips in place. */
+  retitleSeats(titles: Readonly<Record<string, string>>): void {
+    for (const [name, title] of Object.entries(titles)) {
+      const seat = this.seats.get(name);
+      if (!seat) {
+        continue;
+      }
+      seat.title = title;
+      const badge = seat.tab.querySelector<HTMLElement>(".tab-badge");
+      if (badge) {
+        seat.tab.replaceChildren(document.createTextNode(title), badge);
+        seat.tab.setAttribute("aria-label", uiT("ui.vbide.pane.shownCount", { title, count: badge.textContent ?? "0" }));
+      } else {
+        seat.tab.textContent = title;
+        seat.tab.setAttribute("aria-label", title);
+      }
+    }
+    for (const host of this.groupHosts) {
+      this.syncGroupCloseButton(host.head, host.group);
+      host.scroller.update();
+    }
+  }
 
   /** Restore the first-run pane arrangement and save it through the shared preferences store. */
   restoreDefaults(): void {
@@ -618,8 +643,9 @@ export class PanelDocks {
       close.className = "dock-close codicon codicon-close";
       head.appendChild(close);
     }
-    close.title = `Close ${shown.title}`;
-    close.setAttribute("aria-label", `Close ${shown.title}`);
+    const closeLabel = uiT("ui.vbide.pane.closeNamed", { title: shown.title });
+    close.title = closeLabel;
+    close.setAttribute("aria-label", closeLabel);
     close.onclick = () => this.close(shown.name);
   }
 
@@ -709,12 +735,12 @@ export class PanelDocks {
       const closableOthers = group.tabs.filter((other) => other !== name && !this.seats.get(other)?.permanent);
       showContextMenu(event.clientX, event.clientY, [
         {
-          label: `Close ${seat?.title ?? name}`,
+          label: uiT("ui.vbide.pane.closeNamed", { title: seat?.title ?? name }),
           enabled: !seat?.permanent,
           run: () => this.close(name),
         },
         {
-          label: "Close Other Panes",
+          label: uiT("ui.vbide.pane.closeOtherPanes"),
           enabled: closableOthers.length > 0,
           run: () => {
             for (const other of closableOthers) {
