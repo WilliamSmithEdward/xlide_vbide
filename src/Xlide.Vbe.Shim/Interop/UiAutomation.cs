@@ -252,9 +252,6 @@ internal struct UiVariant
     public const ushort TypeInt32Array = 0x2003;
     public const ushort TypeDoubleArray = 0x2005;
 
-    /// <summary>The integer inside, or zero when the variant holds something else.</summary>
-    public readonly int AsInt32() => Type == TypeInt32 ? (int)Value : 0;
-
     /// <summary>Releases any COM/OLE payload owned by this variant, including VT_UNKNOWN ReservedNotSupportedValue.</summary>
     public void Clear()
     {
@@ -386,9 +383,7 @@ internal static class UiAutomationIds
 
     public static readonly Guid Automation = new("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee");
     public static readonly Guid Element = new("d22108aa-8ac5-49a5-837b-37bbb3d7591e");
-    public static readonly Guid ElementArray = new("14314595-b4bc-4055-95f2-58f2e42c9855");
     public static readonly Guid TextPattern = new("32eba289-3583-42c9-9c59-3b6d9a1e9b6a");
-    public static readonly Guid TextRange = new("a543cc6a-f4ae-494b-8239-c814481187a8");
 
     /// <summary>UIA_TextPatternId.</summary>
     public const int TextPatternId = 10014;

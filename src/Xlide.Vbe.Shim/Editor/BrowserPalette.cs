@@ -21,6 +21,9 @@ namespace Xlide.Vbe.Shim.Editor;
 internal sealed unsafe class BrowserPalette : IDisposable
 {
     private const string ClassName = "XlidePalette";
+    private const nint SizeMinimized = 1;
+    private const uint DarkGround = 0x001E1E1E;
+    private const uint LightGround = 0x00F3F3F3;
 
     private static readonly object ClassGate = new();
     private static bool _classRegistered;
@@ -361,7 +364,37 @@ internal sealed unsafe class BrowserPalette : IDisposable
     private static BrowserPalette? FromHandle(nint window)
     {
         var data = Win32.GetWindowLongPtr(window, Win32.GwlpUserData);
-        return data != 0 ? GCHandle.FromIntPtr(data).Target as BrowserPalette : null;
+        if (data == 0)
+        {
+            return null;
+        }
+
+        var handle = GCHandle.FromIntPtr(data);
+        return handle.IsAllocated ? handle.Target as BrowserPalette : null;
+    }
+
+    private static void PaintGround(nint window, uint colorRef)
+    {
+        PaintStruct paint;
+        var dc = Win32.BeginPaint(window, &paint);
+        if (dc == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var background = Win32.CreateSolidBrush(colorRef);
+            if (background != 0)
+            {
+                _ = Win32.FillRect(dc, &paint.Paint, background);
+                Win32.DeleteObject(background);
+            }
+        }
+        finally
+        {
+            Win32.EndPaint(window, &paint);
+        }
     }
 
     private static bool EnsureClassRegistered()
@@ -414,9 +447,21 @@ internal sealed unsafe class BrowserPalette : IDisposable
                 }
 
                 case Win32.WmSize:
-                    FromHandle(window)?.FitBrowser();
-                    FromHandle(window)?._preferences?.CaptureStateChange(window);
+                    if (wParam != SizeMinimized)
+                    {
+                        var resized = FromHandle(window);
+                        resized?.FitBrowser();
+                        resized?._preferences?.CaptureStateChange(window);
+                    }
+
                     return 0;
+
+                case Win32.WmPaint:
+                    PaintGround(window, FromHandle(window)?._light == true ? LightGround : DarkGround);
+                    return 0;
+
+                case Win32.WmEraseBackground:
+                    return 1;
 
                 case Win32.WmExitSizeMove:
                     FromHandle(window)?._preferences?.Capture(window);

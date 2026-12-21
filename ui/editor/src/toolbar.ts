@@ -9,6 +9,7 @@
  * The distinction is in the data rather than in the caller, so adding a command is one entry.
  */
 
+import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
@@ -298,6 +299,7 @@ let closeTimer = 0;
 let returningFocus = false;
 
 registerModalBeforeOpen(() => closeGroup());
+registerPopupDisposer("toolbar", closeGroup);
 
 function buildGroup(name: string, items: ToolbarCommand[], run: (command: ToolbarCommand) => void): HTMLButtonElement {
   const face = GROUPS[name] ?? { icon: items[0]?.icon ?? "ellipsis", label: name };
@@ -393,6 +395,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   }
 
   window.clearTimeout(closeTimer);
+  dismissPopups("toolbar");
   if (openGroupState?.button === button) {
     if (focusFirst) {
       chooseRow(openGroupState.flyout.querySelector<HTMLButtonElement>(".menu-item"));

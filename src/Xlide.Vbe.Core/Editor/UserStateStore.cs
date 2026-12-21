@@ -48,11 +48,10 @@ public sealed class UserStateStore
         }
     }
 
-    private static JsonDocument ParseObjectOrEmpty(string raw, out bool recovered)
+    private static JsonDocument ParseObjectOrEmpty(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
-            recovered = true;
             return JsonDocument.Parse("{}");
         }
 
@@ -61,7 +60,6 @@ public sealed class UserStateStore
             var parsed = JsonDocument.Parse(raw);
             if (parsed.RootElement.ValueKind == JsonValueKind.Object)
             {
-                recovered = false;
                 return parsed;
             }
 
@@ -71,15 +69,13 @@ public sealed class UserStateStore
         {
         }
 
-        recovered = true;
         return JsonDocument.Parse("{}");
     }
 
     public string? ReadValue(string document, string key)
     {
-        using var parsed = ParseObjectOrEmpty(Read(document), out _);
-        return parsed.RootElement.ValueKind == JsonValueKind.Object
-            && parsed.RootElement.TryGetProperty(key, out var value)
+        using var parsed = ParseObjectOrEmpty(Read(document));
+        return parsed.RootElement.TryGetProperty(key, out var value)
             ? value.GetRawText()
             : null;
     }
@@ -211,36 +207,27 @@ public sealed class UserStateStore
             // populated, so null <-> object transitions merge as empty maps instead of clobbering.
             if (current.TryGetProperty(name, out var held)
                 && before.TryGetProperty(name, out var old)
-                && after.TryGetProperty(name, out var next))
+                && after.TryGetProperty(name, out var next)
+                && IsObjectOrNull(held)
+                && IsObjectOrNull(old)
+                && IsObjectOrNull(next)
+                && (old.ValueKind == JsonValueKind.Object || next.ValueKind == JsonValueKind.Object))
             {
-                if (held.ValueKind == JsonValueKind.Object && old.ValueKind == JsonValueKind.Object && next.ValueKind == JsonValueKind.Object)
-                {
-                    Merge(writer, held, old, next);
-                    continue;
-                }
-
-                if (held.ValueKind == JsonValueKind.Object && old.ValueKind == JsonValueKind.Null && next.ValueKind == JsonValueKind.Object)
-                {
-                    Merge(writer, held, empty, next);
-                    continue;
-                }
-
-                if (held.ValueKind == JsonValueKind.Object && old.ValueKind == JsonValueKind.Object && next.ValueKind == JsonValueKind.Null)
-                {
-                    Merge(writer, held, old, empty, emptyAsNull: true);
-                    continue;
-                }
-
-                if (held.ValueKind == JsonValueKind.Null && old.ValueKind == JsonValueKind.Object && next.ValueKind == JsonValueKind.Object
-                    && !JsonElement.DeepEquals(old, next))
-                {
-                    Merge(writer, empty, old, next, emptyAsNull: true);
-                    continue;
-                }
+                Merge(
+                    writer,
+                    held.ValueKind == JsonValueKind.Object ? held : empty,
+                    old.ValueKind == JsonValueKind.Object ? old : empty,
+                    next.ValueKind == JsonValueKind.Object ? next : empty,
+                    emptyAsNull: next.ValueKind == JsonValueKind.Null
+                        || (held.ValueKind == JsonValueKind.Null && old.ValueKind == JsonValueKind.Object));
+                continue;
             }
 
             value.WriteTo(writer);
         }
         writer.WriteEndObject();
     }
+
+    private static bool IsObjectOrNull(JsonElement element) =>
+        element.ValueKind is JsonValueKind.Object or JsonValueKind.Null;
 }

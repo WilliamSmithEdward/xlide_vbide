@@ -19,10 +19,6 @@ public readonly record struct PixelRect(int Left, int Top, int Right, int Bottom
     /// <summary>True when the rectangle encloses no pixels.</summary>
     public bool IsEmpty => Width == 0 || Height == 0;
 
-    /// <summary>Builds a rectangle from an origin and a size.</summary>
-    public static PixelRect FromSize(int left, int top, int width, int height) =>
-        new(left, top, left + width, top + height);
-
     /// <summary>
     /// The overlap of two rectangles, or an empty rectangle anchored at this one's origin when they
     /// do not overlap. Never returns an inverted rectangle, because Win32 sizing calls accept one
@@ -39,10 +35,4 @@ public readonly record struct PixelRect(int Left, int Top, int Right, int Bottom
             ? new PixelRect(Left, Top, Left, Top)
             : new PixelRect(left, top, right, bottom);
     }
-
-    /// <summary>
-    /// The same size anchored at the origin. A hosted browser is positioned in its parent's client
-    /// coordinates, which always start at zero regardless of where the parent sits in the container.
-    /// </summary>
-    public PixelRect AtOrigin() => new(0, 0, Width, Height);
 }

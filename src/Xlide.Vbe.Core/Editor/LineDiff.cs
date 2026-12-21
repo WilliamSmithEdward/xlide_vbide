@@ -431,25 +431,34 @@ public readonly record struct LineDiff(
         // otherwise the tail stops short and swallows the unchanged line below into the window.
         var start = LineStartAt(baseline, head);
 
-        // The shared tail, by binary search over vectorised comparisons: "the last k characters
-        // match" is true for every k below the answer and false above it, so this costs a
-        // handful of passes rather than a step per character.
-        var lo = 0;
-        var hi = Math.Min(baseline.Length, text.Length) - start;
-        while (lo < hi)
+        // The shared tail, scanned backwards in fixed 4,096-character vectorised chunks so each
+        // matching tail character is read at most once instead of O(N log N) across the suffix.
+        const int TailChunkSize = 4096;
+        var maxTail = Math.Min(baseline.Length, text.Length) - start;
+        var tail = 0;
+        while (tail < maxTail)
         {
-            var mid = lo + ((hi - lo + 1) / 2);
-            if (baseline.AsSpan(baseline.Length - mid).SequenceEqual(text.AsSpan(text.Length - mid)))
+            var chunk = Math.Min(TailChunkSize, maxTail - tail);
+            var oldChunk = baseline.AsSpan(baseline.Length - tail - chunk, chunk);
+            var newChunk = text.AsSpan(text.Length - tail - chunk, chunk);
+            if (oldChunk.SequenceEqual(newChunk))
             {
-                lo = mid;
+                tail += chunk;
+                continue;
             }
-            else
-            {
-                hi = mid - 1;
-            }
-        }
 
-        var tail = lo;
+            for (var i = chunk - 1; i >= 0; i--)
+            {
+                if (oldChunk[i] != newChunk[i])
+                {
+                    break;
+                }
+
+                tail++;
+            }
+
+            break;
+        }
         var oldTail = baseline.Length - tail;
         var newTail = text.Length - tail;
         if (tail > 0

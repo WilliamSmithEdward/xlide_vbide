@@ -8,6 +8,7 @@
  * chain, never by identifier, because identifiers repeat across the menus and positions do not.
  */
 
+import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
 
 export interface MenuItem {
@@ -102,6 +103,17 @@ function renderCaption(target: HTMLElement, caption: string): void {
   }
 }
 
+const activeMenubars = new Set<Menubar>();
+
+/** Dismisses any open menu bar dropdowns. */
+function closeMenubar(): void {
+  for (const bar of activeMenubars) {
+    bar.dismiss();
+  }
+}
+
+registerPopupDisposer("menubar", closeMenubar);
+
 export class Menubar {
   private readonly root: HTMLElement;
   private readonly handlers: MenubarHandlers;
@@ -114,6 +126,7 @@ export class Menubar {
   constructor(root: HTMLElement, handlers: MenubarHandlers) {
     this.root = root;
     this.handlers = handlers;
+    activeMenubars.add(this);
 
     // Capture phase, because while a menu is open it owns the keyboard and the pointer the way a
     // native menu does, and the editor underneath must not also see what closes it.
@@ -121,6 +134,11 @@ export class Menubar {
     document.addEventListener("keydown", (event) => this.onKeyDown(event), true);
     window.addEventListener("blur", () => this.closeAll(true, true));
     registerModalBeforeOpen(() => this.closeAll(true, true));
+  }
+
+  /** Dismisses open menus as an outside interaction would. */
+  dismiss(): void {
+    this.closeAll(true, true);
   }
 
   /** True while any menu is dropped down. */
@@ -226,8 +244,10 @@ export class Menubar {
   }
 
   private openTop(item: MenuItem, anchor: HTMLElement, fromKeyboard: boolean): void {
+    dismissPopups("menubar");
     this.clearFrom(0);
     anchor.classList.add("open");
+    anchor.setAttribute("aria-expanded", "true");
     this.pushLevel([item.index], anchor, fromKeyboard);
   }
 
@@ -587,30 +607,31 @@ export class Menubar {
         this.moveHighlight(level, -1);
         return;
 
-      case "ArrowRight": {
-        if (level.highlighted < 0 && this.levels.length > 1 && level.items.length > 0) {
-          this.setHighlight(level, 0);
-          return;
-        }
-        const item = level.items[level.highlighted];
-        if (item?.popup && item.enabled) {
-          const row = this.rowOf(level, level.highlighted);
-          if (row) {
-            this.openSub(level, level.highlighted, row, true);
+      case "ArrowRight":
+      case "ArrowLeft": {
+        const isRtl = document.documentElement.dir === "rtl";
+        const expandKey = isRtl ? "ArrowLeft" : "ArrowRight";
+        if (event.key === expandKey) {
+          if (level.highlighted < 0 && this.levels.length > 1 && level.items.length > 0) {
+            this.setHighlight(level, 0);
+            return;
           }
-        } else {
-          this.openAdjacentTop(1);
-        }
-        return;
-      }
-
-      case "ArrowLeft":
-        if (this.levels.length > 1) {
+          const item = level.items[level.highlighted];
+          if (item?.popup && item.enabled) {
+            const row = this.rowOf(level, level.highlighted);
+            if (row) {
+              this.openSub(level, level.highlighted, row, true);
+            }
+          } else {
+            this.openAdjacentTop(1);
+          }
+        } else if (this.levels.length > 1) {
           this.clearFrom(this.levels.length - 1);
         } else {
           this.openAdjacentTop(-1);
         }
         return;
+      }
 
       case "Enter":
       case " ": {

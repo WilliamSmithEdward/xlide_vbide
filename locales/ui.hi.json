@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "अभी कोई क्वेरी नहीं है (बनाने के लिए + पर क्लिक करें)",
   "ui.vbide.explorer.openDesigner": "डिज़ाइनर खोलें",
   "ui.vbide.explorer.exportFile": "फ़ाइल निर्यात करें...",
-  "ui.vbide.explorer.exportTextFile": "टेक्स्ट (.txt) के रूप में निर्यात करें...",
   "ui.vbide.explorer.copyModuleName": "मॉड्यूल नाम कॉपी करें",
   "ui.vbide.explorer.removeComponent": "हटाएं...",
   "ui.vbide.outline.sortTitle": "आउटलाइन सिंबल क्रमबद्ध करें",

@@ -222,36 +222,10 @@ internal static class VbeMenus
         for (var i = 1; i <= count; i++)
         {
             using var control = controls.GetItem(i);
-            if (control is null || !TryBool(control, "Visible", fallback: true))
+            if (control is not null && ReadMenuItem(control, i) is { } item)
             {
-                continue;
+                items.Add(item);
             }
-
-            var caption = TryString(control, "Caption");
-            if (string.IsNullOrEmpty(caption))
-            {
-                continue;
-            }
-
-            var id = TryInt(control, "Id", fallback: 0);
-            if (Replaced.Contains(id))
-            {
-                continue;
-            }
-
-            var popup = TryInt(control, "Type", fallback: 0) == PopupControlType;
-            var shortcut = ExtractShortcut(ref caption, control, id, popup);
-
-            items.Add(new SurfaceMenuItem(
-                i,
-                caption,
-                TryBool(control, "Enabled", fallback: true),
-                TryBool(control, "BeginGroup", fallback: false),
-                popup,
-                // Checked is a button state; a popup has no state and the read is refused, which
-                // the fallback turns into the right answer.
-                !popup && TryInt(control, "State", fallback: 0) != 0,
-                shortcut));
         }
 
         // Everything the editor put on its bar is suppressed now, so the bar the surface draws is
@@ -278,59 +252,77 @@ internal static class VbeMenus
     /// </summary>
     private static SurfaceMenuItem[] ReadXlideMenu(DispatchObject editor)
     {
+        using var bar = FindMenuBar(editor);
+        using var topControls = bar?.GetObject("Controls");
+        if (topControls is null)
+        {
+            return [];
+        }
+
         var items = new List<SurfaceMenuItem>();
 
         for (var rank = 0; rank < XlideSources.Length; rank++)
         {
-            var at = PositionOf(editor, XlideSources[rank]);
-            if (at == 0)
-            {
-                continue;
-            }
-
-            using var controls = ControlsAt(editor, [at]);
+            var sourceId = XlideSources[rank];
+            using var sourceMenu = topControls.FirstItemMatching(
+                control => TryInt(control, "Id", fallback: 0) == sourceId);
+            using var controls = sourceMenu?.GetObject("Controls");
             var count = controls?.GetInt32("Count") ?? 0;
             var firstOfSource = true;
 
             for (var i = 1; i <= count; i++)
             {
                 using var control = controls!.GetItem(i);
-                if (control is null || !TryBool(control, "Visible", fallback: true))
+                if (control is null)
                 {
                     continue;
                 }
 
-                var caption = TryString(control, "Caption");
-                if (string.IsNullOrEmpty(caption))
+                // The editor's own grouping within a source, and a divider between sources:
+                // the menu is a join, and a reader should be able to see the seam.
+                if (ReadMenuItem(control, (rank * SourceStride) + i, forceSeparator: firstOfSource && items.Count > 0) is { } item)
                 {
-                    continue;
+                    items.Add(item);
+                    firstOfSource = false;
                 }
-
-                var id = TryInt(control, "Id", fallback: 0);
-                if (Replaced.Contains(id))
-                {
-                    continue;
-                }
-
-                var popup = TryInt(control, "Type", fallback: 0) == PopupControlType;
-                var shortcut = ExtractShortcut(ref caption, control, id, popup);
-
-                items.Add(new SurfaceMenuItem(
-                    (rank * SourceStride) + i,
-                    caption,
-                    TryBool(control, "Enabled", fallback: true),
-                    // The editor's own grouping within a source, and a divider between sources:
-                    // the menu is a join, and a reader should be able to see the seam.
-                    (firstOfSource && items.Count > 0) || TryBool(control, "BeginGroup", fallback: false),
-                    popup,
-                    !popup && TryInt(control, "State", fallback: 0) != 0,
-                    shortcut));
-
-                firstOfSource = false;
             }
         }
 
         return [.. items];
+    }
+
+    private static SurfaceMenuItem? ReadMenuItem(DispatchObject control, int index, bool forceSeparator = false)
+    {
+        if (!TryBool(control, "Visible", fallback: true))
+        {
+            return null;
+        }
+
+        var caption = TryString(control, "Caption");
+        if (string.IsNullOrEmpty(caption))
+        {
+            return null;
+        }
+
+        var id = TryInt(control, "Id", fallback: 0);
+        if (Replaced.Contains(id))
+        {
+            return null;
+        }
+
+        var popup = TryInt(control, "Type", fallback: 0) == PopupControlType;
+        var shortcut = ExtractShortcut(ref caption, control, id, popup);
+
+        return new SurfaceMenuItem(
+            index,
+            caption,
+            TryBool(control, "Enabled", fallback: true),
+            forceSeparator || TryBool(control, "BeginGroup", fallback: false),
+            popup,
+            // Checked is a button state; a popup has no state and the read is refused, which
+            // the fallback turns into the right answer.
+            !popup && TryInt(control, "State", fallback: 0) != 0,
+            shortcut);
     }
 
     /// <summary>
@@ -510,20 +502,7 @@ internal static class VbeMenus
     internal static DispatchObject? FindMenuBar(DispatchObject editor)
     {
         using var bars = editor.GetObject("CommandBars");
-        var count = bars?.GetInt32("Count") ?? 0;
-
-        for (var i = 1; i <= count; i++)
-        {
-            var bar = bars!.GetItem(i);
-            if (bar is not null && TryInt(bar, "Type", fallback: -1) == MenuBarType)
-            {
-                return bar;
-            }
-
-            bar?.Dispose();
-        }
-
-        return null;
+        return bars?.FirstItemMatching(bar => TryInt(bar, "Type", fallback: -1) == MenuBarType);
     }
 
     /// <summary>
@@ -566,7 +545,7 @@ internal static class VbeMenus
     {
         try
         {
-            return control.GetBool(name);
+            return control.TryGetBool(name, out var value) ? value : fallback;
         }
         catch (Exception)
         {
@@ -578,7 +557,7 @@ internal static class VbeMenus
     {
         try
         {
-            return control.GetInt32(name);
+            return control.TryGetInt32(name, out var value) ? value : fallback;
         }
         catch (Exception)
         {
@@ -590,7 +569,7 @@ internal static class VbeMenus
     {
         try
         {
-            return control.GetString(name);
+            return control.TryGetString(name, out var value) ? value : null;
         }
         catch (Exception)
         {

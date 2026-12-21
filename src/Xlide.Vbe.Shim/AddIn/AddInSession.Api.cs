@@ -343,7 +343,7 @@ internal sealed partial class AddInSession
     {
         var fleet = new List<(int, string, string, int, string)>();
         var directory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            PreferencesDataRoot(),
             Core.ProductIdentity.DataFolderName);
         if (!Directory.Exists(directory))
         {
@@ -381,8 +381,51 @@ internal sealed partial class AddInSession
 
     private static readonly System.Net.Http.HttpClient PeerDoor = new()
     {
-        Timeout = TimeSpan.FromSeconds(4),
+        Timeout = Timeout.InfiniteTimeSpan,
     };
+
+    private static TimeSpan ResolvePeerDoorTimeout(string target)
+    {
+        var route = target;
+        var mark = target.IndexOf('?', StringComparison.Ordinal);
+        if (mark >= 0)
+        {
+            route = target[..mark];
+            foreach (var pair in target[(mark + 1)..].Split('&'))
+            {
+                var eq = pair.IndexOf('=', StringComparison.Ordinal);
+                if (eq <= 0)
+                {
+                    continue;
+                }
+
+                string key;
+                string val;
+                try
+                {
+                    key = Uri.UnescapeDataString(pair[..eq]);
+                    val = Uri.UnescapeDataString(pair[(eq + 1)..]);
+                }
+                catch (UriFormatException)
+                {
+                    continue;
+                }
+
+                if (string.Equals(key, "waitMs", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(val, out var asked))
+                {
+                    return TimeSpan.FromMilliseconds(Math.Clamp(asked, 100, 120_000) + 2000);
+                }
+            }
+        }
+
+        route = route.Trim().TrimStart('/');
+        return route.Equals("powerquery", StringComparison.OrdinalIgnoreCase)
+            || route.Equals("tests", StringComparison.OrdinalIgnoreCase)
+            || route.Equals("scm", StringComparison.OrdinalIgnoreCase)
+            ? TimeSpan.FromSeconds(30)
+            : TimeSpan.FromSeconds(4);
+    }
 
     /// <summary>
     /// The `@` proxy: resolves `who` (a pid, or a host name like word) against the live fleet
@@ -447,7 +490,8 @@ internal sealed partial class AddInSession
                     body, System.Text.Encoding.UTF8, "application/json");
             }
 
-            using var response = PeerDoor.Send(request);
+            using var cts = new CancellationTokenSource(ResolvePeerDoorTimeout(target));
+            using var response = PeerDoor.SendAsync(request, cts.Token).GetAwaiter().GetResult();
             var contentType = response.Content.Headers.ContentType?.MediaType ?? "";
             using var reader = new StreamReader(response.Content.ReadAsStream(), System.Text.Encoding.UTF8);
             var answer = reader.ReadToEnd();
@@ -518,11 +562,10 @@ internal sealed partial class AddInSession
     /// host responsiveness - INCLUDING the journal's nested state read, whose hand-rolled copy
     /// of this scaffold was the one crossing the perf route could not see (the audit's B13).
     /// The caller owns disposal, because the dispatch's blocked path keeps waiting on Done
-    /// after dismissing the dialog that owned the thread.
+    /// after dismissing the dialog that owned the thread. <paramref name="Queued"/> is false
+    /// when the work never reached the host thread's queue at all - a different thing from work
+    /// that was queued and did not finish, and the caller must answer them differently.
     /// </summary>
-    /// <summary><paramref name="Queued"/> is false when the work never reached the host thread's
-    /// queue at all - a different thing from work that was queued and did not finish, and the
-    /// caller must answer them differently.</summary>
     private readonly record struct HostCrossing(bool Answered, Task<Exception?> Done, bool Queued, Exception? Error = null);
 
     /// <summary>The route whose marshaled work is ON the host thread right now - the lane's
@@ -1967,6 +2010,7 @@ internal sealed partial class AddInSession
                     DebugJsonContext.Default.DebugDrainReply));
             }
 
+#if DEBUG
             case "session" when request.Query.TryGetValue("action", out var sessionAction):
             {
                 // The one lifecycle a developer meets and no test could reach: a shutdown begun
@@ -2006,6 +2050,7 @@ internal sealed partial class AddInSession
                         + "xlide-api-<pid>.json, whose port and startedAt the revived session rewrites"),
                     DebugJsonContext.Default.DebugCommandReply));
             }
+#endif
 
             case "history":
             {
@@ -3346,27 +3391,33 @@ internal sealed partial class AddInSession
                     return ApiError("The editor is still starting. Try again in a moment.");
                 }
 
-                SyncInputs? syncInputs = null;
-                string? syncRefusal = null;
-                HashSet<string>? unwrittenBefore = null;
-                if (CrossPoolRouteToHost(syncHost, request, () =>
+                var isSyncApply = syncRouteAction == "apply";
+                if (isSyncApply && Interlocked.CompareExchange(ref _syncApplyInFlight, 1, 0) != 0)
                 {
-                    unwrittenBefore = CaptureUnwrittenAndFlushForSync();
-                    TryGatherSyncInputs(request.Query, out syncInputs, out syncRefusal);
-                }, trackDialogs: false) is { } gatherHostError)
-                {
-                    return gatherHostError;
-                }
-
-                if (syncRefusal is not null || syncInputs is null)
-                {
-                    return ApiServer.ApiReply.Json(syncRefusal ?? Refuse("No project is open."));
+                    return ApiServer.ApiReply.Json(Refuse("An import/export apply is already in progress."));
                 }
 
                 try
                 {
+                    SyncInputs? syncInputs = null;
+                    string? syncRefusal = null;
+                    HashSet<string>? unwrittenBefore = null;
+                    if (CrossPoolRouteToHost(syncHost, request, () =>
+                    {
+                        unwrittenBefore = CaptureUnwrittenAndFlushForSync();
+                        TryGatherSyncInputs(request.Query, out syncInputs, out syncRefusal);
+                    }, trackDialogs: false) is { } gatherHostError)
+                    {
+                        return gatherHostError;
+                    }
+
+                    if (syncRefusal is not null || syncInputs is null)
+                    {
+                        return ApiServer.ApiReply.Json(syncRefusal ?? Refuse("No project is open."));
+                    }
+
                     var (plan, planner) = BuildPlan(syncInputs);
-                    if (syncRouteAction != "apply")
+                    if (!isSyncApply)
                     {
                         return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
                             SyncPlanReplyFor(plan, planner),
@@ -3393,6 +3444,13 @@ internal sealed partial class AddInSession
                     return ApiServer.ApiReply.Json(System.Text.Json.JsonSerializer.Serialize(
                         new SyncErrorReply($"sync failed: {ex.Message.Trim()}"),
                         SyncJsonContext.Default.SyncErrorReply));
+                }
+                finally
+                {
+                    if (isSyncApply)
+                    {
+                        Volatile.Write(ref _syncApplyInFlight, 0);
+                    }
                 }
             }
 
@@ -3501,6 +3559,16 @@ internal sealed partial class AddInSession
         // own elapsed time, which is true whatever the clock has done.
         var crossingBegan = Environment.TickCount64;
 
+        // Probe the WebView2 boot black box off the STA thread before crossing for `doctor`,
+        // because RunPageScriptOnce refuses when invoked directly on _hostThreadId.
+        (string? Error, bool Asked)? preProbedPageError = null;
+        if (request.Route == "doctor"
+            && Environment.CurrentManagedThreadId != _hostThreadId
+            && _editorSurface is { PageBuildStamp: null, FirstPageError: null })
+        {
+            preProbedPageError = AskPageForItsError();
+        }
+
         // The crossing samples PerfCounters.Marshal itself: every marshaled request doubles as
         // a probe of the host thread's responsiveness, and the stats route serves the sample.
         string? answer = null;
@@ -3517,7 +3585,7 @@ internal sealed partial class AddInSession
             System.Threading.Interlocked.Exchange(ref _laneHeldSince, Environment.TickCount64);
             try
             {
-                answer = AnswerDebugRequestOnHost(request);
+                answer = AnswerDebugRequestOnHost(request, preProbedPageError);
             }
             catch (Exception ex)
             {
@@ -4241,13 +4309,17 @@ internal sealed partial class AddInSession
     /// once two agents are working; without it the honest record is that something wrote and did
     /// not say who, which is exactly what `unattributed` means.
     /// </summary>
-    private string AnswerDebugRequestOnHost(ApiServer.ApiRequest request)
+    private string AnswerDebugRequestOnHost(
+        ApiServer.ApiRequest request,
+        (string? Error, bool Asked)? preProbedPageError = null)
     {
         request.Query.TryGetValue("by", out var by);
-        return AttributedTo(by, () => AnswerDebugRouteOnHost(request));
+        return AttributedTo(by, () => AnswerDebugRouteOnHost(request, preProbedPageError));
     }
 
-    private unsafe string AnswerDebugRouteOnHost(ApiServer.ApiRequest request)
+    private unsafe string AnswerDebugRouteOnHost(
+        ApiServer.ApiRequest request,
+        (string? Error, bool Asked)? preProbedPageError = null)
     {
         switch (request.Route)
         {
@@ -4265,9 +4337,14 @@ internal sealed partial class AddInSession
                     Win32.GetWindowRect(_documentArea, &documentsRect);
                 }
 
+#if DEBUG
+                const string buildConfiguration = "debug";
+#else
+                const string buildConfiguration = "release";
+#endif
                 return System.Text.Json.JsonSerializer.Serialize(
                     new DebugStateReply(
-                        Configuration: "debug",
+                        Configuration: buildConfiguration,
                         ShownModule: _editorSurface?.Module,
                         ShownProject: DisplayFromProjectId(_shownProject),
                         DebugMode: _lastPublishedMode,
@@ -4365,7 +4442,9 @@ internal sealed partial class AddInSession
                     // is too far gone to answer a script. The script read stays as the fallback
                     // for a page serving an older bundle that does not push.
                     var pushed = _editorSurface?.FirstPageError;
-                    var (died, asked) = pushed is not null ? (pushed, true) : AskPageForItsError();
+                    var (died, asked) = pushed is not null
+                        ? (pushed, true)
+                        : (preProbedPageError ?? AskPageForItsError());
                     findings.Add(died is not null
                         ? $"the page never reported a build stamp because it THREW while loading: {died}"
                         : asked
@@ -4716,7 +4795,7 @@ internal sealed partial class AddInSession
             }
 
             case "sync":
-                return HandleSync(request.Query, request.Body);
+                return HandleSyncSettings(request.Query);
 
             // The VBA test runner, mirrored: the same brain the Tests pane presses. No action
             // answers the snapshot alone; `run` waits for the whole run (the pane streams the
@@ -4763,97 +4842,14 @@ internal sealed partial class AddInSession
             /*
              * THE CHANGE LOG: what happened to this project's module code, by whom, in rounds.
              *
-             * READ-ONLY, and deliberately so. There is no revert verb here and there is not going
-             * to be one: putting text back is a WRITE, and this product already has a hardened one
-             * at `module`. An agent that wants to undo something reads the text it wants from
-             * `action=text` and writes it, which lands in this log like any other write - so the
-             * clever thing an agent does stays visible, attributable, and reversible by the same
-             * means. Cleverness in the caller, dumbness in the store.
-             *
-             * `action=snapshot&label=` ends the round that is running and names it. It costs
-             * nothing - a round is a divider, not a copy - so call it as often as the work has
-             * shape. Label it after the fact: an agent describes what it DID far better than what
-             * it was about to do, and one that forgets to open a round still leaves a usable one.
+             * Supports listing rounds (`action=list`), reading round text or diffs (`action=text`,
+             * `action=diff`, `action=diff&since=accept`), closing and naming a round boundary
+             * (`action=snapshot&label=`), marking reviewed work (`action=accept`), and restoring
+             * or rejecting to a recorded boundary (`action=restore&round=N`, `action=reject`),
+             * where every restore is itself recorded as a new attributable round.
              */
             case "changes":
-            {
-                request.Query.TryGetValue("action", out var changesAction);
-                request.Query.TryGetValue("project", out var changesProject);
-                if (!string.IsNullOrEmpty(changesProject))
-                {
-                    var resolvedChangesProject = ResolveNamedProject(changesProject, out var changesProjectUnknown);
-                    if (changesProjectUnknown is not null)
-                    {
-                        return HostError(changesProjectUnknown);
-                    }
-                    changesProject = resolvedChangesProject ?? changesProject;
-                }
-                request.Query.TryGetValue("module", out var changesModule);
-                request.Query.TryGetValue("label", out var changesLabel);
-                request.Query.TryGetValue("which", out var changesWhich);
-                request.Query.TryGetValue("round", out var changesRound);
-                request.Query.TryGetValue("limit", out var changesLimit);
-
-                var changesAt = int.TryParse(changesRound, out var parsedRound) ? parsedRound : 0;
-                var changesMost = int.TryParse(changesLimit, out var parsedLimit) ? parsedLimit : 200;
-
-                request.Query.TryGetValue("by", out var changesBy);
-                request.Query.TryGetValue("since", out var changesSince);
-
-                switch (changesAction)
-                {
-                    case "text":
-                        return ChangeTextReply(changesProject, changesAt, changesModule, changesWhich);
-
-                    case "diff" when changesSince == "accept":
-                        return ChangeSinceDiffReply(changesProject, changesModule);
-
-                    case "diff":
-                        return ChangeDiffReply(changesProject, changesAt, changesModule);
-
-                    // Make what the log remembers true again: the project - or one module - back
-                    // to the state after `round`. The restore lands as a round of its own, so it
-                    // can always be restored away in its turn.
-                    case "restore" when changesRound is { Length: > 0 }:
-                        return ChangeRestoreReply(changesProject, changesAt, changesModule, changesBy);
-
-                    case "restore":
-                        return HostError("Restore needs round=N, the boundary to restore to; "
-                            + "0 means before everything the log saw.");
-
-                    // Reject everything since the accept mark: restore to the newest round marked
-                    // reviewed, or to before the log began when none has been.
-                    case "reject":
-                    {
-                        var log = ChangeLogFor(ChangeLogProject(changesProject));
-                        return log is null
-                            ? HostError("No project is open.")
-                            : ChangeRestoreReply(
-                                changesProject, log.AcceptedAt, changesModule, changesBy,
-                                acceptAfter: true);
-                    }
-
-                    case "snapshot":
-                        CloseChangeRounds(changesLabel);
-                        _editorSurface?.ShowChangesStamp(++_changeStamp);
-                        return ChangesReply(
-                            changesLabel is { Length: > 0 } named
-                                ? $"the round is closed: {named}"
-                                : "the round is closed",
-                            changesProject, changesMost);
-
-                    case "accept":
-                    {
-                        var accepting = ChangeLogFor(ChangeLogProject(changesProject));
-                        accepting?.Accept(DateTimeOffset.UtcNow);
-                        _editorSurface?.ShowChangesStamp(++_changeStamp);
-                        return ChangesReply("accepted", changesProject, changesMost);
-                    }
-
-                    default:
-                        return ChangesReply("listed", changesProject, changesMost);
-                }
-            }
+                return ExecuteChangesAction(request.Query, fromApi: true);
 
             // What a control of a KIND holds untouched, measured from a bare instance of the
             // coclass MSForms registers - no form, no workbook, nothing on screen. This is the

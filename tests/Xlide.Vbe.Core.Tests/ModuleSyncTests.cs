@@ -1004,4 +1004,30 @@ public class ModuleSyncTests
         Assert.Equal(SyncStatus.WillUpdate, item.Status);
         Assert.True(item.Checked);
     }
+
+    [Fact]
+    public void DerivedDiffWithHeadersMatchesFullDiffAcrossHeaderAndBodyChanges()
+    {
+        var liveSource = $"{ClassHeader}\r\nOption Explicit\r\n\r\nPublic Sub Work()\r\n    Debug.Print 1\r\nEnd Sub\r\n";
+        var diskHeader = ClassHeader.Replace("Attribute VB_Exposed = False", "Attribute VB_Exposed = True", StringComparison.Ordinal);
+        var diskSource = $"{diskHeader}\r\nOption Explicit\r\n\r\nPublic Sub Work()\r\n    Debug.Print 2\r\nEnd Sub\r\n";
+
+        var exportPlan = ModuleSync.PlanExport(
+            "p", "Book.xlsm", @"C:\out",
+            [new LiveModule("Account", "class", liveSource)],
+            [new RepoFile("Account.cls", diskSource)],
+            ExportMode.ExportAll);
+        var exportItem = Assert.Single(exportPlan.Items);
+        Assert.Equal(ModuleSync.Diff(ModuleSync.CodeWithoutHeader(liveSource), ModuleSync.CodeWithoutHeader(diskSource)), exportItem.Diff);
+        Assert.Equal(ModuleSync.Diff(liveSource, diskSource), exportItem.DiffWithHeaders);
+
+        var importPlan = ModuleSync.PlanImport(
+            "p", "Book.xlsm", @"C:\in",
+            [new LiveModule("Account", "class", liveSource)],
+            [new RepoFile("Account.cls", diskSource)],
+            ImportMode.UpdateOnly);
+        var importItem = Assert.Single(importPlan.Items);
+        Assert.Equal(ModuleSync.Diff(ModuleSync.CodeWithoutHeader(diskSource), ModuleSync.CodeWithoutHeader(liveSource)), importItem.Diff);
+        Assert.Equal(ModuleSync.Diff(diskSource, liveSource), importItem.DiffWithHeaders);
+    }
 }

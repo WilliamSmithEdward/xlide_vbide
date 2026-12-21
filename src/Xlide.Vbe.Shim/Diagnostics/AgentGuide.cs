@@ -409,7 +409,7 @@ internal static class AgentGuide
             "The elements a selector matches: boxes, classes, computed styles, and with rules=1 the CSS rules that claim them.",
             "GET inspect?selector=.dock-split&styles=display", false, DoorPolicy.HttpOnly),
         new("capture", "GET", "selector=<css>? pad=<px>? window=? caption=?",
-            "A screenshot, cropped to an element when a selector is given. Answers PNG bytes, not JSON.",
+            "A screenshot, cropped to an element when a selector is given. Answers BMP bytes (image/bmp), not JSON.",
             "GET capture?selector=.designer-canvas", false, DoorPolicy.HttpOnly),
         new("layout", "GET|POST", "reset=1 to restore",
             "The whole visible arrangement - docks, groups, tabs, sizes; POST layout?reset=1 puts it back.",
@@ -479,7 +479,7 @@ internal static class AgentGuide
             HowToCall: "GET or POST {baseUrl}/{route}?args - the server accepts either method on "
                 + "every route; the documented method is the convention. POST bodies are raw text "
                 + "(module source, page scripts). Every reply is JSON except capture, which is a "
-                + "PNG. There is no pagination and no auth beyond the token already in the base URL.",
+                + "BMP (image/bmp). There is no pagination and no auth beyond the token already in the base URL.",
             InsideDoor: "Code already running on this machine - a project's VBA, or any "
                 + "automation client - reaches the same routes without HTTP: "
                 + "GetObject(, \"Xlide.Api\").Request(\"route?args\"[, body]) answers the same "
@@ -543,7 +543,7 @@ internal static class AgentGuide
                     [
                         "GET agent            - who am I talking to, which Office host",
                         "GET state            - what the editor is showing",
-                        "GET documents        - the open projects",
+                        "GET documents        - the modules the editor is holding text for",
                         "GET projects         - the open VBA projects",
                     ],
                     null),

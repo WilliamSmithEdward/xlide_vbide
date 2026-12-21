@@ -93,6 +93,11 @@ function surfaceOf(name: string, modules: readonly ModulePayload[]): ReferencedP
     return surface;
 }
 
+export interface SeededProjectView {
+    readonly generation: number;
+    readonly modules: readonly ModulePayload[];
+}
+
 /**
  * The facts for one project's analyses, or undefined when it references no other project (or
  * its references could not be read, which the host says by sending nothing).
@@ -102,8 +107,7 @@ function surfaceOf(name: string, modules: readonly ModulePayload[]): ReferencedP
  */
 export function referencedProjectFacts(
     references: readonly ReferenceProjectPayload[] | undefined,
-    seeded: ReadonlyMap<string, readonly ModulePayload[]>,
-    generations: ReadonlyMap<string, number>,
+    projects: ReadonlyMap<string, SeededProjectView>,
 ): ReferencedProjectFacts | undefined {
     if (!references || references.length === 0) {
         return undefined;
@@ -112,14 +116,15 @@ export function referencedProjectFacts(
     const read: ReferencedProjectSurface[] = [];
     const token: string[] = [];
     for (const reference of references) {
-        const modules = reference.projectId === undefined ? undefined : seeded.get(reference.projectId);
+        const target = reference.projectId === undefined ? undefined : projects.get(reference.projectId);
+        const modules = target?.modules;
         if (modules) {
             read.push(surfaceOf(reference.name, modules));
         }
 
         const idPart = reference.projectId ?? '-';
-        const seedPart = modules
-            ? `${generations.get(reference.projectId!) ?? '?'}#${seedSerialOf(modules)}`
+        const seedPart = target && modules
+            ? `${target.generation}#${seedSerialOf(modules)}`
             : '-';
         token.push(`${reference.name}@${idPart}:${seedPart}`);
     }

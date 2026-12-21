@@ -180,4 +180,48 @@ public class EventHandlerTests
             ""), text);
         Assert.Equal(4, header);
     }
+
+    [Fact]
+    public void BareCarriageReturnsAndUnixLineFeedsKeepConsistentEndingsAcrossBothPlacementBranches()
+    {
+        const string lfBeforeEof = "Option Explicit\nPublic Sub Beta()\nEnd Sub\n";
+        var (lfAppended, lfAppendedHeader) = EventHandlers.Place(lfBeforeEof, "Workbook", "Open", "", Handlers);
+        Assert.Equal(5, lfAppendedHeader);
+        Assert.DoesNotContain("\r", lfAppended);
+        Assert.Equal(
+            "Option Explicit\nPublic Sub Beta()\nEnd Sub\n\nPrivate Sub Workbook_Open()\n\nEnd Sub\n",
+            lfAppended);
+
+        var (lfInserted, lfInsertedHeader) = EventHandlers.Place(lfAppended, "Workbook", "Activate", "", Handlers);
+        Assert.Equal(5, lfInsertedHeader);
+        Assert.DoesNotContain("\r", lfInserted);
+        Assert.Equal(4, EventHandlers.Find(lfInserted, "Workbook", "Activate"));
+
+        const string crSource = "Option Explicit\rPrivate Sub Workbook_Open()\r\rEnd Sub\r";
+        Assert.Equal(1, EventHandlers.Find(crSource, "Workbook", "Open"));
+
+        var (crInserted, crInsertedHeader) = EventHandlers.Place(crSource, "Workbook", "Activate", "", Handlers);
+        Assert.Equal(2, crInsertedHeader);
+        Assert.DoesNotContain("\r\r\n", crInserted);
+        Assert.Equal(
+            Text(
+                "Option Explicit",
+                "Private Sub Workbook_Activate()",
+                "",
+                "End Sub",
+                "",
+                "Private Sub Workbook_Open()",
+                "",
+                "End Sub",
+                ""),
+            crInserted);
+
+        const string crEofSource = "Option Explicit\rPublic Sub Beta()\rEnd Sub\r";
+        var (crAppended, crAppendedHeader) = EventHandlers.Place(crEofSource, "Workbook", "Open", "", Handlers);
+        Assert.Equal(5, crAppendedHeader);
+        Assert.DoesNotContain("\r\r\n", crAppended);
+        Assert.Equal(
+            Text("Option Explicit", "Public Sub Beta()", "End Sub", "", "Private Sub Workbook_Open()", "", "End Sub", ""),
+            crAppended);
+    }
 }

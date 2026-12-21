@@ -23,6 +23,7 @@ import type {
     ReferencedProjectSurface,
 } from '../../../xlide_vscode/src/analyzer/symbols/referencedProjects';
 import { hostModelOverrideWith } from './hostApp.js';
+import { seededDesignOf } from './moduleContext';
 import { encapsulateFieldFor } from './encapsulateField';
 import { extractMethodFor } from './extractMethod';
 import { extractVariableFor } from './extractVariable';
@@ -110,8 +111,7 @@ function refusalOf(
 
         case 'moveToModule': {
             const offset = whole(asked.offset);
-            const effectiveModuleType = context?.moduleType
-                ?? seeded.find((one) => one.moduleName.toLowerCase() === moduleName.toLowerCase())?.type;
+            const effectiveModuleType = context?.moduleType ?? seededDesignOf(seeded, moduleName).type;
             return offset === null
                 ? missing
                 : moveToModuleOffered(symbolsNow, moduleName, source, offset, effectiveModuleType);

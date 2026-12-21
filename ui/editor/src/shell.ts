@@ -28,7 +28,7 @@ import {
   buildToolbar, closeGroupIfDisabled, openToolbarGroup, pressGroupedCommand, toolbarEntries, type ToolbarCommand,
 } from "./toolbar.js";
 
-export type FindingSeverity = "error" | "warning" | "info" | "hint";
+type FindingSeverity = "error" | "warning" | "info" | "hint";
 
 const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
 
@@ -89,7 +89,7 @@ export interface ShellProperty {
   preview?: string;
 }
 
-export interface ShellHandlers {
+interface ShellHandlers {
   /** The developer picked a module. The tree names the project; the tab strip cannot yet. */
   activateModule(name: string, project?: string): void;
   /** The developer pressed the explorer's other layout tab: a settings change, echoed back. */
@@ -159,7 +159,7 @@ export interface ShellHandlers {
   /** The developer confirmed removing a component; the project when the tree could say which. */
   removeComponent(name: string, project?: string, exportFirst?: boolean): void;
   /** The developer asked to export a single component to disk (#453). */
-  exportComponent(name: string, project?: string, asText?: boolean): void;
+  exportComponent(name: string, project?: string): void;
   /** A module's procedures, for its unfolded node in the tree; null when no answer came. */
   requestOutline(module: string, project?: string): Promise<ExplorerProcedure[] | null>;
   /** A line for the host's log, from the corners only the log's data cadence explains. */
@@ -334,9 +334,6 @@ export class Shell {
   /** The close currently being asked about, so a repeated Ctrl+W does not ask twice. */
   private askedCloseConfirm: TabIdentity | null = null;
 
-  /** A rename asked for from a menu; focused when the properties for it arrive. */
-  private pendingRename: string | null = null;
-
   private readonly propertiesList: HTMLElement;
   private readonly propertiesFilter: HTMLInputElement;
   private propertiesFilterText = "";
@@ -358,6 +355,10 @@ export class Shell {
   private propertiesDeferred = false;
   private lastCommittedProperty: { component: string; name: string; value: string } | null = null;
   private findingsRevision = 0;
+  private projectsRevision = 0;
+  private panelCollatorLang = "";
+  private panelCollator = NAME_COLLATOR;
+  private cachedProblemScopesKey: string | null = null;
 
   constructor(root: HTMLElement, handlers: ShellHandlers) {
     this.handlers = handlers;
@@ -1196,6 +1197,7 @@ export class Shell {
     this.activeModuleProject = activeProject;
     this.activeModuleFace = nextFace;
     if (moved) {
+      this.problemsScope.setCurrent(this.currentProblemScope());
       this.renderPanel();
       this.activeModuleChanged?.(active, activeProject, nextFace);
     }
@@ -1229,6 +1231,7 @@ export class Shell {
       this.immediateInput.setPlaceholder(hint[host] ?? "? 1 + 1");
     }
     this.explorer.setProjects(projects);
+    this.projectsRevision += 1;
 
     // The problems scope offers every open file, so it follows the tree: a file opening or
     // closing changes what there is to narrow to, with or without a finding in it.
@@ -1315,20 +1318,20 @@ export class Shell {
       ? document.activeElement
       : null;
     const optionsOpen = this.propertiesList.querySelector(".prop-options:not([hidden])") !== null;
-    if (sameComponent && this.pendingRename !== component && (activeInput || optionsOpen)) {
+    if (sameComponent && (activeInput || optionsOpen)) {
       this.propertiesDeferred = true;
       this.syncPropertiesInPlace(activeInput);
       return;
     }
 
     const nextKey = JSON.stringify([component, kind, properties]);
-    if (nextKey === this.propertiesKey && this.pendingRename !== component) {
+    if (nextKey === this.propertiesKey) {
       return;
     }
 
     this.propertiesDeferred = false;
     this.propertiesKey = nextKey;
-    this.paintProperties(component);
+    this.renderProperties();
   }
 
   private flushDeferredProperties(): void {
@@ -1343,7 +1346,7 @@ export class Shell {
     }
     this.propertiesDeferred = false;
     this.propertiesKey = JSON.stringify([this.propertiesComponent, this.propertiesKind, this.properties]);
-    this.paintProperties(this.propertiesComponent);
+    this.renderProperties();
   }
 
   /** Updates non-focused property rows in place so a host echo never destroys the next focused input. */
@@ -1403,20 +1406,6 @@ export class Shell {
     this.propertiesList.querySelector<HTMLInputElement>("input")?.focus();
   }
 
-
-  /** Renders the held properties, and lands a rename's focus when one was asked for. */
-  private paintProperties(component: string): void {
-    this.renderProperties();
-
-    // A rename that was asked for lands here, when the name field for it actually exists.
-    if (this.pendingRename === component) {
-      this.pendingRename = null;
-      const input = this.propertiesList.querySelector<HTMLInputElement>("input");
-      input?.focus();
-      input?.select();
-    }
-  }
-
   private renderProperties(): void {
     // Preserve scroll position when republishing the same component (for example after editing a
     // property near the bottom of a 40+ row control), and reset to top when switching objects.
@@ -1429,6 +1418,9 @@ export class Shell {
     // republish never reaches here with one open - setProperties holds it - so this close only
     // fires for direct renders, where the selection itself moved.
     closeColourPicker();
+    for (const close of this.optionListClosers) {
+      close();
+    }
     this.optionListClosers.length = 0;
 
     // The object header, naming the selection and its class the way the editor's own window does.
@@ -1672,20 +1664,43 @@ export class Shell {
       list.style.top = `${top}px`;
     };
 
+    let removeOutsidePointerDown: (() => void) | null = null;
+
+    const close = (): void => {
+      removeOutsidePointerDown?.();
+      list.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      active = -1;
+    };
+
     const open = (filter = ""): void => {
+      for (const closeOther of this.optionListClosers) {
+        if (closeOther !== close) {
+          closeOther();
+        }
+      }
       paint(filter);
       list.hidden = false;
       input.setAttribute("aria-expanded", "true");
       place();
       active = shown().findIndex((one) => one.classList.contains("current"));
       highlight();
+      if (!removeOutsidePointerDown) {
+        const onDocPointerDown = (event: PointerEvent): void => {
+          const target = event.target;
+          if (target instanceof Node && (list.contains(target) || caret.contains(target) || target === input)) {
+            return;
+          }
+          close();
+          this.flushDeferredProperties();
+        };
+        document.addEventListener("pointerdown", onDocPointerDown, true);
+        removeOutsidePointerDown = () => {
+          document.removeEventListener("pointerdown", onDocPointerDown, true);
+          removeOutsidePointerDown = null;
+        };
+      }
     };
-
-    function close(): void {
-      list.hidden = true;
-      input.setAttribute("aria-expanded", "false");
-      active = -1;
-    }
 
     const highlight = (): void => {
       const items = shown();
@@ -2052,7 +2067,7 @@ export class Shell {
       const nameCell = document.createElement("span");
       nameCell.className = "locals-name";
       nameCell.setAttribute("role", "cell");
-      nameCell.style.paddingLeft = `${Math.min(depth, 12) * 14}px`;
+      nameCell.style.paddingInlineStart = `${Math.min(depth, 12) * 14}px`;
       if (row.expandable) {
         const toggle = document.createElement("button");
         toggle.className = "locals-toggle";
@@ -2650,11 +2665,6 @@ export class Shell {
     }
   }
 
-  /** Exposes the Outline pane for refresh and inspection. */
-  outlinePane(): OutlinePane {
-    return this.outline;
-  }
-
   /** True when the Outline pane is currently docked and the active tab of its group. */
   isOutlineVisible(): boolean {
     return this.docks.isVisible("outline");
@@ -2671,19 +2681,9 @@ export class Shell {
     this.outline.setOutline(moduleName, projectName, symbols, caretLine, face);
   }
 
-  /** Updates the Outline pane's cursor-follow position. */
-  setOutlineCaret(moduleName: string | null, projectName: string | null, line: number, face?: string | null): void {
-    this.outline.setCaretLine(moduleName, projectName, line, face);
-  }
-
   /** The procedure readout as it stands, for the xlide api's `ui` route. */
   currentProcedure(): string {
     return this.statusProcedure.textContent ?? "";
-  }
-
-  /** Updates the status-bar procedure/step slot directly (used by Power Query M tabs). */
-  setStatusProcedureText(text: string): void {
-    this.statusProcedure.textContent = text;
   }
 
   /** Shows or hides the Power Query toolbar button based on whether the host is Excel. */
@@ -2740,6 +2740,7 @@ export class Shell {
       problemsFilter.setAttribute("aria-label", uiT("ui.vbide.problems.textFilterAria"));
     }
 
+    this.cachedProblemScopesKey = null;
     this.lastPanelKey = null;
     this.renderPanel();
 
@@ -2820,8 +2821,7 @@ export class Shell {
       // WITH THE PROJECT. Every call site outside this menu passed one and this one did not, so
       // a module named the same in two projects was renamed in whichever answered first.
       { label: uiT("ui.vbide.common.renameMenu"), run: () => this.beginRename(name, project ?? null) },
-      { label: uiT("ui.vbide.explorer.exportFile"), run: () => this.handlers.exportComponent(name, project, false) },
-      { label: uiT("ui.vbide.explorer.exportTextFile"), run: () => this.handlers.exportComponent(name, project, true) },
+      { label: uiT("ui.vbide.explorer.exportFile"), run: () => this.handlers.exportComponent(name, project) },
       {
         label: uiT("ui.vbide.explorer.copyModuleName"),
         run: () => { void navigator.clipboard?.writeText(name).catch(() => {}); },
@@ -3050,93 +3050,93 @@ export class Shell {
   /** What the panel was last built from, so an identical publish does not rebuild it. */
   private lastPanelKey: string | null = null;
 
+  private problemScopeKeyOf(project: string | null | undefined, module: string, face?: string | null): string {
+    return face === "pq" ? `pq\0${problemCountKey(project, module)}` : problemCountKey(project, module);
+  }
+
+  private currentProblemScope(): { key: string; name: string; file: string } | null {
+    if (!this.activeModuleName) {
+      return null;
+    }
+    return {
+      key: this.problemScopeKeyOf(this.activeModuleProject, this.activeModuleName, this.activeModuleFace),
+      name: this.activeModuleFace === "pq" ? `${this.activeModuleName} [PQ]` : this.activeModuleName,
+      file: this.activeModuleProject ?? "",
+    };
+  }
+
   private renderPanel(): void {
-    // A module name findings know from more than one project names its project in each row,
-    // the way the tabs do; a unique name stays bare.
-    const findingHomes = new Map<string, Set<string>>();
-    for (const finding of this.findings) {
-      const lower = finding.module.toLowerCase();
-      if (!findingHomes.has(lower)) {
-        findingHomes.set(lower, new Set());
-      }
-      findingHomes.get(lower)!.add((finding.project ?? "").toLowerCase());
+    // The scope selector's own list, rebuilt from the findings and open projects only when
+    // either revision (or the UI language) moved. Settled BEFORE the render key is taken,
+    // because a scope whose module or file has gone falls back to All in here and the key
+    // must carry what paints.
+    const lang = getActiveUiLanguage();
+    if (this.panelCollatorLang !== lang) {
+      this.panelCollatorLang = lang;
+      this.panelCollator = new Intl.Collator(lang, { sensitivity: "base" });
     }
+    const collator = this.panelCollator;
+    const homeOf = (finding: ShellFinding) =>
+      this.problemScopeKeyOf(finding.project ?? null, finding.module, finding.face);
+    const current = this.currentProblemScope();
 
-    // The scope selector's own list, rebuilt from the findings so it follows the session as
-    // files open and close. Settled BEFORE the render key is taken, because a scope whose
-    // module or file has gone falls back to All in here and the key must carry what paints.
-    //
-    // Two tiers: the FILE a finding is in - the option list groups modules under theirs - and
-    // the module itself. A module name is only unique inside its file, so the key carries both
-    // and two same-named modules in two files are two entries rather than one wrong one.
-    const scopeKeyOf = (project: string | null | undefined, module: string, face?: string | null): string =>
-      face === "pq" ? `pq\0${problemCountKey(project, module)}` : problemCountKey(project, module);
-    const homeOf = (finding: ShellFinding) => scopeKeyOf(finding.project ?? null, finding.module, finding.face);
-    const scopes = new Map<string, ScopeEntry>();
-    const fileCounts = new Map<string, { name: string; count: number }>();
-    for (const finding of this.findings) {
-      const home = homeOf(finding);
-      const file = finding.project ?? "";
-      const already = scopes.get(home);
-      if (already) {
-        already.count++;
-      } else {
-        const displayName = finding.face === "pq" ? `${finding.module} [PQ]` : finding.module;
-        scopes.set(home, { key: home, name: displayName, file, count: 1 });
-      }
+    const scopesRevKey = `${this.findingsRevision}:${this.projectsRevision}:${lang}`;
+    if (scopesRevKey !== this.cachedProblemScopesKey) {
+      this.cachedProblemScopesKey = scopesRevKey;
+      const scopes = new Map<string, ScopeEntry>();
+      const fileCounts = new Map<string, { name: string; count: number }>();
+      for (const finding of this.findings) {
+        const home = homeOf(finding);
+        const file = finding.project ?? "";
+        const already = scopes.get(home);
+        if (already) {
+          already.count++;
+        } else {
+          const displayName = finding.face === "pq" ? `${finding.module} [PQ]` : finding.module;
+          scopes.set(home, { key: home, name: displayName, file, count: 1 });
+        }
 
-      const holding = fileCounts.get(file.toLowerCase());
-      if (holding) {
-        holding.count++;
-      } else {
-        fileCounts.set(file.toLowerCase(), { name: file, count: 1 });
-      }
-    }
-
-    // EVERY OPEN FILE AND EVERY MODULE IN IT IS OFFERED, not only the ones with findings.
-    // Drawing the lists from the findings alone meant a clean session had nothing to choose
-    // between, so the way to narrow only appeared once something was already wrong (the owner,
-    // 2026-08-20: "i dont see project scoping on problems pane", then "shouldn't we show
-    // modules in the dropdown even if no errors?"). A module with nothing wrong is a scope
-    // worth choosing - it answers "nothing here", which is the answer being looked for.
-    for (const project of this.explorer.snapshot()) {
-      if (!project.name) {
-        continue;
-      }
-
-      if (!fileCounts.has(project.name.toLowerCase())) {
-        fileCounts.set(project.name.toLowerCase(), { name: project.name, count: 0 });
-      }
-
-      for (const component of project.components) {
-        const home = problemCountKey(project.name, component.name);
-        if (!scopes.has(home)) {
-          scopes.set(home, { key: home, name: component.name, file: project.name, count: 0 });
+        const holding = fileCounts.get(file.toLowerCase());
+        if (holding) {
+          holding.count++;
+        } else {
+          fileCounts.set(file.toLowerCase(), { name: file, count: 1 });
         }
       }
-    }
 
-    const activeKey = this.activeModuleName
-      ? scopeKeyOf(this.activeModuleProject, this.activeModuleName, this.activeModuleFace)
-      : null;
-    const activeDisplayName = this.activeModuleName
-      ? (this.activeModuleFace === "pq" ? `${this.activeModuleName} [PQ]` : this.activeModuleName)
-      : null;
-    this.problemsScope.setEntries(
-      [...scopes.values()].sort((a, b) => NAME_COLLATOR.compare(a.file, b.file) || NAME_COLLATOR.compare(a.name, b.name)),
-      activeKey && activeDisplayName
-        ? { key: activeKey, name: activeDisplayName, file: this.activeModuleProject ?? "" }
-        : null,
-      [...fileCounts.values()].sort((a, b) => NAME_COLLATOR.compare(a.name, b.name)));
+      // EVERY OPEN FILE AND EVERY MODULE IN IT IS OFFERED, not only the ones with findings.
+      for (const project of this.explorer.snapshot()) {
+        if (!project.name) {
+          continue;
+        }
+
+        if (!fileCounts.has(project.name.toLowerCase())) {
+          fileCounts.set(project.name.toLowerCase(), { name: project.name, count: 0 });
+        }
+
+        for (const component of project.components) {
+          const home = problemCountKey(project.name, component.name);
+          if (!scopes.has(home)) {
+            scopes.set(home, { key: home, name: component.name, file: project.name, count: 0 });
+          }
+        }
+      }
+
+      this.problemsScope.setEntries(
+        [...scopes.values()].sort((a, b) => collator.compare(a.file, b.file) || collator.compare(a.name, b.name)),
+        current,
+        [...fileCounts.values()].sort((a, b) => collator.compare(a.name, b.name)),
+      );
+    }
 
     const hidden = this.panelList.hidden;
     const key = JSON.stringify([
-      getActiveUiLanguage(),
+      lang,
       this.findingsRevision,
       this.severityFilters,
       this.problemsFilterText,
       this.problemsScope.stateKey(),
-      this.problemsScope.scopeKind() === "current" ? (activeKey ?? "") : "",
+      this.problemsScope.scopeKind() === "current" ? (current?.key ?? "") : "",
       hidden,
     ]);
     if (key === this.lastPanelKey) {
@@ -3236,7 +3236,7 @@ export class Shell {
     // list; every other surface - badges, squiggles, tree - keeps the full picture.
     const sorted = visible.sort((a, b) =>
       SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]
-      || NAME_COLLATOR.compare(a.module, b.module)
+      || collator.compare(a.module, b.module)
       || a.line - b.line
       || a.column - b.column);
 
@@ -3244,6 +3244,19 @@ export class Shell {
       this.panelList.replaceChildren(this.emptyPanel(inScope.length));
       this.publishProblemCounts();
       return;
+    }
+
+    // A module name findings know from more than one project names its project in each row,
+    // the way the tabs do; a unique name stays bare.
+    const findingHomes = new Map<string, Set<string>>();
+    for (const finding of this.findings) {
+      const lower = finding.module.toLowerCase();
+      let homes = findingHomes.get(lower);
+      if (!homes) {
+        homes = new Set();
+        findingHomes.set(lower, homes);
+      }
+      homes.add((finding.project ?? "").toLowerCase());
     }
 
     // A LIST NOBODY CAN READ IS NOT WORTH BUILDING. One malformed `End Function` in a

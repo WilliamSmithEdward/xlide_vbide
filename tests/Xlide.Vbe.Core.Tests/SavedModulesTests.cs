@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
 using Xlide.Vbe.Core.Vba;
 using Xunit;
 
@@ -21,22 +24,7 @@ namespace Xlide.Vbe.Core.Tests;
 public class SavedModulesTests
 {
     /// <summary>The fixture, or null on a checkout that has not generated one.</summary>
-    private static string? Fixture()
-    {
-        var here = AppContext.BaseDirectory;
-        for (var up = 0; up < 8 && here is not null; up++)
-        {
-            if (File.Exists(Path.Combine(here, "xlide_vbide.slnx")))
-            {
-                var fixture = Path.Combine(here, "artifacts", "fixtures", "LanguageFixture.xlsm");
-                return File.Exists(fixture) ? fixture : null;
-            }
-
-            here = Path.GetDirectoryName(here);
-        }
-
-        return null;
-    }
+    private static string? Fixture() => TestFixtures.TryFind("LanguageFixture.xlsm");
 
     /* ---- tolerance: never throws, never guesses -------------------------------------------- */
 
@@ -350,5 +338,113 @@ public class SavedModulesTests
         {
             File.Delete(copy);
         }
+    }
+
+    [Fact]
+    public void NumericBooleanFlagsParseConsistentlyAcrossSavedModulesAndModuleAttributes()
+    {
+        Assert.True(ModuleAttributes.BooleanValue("-1"));
+        Assert.True(ModuleAttributes.BooleanValue(" True "));
+        Assert.False(ModuleAttributes.BooleanValue("0"));
+        Assert.False(ModuleAttributes.BooleanValue(" false "));
+        Assert.Null(ModuleAttributes.BooleanValue("2"));
+
+        var cfbBytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Version4Storage.cfb"));
+        var dirAt = cfbBytes.AsSpan().IndexOf(FixturePattern(3, 1024));
+        var modAt = cfbBytes.AsSpan().IndexOf(FixturePattern(4, 64));
+        Assert.True(dirAt >= 0 && modAt >= 0);
+
+        var rawDir = BuildSingleModuleDir("Module1");
+        WriteRawOvbaContainer(cfbBytes.AsSpan(dirAt, 512), rawDir);
+
+        var rawMod = Encoding.ASCII.GetBytes(
+            "Attribute VB_Name = \"Module1\"\r\n"
+            + "Attribute VB_PredeclaredId = -1\r\n"
+            + "Attribute VB_Exposed = 0\r\n"
+            + "Option Explicit\r\n");
+        WriteRawOvbaContainer(cfbBytes.AsSpan(modAt, 300), rawMod);
+
+        var zipPath = Path.Combine(Path.GetTempPath(), $"xlide-numflags-{Guid.NewGuid():N}.xlsm");
+        try
+        {
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                var entry = archive.CreateEntry("xl/vbaProject.bin");
+                using var stream = entry.Open();
+                stream.Write(cfbBytes);
+            }
+
+            var saved = SavedModules.For(zipPath);
+            Assert.NotNull(saved);
+            Assert.True(saved!.PredeclaredIdOf("Module1"));
+            Assert.False(saved.ExposedOf("Module1"));
+
+            var full = saved.AttributesOf("Module1");
+            Assert.NotNull(full);
+            Assert.Equal(saved.PredeclaredIdOf("Module1"), full!.PredeclaredId);
+            Assert.Equal(saved.ExposedOf("Module1"), full.Exposed);
+        }
+        finally
+        {
+            if (File.Exists(zipPath))
+            {
+                File.Delete(zipPath);
+            }
+        }
+    }
+
+    private static byte[] FixturePattern(int seed, int length)
+    {
+        var bytes = new byte[length];
+        for (var i = 0; i < length; i++)
+        {
+            bytes[i] = (byte)((seed * 31) + (i * 7) + (i >> 9));
+        }
+
+        return bytes;
+    }
+
+    private static byte[] BuildSingleModuleDir(string moduleName)
+    {
+        var nameBytes = Encoding.ASCII.GetBytes(moduleName);
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+
+        w.Write((ushort)0x0003); // PROJECTCODEPAGE
+        w.Write(2u);
+        w.Write((ushort)1252);
+
+        w.Write((ushort)0x000F); // PROJECTMODULES
+        w.Write(2u);
+        w.Write((ushort)1);
+
+        w.Write((ushort)0x0013); // PROJECTCOOKIE
+        w.Write(2u);
+        w.Write((ushort)0xFFFF);
+
+        w.Write((ushort)0x0019); // MODULENAME
+        w.Write((uint)nameBytes.Length);
+        w.Write(nameBytes);
+
+        w.Write((ushort)0x001A); // MODULESTREAMNAME
+        w.Write((uint)nameBytes.Length);
+        w.Write(nameBytes);
+
+        w.Write((ushort)0x0031); // MODULEOFFSET
+        w.Write(4u);
+        w.Write(0u);
+
+        w.Write((ushort)0x002B); // MODULEEND
+        w.Write(0u);
+
+        return ms.ToArray();
+    }
+
+    private static void WriteRawOvbaContainer(Span<byte> target, ReadOnlySpan<byte> payload)
+    {
+        target.Clear();
+        target[0] = 0x01;
+        BinaryPrimitives.WriteUInt16LittleEndian(target[1..], (ushort)(0x3000 | (payload.Length - 1)));
+        payload.CopyTo(target[3..]);
     }
 }

@@ -95,16 +95,22 @@ import {
   type UpstreamPqGraphCycle,
 } from "./powerquery/pqDiagnosticsProvider.js";
 import { formatMDocument } from "./powerquery/mFormat.js";
-import { computeWorkbookLineage, findQueryReferences, rewriteQueryReferences } from "./powerquery/mLineage.js";
+import { computeLineStarts, positionToOffset } from "./powerquery/mLexer.js";
 import {
-  findInnermostScopeAtOffset,
-  resolveBindingInScope,
+  computeRelatedQueryRewrites,
+  computeWorkbookLineage,
+  findQueryReferences,
+  rewriteQueryReferences,
+} from "./powerquery/mLineage.js";
+import {
+  collectLocalBindingReferences,
+  resolveIdentifierAtOffset,
   type MOutlineItem,
 } from "./powerquery/mParser.js";
 import { unquoteMIdentifier } from "./powerquery/mCatalog.js";
 import { PqCodeBar } from "./powerquery/pqbar.js";
 import { confirmDeletePowerQuery, createPowerQueryModal, type PowerQueryLoadPayload } from "./powerquery/pqmodal.js";
-import { pqAnalyze, pqCatalog, pqFormat, pqLineage, pqOutline, pqReferences, pqRewriteReferences } from "./powerquery/pqApi.js";
+import { pqAnalyzeFromUpstream, pqCatalog, pqFormat, pqLineage, pqOutline, pqReferences, pqRewriteReferences } from "./powerquery/pqApi.js";
 import type { PreviewRequestOptions } from "./powerquery/pqpreview.js";
 import {
   PowerQueryStore,
@@ -440,7 +446,7 @@ function beginInlineVariable(bridge: EditorBridge, offset: number): void {
  */
 function beginExtractVariable(bridge: EditorBridge, startOffset: number, endOffset: number): void {
   openExtractDialog(
-    suggestedVariableName(bridge.hostActiveModel()),
+    suggestUniqueIdentifier(bridge.hostActiveModel(), "value"),
     async (name) => {
       const answer = await bridge.requestExtractVariable(startOffset, endOffset, name);
       if (!answer.refused) {
@@ -454,17 +460,6 @@ function beginExtractVariable(bridge: EditorBridge, startOffset: number, endOffs
     "New variable name");
 }
 
-/** `valueN`, counting up so a second extraction does not open on the name the first took. */
-function suggestedVariableName(model: monaco.editor.ITextModel | null): string {
-  const text = model?.getValue() ?? "";
-  let number = 1;
-  while (new RegExp(`\\bvalue${number}\\b`, "i").test(text)) {
-    number += 1;
-  }
-
-  return `value${number}`;
-}
-
 /**
  * Extract Method, from wherever it was asked for: the lightbulb, the right-click menu, or the
  * api. One function, so the three cannot come to mean three different things.
@@ -475,7 +470,7 @@ function suggestedVariableName(model: monaco.editor.ITextModel | null): string {
  */
 function beginExtractMethod(bridge: EditorBridge, startLine: number, endLine: number): void {
   openExtractDialog(
-    suggestedName(bridge.hostActiveModel()),
+    suggestUniqueIdentifier(bridge.hostActiveModel(), "Extracted"),
     async (name) => {
       const answer = await bridge.requestExtractMethod(startLine, endLine, name);
       if (!answer.refused) {
@@ -488,19 +483,28 @@ function beginExtractMethod(bridge: EditorBridge, startLine: number, endLine: nu
 }
 
 /**
- * A name to start from, which is deliberately not clever: the caller retypes it nearly every
- * time, and a suggestion that looks like it was thought about is one a developer reads before
- * replacing. `ExtractedN` counts up so a second extraction in the same module does not open on
- * a name the first one took.
+ * Picks `${prefix}N` (starting at 1) by scanning the model text once in O(N) so consecutive
+ * extractions never default to an identifier already present in the module.
  */
-function suggestedName(model: monaco.editor.ITextModel | null): string {
+function suggestUniqueIdentifier(model: monaco.editor.ITextModel | null, prefix: string): string {
   const text = model?.getValue() ?? "";
+  if (!text) {
+    return `${prefix}1`;
+  }
+  const taken = new Set<number>();
+  const pattern = new RegExp(`\\b${prefix}(\\d+)\\b`, "gi");
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    const n = Number(match[1]);
+    if (Number.isSafeInteger(n) && n >= 1) {
+      taken.add(n);
+    }
+  }
   let number = 1;
-  while (new RegExp(`\\bExtracted${number}\\b`, "i").test(text)) {
+  while (taken.has(number)) {
     number += 1;
   }
-
-  return `Extracted${number}`;
+  return `${prefix}${number}`;
 }
 
 /**
@@ -975,41 +979,18 @@ function boot(): void {
         if (docId) {
           const offset = m.getOffsetAt(pos);
           const analysis = getModelMParse(m);
-          const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
-          const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-          const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-          const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, word, exclude);
+          const binding = resolveIdentifierAtOffset(analysis, offset);
           if (binding && binding.name !== "_") {
             const lines = m.getLinesContent();
-            const hits: { module: string; project: string; line: number; column: number; length: number; preview: string }[] = [
-              {
-                module: docId.module,
-                project: proj,
-                line: binding.token.startLine,
-                column: binding.token.startColumn,
-                length: binding.token.end - binding.token.start,
-                preview: (lines[binding.token.startLine - 1] ?? "").trim(),
-              },
-            ];
-            for (const r of analysis.identifierRefs) {
-              if (r.token.value !== binding.name) continue;
-              const resolved = resolveBindingInScope(
-                analysis.scopes,
-                r.scopeId,
-                r.token.value,
-                r.excludeBindingStarts ?? r.excludeBindingStart,
-              );
-              if (resolved?.token.start === binding.token.start) {
-                hits.push({
-                  module: docId.module,
-                  project: proj,
-                  line: r.token.startLine,
-                  column: r.token.startColumn,
-                  length: r.token.end - r.token.start,
-                  preview: (lines[r.token.startLine - 1] ?? "").trim(),
-                });
-              }
-            }
+            const refs = collectLocalBindingReferences(analysis, binding);
+            const hits = [binding.token, ...refs.map((r) => r.token)].map((tok) => ({
+              module: docId.module,
+              project: proj,
+              line: tok.startLine,
+              column: tok.startColumn,
+              length: tok.end - tok.start,
+              preview: (lines[tok.startLine - 1] ?? "").trim(),
+            }));
             openReferencesDialog(
               binding.name,
               hits,
@@ -1061,10 +1042,7 @@ function boot(): void {
         }
         const proj = workspace.activeDocument()?.project ?? pqStore.getSnapshot().workbooks[0]?.display;
         if (!proj) return;
-        shell?.notify(`Refreshing all queries in ${proj}...`);
-        void pqRefreshAll(proj).then((reply) => {
-          shell?.notify(reply.ok ? (reply.detail ?? "Refreshed all queries.") : (reply.refusal ?? "RefreshAll failed."));
-        });
+        void refreshPowerQueryWithNotice(proj);
       },
       applyCurrentPowerQuery: () => {
         const active = workspace.activeDocument();
@@ -1083,10 +1061,7 @@ function boot(): void {
       refreshCurrentPowerQuery: () => {
         const active = workspace.activeDocument();
         if (!active || !isPowerQueryFace(active) || !active.project) return;
-        shell?.notify(`Refreshing Power Query '${active.module}'...`);
-        void pqRefreshQuery(active.project, active.module).then((reply) => {
-          shell?.notify(reply.ok ? (reply.detail ?? `Refreshed '${active.module}'.`) : (reply.refusal ?? "Refresh failed."));
-        });
+        void refreshPowerQueryWithNotice(active.project, active.module);
       },
       togglePowerQueryPreview: () => {
         workspace.activePqBar()?.togglePreview();
@@ -1197,6 +1172,7 @@ function boot(): void {
     navigate: (module, line, column, selectLine, project) => {
       bridge.navigate(module, line, column, selectLine, project);
     },
+    activeModuleName: () => workspace.activeDocument()?.module ?? "",
   });
   bridge.searchWidget = searchWidget;
 
@@ -1383,6 +1359,7 @@ function boot(): void {
   const pqDiagTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const pqEngineQuerySeq = new Map<string, number>();
   const pqWatchedDispose = new WeakSet<monaco.editor.ITextModel>();
+  const pqModelLastId = new WeakMap<monaco.editor.ITextModel, { project: string; module: string }>();
   let pqRefreshSeq = 0;
   let pqEngineBatchSeq = 0;
   let lastPqBadgeKey = "";
@@ -1530,22 +1507,36 @@ function boot(): void {
     const canonProj = pqStore.canonicalProject(project);
     if (!canonProj) return;
     const key = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
+    const pendingTimer = pqDiagTimers.get(key);
+    if (pendingTimer !== undefined) {
+      clearTimeout(pendingTimer);
+      pqDiagTimers.delete(key);
+    }
     const seq = bumpPqEngineQuerySeq(key);
 
-    // Include the workbook dependency graph so single-query edits preserve and recompute cross-query cycles.
+    // Build the workbook dependency graph in O(Q) from cached external refs so single-query edits
+    // preserve cross-query cycles without re-running full-workbook cycle DFS on every keystroke.
     const wb = pqStore.findWorkbook(canonProj);
     let graph: { name: string; dependencies: string[] }[] | undefined;
     if (wb && wb.queries.length > 0) {
       const lowerName = queryName.toLowerCase();
-      const queries = wb.queries.map((q) => ({
-        name: q.name,
-        formula: q.name.toLowerCase() === lowerName ? formula : pqStore.getEffectiveFormula(wb.display, q.name),
-      }));
-      const lineage = computeWorkbookLineage(queries);
-      graph = queries.map((q) => ({
-        name: q.name,
-        dependencies: [...(lineage.get(q.name)?.upstream ?? [])],
-      }));
+      const canonByLower = new Map<string, string>();
+      for (const q of wb.queries) {
+        canonByLower.set(q.name.toLowerCase(), q.name);
+      }
+      graph = wb.queries.map((q) => {
+        const effectiveFormula = q.name.toLowerCase() === lowerName
+          ? formula
+          : pqStore.getEffectiveFormula(wb.display, q.name);
+        const deps = new Set<string>();
+        for (const ref of pqStore.getExternalRefs(wb.display, q.name, effectiveFormula)) {
+          const target = canonByLower.get(ref.toLowerCase());
+          if (target !== undefined) {
+            deps.add(target);
+          }
+        }
+        return { name: q.name, dependencies: [...deps] };
+      });
     }
 
     void bridge.requestPowerQuery(
@@ -1558,13 +1549,39 @@ function boot(): void {
       if (!upstream) return;
       const cycles = Array.isArray(raw?.cycles) ? (raw.cycles as UpstreamPqGraphCycle[]) : [];
       const adapted = adaptUpstreamPqDiagnostics(formula, upstream, cycles, queryName);
-      pqStore.setDiagnostics(canonProj, queryName, adapted);
+      pqStore.setDiagnostics(canonProj, queryName, adapted, formula);
       const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
       if (existing && !existing.isDisposed() && existing.getValue() === formula) {
         applyPowerQueryMarkers(existing, adapted);
       }
       pushPowerQueryFindingsToShell();
     });
+  };
+
+  const schedulePqAnalyzeDebounced = (
+    canonProj: string,
+    queryName: string,
+    resolveFormula: () => string | null,
+    refreshOutline = false,
+  ): void => {
+    const timerKey = `${canonProj.toLowerCase()}\0${queryName.toLowerCase()}`;
+    const prevTimer = pqDiagTimers.get(timerKey);
+    if (prevTimer !== undefined) {
+      clearTimeout(prevTimer);
+    }
+    bumpPqEngineQuerySeq(timerKey);
+    pqDiagTimers.set(
+      timerKey,
+      setTimeout(() => {
+        pqDiagTimers.delete(timerKey);
+        const nextFormula = resolveFormula();
+        if (nextFormula === null) return;
+        analyzePowerQueryWithEngine(canonProj, queryName, nextFormula);
+        if (refreshOutline) {
+          scheduleOutlineRefresh();
+        }
+      }, 180),
+    );
   };
 
   const analyzeWorkbookPowerQueriesWithEngine = (snap: PowerQueryListReply): void => {
@@ -1597,7 +1614,7 @@ function boot(): void {
           if (!pqStore.findQuery(wb.display, item.name)) continue;
           const upstream = Array.isArray(byQuery[item.name]) ? byQuery[item.name]! : [];
           const adapted = adaptUpstreamPqDiagnostics(item.formula, upstream, cycles, item.name);
-          pqStore.setDiagnostics(wb.display, item.name, adapted);
+          pqStore.setDiagnostics(wb.display, item.name, adapted, item.formula);
           const existing = documents.get(item.name, wb.display, POWER_QUERY_FACE);
           if (existing && !existing.isDisposed() && existing.getValue() === item.formula) {
             applyPowerQueryMarkers(existing, adapted);
@@ -1688,6 +1705,18 @@ function boot(): void {
     return reply;
   };
 
+  async function refreshPowerQueryWithNotice(project: string, queryName?: string): Promise<void> {
+    if (queryName !== undefined) {
+      shell?.notify(`Refreshing Power Query '${queryName}'...`);
+      const reply = await pqRefreshQuery(project, queryName);
+      shell?.notify(reply.ok ? (reply.detail ?? `Refreshed '${queryName}'.`) : (reply.refusal ?? "Refresh failed."));
+      return;
+    }
+    shell?.notify(`Refreshing all queries in ${project}...`);
+    const reply = await pqRefreshAll(project);
+    shell?.notify(reply.ok ? (reply.detail ?? "Refreshed all queries.") : (reply.refusal ?? "RefreshAll failed."));
+  }
+
   const pqLoadQuery = async (
     project: string,
     queryName: string,
@@ -1732,12 +1761,17 @@ function boot(): void {
     const canonProj = pqStore.canonicalProject(project);
     const existing = documents.get(queryName, canonProj, POWER_QUERY_FACE);
     if (existing) {
-      if (existing.getValue() !== formula) {
+      const changed = existing.getValue() !== formula;
+      if (changed) {
         applyTextMinimal(existing, formula);
       }
       applyPowerQueryMarkers(existing, pqStore.getDiagnostics(canonProj, queryName));
       if (!skipAnalyze) {
-        analyzePowerQueryWithEngine(canonProj, queryName, formula);
+        if (changed) {
+          schedulePqAnalyzeDebounced(canonProj, queryName, () => (existing.isDisposed() ? null : existing.getValue()));
+        } else {
+          analyzePowerQueryWithEngine(canonProj, queryName, formula);
+        }
       }
       const activeDoc = workspace?.activeDocument();
       if (
@@ -1774,11 +1808,16 @@ function boot(): void {
     const project = pqStore.canonicalProject(id.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "");
     const formula = pqStore.getEffectiveFormula(project, id.module);
     const model = documents.openPowerQuery(id.module, project || id.project, formula);
+    if (project) {
+      pqModelLastId.set(model, { project, module: id.module });
+    }
     if (!pqWatchedDispose.has(model)) {
       pqWatchedDispose.add(model);
       model.onWillDispose(() => {
-        if (project) {
-          clearPqDiagTimer(project, id.module);
+        const currentId = documents.idOf(model) ?? pqModelLastId.get(model);
+        const currentProj = pqStore.canonicalProject(currentId?.project ?? "");
+        if (currentId && currentProj) {
+          clearPqDiagTimer(currentProj, currentId.module);
         }
       });
     }
@@ -1869,14 +1908,14 @@ function boot(): void {
       let relatedUpdates: { name: string; formula: string }[] | undefined;
       if (isRename && requestedName) {
         const wb = pqStore.findWorkbook(canonProj);
-        relatedUpdates = [];
-        for (const other of wb?.queries ?? []) {
-          if (other.name === queryName) continue;
-          const rewritten = rewriteQueryReferences(pqStore.getEffectiveFormula(canonProj, other.name), queryName, requestedName);
-          if (rewritten.count > 0) {
-            relatedUpdates.push({ name: other.name, formula: rewritten.formula });
-          }
-        }
+        relatedUpdates = computeRelatedQueryRewrites(
+          (wb?.queries ?? []).map((other) => ({
+            name: other.name,
+            formula: pqStore.getEffectiveFormula(canonProj, other.name),
+          })),
+          queryName,
+          requestedName,
+        );
       }
 
       const selfRewritten = isRename && requestedName ? rewriteQueryReferences(formula, queryName, requestedName) : null;
@@ -1955,7 +1994,7 @@ function boot(): void {
   // Shared Power Query M intelligence surface for the xlide-api powerquery route
   // (one brain between the Monaco editor, modal workbench, and external API callers).
   (globalThis as Record<string, unknown>).xlidePowerQuery = {
-    analyze: pqAnalyze,
+    analyzeFromUpstream: pqAnalyzeFromUpstream,
     outline: pqOutline,
     lineage: pqLineage,
     references: pqReferences,
@@ -2020,12 +2059,7 @@ function boot(): void {
       applyQuery: (project, queryName) =>
         applyPowerQueryTabDraft(project, queryName, false).then(() => undefined),
       discardQuery: (project, queryName) => discardPowerQueryDraft(project, queryName),
-      refreshQuery: (project, queryName) => {
-        shell?.notify(`Refreshing Power Query '${queryName}'...`);
-        return pqRefreshQuery(project, queryName).then((reply) => {
-          shell?.notify(reply.ok ? (reply.detail ?? `Refreshed '${queryName}'.`) : (reply.refusal ?? "Refresh failed."));
-        });
-      },
+      refreshQuery: (project, queryName) => refreshPowerQueryWithNotice(project, queryName),
       openModal: (project, queryName, tab) => pqModal.open({ project, queryName, inspectorTab: tab }),
       onStatus: (text) => shell?.notify(text),
       previewQuery: pqPreviewQuery,
@@ -2292,22 +2326,9 @@ function boot(): void {
             shell?.notify("The query changed before the fix could be applied. Right-click again.");
             return;
           }
-          const lineStarts: number[] = [0];
-          for (let i = 0; i < current.length; i++) {
-            const code = current.charCodeAt(i);
-            if (code === 13) {
-              if (i + 1 < current.length && current.charCodeAt(i + 1) === 10) i++;
-              lineStarts.push(i + 1);
-            } else if (code === 10) {
-              lineStarts.push(i + 1);
-            }
-          }
-          const offsetOf = (ln: number, col: number): number => {
-            const idx = Math.max(0, Math.min(ln - 1, lineStarts.length - 1));
-            return Math.min(current.length, lineStarts[idx]! + Math.max(0, col - 1));
-          };
-          const startOff = offsetOf(range.startLine, range.startColumn);
-          const endOff = offsetOf(range.endLine, range.endColumn);
+          const lineStarts = computeLineStarts(current);
+          const startOff = positionToOffset(lineStarts, range.startLine, range.startColumn, current.length);
+          const endOff = positionToOffset(lineStarts, range.endLine, range.endColumn, current.length);
           const updated = current.slice(0, startOff) + d.fixReplacement! + current.slice(endOff);
           if (existing && !existing.isDisposed()) {
             applyTextMinimal(existing, updated);
@@ -2416,37 +2437,25 @@ function boot(): void {
         quickFixAtTimer = undefined;
       }
       // Go there, and once the editor is showing that line, open its own quick-fix menu.
+      let resolveWanted: () => monaco.editor.ITextModel | null;
       if (face === POWER_QUERY_FACE) {
         const pqMatch = pqStore.findQuery(project ?? workspace.activeDocument()?.project, module);
         if (!pqMatch) return;
         const canonProj = pqMatch.workbook.display;
-        openPowerQueryCodeTab(canonProj, pqMatch.query.name, line, column);
-        const until = Date.now() + 3000;
-        const tick = (): void => {
-          quickFixAtTimer = undefined;
-          if (seq !== quickFixAtSeq) return;
-          const editor = workspace.activeEditor();
-          const model = editor.getModel();
-          const wanted = documents.get(pqMatch.query.name, canonProj, POWER_QUERY_FACE);
-          if (model && wanted && model === wanted && editor.getPosition()?.lineNumber === line) {
-            void editor.getAction("editor.action.quickFix")?.run();
-            return;
-          }
-          if (Date.now() < until) {
-            quickFixAtTimer = window.setTimeout(tick, 50);
-          }
-        };
-        quickFixAtTimer = window.setTimeout(tick, 50);
-        return;
+        const queryName = pqMatch.query.name;
+        openPowerQueryCodeTab(canonProj, queryName, line, column);
+        resolveWanted = () => documents.get(queryName, canonProj, POWER_QUERY_FACE);
+      } else {
+        bridge.navigate(module, line, column, false, project ?? undefined);
+        resolveWanted = () => bridge.modelForLocation({ module, project, line, column, length: 0 });
       }
-      bridge.navigate(module, line, column, false, project ?? undefined);
       const until = Date.now() + 3000;
       const tick = (): void => {
         quickFixAtTimer = undefined;
         if (seq !== quickFixAtSeq) return;
         const editor = workspace.activeEditor();
         const model = editor.getModel();
-        const wanted = bridge.modelForLocation({ module, project, line, column, length: 0 });
+        const wanted = resolveWanted();
         if (model && wanted && model === wanted && editor.getPosition()?.lineNumber === line) {
           void editor.getAction("editor.action.quickFix")?.run();
           return;
@@ -2643,7 +2652,7 @@ function boot(): void {
     closeModule: (name, project, action) => bridge.closeModule(name, project, action),
     insertComponent: (kind, project) => bridge.insertComponent(kind, project),
     removeComponent: (name, project, exportFirst) => bridge.removeComponent(name, project, exportFirst),
-    exportComponent: (name, project, asText) => bridge.exportComponent(name, project, asText),
+    exportComponent: (name, project) => bridge.exportComponent(name, project),
     requestOutline: (module, project) => bridge.requestOutline(module, project),
     trace: (text) => bridge.trace(text),
     testsShown: () => {
@@ -3065,17 +3074,11 @@ function boot(): void {
     if (!proj) return;
     const dirty = pqStore.setDraft(proj, queryName, model.getValue());
     workspace.setFaceDirty({ module: queryName, project: proj, face: POWER_QUERY_FACE }, dirty);
-    const timerKey = `${proj.toLowerCase()}\0${queryName.toLowerCase()}`;
-    const prevTimer = pqDiagTimers.get(timerKey);
-    if (prevTimer !== undefined) clearTimeout(prevTimer);
-    pqDiagTimers.set(
-      timerKey,
-      setTimeout(() => {
-        pqDiagTimers.delete(timerKey);
-        if (model.isDisposed()) return;
-        analyzePowerQueryWithEngine(proj, queryName, model.getValue());
-        scheduleOutlineRefresh();
-      }, 180),
+    schedulePqAnalyzeDebounced(
+      proj,
+      queryName,
+      () => (model.isDisposed() ? null : model.getValue()),
+      true,
     );
   };
 
@@ -3212,12 +3215,7 @@ function boot(): void {
         {},
         {
           label: "Refresh All Queries",
-          run: () => {
-            shell?.notify(`Refreshing all queries in ${project}...`);
-            void pqRefreshAll(project).then((reply) => {
-              shell?.notify(reply.ok ? (reply.detail ?? "Refreshed all queries.") : (reply.refusal ?? "RefreshAll failed."));
-            });
-          },
+          run: () => { void refreshPowerQueryWithNotice(project); },
         },
         {
           label: "Reload from Excel",
@@ -3233,12 +3231,7 @@ function boot(): void {
         {},
         {
           label: "Refresh Query",
-          run: () => {
-            shell?.notify(`Refreshing '${queryName}'...`);
-            void pqRefreshQuery(project, queryName).then((reply) => {
-              shell?.notify(reply.ok ? (reply.detail ?? `Refreshed '${queryName}'.`) : (reply.refusal ?? "Refresh failed."));
-            });
-          },
+          run: () => { void refreshPowerQueryWithNotice(project, queryName); },
         },
         {
           label: "Rename Query...",
@@ -3252,14 +3245,14 @@ function boot(): void {
               const selfRewritten = rewriteQueryReferences(currentFormula, queryName, newName);
               const formulaToSave = selfRewritten.count > 0 ? selfRewritten.formula : currentFormula;
 
-              const relatedUpdates: { name: string; formula: string }[] = [];
-              for (const other of wb?.queries ?? []) {
-                if (other.name === queryName) continue;
-                const rewritten = rewriteQueryReferences(pqStore.getEffectiveFormula(project, other.name), queryName, newName);
-                if (rewritten.count > 0) {
-                  relatedUpdates.push({ name: other.name, formula: rewritten.formula });
-                }
-              }
+              const relatedUpdates = computeRelatedQueryRewrites(
+                (wb?.queries ?? []).map((other) => ({
+                  name: other.name,
+                  formula: pqStore.getEffectiveFormula(project, other.name),
+                })),
+                queryName,
+                newName,
+              );
               const canonProj = pqStore.canonicalProject(project);
               const hadOpenTab = documents.get(queryName, canonProj, POWER_QUERY_FACE) !== null;
               const reply = await pqUpdateQuery(canonProj, queryName, {
@@ -4669,11 +4662,27 @@ function boot(): void {
     workspace.refreshLocalization();
     lenses.switched();
     if (pqStore.isSupported()) {
-      analyzeWorkbookPowerQueriesWithEngine(pqStore.getSnapshot());
+      const snap = pqStore.getSnapshot();
+      analyzeWorkbookPowerQueriesWithEngine(snap);
+      const reanalyzed = new Set<string>();
+      for (const wb of snap.workbooks) {
+        for (const q of wb.queries) {
+          if (pqStore.isDirty(wb.display, q.name)) {
+            const key = `${wb.display.toLowerCase()}\0${q.name.toLowerCase()}`;
+            reanalyzed.add(key);
+            analyzePowerQueryWithEngine(wb.display, q.name, pqStore.getEffectiveFormula(wb.display, q.name));
+          }
+        }
+      }
       for (const group of workspace.snapshot().groups) {
         for (const tab of group.tabs) {
           if (isPowerQueryFace(tab) && tab.project && pqStore.isDirty(tab.project, tab.module)) {
-            analyzePowerQueryWithEngine(tab.project, tab.module, pqStore.getEffectiveFormula(tab.project, tab.module));
+            const canonProj = pqStore.canonicalProject(tab.project);
+            const key = `${canonProj.toLowerCase()}\0${tab.module.toLowerCase()}`;
+            if (!reanalyzed.has(key)) {
+              reanalyzed.add(key);
+              analyzePowerQueryWithEngine(canonProj, tab.module, pqStore.getEffectiveFormula(canonProj, tab.module));
+            }
           }
         }
       }

@@ -64,7 +64,7 @@ internal sealed class CodePaneTracker : IDisposable
     /// It changes only when a pane opens or closes, so it is cached and invalidated by exactly
     /// those events.
     /// </summary>
-    private List<OpenComponent>? _openComponents;
+    private (List<OpenComponent> Components, string[] Names)? _openComponents;
 
     public CodePaneTracker(DispatchObject editor) => _editor = editor;
 
@@ -533,10 +533,17 @@ internal sealed class CodePaneTracker : IDisposable
 
         // Said, so a held remove can be seen to have been held: the hold changes nothing visible
         // when it works, and a remove that skipped it looks exactly the same until it crashes.
-        Log.Verbose("code panes: hold released"
-            + (refresh || frame || destroy || stir
-                ? $", replaying what it heard:{(refresh ? " refresh" : "")}{(frame ? " frame" : "")}{(destroy ? " destroy" : "")}{(stir ? " stir" : "")}"
-                : ", nothing heard while held"));
+        if (Log.VerboseEnabled)
+        {
+            if (refresh || frame || destroy || stir)
+            {
+                Log.Verbose($"code panes: hold released, replaying what it heard:{(refresh ? " refresh" : "")}{(frame ? " frame" : "")}{(destroy ? " destroy" : "")}{(stir ? " stir" : "")}");
+            }
+            else
+            {
+                Log.Verbose("code panes: hold released, nothing heard while held");
+            }
+        }
 
         if (refresh)
         {
@@ -642,7 +649,7 @@ internal sealed class CodePaneTracker : IDisposable
     {
         try
         {
-            var open = _openComponents ??= ReadOpenComponents();
+            var (open, openNames) = _openComponents ??= CacheOpenComponents(ReadOpenComponents());
             var found = FindPaneWindows();
 
             // The reads succeeded, so the editor is answering again. Said once, with the count,
@@ -653,7 +660,6 @@ internal sealed class CodePaneTracker : IDisposable
                 _failedRefreshes = 0;
             }
 
-            var openNames = open.Select(candidate => candidate.Name).ToList();
             var updated = new List<CodePane>(found.Count);
 
             foreach (var window in found)
@@ -680,19 +686,21 @@ internal sealed class CodePaneTracker : IDisposable
                     ProjectOf(open, component)));
             }
 
+            var changed = !SameAs(updated);
+
             // Each pass tells the development log what it saw, so a wrong picture names the
             // exact pass that adopted it. Collapses while nothing changes.
             if (Log.VerboseEnabled)
             {
                 var composition = string.Join("|",
                     updated.Select(pane => pane.Component + (pane.IsVisible ? string.Empty : "~")));
-                Log.Verbose($"code panes: pass saw {updated.Count} [{composition}]{(SameAs(updated) ? " unchanged" : "")}");
+                Log.Verbose($"code panes: pass saw {updated.Count} [{composition}]{(changed ? "" : " unchanged")}");
             }
 
             // Events arrive in bursts and most of them change nothing. Telling listeners that
             // nothing changed would make every one of them re-do its own work, which for a surface
             // positioned over a pane means moving a window that is already in the right place.
-            if (SameAs(updated))
+            if (!changed)
             {
                 return;
             }
@@ -725,6 +733,17 @@ internal sealed class CodePaneTracker : IDisposable
 
             RefreshFailed?.Invoke();
         }
+    }
+
+    private static (List<OpenComponent> Components, string[] Names) CacheOpenComponents(List<OpenComponent> open)
+    {
+        var names = new string[open.Count];
+        for (var i = 0; i < open.Count; i++)
+        {
+            names[i] = open[i].Name;
+        }
+
+        return (open, names);
     }
 
     /// <summary>True when a freshly built list is identical to the one already published.</summary>

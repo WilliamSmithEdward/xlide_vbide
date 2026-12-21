@@ -27,6 +27,27 @@ let justClosedByPointer = false;
 
 /** What to run when the menu goes, whichever way it goes. See showContextMenu. */
 let dismissed: (() => void) | null = null;
+var popupDisposers: Map<string, () => void> | undefined;
+
+/** Registers a popup surface (such as the menubar or toolbar flyouts) so opening another menu or modal dismisses it. */
+export function registerPopupDisposer(id: string, close: () => void): void {
+  (popupDisposers ??= new Map()).set(id, close);
+}
+
+/** Dismisses open popup surfaces other than `except`. */
+export function dismissPopups(except?: string): void {
+  if (except !== "contextmenu") {
+    closeContextMenu();
+  }
+  if (!popupDisposers) {
+    return;
+  }
+  for (const [id, close] of popupDisposers) {
+    if (id !== except) {
+      close();
+    }
+  }
+}
 
 /** True while a shell context menu dropdown is open on top of the page, or was just dismissed
  * by the current pointer gesture (so a modal backdrop mousedown on the same click ignores it). */
@@ -65,6 +86,7 @@ export function showContextMenu(
   placement: "below" | "above" = "below",
 ): void {
   closeContextMenu();
+  dismissPopups("contextmenu");
 
   const rows = items.filter((item) => item.label !== undefined);
   if (rows.length === 0) {

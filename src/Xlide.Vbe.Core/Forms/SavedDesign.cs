@@ -197,26 +197,27 @@ public sealed class SavedDesign
 
         var (formNames, sites) = parsed;
 
-        void Record(string where, IEnumerable<string> names)
+        void Record(string where, SortedSet<string> names)
         {
             // A container is described TWICE - once as a site in its parent, once by the
             // FormPropMask in its own storage - so the two merge rather than replacing.
-            var all = new SortedSet<string>(
-                into.TryGetValue(where, out var held) ? held : [], StringComparer.Ordinal);
-            foreach (var name in names)
+            if (into.TryGetValue(where, out var held))
             {
-                all.Add(name);
+                foreach (var name in held)
+                {
+                    names.Add(name);
+                }
             }
 
-            if (all.Count > 0)
+            if (names.Count > 0)
             {
-                into[where] = [.. all];
+                into[where] = [.. names];
             }
         }
 
-        if (path.Length > 0)
+        if (path.Length > 0 && formNames.Length > 0)
         {
-            Record(path, formNames);
+            Record(path, new SortedSet<string>(formNames, StringComparer.Ordinal));
         }
 
         long at = 0;
@@ -249,10 +250,7 @@ public sealed class SavedDesign
                 var mask = shape.Wide && at + 12 <= blocks.Length
                     ? BinaryPrimitives.ReadUInt64LittleEndian(blocks.AsSpan(blockAt + 4))
                     : BinaryPrimitives.ReadUInt32LittleEndian(blocks.AsSpan(blockAt + 4));
-                foreach (var name in Named(mask, shape.Bits))
-                {
-                    changed.Add(name);
-                }
+                AddNamed(changed, mask, shape.Bits);
 
                 // TextProps trails the block and carries the font. Only reach for it when nothing
                 // of unmeasured length lies between: a picture's bytes are not walked here, and a
@@ -265,10 +263,7 @@ public sealed class SavedDesign
                         && blocks[(int)props + 1] == 2)
                     {
                         var text = BinaryPrimitives.ReadUInt32LittleEndian(blocks.AsSpan((int)props + 4));
-                        foreach (var name in Named(text, TextPropsBits))
-                        {
-                            changed.Add(name);
-                        }
+                        AddNamed(changed, text, TextPropsBits);
                     }
                 }
             }
@@ -608,10 +603,40 @@ public sealed class SavedDesign
             4 + cbSite);
     }
 
-    private static string[] Named(ulong mask, (int Bit, string Name)[] bits) =>
-        [.. bits
-            .Where(one => (mask & (1UL << one.Bit)) != 0 && !Structural.Contains(one.Name))
-            .Select(one => one.Name)];
+    private static void AddNamed(SortedSet<string> target, ulong mask, (int Bit, string Name)[] bits)
+    {
+        if (mask == 0)
+        {
+            return;
+        }
+
+        foreach (var (bit, name) in bits)
+        {
+            if ((mask & (1UL << bit)) != 0 && !Structural.Contains(name))
+            {
+                target.Add(name);
+            }
+        }
+    }
+
+    private static string[] Named(ulong mask, (int Bit, string Name)[] bits)
+    {
+        if (mask == 0)
+        {
+            return [];
+        }
+
+        List<string>? names = null;
+        foreach (var (bit, name) in bits)
+        {
+            if ((mask & (1UL << bit)) != 0 && !Structural.Contains(name))
+            {
+                (names ??= []).Add(name);
+            }
+        }
+
+        return names is null ? [] : [.. names];
+    }
 
     /* ---- the tables, [MS-OFORMS] 2.2.x and 2.4.2 -------------------------------------------
      *

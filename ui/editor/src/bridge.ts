@@ -34,7 +34,7 @@ import { restoreUiPreferences } from "./preferences.js";
  * the same position is an insertion point.
  */
 
-export interface HostRange {
+interface HostRange {
   /** 1-based. */
   startLine: number;
   /** 1-based; column 1 is before the first character on the line. */
@@ -45,7 +45,7 @@ export interface HostRange {
   endColumn: number;
 }
 
-export interface HostTextChange extends HostRange {
+interface HostTextChange extends HostRange {
   text: string;
 }
 
@@ -579,7 +579,7 @@ export interface HostCompletionItem {
  * time the developer spends looking at a pane that has not been replaced yet, and the only way to
  * know which stage owns it is to have the page say so.
  */
-export interface BootTimings {
+interface BootTimings {
   /** Fetching, parsing and evaluating the bundle: the module body runs at this mark. */
   scriptMs: number;
   /** Constructing the editor widget. */
@@ -641,7 +641,7 @@ export type ClientMessage =
   | { type: "designerSelection"; module: string; project?: string; control?: string }
   | { type: "insertComponent"; kind: number; project?: string }
   | { type: "removeComponent"; name: string; project?: string; exportFirst?: boolean }
-  | { type: "exportComponent"; name: string; project?: string; asText?: boolean }
+  | { type: "exportComponent"; name: string; project?: string }
   | { type: "dragExportComponent"; name: string; project?: string; asText?: boolean }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
@@ -743,7 +743,7 @@ const unknownSeverities = new Set<string>();
  * a vocabulary mismatch look like broken code on valid lines, so an unknown severity is drawn as
  * information and said once in the console, the way an unhandled host message is.
  */
-export function pageSeverity(severity: string): HostSeverity {
+function pageSeverity(severity: string): HostSeverity {
   switch (severity) {
     case "error":
     case "warning":
@@ -776,6 +776,29 @@ function remember<T>(held: Map<string, T>, key: string, answer: T): void {
     if (oldest.done) { return; }
     held.delete(oldest.value);
   }
+}
+
+function markersEqual(a: readonly HostMarker[], b: readonly HostMarker[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (
+      left.startLine !== right.startLine
+      || left.startColumn !== right.startColumn
+      || left.endLine !== right.endLine
+      || left.endColumn !== right.endColumn
+      || left.severity !== right.severity
+      || left.message !== right.message
+      || (left.code ?? "") !== (right.code ?? "")
+      || (left.tag ?? "") !== (right.tag ?? "")
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function fromMonacoRange(range: monaco.IRange): HostRange {
@@ -980,16 +1003,8 @@ export class EditorBridge {
         this.revisions.delete(key);
         this.markersByDoc.delete(key);
         this.hostSeqs.delete(key);
-        const prefix = `${key}@`;
-        for (const k of this.colouringByDoc.keys()) {
-          if (k.startsWith(prefix)) this.colouringByDoc.delete(k);
-        }
-        for (const k of this.outlineByDoc.keys()) {
-          if (k.startsWith(prefix)) this.outlineByDoc.delete(k);
-        }
-        for (const k of this.inFlightOutlines.keys()) {
-          if (k.startsWith(prefix)) this.inFlightOutlines.delete(k);
-        }
+        this.invalidateDocCaches(key);
+        this.docAnalysisEpoch.delete(key);
       }
       if (this.currentLineDecor?.model === model) {
         this.currentLineDecor = null;
@@ -1510,12 +1525,11 @@ export class EditorBridge {
   }
 
   /** Asks the host to export a single component to disk (#453). */
-  exportComponent(name: string, project?: string, asText = false): void {
+  exportComponent(name: string, project?: string): void {
     this.transport.post({
       type: "exportComponent",
       name,
       ...(project ? { project } : {}),
-      ...(asText ? { asText: true } : {}),
     });
   }
 
@@ -1840,8 +1854,10 @@ export class EditorBridge {
     // Held the same way the colouring is, and for the same measurement: a 7,200-procedure module
     // answers 343,317 characters, and the tree asked for it again on every activation.
     const model = this.documents.get(module, project ?? null);
+    const docKey = docKeyOf(module, project ?? null);
     const epoch = this.analysisEpoch;
-    const key = model ? `${docKeyOf(module, project ?? null)}@${model.getVersionId()}#${epoch}` : null;
+    const docEpoch = this.docAnalysisEpoch.get(docKey) ?? 0;
+    const key = model ? `${docKey}@${model.getVersionId()}#${epoch}:${docEpoch}` : null;
     if (key) {
       const held = this.outlineByDoc.get(key);
       if (held) {
@@ -1856,7 +1872,7 @@ export class EditorBridge {
     const request = this.pendingOutlines.ask(() => null, 8000, (id) =>
       this.transport.post({ type: "outline", id, module, ...(project ? { project } : {}) }))
       .then((payload) => {
-        if (key && payload && this.analysisEpoch === epoch) {
+        if (key && payload && this.analysisEpoch === epoch && (this.docAnalysisEpoch.get(docKey) ?? 0) === docEpoch) {
           remember(this.outlineByDoc, key, payload);
         }
 
@@ -2365,16 +2381,6 @@ export class EditorBridge {
   /** Callbacks waiting on a document's text, by document key. */
   private readonly documentWaiters = new Map<string, () => void>();
 
-  /** Goes where a host location names, opening its module if it is not already open. */
-  navigateTo(location: HostLocation): void {
-    this.navigate(
-      location.module,
-      location.line,
-      location.column,
-      false,
-      location.project ?? undefined);
-  }
-
   /**
    * Asks the host to colour a model. Addressed by the model's own document, not by whichever is
    * host-active: the editor colours every model it is showing, and a split shows two.
@@ -2402,8 +2408,10 @@ export class EditorBridge {
     // on every edit, and the analysis moving under it, which is exactly what semanticsMayHaveMoved
     // announces - and that clears this.
     const askedVersion = model.getVersionId();
+    const docKey = docKeyOf(shown.module, shown.project ?? null);
     const epoch = this.analysisEpoch;
-    const key = `${docKeyOf(shown.module, shown.project ?? null)}@${askedVersion}#${epoch}`;
+    const docEpoch = this.docAnalysisEpoch.get(docKey) ?? 0;
+    const key = `${docKey}@${askedVersion}#${epoch}:${docEpoch}`;
     const held = this.colouringByDoc.get(key);
     if (held) {
       return Promise.resolve(held);
@@ -2423,6 +2431,7 @@ export class EditorBridge {
           && !model.isDisposed()
           && model.getVersionId() === askedVersion
           && this.analysisEpoch === epoch
+          && (this.docAnalysisEpoch.get(docKey) ?? 0) === docEpoch
           && (!accept || accept(tokens))) {
           remember(this.colouringByDoc, key, tokens);
         }
@@ -2433,6 +2442,33 @@ export class EditorBridge {
 
   /** Bumped whenever analysis moves so in-flight pre-analysis replies cannot poison caches. */
   private analysisEpoch = 0;
+  private readonly docAnalysisEpoch = new Map<string, number>();
+  private semanticsMoveQueued = false;
+
+  private invalidateDocCaches(docKey: string): void {
+    this.docAnalysisEpoch.set(docKey, (this.docAnalysisEpoch.get(docKey) ?? 0) + 1);
+    const prefix = `${docKey}@`;
+    for (const k of this.colouringByDoc.keys()) {
+      if (k.startsWith(prefix)) this.colouringByDoc.delete(k);
+    }
+    for (const k of this.outlineByDoc.keys()) {
+      if (k.startsWith(prefix)) this.outlineByDoc.delete(k);
+    }
+    for (const k of this.inFlightOutlines.keys()) {
+      if (k.startsWith(prefix)) this.inFlightOutlines.delete(k);
+    }
+  }
+
+  private scheduleSemanticsMoved(): void {
+    if (this.semanticsMoveQueued) {
+      return;
+    }
+    this.semanticsMoveQueued = true;
+    queueMicrotask(() => {
+      this.semanticsMoveQueued = false;
+      this.semanticsMayHaveMoved?.();
+    });
+  }
 
   /**
    * The colouring last answered for a document at a version. A FEW of them, not one: the whole
@@ -2466,35 +2502,7 @@ export class EditorBridge {
       return;
     }
 
-    const editor = this.ed();
-    if (!editor) {
-      return;
-    }
-
-    // Focus first. An editor action taken while the button has focus operates on an editor that
-    // does not have it, and the ones that open a widget put it somewhere the developer cannot type.
-    editor.focus();
-
-    // Undo and redo are not actions. They are built into the editor rather than registered like
-    // the rest, so looking them up finds nothing and they have to be triggered by name. Undo goes
-    // through the surface's own decision so the button agrees with Ctrl+Z about what it undoes.
-    if (command.id === "undo") {
-      if (this.workspace?.runActiveDesignerCommand("undo")) {
-        return;
-      }
-      this.undoOnSurface(editor);
-      return;
-    }
-
-    if (command.id === "redo") {
-      if (this.workspace?.runActiveDesignerCommand("redo")) {
-        return;
-      }
-      editor.trigger("xlide", command.id, null);
-      return;
-    }
-
-    editor.getAction(command.id)?.run();
+    this.runEditorCommand(command.id);
   }
 
   dispose(): void {
@@ -2588,23 +2596,24 @@ export class EditorBridge {
       case "setProjects":
         this.shell?.setProjects(message.projects, message.host);
         return;
-      case "setDiagnostics":
-        this.setDiagnostics(message.moduleName, message.project ?? null, message.markers.map((marker) =>
-          ({ ...marker, severity: pageSeverity(marker.severity) })));
+      case "setDiagnostics": {
+        const docKey = docKeyOf(message.moduleName, message.project ?? null);
+        const changed = this.setDiagnostics(
+          message.moduleName,
+          message.project ?? null,
+          message.markers.map((marker) => ({ ...marker, severity: pageSeverity(marker.severity) })),
+        );
         // Semantics ride the same analysis the markers do, and monaco re-queries tokens only
         // on EDITS - so colouring computed before the project seeded stood stale until the
         // developer happened to type (caught 2026-08-19: NameBox.SetFocus plain in a fresh
         // session while hover called it a method; a reload painted it). Whoever registers
         // the provider hangs a refresh here.
-        //
-        // And what is held from the last answer goes with it: the analysis moving is the one
-        // thing that changes a colouring or an outline without the text changing, so the caches
-        // keyed on the model's version have to be told about it.
-        this.analysisEpoch += 1;
-        this.colouringByDoc.clear();
-        this.outlineByDoc.clear();
-        this.semanticsMayHaveMoved?.();
+        if (changed) {
+          this.invalidateDocCaches(docKey);
+          this.scheduleSemanticsMoved();
+        }
         return;
+      }
       case "analysisMoved":
         this.analysisEpoch += 1;
         this.colouringByDoc.clear();
@@ -3086,25 +3095,25 @@ export class EditorBridge {
       return;
     }
 
+    if ((id === "undo" || id === "redo") && this.workspace?.runActiveDesignerCommand(id)) {
+      return;
+    }
+
     const editor = this.ed();
     if (!editor) {
       return;
     }
 
+    // Focus first. An editor action taken while a toolbar button has focus operates on an editor
+    // that does not have it, and the ones that open a widget put it somewhere the developer cannot type.
     editor.focus();
 
     if (id === "undo") {
-      if (this.workspace?.runActiveDesignerCommand("undo")) {
-        return;
-      }
       this.undoOnSurface(editor);
       return;
     }
 
     if (id === "redo") {
-      if (this.workspace?.runActiveDesignerCommand("redo")) {
-        return;
-      }
       editor.trigger("xlide", id, null);
       return;
     }
@@ -3445,6 +3454,10 @@ export class EditorBridge {
    * than the text changes, and a 65,000-line module is not re-read for each arrow key.
    */
   private readonly procedureIndex = new WeakMap<monaco.editor.ITextModel, { version: number; ranges: ProcedureRange[] }>();
+  private readonly pqOutlineIndex = new WeakMap<monaco.editor.ITextModel, {
+    version: number;
+    outline: readonly { name: string; line: number; endLine: number }[];
+  }>();
   private caretRescanTimer: ReturnType<typeof setTimeout> | undefined;
 
   private scheduleCaretRescan(): void {
@@ -3481,23 +3494,44 @@ export class EditorBridge {
    * markup and has no procedures, so it reports none.
    */
   announceCaret(tellHost = false): void {
-    if (this.caretRescanTimer !== undefined) {
-      clearTimeout(this.caretRescanTimer);
-      this.caretRescanTimer = undefined;
-    }
     const activeDoc = this.workspace?.activeDocument();
     if (activeDoc && isPowerQueryFace(activeDoc)) {
       const editor = this.ed();
       const model = editor?.getModel() ?? null;
       const position = editor?.getPosition() ?? null;
       if (!editor || !model || !position) {
+        if (this.caretRescanTimer !== undefined) {
+          clearTimeout(this.caretRescanTimer);
+          this.caretRescanTimer = undefined;
+        }
         this.shell?.setPowerQueryCaret(null, null, 1, null);
         return;
       }
-      const analysis = getModelMParse(model);
+      const version = model.getVersionId();
+      const cached = this.pqOutlineIndex.get(model);
+      let outline: readonly { name: string; line: number; endLine: number }[];
+      if (!cached || cached.version === version || !tellHost) {
+        if (this.caretRescanTimer !== undefined) {
+          clearTimeout(this.caretRescanTimer);
+          this.caretRescanTimer = undefined;
+        }
+        if (cached && cached.version === version) {
+          outline = cached.outline;
+        } else {
+          outline = getModelMParse(model).outline;
+          this.pqOutlineIndex.set(model, { version, outline });
+        }
+      } else {
+        // Text version moved while typing: reuse the cached outline now and let caretRescanTimer
+        // refresh after typing pauses instead of re-lexing/re-parsing on every character.
+        outline = cached.outline;
+        if (this.caretRescanTimer === undefined) {
+          this.scheduleCaretRescan();
+        }
+      }
       let activeStepName: string | null = null;
       let activeStepLine = position.lineNumber;
-      for (const item of analysis.outline) {
+      for (const item of outline) {
         if (position.lineNumber >= item.line && position.lineNumber <= item.endLine) {
           activeStepName = item.name;
           activeStepLine = item.line;
@@ -3514,6 +3548,10 @@ export class EditorBridge {
       }
       this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, selectedChars, selectedLines);
       return;
+    }
+    if (this.caretRescanTimer !== undefined) {
+      clearTimeout(this.caretRescanTimer);
+      this.caretRescanTimer = undefined;
     }
     if (activeDoc?.face) {
       this.shell?.setCaret(null, null, 1, null);
@@ -3626,8 +3664,12 @@ export class EditorBridge {
     this.runCommand({ id: "setNextStatement", target: "host", icon: "", label: "Set Next Statement" });
   }
 
-  private setDiagnostics(moduleName: string, project: string | null, markers: HostMarker[]): void {
+  private setDiagnostics(moduleName: string, project: string | null, markers: HostMarker[]): boolean {
     const key = docKeyOf(moduleName, project);
+    const prev = this.markersByDoc.get(key) ?? [];
+    if (markersEqual(prev, markers)) {
+      return false;
+    }
     if (markers.length === 0) {
       this.markersByDoc.delete(key);
     } else {
@@ -3638,6 +3680,7 @@ export class EditorBridge {
     if (model) {
       this.applyMarkers(model, markers);
     }
+    return true;
   }
 
   /** Drops cached diagnostics for closed, deleted, or renamed modules that are not open. */

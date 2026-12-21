@@ -14,20 +14,21 @@ import {
   type MConstantSymbol,
   type MFunctionSymbol,
 } from "./mCatalog";
-import type { MDiagnostic } from "./mDiagnostics";
-import { formatMDocument } from "./mFormat";
+import { formatMDocument } from "./mFormat.js";
 import {
+  collectLocalBindingReferences,
   collectVisibleBindings,
   findActiveCallAtOffset,
   findInnermostScopeAtOffset,
   parseMDocument,
   resolveBindingInScope,
+  resolveIdentifierAtOffset,
   type MDocumentAnalysis,
   type MOutlineItem,
   type MScope,
-} from "./mParser";
-import { getPqDiagnosticsProviderVersion, runPqDiagnostics } from "./pqDiagnosticsProvider";
-import { loadTargetLabel, type PowerQueryItem, type PowerQueryPreviewColumn } from "./pqStore";
+} from "./mParser.js";
+import type { MDiagnostic } from "./pqDiagnosticsProvider.js";
+import { loadTargetLabel, type PowerQueryItem, type PowerQueryPreviewColumn } from "./pqStore.js";
 
 export const POWER_QUERY_LANGUAGE_ID = "powerquery";
 export const POWER_QUERY_MARKER_OWNER = "xlide-pq";
@@ -104,8 +105,6 @@ interface CachedParseData {
 
 interface CachedDiagData {
   readonly versionId: number;
-  readonly contextSignature: string;
-  readonly providerVersion: number;
   readonly diagnostics: MDiagnostic[];
 }
 
@@ -121,11 +120,6 @@ export function setPowerQueryLanguageCallbacks(callbacks: PowerQueryLanguageCall
   languageCallbacks = callbacks;
 }
 
-function buildContextSignature(ctx: PowerQueryModelContext | null): string {
-  if (!ctx) return "";
-  return `${ctx.project}\0${ctx.queryName}\0${ctx.workbookQueries.map((q) => q.name).join("\x1f")}`;
-}
-
 /** Fast parse-only cache keyed strictly by model versionId (zero diagnostics or Levenshtein work). */
 export function getModelMParse(model: monaco.editor.ITextModel): MDocumentAnalysis {
   const versionId = model.getVersionId();
@@ -138,41 +132,14 @@ export function getModelMParse(model: monaco.editor.ITextModel): MDocumentAnalys
   return analysis;
 }
 
-export function getModelMAnalysis(
-  model: monaco.editor.ITextModel,
-): { analysis: MDocumentAnalysis; diagnostics: MDiagnostic[] } {
-  const analysis = getModelMParse(model);
-  const versionId = model.getVersionId();
-  const ctx = languageCallbacks.resolveContext(model);
-  const contextSignature = buildContextSignature(ctx);
-  const providerVersion = getPqDiagnosticsProviderVersion();
-  const cached = cachedDiagByModel.get(model);
-  if (
-    cached &&
-    cached.versionId === versionId &&
-    cached.contextSignature === contextSignature &&
-    cached.providerVersion === providerVersion
-  ) {
-    return { analysis, diagnostics: cached.diagnostics };
-  }
-  const { diagnostics } = runPqDiagnostics(analysis, {
-    ...(ctx ? { workbookQueries: ctx.workbookQueries.map((q) => q.name), currentQueryName: ctx.queryName } : {}),
-  });
-  cachedDiagByModel.set(model, { versionId, contextSignature, providerVersion, diagnostics });
-  return { analysis, diagnostics };
-}
-
 /** Applies precomputed (upstream engine) Power Query diagnostics as Monaco markers and caches them for code actions. */
 export function applyPowerQueryMarkers(
   model: monaco.editor.ITextModel,
   diagnostics: readonly MDiagnostic[],
 ): MDiagnostic[] {
   const list = [...diagnostics];
-  const ctx = languageCallbacks.resolveContext(model);
   cachedDiagByModel.set(model, {
     versionId: model.getVersionId(),
-    contextSignature: buildContextSignature(ctx),
-    providerVersion: getPqDiagnosticsProviderVersion(),
     diagnostics: list,
   });
   const markers: monaco.editor.IMarkerData[] = list.map((d) => ({
@@ -193,11 +160,6 @@ export function applyPowerQueryMarkers(
   }));
   monaco.editor.setModelMarkers(model, POWER_QUERY_MARKER_OWNER, markers);
   return list;
-}
-
-export function applyPowerQueryDiagnostics(model: monaco.editor.ITextModel): MDiagnostic[] {
-  const { diagnostics } = getModelMAnalysis(model);
-  return applyPowerQueryMarkers(model, diagnostics);
 }
 
 const M_LANGUAGE_CONFIGURATION: monaco.languages.LanguageConfiguration = {
@@ -804,6 +766,8 @@ export function registerPowerQueryLanguage(): void {
   // Prebuild static completion templates once so provideCompletionItems avoids recreating 1,000+ objects from scratch.
   interface StaticCompletionTemplate {
     readonly label: string | monaco.languages.CompletionItemLabel;
+    readonly lowerLabel: string;
+    readonly lowerMember?: string;
     readonly kind: monaco.languages.CompletionItemKind;
     readonly insertText: string;
     readonly insertTextNoParen?: string;
@@ -820,6 +784,7 @@ export function registerPowerQueryLanguage(): void {
     const count = catalog.byNamespace.get(ns)?.length ?? 0;
     staticTemplates.push({
       label: { label: ns, description: `${count} members` },
+      lowerLabel: ns.toLowerCase(),
       kind: catalog.enumsByNamespace.has(ns)
         ? monaco.languages.CompletionItemKind.Enum
         : monaco.languages.CompletionItemKind.Class,
@@ -832,6 +797,8 @@ export function registerPowerQueryLanguage(): void {
   for (const fn of catalog.functions) {
     staticTemplates.push({
       label: { label: fn.name, description: fn.returnType },
+      lowerLabel: fn.name.toLowerCase(),
+      lowerMember: fn.member.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.Function,
       insertText: fn.params.length === 0 ? `${fn.name}()` : `${fn.name}($0)`,
       insertTextNoParen: fn.name,
@@ -844,6 +811,8 @@ export function registerPowerQueryLanguage(): void {
   for (const c of catalog.constants) {
     staticTemplates.push({
       label: { label: c.name, description: c.kind === "enum" ? `${c.value}` : c.typeName },
+      lowerLabel: c.name.toLowerCase(),
+      lowerMember: c.member.toLowerCase(),
       kind:
         c.kind === "enum"
           ? monaco.languages.CompletionItemKind.EnumMember
@@ -860,6 +829,7 @@ export function registerPowerQueryLanguage(): void {
   for (const kw of M_KEYWORDS) {
     staticTemplates.push({
       label: kw,
+      lowerLabel: kw.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.Keyword,
       insertText: kw,
       sortText: `06_${kw}`,
@@ -868,6 +838,7 @@ export function registerPowerQueryLanguage(): void {
   for (const t of M_PRIMITIVE_TYPES) {
     staticTemplates.push({
       label: t,
+      lowerLabel: t.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.TypeParameter,
       insertText: t,
       detail: "M primitive type",
@@ -878,6 +849,7 @@ export function registerPowerQueryLanguage(): void {
   for (const intr of M_INTRINSICS) {
     staticTemplates.push({
       label: intr.name,
+      lowerLabel: intr.name.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.Keyword,
       insertText: intr.insertText,
       insertTextNoParen: intr.name,
@@ -890,6 +862,7 @@ export function registerPowerQueryLanguage(): void {
   for (const snip of M_SNIPPETS) {
     staticTemplates.push({
       label: snip.label,
+      lowerLabel: snip.label.toLowerCase(),
       kind: monaco.languages.CompletionItemKind.Snippet,
       insertText: snip.insertText,
       insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
@@ -1179,20 +1152,33 @@ export function registerPowerQueryLanguage(): void {
       }
 
       // Cases F-H: Prebuilt namespaces, functions, constants, keywords, primitive types, intrinsics, snippets
-      for (const tmpl of staticTemplates) {
-        const useNoParen = hasFollowingParen && tmpl.insertTextNoParen !== undefined;
-        const sortText = inTypeCtx && tmpl.isType ? `00_${tmpl.sortText}` : tmpl.sortText;
-        suggestions.push({
-          label: tmpl.label,
-          kind: tmpl.kind,
-          insertText: useNoParen ? tmpl.insertTextNoParen! : tmpl.insertText,
-          ...(!useNoParen && tmpl.insertTextRules !== undefined ? { insertTextRules: tmpl.insertTextRules } : {}),
-          range: defaultRange,
-          ...(tmpl.detail ? { detail: tmpl.detail } : {}),
-          ...(tmpl.documentation ? { documentation: tmpl.documentation } : {}),
-          sortText,
-          ...(tmpl._xlideSymName ? { _xlideSymName: tmpl._xlideSymName } : {}),
-        });
+      if (!unclosedQuoted) {
+        const word = model.getWordUntilPosition(position);
+        const wordLower = word.word.length > 0 ? word.word.toLowerCase() : "";
+        for (const tmpl of staticTemplates) {
+          if (
+            wordLower.length > 0 &&
+            !tmpl.lowerLabel.startsWith(wordLower) &&
+            !(tmpl.lowerMember !== undefined && tmpl.lowerMember.startsWith(wordLower))
+          ) {
+            continue;
+          }
+          const useNoParen = hasFollowingParen && tmpl.insertTextNoParen !== undefined;
+          const item: LazyCompletionItem = {
+            label: tmpl.label,
+            kind: tmpl.kind,
+            insertText: useNoParen ? tmpl.insertTextNoParen! : tmpl.insertText,
+            range: defaultRange,
+            sortText: inTypeCtx && tmpl.isType ? `00_${tmpl.sortText}` : tmpl.sortText,
+          };
+          if (!useNoParen && tmpl.insertTextRules !== undefined) {
+            item.insertTextRules = tmpl.insertTextRules;
+          }
+          if (tmpl.detail !== undefined) item.detail = tmpl.detail;
+          if (tmpl.documentation !== undefined) item.documentation = tmpl.documentation;
+          if (tmpl._xlideSymName !== undefined) item._xlideSymName = tmpl._xlideSymName;
+          suggestions.push(item);
+        }
       }
 
       return { suggestions };
@@ -1380,10 +1366,7 @@ export function registerPowerQueryLanguage(): void {
 
       // Check in-scope local `let` step / parameter / record field BEFORE namespace hover!
       const logicalName = unquoteMIdentifier(text);
-      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
-      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
+      const binding = resolveIdentifierAtOffset(analysis, offset, logicalName);
       if (binding) {
         if (binding.kind === "field") {
           return {
@@ -1459,10 +1442,7 @@ export function registerPowerQueryLanguage(): void {
       if (!text) return null;
 
       const logicalName = unquoteMIdentifier(text);
-      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
-      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
+      const binding = resolveIdentifierAtOffset(analysis, offset, logicalName);
       if (binding) {
         return {
           uri: model.uri,
@@ -1513,10 +1493,7 @@ export function registerPowerQueryLanguage(): void {
       }
 
       const logicalName = unquoteMIdentifier(text);
-      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
-      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
+      const binding = resolveIdentifierAtOffset(analysis, offset, logicalName);
       if (!binding || binding.kind === "field" || binding.name === "_") {
         return {
           range,
@@ -1539,10 +1516,7 @@ export function registerPowerQueryLanguage(): void {
 
       const { text } = tokenSpanAtPosition(model, position);
       const logicalName = unquoteMIdentifier(text);
-      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
-      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
+      const binding = resolveIdentifierAtOffset(analysis, offset, logicalName);
       if (!binding || binding.kind === "field" || binding.name === "_") return null;
 
       // Prevent silent duplicate step/parameter collisions in the same scope,
@@ -1554,6 +1528,7 @@ export function registerPowerQueryLanguage(): void {
           rejectReason: `A ${binding.kind === "param" ? "parameter" : "step"} named '${trimmed}' already exists in this scope.`,
         };
       }
+      const localRefs = collectLocalBindingReferences(analysis, binding);
       if (trimmed !== binding.name) {
         const isStrictDescendantScope = (candidateId: number, ancestorId: number): boolean => {
           let cur = analysis.scopes[candidateId]?.parentId ?? null;
@@ -1563,12 +1538,8 @@ export function registerPowerQueryLanguage(): void {
           }
           return false;
         };
-        for (const ref of analysis.identifierRefs) {
-          if (ref.token.value !== binding.name) continue;
-          const refExclude = ref.excludeBindingStarts ?? ref.excludeBindingStart;
-          const resolved = resolveBindingInScope(analysis.scopes, ref.scopeId, binding.name, refExclude);
-          if (!resolved || resolved.token.start !== binding.token.start) continue;
-          const capturedBy = resolveBindingInScope(analysis.scopes, ref.scopeId, trimmed, refExclude);
+        for (const ref of localRefs) {
+          const capturedBy = resolveBindingInScope(analysis.scopes, ref.scopeId, trimmed, ref.excludeBindingStarts);
           if (capturedBy && isStrictDescendantScope(capturedBy.scopeId, binding.scopeId)) {
             return {
               edits: [],
@@ -1595,29 +1566,20 @@ export function registerPowerQueryLanguage(): void {
         },
       ];
 
-      for (const ref of analysis.identifierRefs) {
-        if (ref.token.value !== binding.name) continue;
-        const resolved = resolveBindingInScope(
-          analysis.scopes,
-          ref.scopeId,
-          ref.token.value,
-          ref.excludeBindingStarts ?? ref.excludeBindingStart,
-        );
-        if (resolved?.token.start === binding.token.start) {
-          edits.push({
-            resource: model.uri,
-            versionId: model.getVersionId(),
-            textEdit: {
-              range: {
-                startLineNumber: ref.token.startLine,
-                startColumn: ref.token.startColumn,
-                endLineNumber: ref.token.endLine,
-                endColumn: ref.token.endColumn,
-              },
-              text: formatted,
+      for (const ref of localRefs) {
+        edits.push({
+          resource: model.uri,
+          versionId: model.getVersionId(),
+          textEdit: {
+            range: {
+              startLineNumber: ref.token.startLine,
+              startColumn: ref.token.startColumn,
+              endLineNumber: ref.token.endLine,
+              endColumn: ref.token.endColumn,
             },
-          });
-        }
+            text: formatted,
+          },
+        });
       }
 
       return { edits };
@@ -1825,10 +1787,7 @@ export function registerPowerQueryLanguage(): void {
       const { text } = tokenSpanAtPosition(model, position);
       if (!text) return null;
       const logicalName = unquoteMIdentifier(text);
-      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
-      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
+      const binding = resolveIdentifierAtOffset(analysis, offset, logicalName);
 
       const highlights: monaco.languages.DocumentHighlight[] = [];
       if (binding && binding.name !== "_") {
@@ -1841,25 +1800,16 @@ export function registerPowerQueryLanguage(): void {
             endColumn: binding.token.endColumn,
           },
         });
-        for (const ref of analysis.identifierRefs) {
-          if (ref.token.value !== binding.name) continue;
-          const resolved = resolveBindingInScope(
-            analysis.scopes,
-            ref.scopeId,
-            ref.token.value,
-            ref.excludeBindingStarts ?? ref.excludeBindingStart,
-          );
-          if (resolved?.token.start === binding.token.start) {
-            highlights.push({
-              kind: monaco.languages.DocumentHighlightKind.Read,
-              range: {
-                startLineNumber: ref.token.startLine,
-                startColumn: ref.token.startColumn,
-                endLineNumber: ref.token.endLine,
-                endColumn: ref.token.endColumn,
-              },
-            });
-          }
+        for (const ref of collectLocalBindingReferences(analysis, binding)) {
+          highlights.push({
+            kind: monaco.languages.DocumentHighlightKind.Read,
+            range: {
+              startLineNumber: ref.token.startLine,
+              startColumn: ref.token.startColumn,
+              endLineNumber: ref.token.endLine,
+              endColumn: ref.token.endColumn,
+            },
+          });
         }
         return highlights;
       }
@@ -1872,7 +1822,7 @@ export function registerPowerQueryLanguage(): void {
             analysis.scopes,
             ref.scopeId,
             ref.token.value,
-            ref.excludeBindingStarts ?? ref.excludeBindingStart,
+            ref.excludeBindingStarts,
           );
           if (!resolved) {
             highlights.push({
@@ -1903,10 +1853,7 @@ export function registerPowerQueryLanguage(): void {
       const { text } = tokenSpanAtPosition(model, position);
       if (!text) return null;
       const logicalName = unquoteMIdentifier(text);
-      const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
-      const refAtPos = analysis.identifierRefs.find((r) => offset >= r.token.start && offset <= r.token.end);
-      const exclude = refAtPos?.excludeBindingStarts ?? refAtPos?.excludeBindingStart;
-      const binding = resolveBindingInScope(analysis.scopes, refAtPos ? refAtPos.scopeId : scope.id, logicalName, exclude);
+      const binding = resolveIdentifierAtOffset(analysis, offset, logicalName);
       if (!binding || binding.name === "_") return null;
 
       const locations: monaco.languages.Location[] = [];
@@ -1921,25 +1868,16 @@ export function registerPowerQueryLanguage(): void {
           },
         });
       }
-      for (const ref of analysis.identifierRefs) {
-        if (ref.token.value !== binding.name) continue;
-        const resolved = resolveBindingInScope(
-          analysis.scopes,
-          ref.scopeId,
-          ref.token.value,
-          ref.excludeBindingStarts ?? ref.excludeBindingStart,
-        );
-        if (resolved?.token.start === binding.token.start) {
-          locations.push({
-            uri: model.uri,
-            range: {
-              startLineNumber: ref.token.startLine,
-              startColumn: ref.token.startColumn,
-              endLineNumber: ref.token.endLine,
-              endColumn: ref.token.endColumn,
-            },
-          });
-        }
+      for (const ref of collectLocalBindingReferences(analysis, binding)) {
+        locations.push({
+          uri: model.uri,
+          range: {
+            startLineNumber: ref.token.startLine,
+            startColumn: ref.token.startColumn,
+            endLineNumber: ref.token.endLine,
+            endColumn: ref.token.endColumn,
+          },
+        });
       }
       return locations;
     },

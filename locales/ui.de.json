@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "Noch keine Abfragen (+ klicken zum Erstellen)",
   "ui.vbide.explorer.openDesigner": "Designer öffnen",
   "ui.vbide.explorer.exportFile": "Datei exportieren...",
-  "ui.vbide.explorer.exportTextFile": "Als Text (.txt) exportieren...",
   "ui.vbide.explorer.copyModuleName": "Modulnamen kopieren",
   "ui.vbide.explorer.removeComponent": "Entfernen...",
   "ui.vbide.outline.sortTitle": "Gliederungssymbole sortieren",

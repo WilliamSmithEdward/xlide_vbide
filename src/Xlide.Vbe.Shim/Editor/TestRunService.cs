@@ -471,12 +471,7 @@ internal static partial class TestRunService
             var lineCount = code.GetInt32("CountOfLines");
             var existingSource = lineCount > 0 ? code.CallToString("Lines", 1, lineCount) : string.Empty;
             var toWrite = AssertSupport.MergeFrontMatter(existingSource, AssertModuleSource);
-            if (lineCount > 0)
-            {
-                code.Invoke("DeleteLines", 1, lineCount);
-            }
-
-            code.Invoke("AddFromString", toWrite);
+            WriteCleanModuleBody(code, toWrite);
             return "installed";
         }
 
@@ -488,46 +483,17 @@ internal static partial class TestRunService
 
         component.SetString("Name", AssertModuleName);
         using var fresh = component.GetObject("CodeModule");
-        fresh?.Invoke("AddFromString", AssertModuleSource);
+        if (fresh is not null)
+        {
+            WriteCleanModuleBody(fresh, AssertModuleSource);
+        }
+
         return "installed";
     }
 
-    private static DispatchObject? Find(DispatchObject? components, string name)
-    {
-        if (components is null)
-        {
-            return null;
-        }
-
-        var count = components.GetInt32("Count");
-        for (var i = 1; i <= count; i++)
-        {
-            var candidate = components.GetItem(i);
-            if (candidate is null)
-            {
-                continue;
-            }
-
-            var matched = false;
-            try
-            {
-                if (string.Equals(candidate.GetString("Name"), name, StringComparison.OrdinalIgnoreCase))
-                {
-                    matched = true;
-                    return candidate;
-                }
-            }
-            finally
-            {
-                if (!matched)
-                {
-                    candidate.Dispose();
-                }
-            }
-        }
-
-        return null;
-    }
+    private static DispatchObject? Find(DispatchObject? components, string name) =>
+        components?.FirstItemMatching(candidate =>
+            string.Equals(candidate.GetString("Name"), name, StringComparison.OrdinalIgnoreCase));
 
     // ---------------------------------------------------------------- codegen
 
@@ -670,7 +636,10 @@ internal static partial class TestRunService
         body.Append("    On Error GoTo Caught\r\n");
         body.Append($"    {AssertModuleName}.RecordTargetOutcome 0, vbNullString, vbNullString\r\n");
         body.Append("    Dim targetKey As String\r\n");
+        body.Append("    Dim bangPos As Long\r\n");
         body.Append("    targetKey = LCase$(Trim$(MacroName))\r\n");
+        body.Append("    bangPos = InStrRev(targetKey, \"!\")\r\n");
+        body.Append("    If bangPos > 0 Then targetKey = Mid$(targetKey, bangPos + 1)\r\n");
 
         const int chunkSize = 100;
         var chunks = (targets.Count + chunkSize - 1) / chunkSize;
@@ -1055,7 +1024,10 @@ internal static partial class TestRunService
         {
             component.SetString("Name", name);
             using var code = component.GetObject("CodeModule");
-            code?.Invoke("AddFromString", body);
+            if (code is not null)
+            {
+                WriteCleanModuleBody(code, body);
+            }
         }
         catch
         {
@@ -1072,6 +1044,21 @@ internal static partial class TestRunService
             }
             throw;
         }
+    }
+
+    private static void WriteCleanModuleBody(DispatchObject code, string body)
+    {
+        var preCount = code.GetInt32("CountOfLines");
+        if (preCount > 0)
+        {
+            code.Invoke("DeleteLines", 1, preCount);
+        }
+
+        var toWrite = string.Equals(Engine.HostApp.Name, "access", StringComparison.OrdinalIgnoreCase)
+            && !body.Contains("Option Compare", StringComparison.OrdinalIgnoreCase)
+            ? $"Option Compare Database\r\n{body}"
+            : body;
+        code.Invoke("AddFromString", toWrite);
     }
 
     /// <summary>A staged module's line count as the project holds it now, or -1 when it is not there.</summary>

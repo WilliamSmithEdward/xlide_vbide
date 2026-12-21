@@ -18,6 +18,7 @@
 import { normalizeDiagnosticCode } from '../../../xlide_vscode/src/analyzer';
 import type { VbaModuleAnalysisDiagnostic } from '../../../xlide_vscode/src/vbaModuleAnalysis';
 import { engineUiT } from './engineI18n';
+import { applyOffsetEdits } from './refactorUtils';
 import type { CodeActionPayload, TextEditPayload } from './protocol';
 
 /** The fixes whose whole point is to surface errors that were there all along. */
@@ -34,20 +35,7 @@ const EXPECTED_AFTER: Readonly<Record<string, readonly string[]>> = {
 
 /** The text a fix would leave. Edits are spans into `source`, applied in a single linear pass. */
 export function applyFixEdits(source: string, edits: readonly TextEditPayload[]): string {
-    const ordered = [...edits].sort((a, b) => a.start - b.start || a.end - b.end);
-    const parts: string[] = [];
-    let cursor = 0;
-
-    for (const edit of ordered) {
-        if (edit.start < cursor || edit.end < edit.start || edit.end > source.length) {
-            continue;
-        }
-        parts.push(source.slice(cursor, edit.start), edit.text);
-        cursor = edit.end;
-    }
-
-    parts.push(source.slice(cursor));
-    return parts.join('');
+    return applyOffsetEdits(source, edits);
 }
 
 function isSuppressionAction(action: CodeActionPayload): boolean {

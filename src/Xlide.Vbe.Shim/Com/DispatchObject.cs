@@ -165,17 +165,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
 
         using (value)
         {
-            result = value.VarType switch
-            {
-                VarEnum.VT_I4 => value.As<int>(),
-                VarEnum.VT_I2 => value.As<short>(),
-                VarEnum.VT_INT => value.As<int>(),
-                VarEnum.VT_BOOL => value.As<bool>() ? 1 : 0,
-                VarEnum.VT_EMPTY or VarEnum.VT_NULL => 0,
-                _ => throw new InvalidOperationException(
-                    $"'{name}' is a {value.VarType} and cannot be read as a number."),
-            };
-            return true;
+            return TryConvertInt32(value, out result);
         }
     }
 
@@ -190,16 +180,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
 
         using (value)
         {
-            result = value.VarType switch
-            {
-                VarEnum.VT_BOOL => value.As<bool>(),
-                VarEnum.VT_I4 => value.As<int>() != 0,
-                VarEnum.VT_I2 => value.As<short>() != 0,
-                VarEnum.VT_EMPTY or VarEnum.VT_NULL => false,
-                _ => throw new InvalidOperationException(
-                    $"'{name}' is a {value.VarType} and cannot be read as a boolean."),
-            };
-            return true;
+            return TryConvertBool(value, out result);
         }
     }
 
@@ -214,19 +195,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
 
         using (value)
         {
-            result = value.VarType switch
-            {
-                VarEnum.VT_R4 => value.As<float>(),
-                VarEnum.VT_R8 => value.As<double>(),
-                VarEnum.VT_I4 or VarEnum.VT_INT => value.As<int>(),
-                VarEnum.VT_I2 => value.As<short>(),
-                VarEnum.VT_CY => value.GetRawDataRef<long>() / 10000d,
-                VarEnum.VT_DECIMAL => (double)value.As<decimal>(),
-                VarEnum.VT_EMPTY or VarEnum.VT_NULL => 0,
-                _ => throw new InvalidOperationException(
-                    $"'{name}' is a {value.VarType} and cannot be read as a double."),
-            };
-            return true;
+            return TryConvertDouble(value, out result);
         }
     }
 
@@ -279,21 +248,17 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     public int GetInt32(string name)
     {
         using var value = GetProperty(name);
-        return value.VarType switch
+        if (TryConvertInt32(value, out var result))
         {
-            VarEnum.VT_I4 => value.As<int>(),
-            VarEnum.VT_I2 => value.As<short>(),
-            VarEnum.VT_INT => value.As<int>(),
-            VarEnum.VT_BOOL => value.As<bool>() ? 1 : 0,
-            VarEnum.VT_EMPTY or VarEnum.VT_NULL => 0,
+            return result;
+        }
 
-            // Named rather than coerced. Reading a variant as object is not supported and throws
-            // "UnsupportedType", which says nothing about which member was read or what it held:
-            // a boolean property read through here failed with exactly that and looked like a
-            // marshalling fault rather than the wrong reader for the type.
-            _ => throw new InvalidOperationException(
-                $"'{name}' is a {value.VarType} and cannot be read as a number."),
-        };
+        // Named rather than coerced. Reading a variant as object is not supported and throws
+        // "UnsupportedType", which says nothing about which member was read or what it held:
+        // a boolean property read through here failed with exactly that and looked like a
+        // marshalling fault rather than the wrong reader for the type.
+        throw new InvalidOperationException(
+            $"'{name}' is a {value.VarType} and cannot be read as a number.");
     }
 
     /// <summary>
@@ -305,15 +270,10 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     public bool GetBool(string name)
     {
         using var value = GetProperty(name);
-        return value.VarType switch
-        {
-            VarEnum.VT_BOOL => value.As<bool>(),
-            VarEnum.VT_I4 => value.As<int>() != 0,
-            VarEnum.VT_I2 => value.As<short>() != 0,
-            VarEnum.VT_EMPTY or VarEnum.VT_NULL => false,
-            _ => throw new InvalidOperationException(
-                $"'{name}' is a {value.VarType} and cannot be read as a boolean."),
-        };
+        return TryConvertBool(value, out var result)
+            ? result
+            : throw new InvalidOperationException(
+                $"'{name}' is a {value.VarType} and cannot be read as a boolean.");
     }
 
     /// <summary>
@@ -325,21 +285,87 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     public double GetDouble(string name)
     {
         using var value = GetProperty(name);
-        return value.VarType switch
-        {
-            VarEnum.VT_R4 => value.As<float>(),
-            VarEnum.VT_R8 => value.As<double>(),
-            VarEnum.VT_I4 or VarEnum.VT_INT => value.As<int>(),
-            VarEnum.VT_I2 => value.As<short>(),
+        return TryConvertDouble(value, out var result)
+            ? result
+            : throw new InvalidOperationException(
+                $"'{name}' is a {value.VarType} and cannot be read as a double.");
+    }
 
+    private static bool TryConvertInt32(in ComVariant value, out int result)
+    {
+        switch (value.VarType)
+        {
+            case VarEnum.VT_I4 or VarEnum.VT_INT:
+                result = value.As<int>();
+                return true;
+            case VarEnum.VT_I2:
+                result = value.As<short>();
+                return true;
+            case VarEnum.VT_BOOL:
+                result = value.As<bool>() ? 1 : 0;
+                return true;
+            case VarEnum.VT_EMPTY or VarEnum.VT_NULL:
+                result = 0;
+                return true;
+            default:
+                result = 0;
+                return false;
+        }
+    }
+
+    private static bool TryConvertBool(in ComVariant value, out bool result)
+    {
+        switch (value.VarType)
+        {
+            case VarEnum.VT_BOOL:
+                result = value.As<bool>();
+                return true;
+            case VarEnum.VT_I4:
+                result = value.As<int>() != 0;
+                return true;
+            case VarEnum.VT_I2:
+                result = value.As<short>() != 0;
+                return true;
+            case VarEnum.VT_EMPTY or VarEnum.VT_NULL:
+                result = false;
+                return true;
+            default:
+                result = false;
+                return false;
+        }
+    }
+
+    private static bool TryConvertDouble(in ComVariant value, out double result)
+    {
+        switch (value.VarType)
+        {
+            case VarEnum.VT_R4:
+                result = value.As<float>();
+                return true;
+            case VarEnum.VT_R8:
+                result = value.As<double>();
+                return true;
+            case VarEnum.VT_I4 or VarEnum.VT_INT:
+                result = value.As<int>();
+                return true;
+            case VarEnum.VT_I2:
+                result = value.As<short>();
+                return true;
             // Currency is a scaled long on the wire, and the generic reader will not touch it:
             // a font's Size is VT_CY and read null until this case read the raw representation.
-            VarEnum.VT_CY => value.GetRawDataRef<long>() / 10000d,
-            VarEnum.VT_DECIMAL => (double)value.As<decimal>(),
-            VarEnum.VT_EMPTY or VarEnum.VT_NULL => 0,
-            _ => throw new InvalidOperationException(
-                $"'{name}' is a {value.VarType} and cannot be read as a double."),
-        };
+            case VarEnum.VT_CY:
+                result = value.GetRawDataRef<long>() / 10000d;
+                return true;
+            case VarEnum.VT_DECIMAL:
+                result = (double)value.As<decimal>();
+                return true;
+            case VarEnum.VT_EMPTY or VarEnum.VT_NULL:
+                result = 0;
+                return true;
+            default:
+                result = 0;
+                return false;
+        }
     }
 
     /// <summary>
@@ -624,9 +650,9 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         using var vSource = ComVariant.Create(source);
         var vMissing = ComVariant.CreateRaw(VarEnum.VT_ERROR, unchecked((int)0x80020004));
         var vHeaders = ComVariant.Create(hasHeaders);
-        var vDest = ComVariant.CreateRaw(VarEnum.VT_DISPATCH, destination.Pointer);
-        using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [vSourceType, vSource, vMissing, vHeaders, vDest]);
-        GC.KeepAlive(destination);
+        Marshal.AddRef(destination.Pointer);
+        using var destVar = ComVariant.CreateRaw(VarEnum.VT_DISPATCH, destination.Pointer);
+        using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, [vSourceType, vSource, vMissing, vHeaders, destVar]);
         return FromVariant(result);
     }
 
@@ -1113,11 +1139,77 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         // rendered as the literal text "VT_CY" - which is what a font's Size printed as.
         VarEnum.VT_CY => (value.GetRawDataRef<long>() / 10000m).ToString(CultureInfo.InvariantCulture),
         VarEnum.VT_DECIMAL => value.As<decimal>().ToString(CultureInfo.InvariantCulture),
-        VarEnum.VT_DATE => value.As<DateTime>().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+        VarEnum.VT_DATE => FormatOaDate(value, "yyyy-MM-dd HH:mm:ss"),
         VarEnum.VT_BSTR => VariantToString(value) ?? string.Empty,
         VarEnum.VT_DISPATCH or VarEnum.VT_UNKNOWN => "[object]",
+        var vt when (vt & VarEnum.VT_ARRAY) != 0 => FormatArrayDisplay(value),
         _ => value.VarType.ToString(),
     };
+
+    private static string FormatOaDate(in ComVariant value, string? format = null)
+    {
+        var oa = value.GetRawDataRef<double>();
+        if (oa > -657435.0 && oa < 2958466.0)
+        {
+            var dt = DateTime.FromOADate(oa);
+            return format is null
+                ? dt.ToString(CultureInfo.InvariantCulture)
+                : dt.ToString(format, CultureInfo.InvariantCulture);
+        }
+
+        return oa.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatArrayDisplay(in ComVariant value)
+    {
+        var vt = value.VarType;
+        var psa = (vt & VarEnum.VT_BYREF) != 0
+            ? ReadByRefPtr(value.GetRawDataRef<nint>())
+            : value.GetRawDataRef<nint>();
+        if (psa == 0)
+        {
+            return "<Array>";
+        }
+
+        var dims = SafeArrayGetDim(psa);
+        if (dims == 1 && SafeArrayGetLBound(psa, 1, out var l1) >= 0 && SafeArrayGetUBound(psa, 1, out var u1) >= 0)
+        {
+            return u1 < l1 ? "<Array()>" : $"<Array({l1} To {u1})>";
+        }
+
+        if (dims == 2
+            && SafeArrayGetLBound(psa, 1, out var l21) >= 0
+            && SafeArrayGetUBound(psa, 1, out var u21) >= 0
+            && SafeArrayGetLBound(psa, 2, out var l22) >= 0
+            && SafeArrayGetUBound(psa, 2, out var u22) >= 0)
+        {
+            return $"<Array({l21} To {u21}, {l22} To {u22})>";
+        }
+
+        if (dims > 2 && dims <= 60)
+        {
+            var sb = new System.Text.StringBuilder("<Array(");
+            for (uint d = 1; d <= dims; d++)
+            {
+                if (d > 1)
+                {
+                    sb.Append(", ");
+                }
+
+                if (SafeArrayGetLBound(psa, d, out var ld) < 0 || SafeArrayGetUBound(psa, d, out var ud) < 0)
+                {
+                    return "<Array>";
+                }
+
+                sb.Append(CultureInfo.InvariantCulture, $"{ld} To {ud}");
+            }
+
+            sb.Append(")>");
+            return sb.ToString();
+        }
+
+        return "<Array>";
+    }
 
     /// <summary>Reads a property that returns another automation object.</summary>
     public DispatchObject? GetObject(string name)
@@ -1343,6 +1435,44 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         return FromVariant(value);
     }
 
+    /// <summary>
+    /// Returns the first item in a 1-based collection matching <paramref name="predicate"/>,
+    /// disposing every non-matching item and transferring ownership of the match to the caller.
+    /// </summary>
+    public DispatchObject? FirstItemMatching(Func<DispatchObject, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        var count = GetInt32("Count");
+        for (var i = 1; i <= count; i++)
+        {
+            var item = GetItem(i);
+            if (item is null)
+            {
+                continue;
+            }
+
+            var matched = false;
+            try
+            {
+                if (predicate(item))
+                {
+                    matched = true;
+                    return item;
+                }
+            }
+            finally
+            {
+                if (!matched)
+                {
+                    item.Dispose();
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Writes a boolean property.</summary>
     public void SetBool(string name, bool value) => SetProperty(name, ComVariant.Create(value));
 
@@ -1509,7 +1639,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
         VarEnum.VT_CY => (value.GetRawDataRef<long>() / 10000m).ToString(CultureInfo.InvariantCulture),
         VarEnum.VT_DECIMAL => value.As<decimal>().ToString(CultureInfo.InvariantCulture),
         VarEnum.VT_BOOL => value.As<bool>() ? "True" : "False",
-        VarEnum.VT_DATE => value.As<DateTime>().ToString(CultureInfo.InvariantCulture),
+        VarEnum.VT_DATE => FormatOaDate(value),
         VarEnum.VT_ERROR => $"(error 0x{value.As<int>():X8})",
 
         /*
@@ -1572,7 +1702,7 @@ internal sealed unsafe partial class DispatchObject : IDisposable
             }
 
             throw new InvalidOperationException(
-                string.IsNullOrWhiteSpace(source) ? description : $"{description.Trim()}");
+                string.IsNullOrWhiteSpace(source) ? description.Trim() : $"{source.Trim()}: {description.Trim()}");
         }
         finally
         {

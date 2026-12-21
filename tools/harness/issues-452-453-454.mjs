@@ -199,10 +199,10 @@ try {
   // ---------------------------------------------------------------------------
   const runnerMenu = await api.act("treeMenu", { module: "Runner", project });
   check(
-    "#453: Explorer module context menu offers 'Export File...' and 'Export as Text (.txt)...'",
+    "#453: Explorer module context menu offers a single combined 'Export File...' item",
     runnerMenu.did === true
       && String(runnerMenu.detail).includes("Export File...")
-      && String(runnerMenu.detail).includes("Export as Text (.txt)..."),
+      && !String(runnerMenu.detail).includes("Export as Text"),
     runnerMenu.detail,
   );
   await api.act("key", { code: "Escape" });

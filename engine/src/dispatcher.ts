@@ -67,7 +67,18 @@ import {
     updateSymbols,
     type ProjectSymbols,
 } from './navigation';
-import { assembleContext, forgetModuleContextProject } from './moduleContext';
+import {
+    assembleContext,
+    canonicalModuleName,
+    forgetModuleContextProject,
+    indexModulesByLowerName,
+    sameImplicitMembers,
+    seededDesignOf,
+    seededDocumentTypeOf,
+    seededMembersOf,
+    seededSourceOf,
+    type ImplicitMemberItem,
+} from './moduleContext';
 import type {
     ReferencedLookupOrder,
     ReferencedProjectSurface,
@@ -226,49 +237,6 @@ interface KeptIndex {
     lending: Map<string, string>;
 }
 
-type ImplicitMemberItem = {
-    name: string;
-    type: string;
-    array?: boolean;
-    eventClass?: string;
-    pages?: readonly string[];
-    listStartsEmpty?: boolean;
-};
-
-function sameImplicitMembers(
-    before: readonly ImplicitMemberItem[] | undefined,
-    after: readonly ImplicitMemberItem[] | undefined,
-): boolean {
-    if (before === after) {
-        return true;
-    }
-    if (!before || !after || before.length !== after.length) {
-        return false;
-    }
-    for (let i = 0; i < before.length; i++) {
-        const a = before[i]!;
-        const b = after[i]!;
-        if (a.name !== b.name
-            || a.type !== b.type
-            || a.array !== b.array
-            || a.eventClass !== b.eventClass
-            || a.listStartsEmpty !== b.listStartsEmpty) {
-            return false;
-        }
-        if (a.pages !== b.pages) {
-            if (!a.pages || !b.pages || a.pages.length !== b.pages.length) {
-                return false;
-            }
-            for (let j = 0; j < a.pages.length; j++) {
-                if (a.pages[j] !== b.pages[j]) {
-                    return false;
-                }
-            }
-        }
-    }
-    return true;
-}
-
 /** Whether a module is told to the index exactly as it was: every field, the text included. */
 function sameModuleInput(before: AnalyzerModuleInput, after: AnalyzerModuleInput): boolean {
     return before.moduleName === after.moduleName
@@ -317,41 +285,28 @@ function lendingDigest(
 /** The analyse request, narrowed: the only worker request this engine keeps hold of. */
 type AnalyzeRequest = Extract<AnalysisWorkerRequest, { kind: 'analyze' }>;
 
-/** The seeded module's designer members, for the analyze requests built here. */
-function seededMembersOf(
-    seeded: readonly ModulePayload[] | undefined,
-    moduleName: string,
-): { name: string; type: string }[] | undefined {
-    return seeded?.find(
-        (module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.implicitMembers;
+interface HeldProject {
+    readonly generation: number;
+    readonly modules: readonly ModulePayload[];
+    readonly modulesByLowerName: ReadonlyMap<string, ModulePayload>;
+    readonly filePath?: string;
+    readonly conditionalConstants?: string;
+    readonly projectName?: string;
+    readonly referencedHosts: readonly string[];
+    readonly referencedLibraries?: {
+        readonly names: readonly string[];
+        readonly projectName: string | undefined;
+    };
+    readonly referenceProjects?: readonly ReferenceProjectPayload[];
 }
 
-/**
- * What a module was seeded as, for the two facts a request never carries: the type the seed
- * settled on, which for the code behind an Access design is not the `document` the host says on
- * every request, and the class that design makes it (#240).
- */
-function seededDesignOf(
-    seeded: readonly ModulePayload[] | undefined,
-    moduleName: string,
-): { type?: string; designerClass?: string } {
-    const module = seeded?.find((one) => one.moduleName.toLowerCase() === moduleName.toLowerCase());
-    return { type: module?.type, designerClass: module?.designerClass };
-}
-
-/**
- * The document type a module was seeded with: worksheet, chart or workbook. The host reads it
- * once off the object model and sends it with the project, so a request that carries none is
- * analysed under the seeded one, as completion already is (moduleContext.ts). Without it a sheet
- * reaches the rules untyped and member-exists-in-base-class can hold it only to what a
- * worksheet and a chart share.
- */
-function seededDocumentTypeOf(
-    seeded: readonly ModulePayload[] | undefined,
-    moduleName: string,
-): string | undefined {
-    return seeded?.find(
-        (module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.documentType;
+function canonicalSeverityOverrides(
+    overrides: Record<string, string> | undefined,
+): [string, string][] | null {
+    if (!overrides) {
+        return null;
+    }
+    return Object.keys(overrides).sort().map((key) => [key, overrides[key]!]);
 }
 
 /** Thrown to answer a request with a JSON-RPC error rather than a result. */
@@ -372,50 +327,20 @@ export class RpcError extends Error {
 
 export class Dispatcher {
     private readonly analysis = new AnalysisWorkerState();
-    private readonly generations = new Map<string, number>();
 
-    /** Project conditional compilation arguments (`#If` constants), kept for diagnostics memo shape. */
-    private readonly conditionalConstants = new Map<string, string>();
-
-    /** File path each open project was seeded from, so closing releases cached Access designs. */
-    private readonly projectFilePaths = new Map<string, string>();
+    /** Per-project seeded state, including an O(1) lowercased-name lookup map for modules. */
+    private readonly projects = new Map<string, HeldProject>();
 
     /** Per-instance project index and cross-module fingerprint caches so dispatchers stay isolated. */
     private readonly crossModuleFacts = new WeakMap<readonly ModulePayload[], SeedFacts | null>();
     private readonly projectIndexes = new Map<string, KeptIndex>();
 
-    /**
-     * The applications each project references, as host tokens, from the GUIDs the add-in read
-     * off the live project. Kept per project because the worker takes them per ANALYSIS, not
-     * per seed, and every request for a project has to carry the same answer.
-     */
-    private readonly referencedHosts = new Map<string, readonly string[]>();
-
-    /**
-     * The names of the libraries each project references, and its own name, kept beside the
-     * hosts for the same reason. Absent for a project whose references were not all readable.
-     */
-    private readonly referencedLibraries = new Map<string, { names: readonly string[]; projectName: string | undefined }>();
-
-    /**
-     * Which of each project's references are other VBA projects, and which open project each
-     * one is (#207). What they OFFER is not kept here: it is read from the referenced
-     * project's seed when an analysis asks, so it is never older than that seed.
-     */
-    private readonly referenceProjects = new Map<string, readonly ReferenceProjectPayload[]>();
-
     /** What an analysis of this project is told about the projects it references. */
     private referencedProjectsOf(projectId: string | undefined): ReferencedProjectFacts | undefined {
         return projectId === undefined
             ? undefined
-            : referencedProjectFacts(this.referenceProjects.get(projectId), this.seededModules, this.generations);
+            : referencedProjectFacts(this.projects.get(projectId)?.referenceProjects, this.projects);
     }
-
-    /**
-     * The modules each project was last seeded with, kept for completion contexts. The analysis
-     * state holds them too, but behind its own boundary; completions need the payloads.
-     */
-    private readonly seededModules = new Map<string, ModulePayload[]>();
 
     /**
      * The live text of modules being edited, by project and module, fed by didChange. One
@@ -491,7 +416,6 @@ export class Dispatcher {
      * Retains the module descriptors directly so repeated hits compare `module.source` by pointer
      * identity instead of allocating concatenated strings for every module on every lookup.
      */
-    private readonly projectNames = new Map<string, string>();
     private readonly symbolsMemo = new Map<string, {
         modules: readonly ModulePayload[];
         conditionalConstants: string | undefined;
@@ -755,20 +679,26 @@ export class Dispatcher {
 
         const dispatcher = this;
         function* inScope(): Generator<{ projectId: string; module: string; source: string }> {
-            for (const [projectId, modules] of dispatcher.seededModules) {
+            for (const [projectId, project] of dispatcher.projects) {
                 if (params.scope !== 'all'
                     && params.projectId
                     && projectId.toLowerCase() !== params.projectId.toLowerCase()) {
                     continue;
                 }
 
-                for (const module of modules) {
-                    if (params.scope === 'module'
-                        && params.module
-                        && module.moduleName.toLowerCase() !== params.module.toLowerCase()) {
-                        continue;
+                if (params.scope === 'module' && params.module) {
+                    const matched = project.modulesByLowerName.get(params.module.toLowerCase());
+                    if (matched) {
+                        yield {
+                            projectId,
+                            module: matched.moduleName,
+                            source: dispatcher.liveSources.get(liveKey(projectId, matched.moduleName)) ?? matched.source,
+                        };
                     }
+                    continue;
+                }
 
+                for (const module of project.modules) {
                     yield {
                         projectId,
                         module: module.moduleName,
@@ -821,46 +751,31 @@ export class Dispatcher {
         // below. Mapped through the analyzer's own table - the GUIDs this repository sends are
         // identities, and which one is Word is upstream's fact to know.
         const customLibraries = registerReferenceLibraries(params.referenceLibraries, params.referenceGuids);
-        this.referencedHosts.set(
-            params.projectId,
-            referencedHostsFor(hostApp(), params.referenceGuids, customLibraries));
-        if (params.projectName) {
-            this.projectNames.set(params.projectId, params.projectName);
-        } else {
-            this.projectNames.delete(params.projectId);
-        }
-
-        if (params.referenceNames) {
-            this.referencedLibraries.set(params.projectId, { names: params.referenceNames, projectName: params.projectName });
-        } else {
-            this.referencedLibraries.delete(params.projectId);
-        }
-
-        if (params.referenceNames && params.referenceProjects && params.referenceProjects.length > 0) {
-            this.referenceProjects.set(params.projectId, params.referenceProjects.map((one) => ({ ...one })));
-        } else {
-            this.referenceProjects.delete(params.projectId);
-        }
-
-        const previousConstants = this.conditionalConstants.get(params.projectId);
-        if (params.conditionalConstants) {
-            this.conditionalConstants.set(params.projectId, params.conditionalConstants);
-        } else {
-            this.conditionalConstants.delete(params.projectId);
-        }
-
-        if (params.filePath) {
-            this.projectFilePaths.set(params.projectId, params.filePath);
-        } else {
-            this.projectFilePaths.delete(params.projectId);
-        }
-
-        const previousSeeded = this.seededModules.get(params.projectId) ?? [];
+        const previousProject = this.projects.get(params.projectId);
+        const previousSeeded = previousProject?.modules ?? [];
+        const previousConstants = previousProject?.conditionalConstants;
         const sameModuleShape = previousSeeded.length === modules.length
             && previousSeeded.every((m, i) => m.moduleName === modules[i]!.moduleName)
             && previousConstants === (params.conditionalConstants || undefined);
-        this.generations.set(params.projectId, params.generation);
-        this.seededModules.set(params.projectId, modules.map((module) => ({ ...module })));
+
+        const copiedModules = modules.map((module) => ({ ...module }));
+        const modulesByLowerName = indexModulesByLowerName(copiedModules);
+        this.projects.set(params.projectId, {
+            generation: params.generation,
+            modules: copiedModules,
+            modulesByLowerName,
+            ...(params.filePath ? { filePath: params.filePath } : {}),
+            ...(params.conditionalConstants ? { conditionalConstants: params.conditionalConstants } : {}),
+            ...(params.projectName ? { projectName: params.projectName } : {}),
+            referencedHosts: referencedHostsFor(hostApp(), params.referenceGuids, customLibraries),
+            ...(params.referenceNames ? {
+                referencedLibraries: { names: params.referenceNames, projectName: params.projectName },
+            } : {}),
+            ...(params.referenceNames && params.referenceProjects && params.referenceProjects.length > 0 ? {
+                referenceProjects: params.referenceProjects.map((one) => ({ ...one })),
+            } : {}),
+        });
+
         // Drop whole-project caches when module shape or constants change (incremental updates
         // cannot reuse them anyway); keep them on same-shape reseeds so incremental index updates
         // and symbol updates stay hot.
@@ -883,12 +798,11 @@ export class Dispatcher {
          * which is always empty on the quick lane) and forget their incremental analyzer state.
          */
         this.closedProjects.delete(params.projectId);
-        const present = new Set(modules.map((module) => module.moduleName.toLowerCase()));
         const prefix = `${params.projectId}\0`;
         const removedKeys = new Set<string>();
         const collectRemoved = (keys: Iterable<string>): void => {
             for (const key of keys) {
-                if (key.startsWith(prefix) && !present.has(key.slice(prefix.length))) {
+                if (key.startsWith(prefix) && !modulesByLowerName.has(key.slice(prefix.length))) {
                     removedKeys.add(key);
                 }
             }
@@ -902,7 +816,7 @@ export class Dispatcher {
 
         const forgottenDocs = new Set<string>();
         for (const prev of previousSeeded) {
-            if (!present.has(prev.moduleName.toLowerCase())) {
+            if (!modulesByLowerName.has(prev.moduleName.toLowerCase())) {
                 removedKeys.add(liveKey(params.projectId, prev.moduleName));
                 const docKey = `${params.projectId}/${prev.moduleName}`;
                 if (!forgottenDocs.has(docKey)) {
@@ -961,9 +875,10 @@ export class Dispatcher {
         referencedLookupOrder: ReferencedLookupOrder | undefined;
         referencedProjectsToken: string | undefined;
     } {
-        const referencedHosts = this.referencedHosts.get(params.projectId);
+        const project = this.projects.get(params.projectId);
+        const referencedHosts = project?.referencedHosts;
         const refProjects = this.referencedProjectsOf(params.projectId);
-        const refLibs = this.referencedLibraries.get(params.projectId);
+        const refLibs = project?.referencedLibraries;
         const referencedProjectSurfaces = refProjects?.surfaces.length ? refProjects.surfaces : undefined;
         const referencedLookupOrder: ReferencedLookupOrder | undefined = referencedProjectSurfaces
             ? {
@@ -975,7 +890,7 @@ export class Dispatcher {
             ...params,
             source,
             referencedHosts,
-            conditionalConstants: this.conditionalConstants.get(params.projectId),
+            conditionalConstants: project?.conditionalConstants,
             referencedProjectSurfaces,
             referencedLookupOrder,
             referencedProjectsToken: refProjects?.token,
@@ -983,20 +898,15 @@ export class Dispatcher {
     }
 
     private closeProject(params: { projectId: string }): null {
-        this.generations.delete(params.projectId);
-        this.projectNames.delete(params.projectId);
-        this.conditionalConstants.delete(params.projectId);
-        this.referencedHosts.delete(params.projectId);
-        this.referencedLibraries.delete(params.projectId);
-        this.referenceProjects.delete(params.projectId);
+        const closed = this.projects.get(params.projectId);
+        this.projects.delete(params.projectId);
 
-        const closedFilePath = this.projectFilePaths.get(params.projectId);
-        this.projectFilePaths.delete(params.projectId);
+        const closedFilePath = closed?.filePath;
         if (closedFilePath) {
             const lowerClosed = closedFilePath.toLowerCase();
             let stillOpen = false;
-            for (const other of this.projectFilePaths.values()) {
-                if (other.toLowerCase() === lowerClosed) {
+            for (const other of this.projects.values()) {
+                if (other.filePath?.toLowerCase() === lowerClosed) {
                     stillOpen = true;
                     break;
                 }
@@ -1008,7 +918,7 @@ export class Dispatcher {
 
         // THE ANALYZER'S OWN PER-DOCUMENT STATE, which nothing else here releases.
         const forgottenDocs = new Set<string>();
-        for (const module of this.seededModules.get(params.projectId) ?? []) {
+        for (const module of closed?.modules ?? []) {
             const docKey = `${params.projectId}/${module.moduleName}`;
             if (!forgottenDocs.has(docKey)) {
                 forgottenDocs.add(docKey);
@@ -1016,7 +926,6 @@ export class Dispatcher {
             }
         }
 
-        this.seededModules.delete(params.projectId);
         this.projectIndexes.delete(params.projectId);
         forgetModuleContextProject(params.projectId);
         forgetProjectInWorker(this.analysis, params.projectId);
@@ -1088,7 +997,7 @@ export class Dispatcher {
             return { items: [] };
         }
 
-        return { items: completionsFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source)) };
+        return { items: completionsFor(this.projects.get(params.projectId)?.modules ?? [], this.liveRequest(params, source)) };
     }
 
     private hover(params: HoverParams): HoverResult {
@@ -1099,7 +1008,7 @@ export class Dispatcher {
             return { hover: null };
         }
 
-        return { hover: hoverFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source)) };
+        return { hover: hoverFor(this.projects.get(params.projectId)?.modules ?? [], this.liveRequest(params, source)) };
     }
 
     private signatureHelp(params: SignatureHelpParams): SignatureHelpResult {
@@ -1110,7 +1019,7 @@ export class Dispatcher {
             return { signature: null };
         }
 
-        return { signature: signatureHelpFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source)) };
+        return { signature: signatureHelpFor(this.projects.get(params.projectId)?.modules ?? [], this.liveRequest(params, source)) };
     }
 
     private smartEnter(params: SmartEnterParams): SmartEnterResult {
@@ -1132,7 +1041,7 @@ export class Dispatcher {
             return { edits: [] };
         }
 
-        return { edits: canonicalCaseFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source)) };
+        return { edits: canonicalCaseFor(this.projects.get(params.projectId)?.modules ?? [], this.liveRequest(params, source)) };
     }
 
     private loopSync(params: LoopSyncParams): LoopSyncResult {
@@ -1154,8 +1063,9 @@ export class Dispatcher {
             return { modules: [], refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        return renameFor(symbols, params.moduleName, source, params.offset, params.newName);
+        const moduleName = canonicalModuleName(this.projects.get(params.projectId)?.modulesByLowerName, params.moduleName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
+        return renameFor(symbols, moduleName, source, params.offset, params.newName);
     }
 
     private extractMethod(params: ExtractMethodParams): ExtractMethodResult {
@@ -1166,10 +1076,11 @@ export class Dispatcher {
             return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
+        const moduleName = canonicalModuleName(this.projects.get(params.projectId)?.modulesByLowerName, params.moduleName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
         return extractMethodFor(
             symbols,
-            params.moduleName,
+            moduleName,
             source,
             params.startLine,
             params.endLine,
@@ -1184,8 +1095,9 @@ export class Dispatcher {
             return { modules: [], refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        return introduceParameterFor(symbols, params.moduleName, source, params.offset);
+        const moduleName = canonicalModuleName(this.projects.get(params.projectId)?.modulesByLowerName, params.moduleName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
+        return introduceParameterFor(symbols, moduleName, source, params.offset);
     }
 
     private moveToModule(params: MoveToModuleParams): MoveToModuleResult {
@@ -1196,8 +1108,11 @@ export class Dispatcher {
             return { modules: [], refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        return moveToModuleFor(symbols, params.moduleName, source, params.offset, params.targetModule);
+        const byLower = this.projects.get(params.projectId)?.modulesByLowerName;
+        const moduleName = canonicalModuleName(byLower, params.moduleName);
+        const targetModule = canonicalModuleName(byLower, params.targetModule);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
+        return moveToModuleFor(symbols, moduleName, source, params.offset, targetModule);
     }
 
     private inlineVariable(params: InlineVariableParams): InlineVariableResult {
@@ -1208,8 +1123,9 @@ export class Dispatcher {
             return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        return inlineVariableFor(symbols, params.moduleName, source, params.offset);
+        const moduleName = canonicalModuleName(this.projects.get(params.projectId)?.modulesByLowerName, params.moduleName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
+        return inlineVariableFor(symbols, moduleName, source, params.offset);
     }
 
     private extractVariable(params: ExtractVariableParams): ExtractVariableResult {
@@ -1220,7 +1136,9 @@ export class Dispatcher {
             return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
-        return extractVariableFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source));
+        const project = this.projects.get(params.projectId);
+        const moduleName = canonicalModuleName(project?.modulesByLowerName, params.moduleName);
+        return extractVariableFor(project?.modules ?? [], this.liveRequest({ ...params, moduleName }, source));
     }
 
     private encapsulateField(params: EncapsulateFieldParams): EncapsulateFieldResult {
@@ -1231,14 +1149,16 @@ export class Dispatcher {
             return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
+        const project = this.projects.get(params.projectId);
+        const moduleName = canonicalModuleName(project?.modulesByLowerName, params.moduleName);
         const context = assembleContext(
-            this.seededModules.get(params.projectId) ?? [],
-            this.liveRequest(params, source),
+            project?.modules ?? [],
+            this.liveRequest({ ...params, moduleName }, source),
         );
-        return encapsulateFieldFor(params.moduleName, source, params.fieldName, {
+        return encapsulateFieldFor(moduleName, source, params.fieldName, {
             projectClassMembers: context.projectClassMembers,
             hostModel: context.hostModel,
-            projectName: this.projectNames.get(params.projectId),
+            projectName: project?.projectName,
         });
     }
 
@@ -1250,9 +1170,11 @@ export class Dispatcher {
             return { refused: engineUiT('ui.engine.moduleNotHeld') };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        const hostModel = hostModelOverrideWith(this.referencedHosts.get(params.projectId));
-        return implementInterfaceFor(symbols, params.moduleName, source, params.interfaceName, hostModel);
+        const project = this.projects.get(params.projectId);
+        const moduleName = canonicalModuleName(project?.modulesByLowerName, params.moduleName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
+        const hostModel = hostModelOverrideWith(project?.referencedHosts);
+        return implementInterfaceFor(symbols, moduleName, source, params.interfaceName, hostModel);
     }
 
     /**
@@ -1269,16 +1191,18 @@ export class Dispatcher {
             return { verdicts: refusingEvery(candidates, engineUiT('ui.engine.moduleNotHeld')) };
         }
 
+        const project = this.projects.get(params.projectId);
+        const moduleName = canonicalModuleName(project?.modulesByLowerName, params.moduleName);
         const live = this.liveRequest(params, source);
 
         // A way to build the symbols, not the symbols: most carets are answered before a planner
         // needs them, and an edit makes building them the dearest part of the question.
         return {
             verdicts: refactoringVerdicts(
-                () => this.symbolsFor(params.projectId, params.moduleName, source),
-                this.seededModules.get(params.projectId) ?? [],
+                () => this.symbolsFor(params.projectId, moduleName, source),
+                project?.modules ?? [],
                 params.projectId,
-                params.moduleName,
+                moduleName,
                 source,
                 candidates,
                 {
@@ -1287,7 +1211,7 @@ export class Dispatcher {
                     referencedProjectSurfaces: live.referencedProjectSurfaces,
                     referencedLookupOrder: live.referencedLookupOrder,
                     referencedProjectsToken: live.referencedProjectsToken,
-                    projectName: this.projectNames.get(params.projectId),
+                    projectName: project?.projectName,
                     moduleType: params.moduleType,
                     documentType: params.documentType,
                 }),
@@ -1304,15 +1228,14 @@ export class Dispatcher {
         // assembly synthesises a module it has never heard of so that a module opened before the
         // first seed still answers, and that would let a rename of a module nobody has silently
         // succeed at renaming nothing.
-        const seeded = this.seededModules.get(params.projectId) ?? [];
-        const wanted = params.moduleName.toLowerCase();
-        if (!seeded.some((module) => module.moduleName.toLowerCase() === wanted)) {
+        const project = this.projects.get(params.projectId);
+        if (!project?.modulesByLowerName.has(params.moduleName.toLowerCase())) {
             // NAMES WHAT IT DOES HAVE. A refusal that only says "not a module of this workbook"
             // about a module the developer can see in the tree sends the reader to the object
             // model, which agrees with them, and the disagreement is here. Whether the seed is
             // stale or the project is the wrong one is the whole question, and both answers are
             // in this list.
-            const known = seeded.map((module) => module.moduleName).sort();
+            const known = (project?.modules ?? []).map((module) => module.moduleName).sort();
             return {
                 modules: [],
                 oldName: params.moduleName,
@@ -1323,15 +1246,16 @@ export class Dispatcher {
             };
         }
 
-        const source = this.sourceFor({ projectId: params.projectId, moduleName: params.moduleName })
+        const moduleName = canonicalModuleName(project.modulesByLowerName, params.moduleName);
+        const source = this.sourceFor({ projectId: params.projectId, moduleName })
             ?? '';
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        const answer = renameModuleFor(symbols, params.moduleName, params.newName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
+        const answer = renameModuleFor(symbols, moduleName, params.newName);
         return {
             modules: answer.modules,
-            oldName: params.moduleName,
+            oldName: moduleName,
             refused: answer.refused,
-            module: answer.refused ? undefined : params.moduleName,
+            module: answer.refused ? undefined : moduleName,
         };
     }
 
@@ -1343,8 +1267,9 @@ export class Dispatcher {
             return { locations: [] };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
-        return { locations: definitionsFor(symbols, params.moduleName, source, params.offset) };
+        const moduleName = canonicalModuleName(this.projects.get(params.projectId)?.modulesByLowerName, params.moduleName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
+        return { locations: definitionsFor(symbols, moduleName, source, params.offset) };
     }
 
     private references(params: NavigationParams): NavigationResult {
@@ -1355,11 +1280,12 @@ export class Dispatcher {
             return { locations: [] };
         }
 
-        const symbols = this.symbolsFor(params.projectId, params.moduleName, source);
+        const moduleName = canonicalModuleName(this.projects.get(params.projectId)?.modulesByLowerName, params.moduleName);
+        const symbols = this.symbolsFor(params.projectId, moduleName, source);
         return {
             locations: referencesFor(
                 symbols,
-                params.moduleName,
+                moduleName,
                 source,
                 params.offset,
                 params.includeDeclaration ?? true),
@@ -1376,9 +1302,10 @@ export class Dispatcher {
      * instances, so the comparison is a walk over a handful of pointers.
      */
     private symbolsFor(projectId: string, moduleName: string, source: string): ProjectSymbols {
-        const seeded = this.seededModules.get(projectId) ?? [];
-        const conditionalConstants = this.conditionalConstants.get(projectId);
-        const projectName = this.projectNames.get(projectId);
+        const project = this.projects.get(projectId);
+        const seeded = project?.modules ?? [];
+        const conditionalConstants = project?.conditionalConstants;
+        const projectName = project?.projectName;
         const wanted = moduleName.toLowerCase();
 
         const modules: ModulePayload[] = seeded.map((module) => ({
@@ -1390,7 +1317,7 @@ export class Dispatcher {
 
         // A module the surface is asking about that the project was never seeded with: analysed
         // alone rather than not at all, which is what a module opened before the first seed is.
-        if (!modules.some((module) => module.moduleName.toLowerCase() === wanted)) {
+        if (!project?.modulesByLowerName.has(wanted)) {
             modules.push({ moduleName, type: 'standard', documentType: undefined, source });
         }
 
@@ -1411,7 +1338,7 @@ export class Dispatcher {
             }
             const updated = updateSymbols(memo.symbols, modules, changedIndices, projectName);
             if (updated !== null) {
-                if (this.seededModules.has(projectId)) {
+                if (project !== undefined) {
                     this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols: updated });
                 }
                 return updated;
@@ -1419,7 +1346,7 @@ export class Dispatcher {
         }
 
         const symbols = assembleSymbols(modules, conditionalConstants, projectName);
-        if (this.seededModules.has(projectId)) {
+        if (project !== undefined) {
             this.symbolsMemo.set(projectId, { modules, conditionalConstants, projectName, symbols });
         }
         return symbols;
@@ -1434,10 +1361,11 @@ export class Dispatcher {
         }
 
         const key = liveKey(params.projectId, params.moduleName);
-        const seeded = this.seededModules.get(params.projectId);
-        const generation = this.generations.get(params.projectId);
-        const referencedHosts = this.referencedHosts.get(params.projectId);
-        const conditionalConstants = this.conditionalConstants.get(params.projectId);
+        const project = this.projects.get(params.projectId);
+        const seeded = project?.modules;
+        const generation = project?.generation;
+        const referencedHosts = project?.referencedHosts;
+        const conditionalConstants = project?.conditionalConstants;
         const refProjectsToken = this.referencedProjectsOf(params.projectId)?.token;
         const memo = this.semanticMemo.get(key);
         if (memo
@@ -1600,7 +1528,7 @@ export class Dispatcher {
         }
 
         const dryKey = `${template.docKey}\0dry-run`;
-        const generation = this.generations.get(params.projectId);
+        const generation = this.projects.get(params.projectId)?.generation;
         let memo = this.dryRuns.get(key);
         if (!memo
             || memo.source !== source
@@ -1630,7 +1558,7 @@ export class Dispatcher {
                 // The project as it stands NOW. The request copied from was made when the
                 // squiggle was drawn, and a generation the analyzer has moved past is answered
                 // with a request for a seed rather than with findings.
-                generation: this.generations.get(params.projectId),
+                generation: this.projects.get(params.projectId)?.generation,
             });
 
             if (response?.kind !== 'result') {
@@ -1746,7 +1674,7 @@ export class Dispatcher {
                 const { index, facts, kept } = this.projectIndexFor(
                     projectId,
                     seeded,
-                    this.conditionalConstants.get(projectId),
+                    this.projects.get(projectId)?.conditionalConstants,
                 );
                 held = facts ?? { index, procedures: projectProcedureSignatures(index), byModule: new Map() };
                 kept.facts = held;
@@ -1787,20 +1715,24 @@ export class Dispatcher {
     ): readonly VbaModuleAnalysisDiagnostic[] | null {
         const key = liveKey(params.projectId, params.moduleName);
         const memo = this.lastAnalysis.get(key);
-        const seeded = this.seededModules.get(params.projectId);
-        const generation = this.generations.get(params.projectId);
-        const design = seededDesignOf(seeded, params.moduleName);
+        const project = this.projects.get(params.projectId);
+        const seeded = project?.modules;
+        const byLower = project?.modulesByLowerName;
+        const generation = project?.generation;
+        const moduleName = canonicalModuleName(byLower, params.moduleName);
+        const design = seededDesignOf(byLower, params.moduleName);
         const moduleType = moduleTypeWithDesign(params.moduleType ?? memo?.request.moduleType, design.type);
         const documentType = params.documentType ?? memo?.request.documentType
-            ?? seededDocumentTypeOf(seeded, params.moduleName);
-        const referencedHosts = this.referencedHosts.get(params.projectId);
-        const refLibs = this.referencedLibraries.get(params.projectId);
+            ?? seededDocumentTypeOf(byLower, params.moduleName);
+        const referencedHosts = project?.referencedHosts;
+        const refLibs = project?.referencedLibraries;
         const refProjects = this.referencedProjectsOf(params.projectId);
         const refProjectsToken = refProjects?.token ?? null;
-        const conditionalConstants = this.conditionalConstants.get(params.projectId) ?? null;
-        const implicitMembers = seededMembersOf(seeded, params.moduleName);
+        const conditionalConstants = project?.conditionalConstants ?? null;
+        const implicitMembers = seededMembersOf(byLower, params.moduleName);
+        const effectiveProjectName = project?.projectName ?? refLibs?.projectName;
         const facts = seeded !== undefined
-            ? this.crossModuleFingerprint(params.projectId, seeded, params.moduleName)
+            ? this.crossModuleFingerprint(params.projectId, seeded, moduleName)
             : undefined;
 
         if (memo
@@ -1812,7 +1744,7 @@ export class Dispatcher {
             && memo.request.documentType === documentType
             && sameStringList(memo.request.referencedHosts, referencedHosts)
             && sameStringList(memo.request.referencedLibraries, refLibs?.names)
-            && memo.request.projectName === (this.projectNames.get(params.projectId) ?? refLibs?.projectName)
+            && memo.request.projectName === effectiveProjectName
             && memo.refProjectsToken === refProjectsToken
             && memo.conditionalConstants === conditionalConstants
             && sameImplicitMembers(
@@ -1825,11 +1757,11 @@ export class Dispatcher {
         const request: AnalyzeRequest = {
             kind: 'analyze',
             requestId: this.nextRequestId++,
-            docKey: memo?.request.docKey ?? `${params.projectId}/${params.moduleName}`,
+            docKey: memo?.request.docKey ?? `${params.projectId}/${moduleName}`,
             projectKey: params.projectId,
             generation,
             source,
-            moduleName: params.moduleName,
+            moduleName,
             moduleType,
             moduleKind: moduleKindFromType(moduleType),
             designerClass: design.designerClass,
@@ -1837,7 +1769,7 @@ export class Dispatcher {
             host: hostApp(),
             referencedHosts,
             referencedLibraries: refLibs?.names,
-            projectName: this.projectNames.get(params.projectId) ?? refLibs?.projectName,
+            projectName: effectiveProjectName,
             referencedProjects: refProjects?.names,
             referencedProjectSurfaces: refProjects?.surfaces,
             implicitMembers,
@@ -1885,7 +1817,7 @@ export class Dispatcher {
             return { objects: [] };
         }
 
-        return { objects: codeObjectsFor(this.seededModules.get(params.projectId) ?? [], this.liveRequest(params, source)) };
+        return { objects: codeObjectsFor(this.projects.get(params.projectId)?.modules ?? [], this.liveRequest(params, source)) };
     }
 
     private outline(params: OutlineParams): OutlineResult {
@@ -1901,12 +1833,13 @@ export class Dispatcher {
             }
         }
 
-        const result: OutlineResult = outlineResultFor(this.seededModules.get(params.projectId) ?? [], {
+        const project = this.projects.get(params.projectId);
+        const result: OutlineResult = outlineResultFor(project?.modules ?? [], {
             ...params,
             source,
         });
 
-        if (source !== undefined && this.seededModules.has(params.projectId)) {
+        if (source !== undefined && project !== undefined) {
             this.outlineMemo.set(key, { source, result });
         }
 
@@ -2001,13 +1934,14 @@ export class Dispatcher {
 
     /** The text a request is about: sent with it, held live from didChange, or the seeded copy. */
     private sourceFor(params: { projectId: string; moduleName: string; source?: string }): string | undefined {
+        const project = this.projects.get(params.projectId);
         const text = params.source
             ?? this.liveSources.get(liveKey(params.projectId, params.moduleName))
-            ?? this.seededSourceOf(params.projectId, params.moduleName);
+            ?? seededSourceOf(project?.modulesByLowerName, params.moduleName);
 
         return text === undefined
             ? undefined
-            : (this.seededModules.has(params.projectId)
+            : (project !== undefined
                 ? this.stableSource(liveKey(params.projectId, params.moduleName), text)
                 : text);
     }
@@ -2053,11 +1987,6 @@ export class Dispatcher {
         return text;
     }
 
-    private seededSourceOf(projectId: string, moduleName: string): string | undefined {
-        return this.seededModules.get(projectId)
-            ?.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.source;
-    }
-
     private diagnostics(params: DiagnosticsParams): DiagnosticsResult {
         this.requireInitialized();
 
@@ -2091,18 +2020,21 @@ export class Dispatcher {
         // No seed, no reuse. Not `?? []`: an empty array is a fresh object every call, so it
         // would key a fresh WeakMap entry and build an empty index per request, to answer
         // "unknown" every time anyway.
-        const seeded = params.projectId !== undefined
-            ? this.seededModules.get(params.projectId)
+        const project = params.projectId !== undefined
+            ? this.projects.get(params.projectId)
             : undefined;
+        const seeded = project?.modules;
+        const byLower = project?.modulesByLowerName;
+        const effectiveModuleName = params.projectId === undefined
+            ? params.moduleName
+            : canonicalModuleName(byLower, params.moduleName);
 
         const facts = seeded !== undefined
-            ? this.crossModuleFingerprint(params.projectId!, seeded, params.moduleName)
+            ? this.crossModuleFingerprint(params.projectId!, seeded, effectiveModuleName)
             : undefined;
         const refProjects = this.referencedProjectsOf(params.projectId);
         const refProjectsToken = refProjects?.token ?? null;
-        const conditionalConstants = params.projectId === undefined
-            ? null
-            : this.conditionalConstants.get(params.projectId) ?? null;
+        const conditionalConstants = project?.conditionalConstants ?? null;
 
         // The caret is NOT part of the shape. It gets its own comparison below, because the two
         // callers use it differently and one of them can accept the other's answer.
@@ -2110,18 +2042,22 @@ export class Dispatcher {
         // Access design, which the host calls a document on every request (#240).
         const design: { type?: string; designerClass?: string } = params.projectId === undefined
             ? {}
-            : seededDesignOf(seeded, params.moduleName);
+            : seededDesignOf(byLower, params.moduleName);
 
         const effectiveImplicitMembers = params.implicitMembers
             ?? (params.projectId === undefined
                 ? undefined
-                : seededMembersOf(seeded, params.moduleName));
+                : seededMembersOf(byLower, params.moduleName));
+        const effectiveDocumentType = params.documentType
+            ?? (params.projectId === undefined
+                ? undefined
+                : seededDocumentTypeOf(byLower, params.moduleName));
 
         const shape = JSON.stringify([
             moduleTypeWithDesign(params.moduleType, design.type) ?? null,
             design.designerClass ?? null,
-            params.documentType ?? seededDocumentTypeOf(seeded, params.moduleName) ?? null,
-            params.severityOverrides ?? null,
+            effectiveDocumentType ?? null,
+            canonicalSeverityOverrides(params.severityOverrides),
             // THE PROJECT'S REFERENCED APPLICATIONS, for the same reason the overrides are here:
             // they decide findings and they are not in the text. Tick Word in the References
             // dialog and `Dim wd As Word.Application` stops being an error - but the module is
@@ -2129,17 +2065,11 @@ export class Dispatcher {
             // served is the one computed before the reference existed. Measured against a live
             // Excel session on 2026-09-21: the project re-seeded with the new library and the
             // error stayed on screen, because nothing past the seed had noticed.
-            params.projectId === undefined
-                ? null
-                : this.referencedHosts.get(params.projectId) ?? null,
+            project?.referencedHosts ?? null,
             // And the libraries' names, for the same reason: adding ADO to the references clears
             // `Dim c As ADODB.Connection` without one byte of the module changing.
-            params.projectId === undefined
-                ? null
-                : this.referencedLibraries.get(params.projectId) ?? null,
-            params.projectId === undefined
-                ? null
-                : this.projectNames.get(params.projectId) ?? null,
+            project?.referencedLibraries ?? null,
+            project?.projectName ?? null,
             // And the projects it references, by each one's generation: a Public procedure added
             // to the library clears `Variable not defined` here without this module changing.
             refProjectsToken,
@@ -2155,7 +2085,7 @@ export class Dispatcher {
         if (key !== undefined
             && facts !== undefined
             && (params.generation === undefined
-                || params.generation === this.generations.get(params.projectId!))) {
+                || params.generation === project?.generation)) {
             const memo = this.lastAnalysis.get(key);
 
             /*
@@ -2211,17 +2141,14 @@ export class Dispatcher {
             projectKey: params.projectId,
             generation: params.generation,
             source,
-            moduleName: params.moduleName,
+            moduleName: effectiveModuleName,
             moduleType: moduleTypeWithDesign(params.moduleType, design.type),
             // The semantic rules read the kind, not the type: without this, a class module is
             // analysed as a standard one and every Me, Friend, and event declaration in it is
             // reported as an error. The extension's own client always sends both.
             moduleKind: moduleKindFromType(moduleTypeWithDesign(params.moduleType, design.type)),
             designerClass: design.designerClass,
-            documentType: params.documentType
-                ?? (params.projectId === undefined
-                    ? undefined
-                    : seededDocumentTypeOf(this.seededModules.get(params.projectId), params.moduleName)),
+            documentType: effectiveDocumentType,
             // The analyzer resolves the token to a host model itself (issue #24). This is the
             // DIAGNOSTICS request; the fix path below builds its own, and setting the host on
             // only one of the two was the 2026-08-19 hunt's find - in Word, completion knew
@@ -2229,15 +2156,9 @@ export class Dispatcher {
             host: hostApp(),
             // And the libraries the project references, without which every early-bound name
             // from another application reads as a missing reference (see the code-action path).
-            referencedHosts: params.projectId === undefined
-                ? undefined
-                : this.referencedHosts.get(params.projectId),
-            referencedLibraries: params.projectId === undefined
-                ? undefined
-                : this.referencedLibraries.get(params.projectId)?.names,
-            projectName: params.projectId === undefined
-                ? undefined
-                : (this.projectNames.get(params.projectId) ?? this.referencedLibraries.get(params.projectId)?.projectName),
+            referencedHosts: project?.referencedHosts,
+            referencedLibraries: project?.referencedLibraries?.names,
+            projectName: project?.projectName ?? project?.referencedLibraries?.projectName,
             // The other VBA projects it references, and what each offers (#207).
             referencedProjects: refProjects?.names,
             referencedProjectSurfaces: refProjects?.surfaces,

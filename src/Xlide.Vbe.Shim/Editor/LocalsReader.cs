@@ -520,9 +520,11 @@ internal sealed class LocalsReader : GhostWindowReader
         var scale = dpi == 0 ? 1.0 : dpi / 96.0;
         var x = row is { } at ? (int)(at.X - box.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale) : -1;
         var y = row is { } on ? (int)(on.Y - box.Y + on.Height / 2) : -1;
-        Log.Verbose($"locals: toggle '{expression}' row {rowIndex}: list {box}, row {before?.ToString() ?? "none"}"
-            + (before == row ? string.Empty : $" then {row?.ToString() ?? "none"}")
-            + $", {dpi} dpi, click {x},{y}");
+        if (Log.VerboseEnabled)
+        {
+            var moved = before == row ? string.Empty : $" then {row?.ToString() ?? "none"}";
+            Log.Verbose($"locals: toggle '{expression}' row {rowIndex}: list {box}, row {before?.ToString() ?? "none"}{moved}, {dpi} dpi, click {x},{y}");
+        }
         if (row is not { } rect || double.IsInfinity(rect.Y)) return;
         if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) return;
         var point = (nint)((y << 16) | (x & 0xffff));

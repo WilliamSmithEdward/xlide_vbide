@@ -236,4 +236,70 @@ public sealed class ChangeLogTests
         Assert.False(closedRound.Open);
         Assert.Equal(touched, closedRound.Ended);
     }
+
+    [Fact]
+    public void PureSameRoundSelfRenameCancelsOutAndEditedSelfRenameClearsFrom()
+    {
+        var pure = Open();
+        pure.Record("Accounts", ChangeKind.Renamed, null, null, "claude", Noon, from: "Ledger");
+        pure.Record("Ledger", ChangeKind.Renamed, null, null, "claude", Noon.AddSeconds(1), from: "Accounts");
+
+        Assert.Empty(Assert.Single(pure.Rounds()).Entries);
+        pure.Close(null, Noon.AddSeconds(2));
+        Assert.Empty(pure.RestoreTargets(0));
+
+        var edited = Open();
+        edited.Record("Ledger", ChangeKind.Written, "v1", "v2", "claude", Noon);
+        edited.Record("Accounts", ChangeKind.Renamed, null, null, "claude", Noon.AddSeconds(1), from: "Ledger");
+        edited.Record("Ledger", ChangeKind.Renamed, null, null, "claude", Noon.AddSeconds(2), from: "Accounts");
+
+        var entry = Assert.Single(Assert.Single(edited.Rounds()).Entries);
+        Assert.Equal("Ledger", entry.Module);
+        Assert.Equal(ChangeKind.Written, entry.Kind);
+        Assert.Null(entry.From);
+        Assert.Equal("v1", edited.TextOf(entry.Before));
+        Assert.Equal("v2", edited.TextOf(entry.After));
+    }
+
+    [Fact]
+    public void RenameFollowedByWriteInSameRoundSettlesToWrittenPreservingFrom()
+    {
+        var log = Open();
+        log.Record("Accounts", ChangeKind.Renamed, null, null, "claude", Noon, from: "Ledger", componentKind: "class");
+        log.Record("Accounts", ChangeKind.Written, "before", "after", "claude", Noon.AddSeconds(1));
+
+        var entry = Assert.Single(Assert.Single(log.Rounds()).Entries);
+        Assert.Equal("Accounts", entry.Module);
+        Assert.Equal("Ledger", entry.From);
+        Assert.Equal(ChangeKind.Written, entry.Kind);
+        Assert.Equal("class", entry.ComponentKind);
+        Assert.Equal("before", log.TextOf(entry.Before));
+        Assert.Equal("after", log.TextOf(entry.After));
+    }
+
+    [Fact]
+    public void MultiRoundPureSelfRenameProducesNoRestoreTargetWhileEditedSelfRenameRestoresText()
+    {
+        var pure = Open();
+        pure.Record("Accounts", ChangeKind.Renamed, null, null, "claude", Noon, from: "Ledger");
+        pure.Close(null, Noon.AddSeconds(1));
+        pure.Record("Ledger", ChangeKind.Renamed, null, null, "claude", Noon.AddMinutes(1), from: "Accounts");
+        pure.Close(null, Noon.AddMinutes(1).AddSeconds(1));
+
+        Assert.Empty(pure.RestoreTargets(0));
+
+        var edited = Open();
+        edited.Record("Accounts", ChangeKind.Renamed, null, null, "claude", Noon, from: "Ledger");
+        edited.Close(null, Noon.AddSeconds(1));
+        edited.Record("Accounts", ChangeKind.Written, "v1", "v2", "claude", Noon.AddMinutes(1));
+        edited.Close(null, Noon.AddMinutes(1).AddSeconds(1));
+        edited.Record("Ledger", ChangeKind.Renamed, null, null, "claude", Noon.AddMinutes(2), from: "Accounts");
+        edited.Close(null, Noon.AddMinutes(2).AddSeconds(1));
+
+        var target = Assert.Single(edited.RestoreTargets(0));
+        Assert.Equal("Ledger", target.Module);
+        Assert.Equal("Ledger", target.NameNow);
+        Assert.True(target.ExistedAtBoundary);
+        Assert.Equal("v1", edited.TextOf(target.TextKey));
+    }
 }

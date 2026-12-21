@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "Nessuna query presente (fai clic su + per crearne una)",
   "ui.vbide.explorer.openDesigner": "Apri finestra di progettazione",
   "ui.vbide.explorer.exportFile": "Esporta file...",
-  "ui.vbide.explorer.exportTextFile": "Esporta come testo (.txt)...",
   "ui.vbide.explorer.copyModuleName": "Copia nome modulo",
   "ui.vbide.explorer.removeComponent": "Rimuovi...",
   "ui.vbide.outline.sortTitle": "Ordina simboli della struttura",

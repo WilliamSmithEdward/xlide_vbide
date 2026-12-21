@@ -50,7 +50,7 @@ const SPECIAL = /[.*+?^${}()|[\]\\]/g;
  * and `$` mean the line's ends, which is what they mean in every editor's find box. No `s`:
  * `.` stops at the line end, so `a.*b` cannot run away down the module.
  */
-export function searchExpression(params: Pick<SearchParams, 'query' | 'regex' | 'matchCase'>): RegExp | null {
+function searchExpression(params: Pick<SearchParams, 'query' | 'regex' | 'matchCase'>): RegExp | null {
     const query = params.query.replace(/\r\n?/g, '\n');
     const source = params.regex ? query : query.replace(SPECIAL, '\\$&');
     try {

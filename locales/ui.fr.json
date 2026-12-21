@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "Aucune requête pour l'instant (cliquez sur + pour créer)",
   "ui.vbide.explorer.openDesigner": "Ouvrir le concepteur",
   "ui.vbide.explorer.exportFile": "Exporter un fichier...",
-  "ui.vbide.explorer.exportTextFile": "Exporter en texte (.txt)...",
   "ui.vbide.explorer.copyModuleName": "Copier le nom du module",
   "ui.vbide.explorer.removeComponent": "Supprimer...",
   "ui.vbide.outline.sortTitle": "Trier les symboles du plan",

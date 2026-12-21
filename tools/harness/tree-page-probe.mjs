@@ -143,7 +143,7 @@ const DRIVE = `(async () => {
   // AND OFFERS ONLY WHAT A CLICK CANNOT DO. Open and Close were both on here and both had a
   // shorter gesture: the row opens on a single click, the tab closes on its own box or Ctrl+W.
   check('it offers nothing a click already does',
-    moduleMenu.detail === 'Rename... | Export File... | Export as Text (.txt)... | Copy Module Name | Remove...',
+    moduleMenu.detail === 'Rename... | Export File... | Copy Module Name | Remove...',
     moduleMenu.detail);
   act('closeDialogs');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
@@ -151,7 +151,7 @@ const DRIVE = `(async () => {
   const sheetMenu = act('treeMenu', { module: 'Sheet1' });
   check('a document module offers export without Remove',
     sheetMenu.did
-      && sheetMenu.detail === 'Rename... | Export File... | Export as Text (.txt)... | Copy Module Name',
+      && sheetMenu.detail === 'Rename... | Export File... | Copy Module Name',
     sheetMenu.detail);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 

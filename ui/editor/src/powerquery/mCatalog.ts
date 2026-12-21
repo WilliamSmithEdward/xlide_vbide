@@ -126,10 +126,6 @@ export const M_INTRINSIC_MAP: ReadonlyMap<string, MIntrinsicInfo> = new Map(
   M_INTRINSICS.map((item) => [item.name, item]),
 );
 
-export const M_INTRINSIC_BY_LOWER: ReadonlyMap<string, MIntrinsicInfo> = new Map(
-  M_INTRINSICS.map((item) => [item.name.toLowerCase(), item]),
-);
-
 /**
  * Explicit enum namespace overrides for standard library parameters whose runtime metadata
  * widens the type to `number`, `text`, or `any` instead of `Enum.Type`.
@@ -374,17 +370,57 @@ export function getMLibraryCatalog(): MLibraryCatalog {
   return cachedCatalog;
 }
 
+/** Escapes raw text for placement inside a Power Query M `"..."` string literal or `#"..."` identifier. */
+export function escapeMStringLiteral(raw: string): string {
+  return raw
+    .replace(/#\(/g, "#(#)(")
+    .replace(/"/g, "\"\"")
+    .replace(/\r/g, "#(cr)")
+    .replace(/\n/g, "#(lf)")
+    .replace(/\t/g, "#(tab)");
+}
+
+function levenshteinBounded(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 3) return 99;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0]!;
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = dp[j]!;
+      const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+      dp[j] = Math.min(dp[j]! + 1, dp[j - 1]! + 1, prev + cost);
+      prev = tmp;
+    }
+  }
+  return dp[n]!;
+}
+
+/** Suggests the closest standard-library `Namespace.Member` symbol (within Levenshtein distance < 3), or `undefined`. */
+export function suggestMStdLibMember(namespace: string, member: string): string | undefined {
+  if (!namespace || !member) return undefined;
+  const catalog = getMLibraryCatalog();
+  const list = catalog.byNamespace.get(namespace);
+  if (!list || list.length === 0) return undefined;
+  const targetLower = member.toLowerCase();
+  let best: string | undefined;
+  let bestDist = 3;
+  for (const sym of list) {
+    if (sym.member === member) continue;
+    const d = levenshteinBounded(targetLower, sym.member.toLowerCase());
+    if (d < bestDist) {
+      bestDist = d;
+      best = sym.name;
+    }
+  }
+  return best;
+}
+
 /** Formats an identifier for M source, wrapping in #"..." when required. */
 export function formatMIdentifier(name: string): string {
-  const quote = (): string => {
-    const escaped = name
-      .replace(/#\(/g, "#(#)(")
-      .replace(/"/g, "\"\"")
-      .replace(/\r/g, "#(cr)")
-      .replace(/\n/g, "#(lf)")
-      .replace(/\t/g, "#(tab)");
-    return `#"${escaped}"`;
-  };
+  const quote = (): string => `#"${escapeMStringLiteral(name)}"`;
   if (name.length === 0 || M_KEYWORD_SET.has(name)) {
     return quote();
   }

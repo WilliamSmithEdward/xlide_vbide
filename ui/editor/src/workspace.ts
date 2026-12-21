@@ -36,7 +36,7 @@ import { installSplitterDrag } from "./livedrag.js";
 import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
 import type { CodeBar } from "./codebar.js";
 
-export interface WorkspaceHandlers {
+interface WorkspaceHandlers {
   /** Creates and wires a Monaco editor for a new group. The workspace owns its layout only. */
   createEditor(container: HTMLElement): monaco.editor.IStandaloneCodeEditor;
   /**
@@ -128,7 +128,7 @@ interface Tab {
 }
 
 /** One tab as the xlide api reports it: what it holds, and what the strip draws for it. */
-export interface TabSnapshot {
+interface TabSnapshot {
   module: string;
   project: string | null;
   /** "design" for a form's designer tab; absent for a code pane. */
@@ -140,7 +140,7 @@ export interface TabSnapshot {
   problems: number;
 }
 
-export interface GroupSnapshot {
+interface GroupSnapshot {
   number: number;
   active: boolean;
   pending: DocumentId | null;
@@ -641,9 +641,10 @@ class EditorGroup {
 
       const close = document.createElement("span");
       close.className = "tab-close codicon codicon-close";
-      close.title = uiT("ui.vbide.tabs.closeShortcut");
-      close.setAttribute("role", "button");
-      close.setAttribute("aria-label", uiT("ui.vbide.tabs.closeNamed", { name: id.module }));
+      close.title = isActive
+        ? uiT("ui.vbide.tabs.closeShortcut")
+        : uiT("ui.vbide.tabs.closeNamed", { name: id.module });
+      close.setAttribute("aria-hidden", "true");
       tab.appendChild(close);
 
       fragment.appendChild(tab);
@@ -655,6 +656,20 @@ class EditorGroup {
       activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     this.scroller.update();
+  }
+
+  adoptViewStatesFrom(other: EditorGroup): void {
+    if (other === this) {
+      return;
+    }
+    if (other.active && (!other.active.face || isPowerQueryFace(other.active)) && other.editor.getModel()) {
+      other.viewStates.set(other.key(other.active), other.editor.saveViewState());
+    }
+    for (const [key, state] of other.viewStates) {
+      if (!this.viewStates.has(key) && state) {
+        this.viewStates.set(key, state);
+      }
+    }
   }
 
   dispose(): void {
@@ -768,7 +783,12 @@ export class Workspace {
       };
       this.layout = build(saved.tree);
       this.groups = groups;
-      for (const group of oldGroups) if (group !== original) group.dispose();
+      for (const group of oldGroups) {
+        if (group !== original) {
+          original.adoptViewStatesFrom(group);
+          group.dispose();
+        }
+      }
       this.activeGroup = original;
       if (!original.active && original.tabs.length > 0) {
         original.promote();
@@ -777,7 +797,6 @@ export class Workspace {
       this.markActiveGroup();
       this.handlers.layoutChanged();
       this.announceActive();
-      this.rememberGeometry();
     } catch (error) { console.warn("[xlide] editor group geometry could not be restored", error); }
   }
 
@@ -839,6 +858,7 @@ export class Workspace {
       group.strip.setAttribute("aria-label", uiT("ui.vbide.tabs.openModulesAria"));
       group.closer.title = closeEmptyLabel;
       group.closer.setAttribute("aria-label", closeEmptyLabel);
+      group.codeBar?.refreshLocalization();
       group.renderTabs();
     }
     for (const splitter of this.area.querySelectorAll<HTMLElement>(".group-splitter")) {
@@ -1656,7 +1676,8 @@ export class Workspace {
    * caller's answer, because what is honourable depends on what is being dragged.
    */
   private landingAt(
-    during: PointerEvent,
+    clientX: number,
+    clientY: number,
     compass: DragCompass,
     source: { strip: HTMLElement; tab: HTMLElement; group: EditorGroup } | null,
     zonesFor: (candidate: EditorGroup) => DropZone[],
@@ -1665,14 +1686,13 @@ export class Workspace {
     // reorder survives the vertical drift a real hand makes (see STRIP_DRAG_REACH).
     for (const candidate of this.groups) {
       const bounds = candidate.strip.getBoundingClientRect();
-      if (during.clientY >= bounds.top - STRIP_DRAG_REACH
-        && during.clientY <= bounds.bottom + STRIP_DRAG_REACH
-        && during.clientX >= bounds.left && during.clientX <= bounds.right) {
-        compass.clear();
-
+      if (clientY >= bounds.top - STRIP_DRAG_REACH
+        && clientY <= bounds.bottom + STRIP_DRAG_REACH
+        && clientX >= bounds.left && clientX <= bounds.right) {
         if (source && candidate === source.group) {
+          const after = this.tabAfter(source.strip, clientX, source.tab);
+          compass.clear();
           this.clearDropIndicator();
-          const after = this.tabAfter(source.strip, during.clientX, source.tab);
           if (after === null) {
             if (source.tab.parentElement !== source.strip || source.strip.lastElementChild !== source.tab) {
               source.strip.appendChild(source.tab);
@@ -1684,25 +1704,31 @@ export class Workspace {
           return { strip: candidate, index: -1 };
         }
 
-        const after = this.tabAfter(candidate.strip, during.clientX, null);
-        const index = after === null
-          ? candidate.tabs.length
-          : [...candidate.strip.querySelectorAll<HTMLElement>(".tab")].indexOf(after);
+        const tabs = [...candidate.strip.querySelectorAll<HTMLElement>(".tab")];
+        const after = this.tabAfter(candidate.strip, clientX, null, tabs);
+        const index = after === null ? candidate.tabs.length : tabs.indexOf(after);
+        compass.clear();
         this.showDropIndicator(candidate.strip, after);
         return { strip: candidate, index };
       }
     }
 
-    this.clearDropIndicator();
-
+    let bodyHit: { candidate: EditorGroup; bounds: DOMRect } | null = null;
     for (const candidate of this.groups) {
       const bounds = candidate.body.getBoundingClientRect();
-      if (during.clientX >= bounds.left && during.clientX <= bounds.right
-        && during.clientY >= bounds.top && during.clientY <= bounds.bottom) {
-        const zone = compass.over(bounds, during.clientX, during.clientY, zonesFor(candidate));
-        compass.preview(zone ? zoneRect(bounds, zone) : null, zone === "center" ? "join" : "new");
-        return zone ? { group: candidate, zone } : null;
+      if (clientX >= bounds.left && clientX <= bounds.right
+        && clientY >= bounds.top && clientY <= bounds.bottom) {
+        bodyHit = { candidate, bounds };
+        break;
       }
+    }
+
+    this.clearDropIndicator();
+
+    if (bodyHit) {
+      const zone = compass.over(bodyHit.bounds, clientX, clientY, zonesFor(bodyHit.candidate));
+      compass.preview(zone ? zoneRect(bodyHit.bounds, zone) : null, zone === "center" ? "join" : "new");
+      return zone ? { group: bodyHit.candidate, zone } : null;
     }
 
     compass.clear();
@@ -1758,7 +1784,26 @@ export class Workspace {
     let dragEnded = false;
     let drop: { strip: EditorGroup; index: number } | { group: EditorGroup; zone: DropZone } | null = null;
     let ghost: HTMLElement | null = null;
+    let rafId = 0;
+    let pendingX = startX;
+    let pendingY = startY;
+    let hasPendingMove = false;
     const compass = new DragCompass();
+
+    const applyFrame = (): void => {
+      rafId = 0;
+      if (dragEnded || !moved) {
+        return;
+      }
+      hasPendingMove = false;
+      // Read layout in landingAt before writing the drag ghost's transform.
+      const holder = this.groups.find((group) => group.holds(id));
+      drop = this.landingAt(pendingX, pendingY, compass, null, (candidate) =>
+        holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+      if (ghost) {
+        ghost.style.transform = `translate3d(${pendingX + 12}px, ${pendingY + 12}px, 0)`;
+      }
+    };
 
     const move = (during: PointerEvent): void => {
       if (during.pointerId !== pointerId) {
@@ -1771,19 +1816,6 @@ export class Workspace {
       }
       if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
         return;
-      }
-
-      if (!moved) {
-        moved = true;
-        hooks.became?.();
-        ghost = document.createElement("div");
-        ghost.className = "drag-ghost";
-        ghost.textContent = label;
-        document.body.appendChild(ghost);
-        compass.begin(() => {
-          drop = null;
-          end();
-        });
       }
 
       if (hooks.leftWindow
@@ -1801,16 +1833,26 @@ export class Workspace {
         return;
       }
 
-      if (ghost) {
-        ghost.style.left = `${during.clientX + 12}px`;
-        ghost.style.top = `${during.clientY + 12}px`;
+      if (!moved) {
+        moved = true;
+        hooks.became?.();
+        ghost = document.createElement("div");
+        ghost.className = "drag-ghost";
+        ghost.textContent = label;
+        ghost.style.transform = `translate3d(${during.clientX + 12}px, ${during.clientY + 12}px, 0)`;
+        document.body.appendChild(ghost);
+        compass.begin(() => {
+          drop = null;
+          end();
+        });
       }
 
-      // Every zone is honourable for a document that arrives from outside, except the one
-      // no-op: the sole tab of a group re-joining its own group.
-      const holder = this.groups.find((group) => group.holds(id));
-      drop = this.landingAt(during, compass, null, (candidate) =>
-        holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+      pendingX = during.clientX;
+      pendingY = during.clientY;
+      hasPendingMove = true;
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(applyFrame);
+      }
     };
 
     const onLeaveViewport = (leave: PointerEvent): void => {
@@ -1844,6 +1886,17 @@ export class Workspace {
       }
       if (dragEnded) {
         return;
+      }
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (ended?.type !== "pointercancel" && moved && hasPendingMove) {
+        if (ended instanceof PointerEvent) {
+          pendingX = ended.clientX;
+          pendingY = ended.clientY;
+        }
+        applyFrame();
       }
       dragEnded = true;
       if (this.activeDragEnd === cancelDrag) {
@@ -2151,6 +2204,28 @@ export class Workspace {
       // a contained unit, so the compass only ever appears over the editor's own groups -
       // a module tab never leaves the editor area, and a tool pane never enters it.
       const compass = new DragCompass();
+      let rafId = 0;
+      let pendingX = startX;
+      let pendingY = startY;
+      let hasPendingMove = false;
+      let dragEnded = false;
+
+      const applyFrame = (): void => {
+        rafId = 0;
+        if (dragEnded || !moved) {
+          return;
+        }
+        hasPendingMove = false;
+        // A group is offered only what it can honour. Over the tab's OWN group, centre is
+        // where it already is, and a split is impossible when it is the only tab - the tab
+        // would leave the group and dissolve it, which is the same picture one splitter
+        // wider. Showing a zone that does nothing is a promise the drop cannot keep, and it
+        // reads as a bug from outside (developer, 2026-08-06).
+        drop = this.landingAt(pendingX, pendingY, compass, { strip, tab, group }, (candidate) =>
+          candidate !== group ? ALL_ZONES
+            : group.tabs.length > 1 ? EDGE_ZONES
+            : []);
+      };
 
       const move = (during: PointerEvent): void => {
         if (during.pointerId !== pointerId) {
@@ -2182,15 +2257,12 @@ export class Workspace {
           }
         }
 
-        // A group is offered only what it can honour. Over the tab's OWN group, centre is
-        // where it already is, and a split is impossible when it is the only tab - the tab
-        // would leave the group and dissolve it, which is the same picture one splitter
-        // wider. Showing a zone that does nothing is a promise the drop cannot keep, and it
-        // reads as a bug from outside (developer, 2026-08-06).
-        drop = this.landingAt(during, compass, { strip, tab, group }, (candidate) =>
-          candidate !== group ? ALL_ZONES
-            : group.tabs.length > 1 ? EDGE_ZONES
-            : []);
+        pendingX = during.clientX;
+        pendingY = during.clientY;
+        hasPendingMove = true;
+        if (rafId === 0) {
+          rafId = window.requestAnimationFrame(applyFrame);
+        }
       };
 
       const onBlur = (): void => {
@@ -2198,13 +2270,23 @@ export class Workspace {
         end(new Event("pointercancel"));
       };
 
-      let dragEnded = false;
       const end = (ended?: Event): void => {
         if (ended instanceof PointerEvent && ended.pointerId !== pointerId) {
           return;
         }
         if (dragEnded) {
           return;
+        }
+        if (rafId !== 0) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (ended?.type !== "pointercancel" && moved && hasPendingMove) {
+          if (ended instanceof PointerEvent) {
+            pendingX = ended.clientX;
+            pendingY = ended.clientY;
+          }
+          applyFrame();
         }
         dragEnded = true;
         if (this.activeDragEnd === onBlur) {
@@ -2299,8 +2381,14 @@ export class Workspace {
   }
 
   /** The tab the dragged one should sit before at this pointer position, or null for the end. */
-  private tabAfter(strip: HTMLElement, x: number, dragging: HTMLElement | null): HTMLElement | null {
-    for (const tab of strip.querySelectorAll<HTMLElement>(".tab")) {
+  private tabAfter(
+    strip: HTMLElement,
+    x: number,
+    dragging: HTMLElement | null,
+    prequeriedTabs?: readonly HTMLElement[],
+  ): HTMLElement | null {
+    const candidates = prequeriedTabs ?? strip.querySelectorAll<HTMLElement>(".tab");
+    for (const tab of candidates) {
       if (tab === dragging) {
         continue;
       }

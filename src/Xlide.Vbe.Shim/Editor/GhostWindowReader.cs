@@ -113,7 +113,6 @@ internal abstract class GhostWindowReader : IDisposable
         if (_cacheRequest is null
             || _cacheRequest.Target.AddProperty(UiAutomationIds.ControlTypeProperty) < 0
             || _cacheRequest.Target.AddProperty(UiAutomationIds.NameProperty) < 0
-            || _cacheRequest.Target.AddProperty(UiAutomationIds.BoundingRectangleProperty) < 0
             || _cacheRequest.Target.AddProperty(UiAutomationIds.NativeWindowHandleProperty) < 0
             || _cacheRequest.Target.AddProperty(UiAutomationIds.RuntimeIdProperty) < 0
             || _cacheRequest.Target.AddProperty(UiAutomationIds.ExpandCollapseStateProperty) < 0
@@ -174,24 +173,21 @@ internal abstract class GhostWindowReader : IDisposable
             return null;
         }
 
-        var bounds = target.GetCachedPropertyValue(UiAutomationIds.BoundingRectangleProperty, out var rectangle) >= 0
-            ? rectangle.TakeRectangle() : null;
         nint window = target.GetCachedPropertyValue(UiAutomationIds.NativeWindowHandleProperty, out var handle) >= 0
             ? (nint)(uint)handle.TakeInt32() : 0;
         var state = target.GetCachedPropertyValue(UiAutomationIds.ExpandCollapseStateProperty, out var expand) >= 0
             ? expand.TakeInt32(-1) : -1;
-        return new WalkedElement(controlType, text, depth, bounds, window, identity, pointer, state);
+        return new WalkedElement(controlType, text, depth, window, identity, pointer, state);
     }
 
     /// <summary>
     /// An element the walk offers: its control type, its accessible name, how many list items
-    /// enclose it by the walk's path (a Watches row's nesting), its rectangle, its window
-    /// handle, its runtime identity, the element itself - borrowed for the length of the
-    /// callback, and live only on a live walk - and its expand state, or -1 when it has none.
+    /// enclose it by the walk's path (a Watches row's nesting), its window handle, its runtime
+    /// identity, the element itself - borrowed for the length of the callback, and live only on
+    /// a live walk - and its expand state, or -1 when it has none.
     /// </summary>
     protected readonly record struct WalkedElement(
-        int ControlType, string Text, int Depth,
-        (double X, double Y, double Width, double Height)? Bounds, nint Window,
+        int ControlType, string Text, int Depth, nint Window,
         string? Identity, nint Element, int State = -1);
 
     /// <summary>

@@ -55,7 +55,7 @@ public static class Breakpoints
             var raw = lines[at];
             var code = raw.Trim();
             var isContinued = continued;
-            var isCommentOrBlank = code.Length == 0 || code.StartsWith('\'') || StartsWithWord(code, "Rem");
+            var isCommentOrBlank = code.Length == 0 || DeclarationSyntax.IsCommentLine(code);
             continued = !isCommentOrBlank && DeclarationSyntax.HasLineContinuation(raw);
 
             if (insideBlock)
@@ -133,8 +133,7 @@ public static class Breakpoints
     /// </summary>
     private static bool CanCarryAlone(string code)
     {
-        if (code.Length == 0 || code.StartsWith('\'') || code.StartsWith('#')
-            || StartsWithWord(code, "Rem"))
+        if (code.Length == 0 || code.StartsWith('#') || DeclarationSyntax.IsCommentLine(code))
         {
             return false;
         }
@@ -144,7 +143,7 @@ public static class Breakpoints
         while (TryStripLabel(code, out var afterLabel))
         {
             code = afterLabel;
-            if (code.Length == 0 || code.StartsWith('\'') || StartsWithWord(code, "Rem"))
+            if (code.Length == 0 || DeclarationSyntax.IsCommentLine(code))
             {
                 return false;
             }
@@ -173,29 +172,9 @@ public static class Breakpoints
             }
         }
 
-        foreach (var modifier in (string[])["Public", "Private", "Friend", "Static", "Global"])
+        if (StartsWithWord(code, "Public", "Private", "Friend", "Static", "Global"))
         {
-            if (StartsWithWord(code, modifier))
-            {
-                var rest = code[modifier.Length..].TrimStart();
-                if (modifier is "Public" or "Private" or "Friend" && StartsWithWord(rest, "Static"))
-                {
-                    rest = rest[6..].TrimStart();
-                }
-                else if (modifier == "Static")
-                {
-                    foreach (var access in (string[])["Public", "Private", "Friend"])
-                    {
-                        if (StartsWithWord(rest, access))
-                        {
-                            rest = rest[access.Length..].TrimStart();
-                            break;
-                        }
-                    }
-                }
-
-                return StartsWithWord(rest, "Sub", "Function", "Property");
-            }
+            return DeclarationSyntax.IsProcedureHeader(code);
         }
 
         return true;
@@ -292,7 +271,7 @@ public static class Breakpoints
                 }
 
                 var after = text[(i + 1)..].TrimStart();
-                return after.Length > 0 && !after.StartsWith('\'') && !StartsWithWord(after, "Rem");
+                return after.Length > 0 && !DeclarationSyntax.IsCommentLine(after);
             }
         }
 

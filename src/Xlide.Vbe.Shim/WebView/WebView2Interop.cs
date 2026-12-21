@@ -41,12 +41,6 @@ internal static class MoveFocusReason
 /// </summary>
 internal static class HostResourceAccessKind
 {
-    /// <summary>Nothing under the folder is served.</summary>
-    public const int Deny = 0;
-
-    /// <summary>Everything is served, including to requests from other origins.</summary>
-    public const int Allow = 1;
-
     /// <summary>
     /// Served to the document loaded from the mapped host, refused to cross-origin requests.
     ///
@@ -773,15 +767,9 @@ internal static class WebViewIid
     public static readonly Guid ControllerCompletedHandler = new("6c4819f3-c9b7-4260-8127-c9f5bde7f68c");
     public static readonly Guid NavigationCompletedHandler = new("d33a35bf-1c49-4f98-93ab-006e0533fe1c");
     public static readonly Guid ExecuteScriptCompletedHandler = new("49511172-cc67-4bb9-9878-4e2b0c6b1e0b");
-    public static readonly Guid NavigationCompletedEventArgs = new("30d68b7d-20d9-4752-a9ca-ec8448fbb5c1");
     public static readonly Guid AcceleratorKeyPressedHandler = new("b29c7e28-fa79-41a8-8e44-65811c76dcb2");
-    public static readonly Guid AcceleratorKeyPressedEventArgs = new("9f760f8a-fb79-42be-9990-7b56900fa9c7");
     public static readonly Guid WebMessageReceivedHandler = new("57213f19-00e6-49fa-8e07-898ea01ecbd2");
-    public static readonly Guid WebMessageReceivedEventArgs = new("0f99a40c-e962-4207-9e92-e3d542eff849");
-    public static readonly Guid Environment = new("b96d755e-0319-4e92-a296-23436f46a1fc");
-    public static readonly Guid Controller = new("4d00c0d1-9434-4eb6-8078-8697a560334f");
     public static readonly Guid Controller2 = new("c979903e-d4ca-4228-92eb-47ee3fa96eab");
-    public static readonly Guid WebView = new("76eceacb-0462-4d94-ac83-423a6793775e");
 
     /// <summary>
     /// The content surface two revisions on. A runtime older than the revision that introduced it

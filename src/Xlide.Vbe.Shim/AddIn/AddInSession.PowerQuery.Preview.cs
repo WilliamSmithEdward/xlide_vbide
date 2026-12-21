@@ -370,7 +370,8 @@ internal sealed partial class AddInSession
                         }
                     }
 
-                    var columns = BuildInferredColumns(colNames, matrix);
+                    var visibleColNames = truncatedCols ? colNames[..visibleCols] : colNames;
+                    var columns = BuildInferredColumns(visibleColNames, matrix);
                     var rowsJson = SerializeMatrixToJsonElement(matrix);
                     return new PowerQueryPreviewReply(
                         Ok: true,
@@ -663,12 +664,13 @@ internal sealed partial class AddInSession
                 var matrix = hasMoreRows ? rawMatrix[..maxRows] : rawMatrix;
 
                 // Always preserve rs.Fields exact column order, enriching types from ModelTableColumns by name.
-                var inferred = BuildInferredColumns(fieldNames, matrix);
-                var columns = new PowerQueryPreviewColumn[fieldCount];
-                for (var c = 0; c < fieldCount; c++)
+                var visibleFieldNames = fieldCount > visibleCols ? fieldNames[..visibleCols] : fieldNames;
+                var inferred = BuildInferredColumns(visibleFieldNames, matrix);
+                var columns = new PowerQueryPreviewColumn[visibleCols];
+                for (var c = 0; c < visibleCols; c++)
                 {
-                    columns[c] = modelColsByName.TryGetValue(fieldNames[c], out var mc)
-                        ? mc with { Name = fieldNames[c] }
+                    columns[c] = modelColsByName.TryGetValue(visibleFieldNames[c], out var mc)
+                        ? mc with { Name = visibleFieldNames[c] }
                         : inferred[c];
                 }
 
@@ -777,34 +779,7 @@ internal sealed partial class AddInSession
             // Fall through to scan by Type == 7 (xlConnectionTypeMODEL).
         }
 
-        var count = connections.GetInt32("Count");
-        for (var i = 1; i <= count; i++)
-        {
-            var conn = connections.GetItem(i);
-            if (conn is null)
-            {
-                continue;
-            }
-
-            var transferred = false;
-            try
-            {
-                if (conn.TryGetInt32("Type", out var t) && t == 7)
-                {
-                    transferred = true;
-                    return conn;
-                }
-            }
-            finally
-            {
-                if (!transferred)
-                {
-                    conn.Dispose();
-                }
-            }
-        }
-
-        return null;
+        return connections.FirstItemMatching(conn => conn.TryGetInt32("Type", out var t) && t == 7);
     }
 
     private static string StripDaxFieldPrefix(string fieldName, string? tableName = null)
@@ -958,7 +933,9 @@ internal sealed partial class AddInSession
         var changedEvents = false;
         var changedCalc = false;
 
+        DispatchObject? prevActiveWorkbook = null;
         DispatchObject? prevActiveSheet = null;
+        var wasBackgroundWorkbook = false;
         DispatchObject? tempQuery = null;
         DispatchObject? tempSheet = null;
         DispatchObject? tempListObj = null;
@@ -967,6 +944,22 @@ internal sealed partial class AddInSession
         _pqLivePreviewInFlight = true;
         try
         {
+            try
+            {
+                prevActiveWorkbook = _hostApp?.GetObject("ActiveWorkbook");
+                if (prevActiveWorkbook is not null)
+                {
+                    var prevFullName = prevActiveWorkbook.GetString("FullName") ?? prevActiveWorkbook.GetString("Name");
+                    var bookFullName = book.GetString("FullName") ?? book.GetString("Name");
+                    wasBackgroundWorkbook = !string.IsNullOrEmpty(prevFullName)
+                        && !string.Equals(prevFullName, bookFullName, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                // Host may have no active workbook.
+            }
+
             try
             {
                 prevActiveSheet = book.GetObject("ActiveSheet");
@@ -1250,6 +1243,23 @@ internal sealed partial class AddInSession
                 }
 
                 prevActiveSheet.Dispose();
+            }
+
+            if (prevActiveWorkbook is not null)
+            {
+                if (wasBackgroundWorkbook)
+                {
+                    try
+                    {
+                        prevActiveWorkbook.Invoke("Activate");
+                    }
+                    catch
+                    {
+                        // Previous active workbook may no longer be activatable.
+                    }
+                }
+
+                prevActiveWorkbook.Dispose();
             }
 
             if (_hostApp is not null)

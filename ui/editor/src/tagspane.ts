@@ -17,9 +17,9 @@ import {
 } from "./codetags.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import "./i18nCatalog.js";
-import { getActiveUiLanguage, uiT } from "./i18n.js";
+import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import { openModal } from "./modal.js";
-import { ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
+import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 
 const ALL_TAGS_VALUE = "@all";
 
@@ -156,6 +156,11 @@ export class TagsPane {
 
     this.helpButton?.addEventListener("click", () => {
       this.openHelpModal();
+    });
+
+    onDidChangeUiLanguage(() => {
+      this.tagSignature = "";
+      this.render();
     });
 
     this.list.addEventListener("click", (event) => {
@@ -393,14 +398,10 @@ export class TagsPane {
 
   /** Narrows to one file by name, or null for all files. */
   showFile(file: string | null): boolean {
-    const wanted = file === null
-      ? [...this.scope.files.options].find((one) => one.value.startsWith("@"))
-      : [...this.scope.files.options].find((one) => one.value === `file:${file.toLowerCase()}`);
-    if (!wanted || this.scope.files.hidden) {
+    if (this.scope.files.hidden || (file !== null && !this.scope.hasFile(file))) {
       return false;
     }
-    this.scope.files.value = wanted.value;
-    this.scope.files.dispatchEvent(new Event("change"));
+    this.scope.selectOrInsertFile(file ?? SCOPE_ALL_FILES);
     return true;
   }
 

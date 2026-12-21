@@ -16,7 +16,7 @@ export const CANONICAL_KEYWORDS: readonly string[] = [
   "Sub", "Function", "End", "If", "Then", "Else", "ElseIf", "For", "Next", "Do", "Loop",
   "While", "Wend", "Select", "Case", "Dim", "Set", "Let", "Const", "Public", "Private",
   "Friend", "Static", "Option", "Explicit", "On", "Error", "Resume", "GoTo", "With",
-  "Property", "Get", "Class", "Type", "Enum", "Declare", "PtrSafe", "ByVal", "ByRef",
+  "Property", "Get", "Class", "Type", "Enum", "Event", "Declare", "PtrSafe", "ByVal", "ByRef",
   "Optional", "ParamArray", "As", "New", "Nothing", "True", "False", "Null", "Empty",
   "And", "Or", "Not", "Xor", "Mod", "Is", "Like", "To", "Step", "Each", "In", "Exit",
   "Call", "RaiseEvent", "Implements", "WithEvents", "Preserve", "ReDim", "Erase", "Stop",
@@ -65,7 +65,7 @@ const TOKEN_KEYWORDS: string[] = [
   ...CANONICAL_KEYWORDS.filter((word) => !BUILTIN_OBJECTS.includes(word)),
   "Eqv", "Imp", "TypeOf", "AddressOf", "Lib", "Alias", "Spc", "Any", "Shared",
   "Base", "Compare", "Attribute", "Write", "Seek", "Lock", "Unlock", "Put", "Open", "Close",
-  "Input", "Print", "LSet", "RSet", "Wend", "GoSub", "Return",
+  "Input", "Print", "LSet", "RSet", "GoSub", "Return",
   "DefBool", "DefByte", "DefCur", "DefDate", "DefDbl", "DefDec", "DefInt", "DefLng",
   "DefLngLng", "DefLngPtr", "DefObj", "DefSng", "DefStr", "DefVar",
 ];

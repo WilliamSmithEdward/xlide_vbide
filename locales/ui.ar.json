@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "لا توجد استعلامات بعد (انقر على + للإنشاء)",
   "ui.vbide.explorer.openDesigner": "فتح المصمم",
   "ui.vbide.explorer.exportFile": "تصدير ملف...",
-  "ui.vbide.explorer.exportTextFile": "تصدير كنص (.txt)...",
   "ui.vbide.explorer.copyModuleName": "نسخ اسم الوحدة النمطية",
   "ui.vbide.explorer.removeComponent": "إزالة...",
   "ui.vbide.outline.sortTitle": "فرز رموز المخطط التفصيلي",

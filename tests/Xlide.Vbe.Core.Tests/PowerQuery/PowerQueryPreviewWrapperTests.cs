@@ -190,4 +190,39 @@ public sealed class PowerQueryPreviewWrapperTests
         Assert.True(ok, error);
         Assert.EndsWith("in\n    Rec", rewritten.Replace("\r\n", "\n"));
     }
+
+    [Fact]
+    public void TryRewriteForStepDecodesMCharacterEscapeSequencesAndLeavesMalformedEscapesLiteral()
+    {
+        const string formula = """"
+            let
+                #"Line1#(cr,lf)Line2#(tab)!" = 1,
+                #"A#(#)(lf)B" = 2,
+                #"Hex#(00E9,0001F600)Quote""X""" = 3,
+                #"Malformed#(bogus)#()#(D800)#(cr,)#(unclosed" = 4,
+                Done = #"A#(#)(lf)B"
+            in
+                Done
+            """";
+
+        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Line1\r\nLine2\t!", out var crlfTab, out var err1));
+        Assert.Null(err1);
+        Assert.EndsWith("#\"Line1#(cr,lf)Line2#(tab)!\"", crlfTab);
+
+        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "A#(lf)B", out var escapedHash, out var err2));
+        Assert.Null(err2);
+        Assert.EndsWith("#\"A#(#)(lf)B\"", escapedHash);
+
+        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(formula, "Hex\u00E9\U0001F600Quote\"X\"", out var unicodeStep, out var err3));
+        Assert.Null(err3);
+        Assert.EndsWith("#\"Hex#(00E9,0001F600)Quote\"\"X\"\"\"", unicodeStep);
+
+        Assert.True(PowerQueryPreviewWrapper.TryRewriteForStep(
+            formula,
+            "Malformed#(bogus)#()#(D800)#(cr,)#(unclosed",
+            out var malformedStep,
+            out var err4));
+        Assert.Null(err4);
+        Assert.EndsWith("#\"Malformed#(bogus)#()#(D800)#(cr,)#(unclosed\"", malformedStep);
+    }
 }

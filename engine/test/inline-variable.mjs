@@ -344,6 +344,74 @@ const singleLineIfMut = await inline([
 check('refused: late-bound mutation inside single-line If Then branch',
     /modified before/i.test(String(singleLineIfMut.refused)) && !singleLineIfMut.source, singleLineIfMut.refused);
 
+const trailingApostropheComment = await inline([
+    'Option Explicit', '',
+    'Public Sub Post()',
+    '    Dim x As Long',
+    "    x = 42 ' trailing explanation",
+    '    Debug.Print x',
+    'End Sub',
+], 'x');
+check('assignment with trailing apostrophe comment is cleanly inlined',
+    !trailingApostropheComment.refused
+        && trailingApostropheComment.value === '42'
+        && has(trailingApostropheComment, 'Debug.Print 42'),
+    trailingApostropheComment.refused ?? trailingApostropheComment.value);
+
+const trailingRemComment = await inline([
+    'Option Explicit', '',
+    'Public Sub Post()',
+    '    Dim x As Long',
+    '    x = 42 : Rem trailing rem explanation',
+    '    Debug.Print x',
+    'End Sub',
+], 'x');
+check('assignment with trailing : Rem comment is cleanly inlined',
+    !trailingRemComment.refused
+        && trailingRemComment.value === '42'
+        && has(trailingRemComment, 'Debug.Print 42'),
+    trailingRemComment.refused ?? trailingRemComment.value);
+
+const explicitLetAssign = await inline([
+    'Option Explicit', '',
+    'Public Sub Post()',
+    '    Dim x As Long',
+    '    Let x = 42',
+    '    Debug.Print x + 1',
+    'End Sub',
+], 'x');
+check('explicit Let x = 42 assignment is cleanly inlined',
+    !explicitLetAssign.refused
+        && explicitLetAssign.value === '42'
+        && has(explicitLetAssign, 'Debug.Print 42 + 1'),
+    explicitLetAssign.refused ?? explicitLetAssign.value);
+
+const quotedApostropheWithComment = await inline([
+    'Option Explicit', '',
+    'Public Sub Post()',
+    '    Dim msg As String',
+    '    msg = "it\'s fine" \' outer comment',
+    '    Debug.Print msg',
+    'End Sub',
+], 'msg');
+check('apostrophe inside string literal is preserved while outer comment is stripped',
+    !quotedApostropheWithComment.refused
+        && quotedApostropheWithComment.value === '"it\'s fine"'
+        && has(quotedApostropheWithComment, 'Debug.Print "it\'s fine"'),
+    quotedApostropheWithComment.refused ?? quotedApostropheWithComment.value);
+
+const colonMultiStmtAssign = await inline([
+    'Option Explicit', '',
+    'Public Sub Post()',
+    '    Dim x As Long',
+    '    x = 42 : Debug.Print "keep"',
+    '    Debug.Print x',
+    'End Sub',
+], 'x');
+check('refused: colon-joined statement on assignment line',
+    /another statement/i.test(String(colonMultiStmtAssign.refused)) && !colonMultiStmtAssign.source,
+    colonMultiStmtAssign.refused);
+
 /* ---- and the result analyses ---------------------------------------------------------------------- */
 
 console.log('\nthe result is code the analyzer accepts:\n');

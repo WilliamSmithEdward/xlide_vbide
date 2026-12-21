@@ -47,11 +47,6 @@ export function isPowerQueryFace(id: { face?: string | null | undefined }): bool
   return id.face === POWER_QUERY_FACE;
 }
 
-/** The face a past-version tab wears for a commit. */
-export function historyFaceOf(short: string): string {
-  return `${HISTORY_FACE_PREFIX}${short}`;
-}
-
 /** The short hash a history face names, or "" for any other face. */
 export function historyShortOf(face: string | null | undefined): string {
   return typeof face === "string" && face.startsWith(HISTORY_FACE_PREFIX)

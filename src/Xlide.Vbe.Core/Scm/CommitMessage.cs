@@ -53,35 +53,78 @@ public static class CommitMessage
 
     private static IEnumerable<string> ByAuthor(IReadOnlyList<RoundSummary> rounds)
     {
+        // Keep authors in newest-first order as rounds arrive, while folding each author's
+        // module history chronologically from oldest (rounds.Count - 1) to newest (0).
         var authors = new List<(string Author, List<Touched> Modules)>();
         foreach (var round in rounds)
         {
             var author = OneLine(round.Author);
-            var at = authors.FindIndex(one => Same(one.Author, author));
-            if (at < 0)
+            if (!authors.Exists(one => Same(one.Author, author)))
             {
-                at = authors.Count;
                 authors.Add((author, []));
             }
+        }
 
-            foreach (var (kind, module, from) in round.Entries)
+        for (var r = rounds.Count - 1; r >= 0; r--)
+        {
+            var round = rounds[r];
+            var author = OneLine(round.Author);
+            var at = authors.FindIndex(one => Same(one.Author, author));
+            var modules = authors[at].Modules;
+
+            for (var e = 0; e < round.Entries.Count; e++)
             {
-                var modules = authors[at].Modules;
-                var already = modules.FindIndex(one => Same(one.Module, module));
-                if (already < 0)
+                var (rawKind, rawModule, rawFrom) = round.Entries[e];
+                var module = OneLine(rawModule);
+                var kind = OneLine(rawKind);
+                var kindUpper = kind.ToUpperInvariant();
+                var cleanFrom = OneLine(rawFrom);
+                var from = cleanFrom.Length > 0 && !Same(cleanFrom, module) ? cleanFrom : null;
+
+                if (kindUpper == "RENAMED" && cleanFrom.Length > 0 && Same(cleanFrom, module))
                 {
-                    modules.Add(new Touched(module, kind, from));
                     continue;
                 }
 
-                // The same module in two rounds is one item: a module added and then written is
-                // still an addition to the repository, and a removal is a removal whatever came
-                // before it.
+                var already = FindMatchingModule(modules, module, from, kindUpper);
+                if (already < 0)
+                {
+                    modules.Add(new Touched(module, kind, kindUpper, from, r, e));
+                    continue;
+                }
+
                 var held = modules[already];
+                var newestRound = r < held.NewestRound ? r : held.NewestRound;
+                var newestEntry = r < held.NewestRound ? e : held.NewestEntry;
+
+                if (held.KindUpper == "ADDED" && kindUpper == "REMOVED")
+                {
+                    modules.RemoveAt(already);
+                    continue;
+                }
+
+                var settledUpper = SettleKind(held.KindUpper, kindUpper);
+                var settledKind = settledUpper is "ADDED" or "REMOVED" or "WRITTEN" or "RENAMED"
+                    ? settledUpper
+                    : (kind.Length > 0 ? kind : held.Kind);
+
+                var rawSettledFrom = held.KindUpper == "ADDED"
+                    ? held.From
+                    : held.From ?? from;
+                var settledFrom = rawSettledFrom is not null && !Same(rawSettledFrom, module)
+                    ? rawSettledFrom
+                    : null;
+
+                if (settledUpper == "RENAMED"
+                    && settledFrom is null
+                    && (held.From is not null || cleanFrom.Length > 0))
+                {
+                    modules.RemoveAt(already);
+                    continue;
+                }
+
                 modules[already] = new Touched(
-                    held.Module,
-                    Rank(kind) > Rank(held.Kind) ? kind : held.Kind,
-                    held.From ?? from);
+                    module, settledKind, settledUpper, settledFrom, newestRound, newestEntry);
             }
         }
 
@@ -92,9 +135,58 @@ public static class CommitMessage
                 continue;
             }
 
+            modules.Sort(static (a, b) => a.NewestRound != b.NewestRound
+                ? a.NewestRound.CompareTo(b.NewestRound)
+                : a.NewestEntry.CompareTo(b.NewestEntry));
             yield return $"{author}: {string.Join(", ", modules.Select(Describe))}";
         }
     }
+
+    private static int FindMatchingModule(List<Touched> modules, string module, string? from, string kindUpper)
+    {
+        if (from is not null && kindUpper != "ADDED")
+        {
+            for (var i = modules.Count - 1; i >= 0; i--)
+            {
+                if (modules[i].KindUpper != "REMOVED" && Same(modules[i].Module, from))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        for (var i = modules.Count - 1; i >= 0; i--)
+        {
+            if (modules[i].KindUpper != "REMOVED" && Same(modules[i].Module, module))
+            {
+                return i;
+            }
+        }
+
+        for (var i = modules.Count - 1; i >= 0; i--)
+        {
+            if (Same(modules[i].Module, module))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private static string SettleKind(string previousUpper, string nextUpper) => (previousUpper, nextUpper) switch
+    {
+        ("REMOVED", "ADDED") => "WRITTEN",
+        ("REMOVED", "WRITTEN") => "WRITTEN",
+        (_, "REMOVED") => "REMOVED",
+        ("ADDED", _) => "ADDED",
+        (_, "ADDED") => "ADDED",
+        ("WRITTEN", _) or (_, "WRITTEN") => "WRITTEN",
+        ("RENAMED", _) or (_, "RENAMED") => "RENAMED",
+        _ => nextUpper.Length > 0 ? nextUpper : previousUpper,
+    };
 
     private static string Describe(Touched touched)
     {
@@ -107,14 +199,6 @@ public static class CommitMessage
         return $"{word}{OneLine(touched.Module)}{from}";
     }
 
-    private static int Rank(string kind) => OneLine(kind).ToUpperInvariant() switch
-    {
-        "REMOVED" => 3,
-        "ADDED" => 2,
-        "RENAMED" => 1,
-        _ => 0,
-    };
-
     private static bool Same(string left, string right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
@@ -125,5 +209,11 @@ public static class CommitMessage
             .Replace('\r', ' ')
             .Trim();
 
-    private sealed record Touched(string Module, string Kind, string? From);
+    private sealed record Touched(
+        string Module,
+        string Kind,
+        string KindUpper,
+        string? From,
+        int NewestRound,
+        int NewestEntry);
 }

@@ -55,8 +55,6 @@ const DEFAULT_MIRROR_COMMENT_SPACING = true;
  * spaces, and this file cannot.
  */
 const DEFAULT_INDENT_UNIT = '	';
-const CONTINUE_COMMENT_ON_NEWLINE = true;
-const MIRROR_COMMENT_SPACING = true;
 
 const PROCEDURE_MODIFIERS = '(?:(?:Public|Private|Friend|Global)\\s+(?:Static\\s+)?|Static\\s+(?:(?:Public|Private|Friend|Global)\\s+)?)?';
 const PROCEDURE_OPENER_RE = new RegExp(`^${PROCEDURE_MODIFIERS}(?:Sub|Function|Property)\\b`, 'i');

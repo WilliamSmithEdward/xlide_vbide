@@ -18,7 +18,12 @@
 
 import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments, precededByMemberOp } from './refactorUtils';
+import {
+    applyOffsetEdits,
+    bareNamesInExpression,
+    moduleNameCollisionKind,
+    namesIn,
+} from './refactorUtils';
 import type { MoveToModuleResult } from './protocol';
 
 export function moveToModuleOffered(
@@ -106,35 +111,34 @@ export function moveToModuleFor(
     const qualified = requalifiedHits(symbols, moduleName, source, procedure, targetName, targetSource);
     const sourceKey = moduleName.toLowerCase();
     const targetKey = targetName.toLowerCase();
-    const sourceOffsets = qualified.offsetsByModule.get(sourceKey) ?? [];
-    const targetOffsets = qualified.offsetsByModule.get(targetKey) ?? [];
+    const sourceHits = qualified.hitsByModule.get(sourceKey) ?? [];
+    const targetHits = qualified.hitsByModule.get(targetKey) ?? [];
 
     let requalifiedCount = 0;
+
+    const shiftHits = (hits: readonly QualifierHit[], delta: number): QualifierHit[] =>
+        hits.map((hit) => ({ start: hit.start - delta, end: hit.end - delta, suffix: hit.suffix }));
 
     // Rewrite qualified calls to the moved procedure inside the remaining parts of the source
     // module and inside the moved procedure itself, keeping offsets exact before slicing/joining.
     const beforeCut = applyQualifierEdits(
         source.slice(0, cutFrom),
-        sourceOffsets.filter((at) => at < cutFrom),
-        qualified.qualifierRe,
+        sourceHits.filter((hit) => hit.end <= cutFrom),
         targetName,
     );
     const afterCut = applyQualifierEdits(
         source.slice(to),
-        sourceOffsets.filter((at) => at >= to).map((at) => at - to),
-        qualified.qualifierRe,
+        shiftHits(sourceHits.filter((hit) => hit.start >= to), to),
         targetName,
     );
     const movedSlice = applyQualifierEdits(
         source.slice(from, to),
-        sourceOffsets.filter((at) => at >= from && at < to).map((at) => at - from),
-        qualified.qualifierRe,
+        shiftHits(sourceHits.filter((hit) => hit.start >= from && hit.end <= to), from),
         targetName,
     );
     const editedTarget = applyQualifierEdits(
         targetSource,
-        targetOffsets,
-        qualified.qualifierRe,
+        targetHits,
         targetName,
     );
     requalifiedCount += beforeCut.count + afterCut.count + movedSlice.count + editedTarget.count;
@@ -150,7 +154,7 @@ export function moveToModuleFor(
         { module: targetName, source: withIt },
     ];
 
-    for (const [key, offsets] of qualified.offsetsByModule) {
+    for (const [key, hits] of qualified.hitsByModule) {
         if (key === sourceKey || key === targetKey) {
             continue;
         }
@@ -161,7 +165,7 @@ export function moveToModuleFor(
             continue;
         }
 
-        const edited = applyQualifierEdits(heldText, offsets, qualified.qualifierRe, targetName);
+        const edited = applyQualifierEdits(heldText, hits, targetName);
         if (edited.count > 0) {
             requalifiedCount += edited.count;
             modules.push({ module: named, source: edited.source });
@@ -321,7 +325,7 @@ function arrivingAt(
         return { refused: optionConflict };
     }
 
-    const collision = targetDeclarationCollision(targetModule, procedure.name.toLowerCase());
+    const collision = moduleNameCollisionKind(targetModule, procedure.name.toLowerCase());
     if (collision === 'procedure') {
         return { refused: `'${targetName}' already declares a procedure called '${procedure.name}'.` };
     }
@@ -337,7 +341,7 @@ function arrivingAt(
     const sourcePublics = publicNamesOf(sourceModule, procedure);
     if (targetPrivates.size > 0 || (targetPublics.size > 0 && sourcePublics.size > 0)) {
         const localNames = localAndParamNamesOf(procedure);
-        const usedBare = bareNamesIn(source.slice(procedure.span.start, procedure.span.end));
+        const usedBare = bareNamesInExpression(source.slice(procedure.span.start, procedure.span.end));
         const shadowedPrivate = [...targetPrivates.keys()]
             .filter((one) => !localNames.has(one) && usedBare.has(one));
         if (shadowedPrivate.length > 0) {
@@ -360,39 +364,6 @@ function arrivingAt(
     }
 
     return { targetSource };
-}
-
-function targetDeclarationCollision(module: ModuleNode, lower: string): 'procedure' | 'declaration' | null {
-    for (const member of module.members) {
-        switch (member.kind) {
-            case 'Procedure':
-                if (member.name.toLowerCase() === lower) {
-                    return 'procedure';
-                }
-                break;
-            case 'Type':
-            case 'Declare':
-            case 'Event':
-                if (member.name.toLowerCase() === lower) {
-                    return 'declaration';
-                }
-                break;
-            case 'VariableGroup':
-                if (member.declarations.some((one) => one.name.toLowerCase() === lower)) {
-                    return 'declaration';
-                }
-                break;
-            case 'Enum':
-                if (member.name.toLowerCase() === lower
-                    || member.members.some((item) => item.name.toLowerCase() === lower)) {
-                    return 'declaration';
-                }
-                break;
-            default:
-                break;
-        }
-    }
-    return null;
 }
 
 function isStandardType(type: string | undefined): boolean {
@@ -523,18 +494,6 @@ function localAndParamNamesOf(procedure: ProcedureNode): Set<string> {
     return names;
 }
 
-function bareNamesIn(text: string): Set<string> {
-    const found = new Set<string>();
-    const code = blanked(text);
-    for (const match of code.matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
-        const at = match.index ?? 0;
-        if (!precededByMemberOp(code, at)) {
-            found.add(match[0].toLowerCase());
-        }
-    }
-    return found;
-}
-
 /**
  * Everything Private to this module that a moved procedure would leave behind (or that a target
  * module would shadow), by lowercase name.
@@ -649,25 +608,16 @@ function publicNamesOf(module: ModuleNode, moving?: ProcedureNode): Map<string, 
     return names;
 }
 
-/** Every identifier a stretch of source mentions, lowercased, comments and strings left out. */
-function namesIn(text: string): Set<string> {
-    const found = new Set<string>();
-    for (const match of blanked(text).matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
-        found.add(match[0].toLowerCase());
-    }
-
-    return found;
-}
-
-/** The text with comments (apostrophe and Rem) and string literals blanked, so neither looks like a name. */
-function blanked(text: string): string {
-    return blankStringsAndComments(text);
+interface QualifierHit {
+    start: number;
+    end: number;
+    suffix: string;
 }
 
 /**
- * Call sites that name the OLD module, returned as UTF-16 offsets per lowercased module key so
- * the caller can rewrite the source module, moved slice, target module and external callers
- * without offset drift.
+ * Call sites that name the OLD module, returned as exact `{ start, end, suffix }` edits per
+ * lowercased module key so the caller can rewrite the source module, moved slice, target module,
+ * and external callers directly without re-running `qualifierRe`.
  */
 function requalifiedHits(
     symbols: ProjectSymbols,
@@ -677,20 +627,19 @@ function requalifiedHits(
     targetName: string,
     targetSource: string,
 ): {
-    offsetsByModule: Map<string, number[]>;
+    hitsByModule: Map<string, QualifierHit[]>;
     namesByKey: Map<string, string>;
-    qualifierRe: RegExp;
 } {
     const escapedModule = moduleName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const wsOrCont = '(?:[ \\t]+_[ \\t]*(?:\\r\\n|\\r|\\n)|[ \\t])*';
     // Unicode-aware identifier boundary (matching VBA identifiers) with optional line continuations
     // between module qualifier, dot, and member name.
     const qualifierRe = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])${escapedModule}(${wsOrCont}\\.${wsOrCont})$`, 'iu');
-    const offsetsByModule = new Map<string, number[]>();
+    const hitsByModule = new Map<string, QualifierHit[]>();
     const namesByKey = new Map<string, string>();
 
     if (!procedure.nameSpan) {
-        return { offsetsByModule, namesByKey, qualifierRe };
+        return { hitsByModule, namesByKey };
     }
 
     const uses = referencesFor(symbols, moduleName, source, procedure.nameSpan.start, false);
@@ -712,6 +661,8 @@ function requalifiedHits(
         return starts;
     };
 
+    const lookbehindWindow = Math.max(512, moduleName.length + 256);
+
     for (const use of uses) {
         const text = textFor(use.module);
         if (text === undefined) {
@@ -721,46 +672,45 @@ function requalifiedHits(
         const key = use.module.toLowerCase();
         const starts = startsFor(key, text);
         const at = (starts[use.line - 1] as number) + use.column - 1;
-        const before = text.slice(Math.max(0, at - Math.max(256, moduleName.length + 64)), at);
-        if (!qualifierRe.test(before)) {
+        const before = text.slice(Math.max(0, at - lookbehindWindow), at);
+        const match = qualifierRe.exec(before);
+        if (!match) {
             continue;
         }
 
-        const offsets = offsetsByModule.get(key) ?? [];
-        offsets.push(at);
-        offsetsByModule.set(key, offsets);
+        const hits = hitsByModule.get(key) ?? [];
+        hits.push({
+            start: at - match[0].length,
+            end: at,
+            suffix: match[1] ?? '.',
+        });
+        hitsByModule.set(key, hits);
         if (!namesByKey.has(key)) {
             namesByKey.set(key, use.module);
         }
     }
 
-    return { offsetsByModule, namesByKey, qualifierRe };
+    return { hitsByModule, namesByKey };
 }
 
 function applyQualifierEdits(
     text: string,
-    offsets: readonly number[],
-    qualifierRe: RegExp,
+    hits: readonly QualifierHit[],
     targetName: string,
 ): { source: string; count: number } {
-    if (offsets.length === 0) {
+    if (hits.length === 0) {
         return { source: text, count: 0 };
     }
 
-    const unique = [...new Set(offsets)];
+    const seenEnds = new Set<number>();
     const edits: { start: number; end: number; text: string }[] = [];
 
-    for (const at of unique) {
-        // Slice only a bounded lookbehind window before `at` instead of slicing from 0 on each hit.
-        const windowStart = Math.max(0, at - 256);
-        const before = text.slice(windowStart, at);
-        const qualifier = qualifierRe.exec(before);
-        if (!qualifier) {
+    for (const hit of hits) {
+        if (seenEnds.has(hit.end) || hit.start < 0 || hit.end > text.length || hit.start > hit.end) {
             continue;
         }
-
-        const from = at - qualifier[0].length;
-        edits.push({ start: from, end: at, text: targetName + (qualifier[1] ?? '.') });
+        seenEnds.add(hit.end);
+        edits.push({ start: hit.start, end: hit.end, text: targetName + hit.suffix });
     }
 
     return { source: applyOffsetEdits(text, edits), count: edits.length };

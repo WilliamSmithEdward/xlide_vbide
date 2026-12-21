@@ -204,6 +204,9 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
         return types;
     }
 
+    private static readonly Guid IUnknownGuid = new("00000000-0000-0000-C000-000000000046");
+    private static readonly Guid IDispatchGuid = new("00020400-0000-0000-C000-000000000046");
+
     private static List<MemberRow> ReadMembers(LoadedLibrary held, LoadedType type)
     {
         var members = new List<MemberRow>();
@@ -215,20 +218,14 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
                 return members;
             }
 
-            var info = ComHandle<ITypeInfo>.Own(infoPointer);
+            using var info = ComHandle<ITypeInfo>.Own(infoPointer);
             if (info is null)
             {
                 return members;
             }
 
-            try
-            {
-                ReadMembersOf(info, members, depth: 0);
-            }
-            finally
-            {
-                info.Dispose();
-            }
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ReadMembersOf(info, members, visited, depth: 0);
         }
         catch (Exception ex)
         {
@@ -239,44 +236,64 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
         return members;
     }
 
-    private static void ReadMembersOf(ComHandle<ITypeInfo> info, List<MemberRow> members, int depth)
+    private static void ReadMembersOf(
+        ComHandle<ITypeInfo> info,
+        List<MemberRow> members,
+        HashSet<string> visited,
+        int depth)
     {
-        if (info.Target.GetTypeAttr(out var attrPointer) < 0 || attrPointer == 0)
+        if (depth >= 8 || info.Target.GetTypeAttr(out var attrPointer) < 0 || attrPointer == 0)
         {
             return;
         }
 
         var attr = (TypeAttr*)attrPointer;
+        var typeGuid = attr->Guid;
         var kind = attr->TypeKind;
         var funcCount = attr->FuncCount;
         var varCount = attr->VarCount;
         var implCount = attr->ImplTypeCount;
         info.Target.ReleaseTypeAttr(attrPointer);
 
+        var typeName = TypeNameOf(info);
+        if (kind == TypeKindInterface
+            && (typeGuid == IUnknownGuid
+                || typeGuid == IDispatchGuid
+                || string.Equals(typeName, "IUnknown", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(typeName, "IDispatch", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var visitKey = typeGuid != Guid.Empty
+            ? $"{typeGuid:D}:{kind}"
+            : (typeName is { Length: > 0 } ? $"{typeName}:{kind}" : null);
+        if (visitKey is not null && !visited.Add(visitKey))
+        {
+            return;
+        }
+
         // A coclass has no members of its own; they live on its default interface.
         if (kind == TypeKindCoClass)
         {
-            if (depth < 3)
+            for (var i = 0; i < implCount; i++)
             {
-                for (var i = 0; i < implCount; i++)
+                if (info.Target.GetImplTypeFlags(i, out var implFlags) < 0
+                    || (implFlags & 0x1) == 0 || (implFlags & 0x2) != 0)
                 {
-                    if (info.Target.GetImplTypeFlags(i, out var implFlags) < 0
-                        || (implFlags & 0x1) == 0 || (implFlags & 0x2) != 0)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    if (info.Target.GetRefTypeOfImplType(i, out var refType) < 0
-                        || info.Target.GetRefTypeInfo(refType, out var innerPointer) < 0 || innerPointer == 0)
-                    {
-                        continue;
-                    }
+                if (info.Target.GetRefTypeOfImplType(i, out var refType) < 0
+                    || info.Target.GetRefTypeInfo(refType, out var innerPointer) < 0 || innerPointer == 0)
+                {
+                    continue;
+                }
 
-                    using var inner = ComHandle<ITypeInfo>.Own(innerPointer);
-                    if (inner is not null)
-                    {
-                        ReadMembersOf(inner, members, depth + 1);
-                    }
+                using var inner = ComHandle<ITypeInfo>.Own(innerPointer);
+                if (inner is not null)
+                {
+                    ReadMembersOf(inner, members, visited, depth + 1);
                 }
             }
 
@@ -316,6 +333,38 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
                 info.Target.ReleaseVarDesc(varPointer);
             }
         }
+
+        // Walk inherited base interfaces so members declared on ancestor COM interfaces
+        // (for example ADODB._Recordset -> Recordset21 -> Recordset20 -> Recordset15) appear.
+        if (kind == TypeKindInterface)
+        {
+            for (var i = 0; i < implCount; i++)
+            {
+                if (info.Target.GetRefTypeOfImplType(i, out var refType) < 0
+                    || info.Target.GetRefTypeInfo(refType, out var basePointer) < 0 || basePointer == 0)
+                {
+                    continue;
+                }
+
+                using var inherited = ComHandle<ITypeInfo>.Own(basePointer);
+                if (inherited is not null)
+                {
+                    ReadMembersOf(inherited, members, visited, depth + 1);
+                }
+            }
+        }
+    }
+
+    private static string? TypeNameOf(ComHandle<ITypeInfo> info)
+    {
+        if (info.Target.GetDocumentation(-1, out var namePointer, out var docPointer, out _, out var filePointer) < 0)
+        {
+            return null;
+        }
+
+        FreeString(docPointer);
+        FreeString(filePointer);
+        return TakeString(namePointer);
     }
 
     private static void AppendFunction(ComHandle<ITypeInfo> info, FuncDesc* func, int typeKind, List<MemberRow> members)
@@ -377,12 +426,15 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
         var signature = $"{verb} {name}({string.Join(", ", rendered)})"
             + (!isSub && returnType is not null ? $" As {returnType}" : string.Empty);
 
-        // Property Get/Let pairs and overloaded dispatch entries collapse to one row per
-        // name; the Get's signature is the one worth showing.
-        var existing = members.FindIndex(m => string.Equals(m.Name, name, StringComparison.Ordinal));
+        // Property Get/Let pairs and overloaded or inherited entries collapse to one row per
+        // name; a derived interface's signature wins, while a Property Let/Set placeholder
+        // upgrades when its paired Property Get is seen.
+        var existing = members.FindIndex(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
         if (existing >= 0)
         {
-            if (func->InvokeKind == 2)
+            if (func->InvokeKind == 2
+                && (members[existing].Signature.StartsWith("Property Let ", StringComparison.Ordinal)
+                    || members[existing].Signature.StartsWith("Property Set ", StringComparison.Ordinal)))
             {
                 members[existing] = new MemberRow(name, KindOf(func->InvokeKind, returnType), signature, DocumentationOf(info, func->MemberId));
             }
@@ -408,6 +460,10 @@ internal sealed unsafe class TypeLibraryCatalog : IDisposable
         }
 
         var name = names[0];
+        if (members.Any(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
 
         // An enum member or a module constant carries its value; a record field its type.
         if (variable->VarKind == 2 && variable->Value != 0)

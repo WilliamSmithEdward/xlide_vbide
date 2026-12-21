@@ -18,9 +18,10 @@ public sealed class CodeComparisonTests
         var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
         var kept = new List<string>();
         var stillInHeader = true;
+        var header = new ModuleSync.HeaderPreambleScanner();
         foreach (var line in lines)
         {
-            if (stillInHeader && (ModuleSync.IsAttributeLine(line) || ModuleSync.IsHeaderPreamble(line)))
+            if (stillInHeader && header.IsHeaderLine(line))
             {
                 continue;
             }

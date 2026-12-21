@@ -905,6 +905,12 @@ in
                         break;
                     }
 
+                    if (src[i] == '#' && TryAppendMCharacterEscape(src, i, inner, out var afterEscape))
+                    {
+                        i = afterEscape;
+                        continue;
+                    }
+
                     inner.Append(src[i]);
                     i++;
                 }
@@ -986,5 +992,104 @@ in
         }
 
         return tokens;
+    }
+
+    private static bool TryAppendMCharacterEscape(
+        ReadOnlySpan<char> src, int hashIndex, StringBuilder dest, out int nextIndex)
+    {
+        nextIndex = hashIndex;
+        if (hashIndex + 2 >= src.Length || src[hashIndex] != '#' || src[hashIndex + 1] != '(')
+        {
+            return false;
+        }
+
+        var close = -1;
+        for (var j = hashIndex + 2; j < src.Length; j++)
+        {
+            var c = src[j];
+            if (c == ')')
+            {
+                close = j;
+                break;
+            }
+
+            if (c == '"')
+            {
+                return false;
+            }
+        }
+
+        if (close <= hashIndex + 2)
+        {
+            return false;
+        }
+
+        var body = src[(hashIndex + 2)..close];
+        var savedLength = dest.Length;
+        Span<char> utf16 = stackalloc char[2];
+
+        while (true)
+        {
+            var comma = body.IndexOf(',');
+            var part = comma >= 0 ? body[..comma] : body;
+            if (part.IsEmpty)
+            {
+                dest.Length = savedLength;
+                return false;
+            }
+
+            if (part.SequenceEqual("cr"))
+            {
+                dest.Append('\r');
+            }
+            else if (part.SequenceEqual("lf"))
+            {
+                dest.Append('\n');
+            }
+            else if (part.SequenceEqual("tab"))
+            {
+                dest.Append('\t');
+            }
+            else if (part.SequenceEqual("#"))
+            {
+                dest.Append('#');
+            }
+            else if (part.Length is 4 or 8
+                && IsAllHexDigits(part)
+                && uint.TryParse(part, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var scalar)
+                && Rune.TryCreate(scalar, out var rune))
+            {
+                var written = rune.EncodeToUtf16(utf16);
+                dest.Append(utf16[..written]);
+            }
+            else
+            {
+                dest.Length = savedLength;
+                return false;
+            }
+
+            if (comma < 0)
+            {
+                break;
+            }
+
+            body = body[(comma + 1)..];
+        }
+
+        nextIndex = close + 1;
+        return true;
+    }
+
+    private static bool IsAllHexDigits(ReadOnlySpan<char> span)
+    {
+        foreach (var c in span)
+        {
+            if (!char.IsAsciiHexDigit(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

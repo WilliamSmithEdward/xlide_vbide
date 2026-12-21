@@ -155,13 +155,6 @@ internal sealed partial class AddInSession : IDisposable
     private static string SettingsPath => UserPreferences.PathFor(UserStateStore.SettingsFile);
 
     /// <summary>
-    /// Import and export, for whoever is asking.
-    ///
-    /// The dialog and the xlide api both land here, which is the whole design: an api that wrote
-    /// files by itself would drift from the button, and the first anyone would know of it is a
-    /// harness that passes against a product that is broken. One implementation, two doors.
-    /// </summary>
-    /// <summary>
     /// Reads the editor for everything a plan needs. MUST run on the host thread: every line of it
     /// is the object model, which is apartment bound.
     ///
@@ -332,147 +325,60 @@ internal sealed partial class AddInSession : IDisposable
         return (plan, shared is null ? "builtIn" : "xlide");
     }
 
-    private string HandleSync(IReadOnlyDictionary<string, string> query, string body)
+    /// <summary>
+    /// Reads or updates remembered import/export sync settings for one project.
+    /// </summary>
+    private string HandleSyncSettings(IReadOnlyDictionary<string, string> query)
     {
-        // Unwritten CODE edits go with the sync, the same way they go with a run: the plan reads
-        // the live project over COM, and a module the developer has not finished typing must be
-        // read as typed, not as last written back. The designer documents' half of the same rule
-        // is flushed by the callers (the dialog page-side, the api route's pool pre-step),
-        // because applying a designer document needs the page to pump and this method runs on
-        // the host thread.
-        //
-        // THE DIRTY SET IS TAKEN FIRST, because this flush is also what blinded the import
-        // guard: writing the typing so the plan reads the text the developer sees clears the
-        // very flag the guard refuses by, and an import then replaced the freshly written
-        // typing with the file - the exact loss the guard exists to stop, one save later
-        // (verify.ps1 -Deep, 2026-08-19). A module that was mid-typing when the gesture
-        // started stays refused for THIS apply, whatever the flush did for the plan.
-        var unwrittenBefore = new HashSet<string>(
-            (_editorSurface?.DocumentTable ?? [])
-                .Where(doc => doc.Unwritten)
-                .Select(doc =>
-                    $"{(doc.Project ?? string.Empty).ToLowerInvariant()}\0{doc.Module.ToLowerInvariant()}"),
-            StringComparer.Ordinal);
-        _editorSurface?.FlushEdits();
+        query.TryGetValue("action", out _);
+        query.TryGetValue("project", out var syncProject);
+        query.TryGetValue("folder", out var syncFolder);
 
-            // Import and export, the same way the dialog does it.
-            //
-            // This route does NOT have its own idea of what an import means: it calls the
-            // service the dialog calls, so a plan read here is the plan drawn there and an
-            // apply leaves the project in the state the button would have left it. That is the
-            // whole point of routing both through one service rather than teaching the api to
-            // write files by itself.
-            query.TryGetValue("action", out var syncAction);
-            query.TryGetValue("direction", out var syncDirection);
-            query.TryGetValue("project", out var syncProject);
-            query.TryGetValue("folder", out var syncFolder);
-            query.TryGetValue("mode", out var syncMode);
-            query.TryGetValue("folderLayout", out var syncFolderLayout);
-            query.TryGetValue("select", out var syncSelect);
+        var syncProjectId = ProjectIdFromDisplay(syncProject) ?? _shownProject;
+        if (string.IsNullOrEmpty(syncProjectId))
+        {
+            return System.Text.Json.JsonSerializer.Serialize(
+                new SyncErrorReply("No project is open."),
+                SyncJsonContext.Default.SyncErrorReply);
+        }
 
-            var syncProjectId = ProjectIdFromDisplay(syncProject) ?? _shownProject;
-            if (string.IsNullOrEmpty(syncProjectId))
+        try
+        {
+            var stored = LoadSyncSettings();
+            if (syncFolder is not null
+                || query.ContainsKey("exportMode")
+                || query.ContainsKey("importMode")
+                || query.ContainsKey("folderLayout"))
             {
-                return System.Text.Json.JsonSerializer.Serialize(
-                    new SyncErrorReply("No project is open."),
-                    SyncJsonContext.Default.SyncErrorReply);
+                // FROM WHAT WAS REMEMBERED, not a fresh record: a fresh one names three
+                // fields and drops the fourth, the repository the Source Control pane
+                // keeps beside them.
+                var was = stored.For(syncProjectId);
+                var choice = was with
+                {
+                    Folder = syncFolder ?? was.Folder,
+                    ExportMode = query.TryGetValue("exportMode", out var em) ? em : was.ExportMode,
+                    ImportMode = query.TryGetValue("importMode", out var im) ? im : was.ImportMode,
+                    FolderLayout = query.TryGetValue("folderLayout", out var fl)
+                        ? ModuleSync.NameOf(ModuleSync.FolderLayoutFrom(fl))
+                        : was.FolderLayout,
+                };
+                stored = stored.With(syncProjectId, choice);
+                SaveSyncSettings(stored);
             }
 
-            try
-            {
-                if (syncAction == "settings")
-                {
-                    var stored = LoadSyncSettings();
-                    if (syncFolder is not null || query.ContainsKey("exportMode") || query.ContainsKey("importMode") || query.ContainsKey("folderLayout"))
-                    {
-                        // FROM WHAT WAS REMEMBERED, not a fresh record: a fresh one names three
-                        // fields and drops the fourth, the repository the Source Control pane
-                        // keeps beside them.
-                        var was = stored.For(syncProjectId);
-                        var choice = was with
-                        {
-                            Folder = syncFolder ?? was.Folder,
-                            ExportMode = query.TryGetValue("exportMode", out var em) ? em : was.ExportMode,
-                            ImportMode = query.TryGetValue("importMode", out var im) ? im : was.ImportMode,
-                            FolderLayout = query.TryGetValue("folderLayout", out var fl)
-                                ? ModuleSync.NameOf(ModuleSync.FolderLayoutFrom(fl))
-                                : was.FolderLayout,
-                        };
-                        stored = stored.With(syncProjectId, choice);
-                        SaveSyncSettings(stored);
-                    }
-
-                    var now = stored.For(syncProjectId);
-                    return System.Text.Json.JsonSerializer.Serialize(
-                        new SyncSettingsReply(syncProjectId, now.Folder, now.ExportMode, now.ImportMode, now.FolderLayout),
-                        SyncJsonContext.Default.SyncSettingsReply);
-                }
-
-                var remembered = LoadSyncSettings().For(syncProjectId);
-                var folder = string.IsNullOrEmpty(syncFolder) ? remembered.Folder : syncFolder;
-                if (string.IsNullOrEmpty(folder))
-                {
-                    return System.Text.Json.JsonSerializer.Serialize(
-                        new SyncErrorReply("Choose a folder first. This project has no saved folder."),
-                        SyncJsonContext.Default.SyncErrorReply);
-                }
-
-                var importing = string.Equals(syncDirection, "import", StringComparison.OrdinalIgnoreCase);
-                // The resolved identity, for the reasons under the other one of these.
-                using var syncTarget = FindProjectByDisplayName(syncProjectId);
-                if (syncTarget is null)
-                {
-                    return System.Text.Json.JsonSerializer.Serialize(
-                        new SyncErrorReply($"{syncProjectId} is no longer open."),
-                        SyncJsonContext.Default.SyncErrorReply);
-                }
-
-                var live = ModuleSyncService.ReadLiveModules(syncTarget, _controlDefaults, syncProjectId);
-                var displayName = DisplayFromProjectId(syncProjectId) ?? syncProjectId;
-
-                // WHICH PLANNER, and only the planner.
-                //
-                // Both answer the same shape and both are carried out by the same apply below, so
-                // the choice changes who DECIDES what an import would do, never who does it. The
-                // companion editor's planner is the default because the two products write into
-                // the same folders and a developer moves between them: one implementation of file
-                // naming, module classification and staleness cannot disagree with itself.
-                //
-                // The built-in one is not a fallback nobody meant to use, because it needs no engine, so
-                // import and export keep working when the engine is down, and it is what a
-                // developer chooses if they would rather the add-in never depended on it.
-                var mode = syncMode ?? (importing ? remembered.ImportMode : remembered.ExportMode);
-                var folderLayout = ModuleSync.FolderLayoutFrom(
-                    string.IsNullOrEmpty(syncFolderLayout) ? remembered.FolderLayout : syncFolderLayout);
-                var (plan, planner) = BuildPlan(
-                    new SyncInputs(syncProjectId, displayName, folder, live, mode, importing, folderLayout));
-
-                if (syncAction != "apply")
-                {
-                    return System.Text.Json.JsonSerializer.Serialize(
-                        SyncPlanReplyFor(plan, planner),
-                        SyncJsonContext.Default.SyncPlanReply);
-                }
-
-                // Which rows to carry out. A body names them one per line, which is what the
-                // dialog sends after the developer has ticked and unticked; `select=checked`
-                // takes the plan's own ticks, which is what a caller driving this from a script
-                // almost always means; `select=all` takes everything the plan offered.
-                return ApplySyncWithPlan(
-                    query,
-                    body,
-                    new SyncInputs(syncProjectId, displayName, folder, live, mode, importing, folderLayout),
-                    plan,
-                    unwrittenBefore,
-                    syncTarget);
-            }
-            catch (Exception ex)
-            {
-                Log.Error("sync: the request failed", ex);
-                return System.Text.Json.JsonSerializer.Serialize(
-                    new SyncErrorReply($"sync failed: {ex.Message.Trim()}"),
-                    SyncJsonContext.Default.SyncErrorReply);
-            }
+            var now = stored.For(syncProjectId);
+            return System.Text.Json.JsonSerializer.Serialize(
+                new SyncSettingsReply(syncProjectId, now.Folder, now.ExportMode, now.ImportMode, now.FolderLayout),
+                SyncJsonContext.Default.SyncSettingsReply);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("sync: settings request failed", ex);
+            return System.Text.Json.JsonSerializer.Serialize(
+                new SyncErrorReply($"sync failed: {ex.Message.Trim()}"),
+                SyncJsonContext.Default.SyncErrorReply);
+        }
     }
 
     /// <summary>
@@ -736,7 +642,7 @@ internal sealed partial class AddInSession : IDisposable
         string json;
         try
         {
-            json = refusal ?? HandleSync(arguments, body);
+            json = refusal ?? HandleSyncSettings(arguments);
         }
         catch (Exception ex)
         {
@@ -1157,7 +1063,10 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     private bool IsProjectIgnored(string? projectId, string? displayName = null, string? projectName = null) =>
-        _settings.IsProjectIgnored(projectId, displayName, projectName);
+        _settings.IsProjectIgnored(
+            projectId,
+            displayName ?? (projectId is not null ? DisplayFromProjectId(projectId) : null),
+            projectName ?? (projectId is not null ? _projectVbaNames.GetValueOrDefault(projectId) : null));
 
     private void SetProjectIgnored(string? display, bool ignore)
     {
@@ -1428,13 +1337,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Whether the api door should be listening, from the setting and this build's own lean.
-    ///
-    /// A dev build leans OPEN because the harness is the reason it exists; a shipped build leans
-    /// SHUT because a door nobody asked for should not be listening. An explicit true or false in
-    /// the settings file outranks the lean in both.
-    /// </summary>
-    /// <summary>
     /// Which way this build leans when the settings file has not said.
     ///
     /// THE ONE PLACE THE TWO BUILDS DIFFER, and it is a named constant rather than a bare `#if`
@@ -1451,6 +1353,13 @@ internal sealed partial class AddInSession : IDisposable
         false;
 #endif
 
+    /// <summary>
+    /// Whether the api door should be listening, from the setting and this build's own lean.
+    ///
+    /// A dev build leans OPEN because the harness is the reason it exists; a shipped build leans
+    /// SHUT because a door nobody asked for should not be listening. An explicit true or false in
+    /// the settings file outranks the lean in both.
+    /// </summary>
     private static bool ApiWanted(ProductSettings settings) => settings.ApiEnabled ?? ApiOpenUnlessTold;
 
     /// <summary>
@@ -1774,8 +1683,8 @@ internal sealed partial class AddInSession : IDisposable
                 _editorSurface?.Notify(refused);
             }
         };
-        _editorSurface.ComponentExportRequested = (component, project, asText) =>
-            _editorSurface?.RunOnHostThread(() => ExportComponent(component, project, asText));
+        _editorSurface.ComponentExportRequested = (component, project) =>
+            _editorSurface?.RunOnHostThread(() => ExportComponent(component, project));
         _editorSurface.ComponentDragExportRequested = (component, project, asText) =>
             _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText));
         _editorSurface.CompletionRequested = OnCompletionRequested;
@@ -1997,12 +1906,6 @@ internal sealed partial class AddInSession : IDisposable
     /// <summary>In the frame's message chain while the surface lives. See EnsureSurfaceForFrame.</summary>
     private FrameSubclass? _frameSubclass;
 
-    /// <summary>
-    /// Puts the surface over an editor that has no panes at all, which is what a fresh
-    /// workbook's editor is. The surface normally arrives with the first pane; without this, an
-    /// editor with no module yet stays native gray, and the explorer shown here is how the first
-    /// module gets opened or inserted at all.
-    /// </summary>
     /// <summary>
     /// Leaves the empty workspace when the object model says modules are open after all.
     ///
@@ -2968,6 +2871,7 @@ internal sealed partial class AddInSession : IDisposable
         // to take effect when it is made rather than the next time something is typed.
         if (command == VbeCommands.Command.References)
         {
+            InvalidateTypeLibraries();
             _analysis?.Reanalyse();
         }
 
@@ -2976,6 +2880,7 @@ internal sealed partial class AddInSession : IDisposable
         // next few polls re-derive it; the change-key keeps the repeats free.
         if (ran && command == VbeCommands.Command.Save)
         {
+            InvalidateWorkbookSavedCache();
             PublishModules();
             _resyncPanePolls = Math.Max(_resyncPanePolls, 3);
 
@@ -3286,8 +3191,18 @@ internal sealed partial class AddInSession : IDisposable
         string text,
         string? ownerProject = null,
         bool hostRewrite = false,
-        bool keepEveryCharacter = false) =>
-        WriteModule(component, text, out _, ownerProject, hostRewrite, keepEveryCharacter, clearUnwritten: false);
+        bool keepEveryCharacter = false,
+        bool clearUnwritten = false,
+        bool deferBatchRefresh = false) =>
+        WriteModule(
+            component,
+            text,
+            out _,
+            ownerProject,
+            hostRewrite,
+            keepEveryCharacter,
+            clearUnwritten,
+            deferBatchRefresh);
 
     private string? WriteModule(
         string component,
@@ -3296,7 +3211,8 @@ internal sealed partial class AddInSession : IDisposable
         string? ownerProject = null,
         bool hostRewrite = false,
         bool keepEveryCharacter = false,
-        bool clearUnwritten = false)
+        bool clearUnwritten = false,
+        bool deferBatchRefresh = false)
     {
         outcome = default;
         try
@@ -3573,6 +3489,7 @@ internal sealed partial class AddInSession : IDisposable
                 componentKind: ComponentKind(found.GetInt32("Type")));
 
             _writtenModules[writtenKey] = stored ?? text;
+            InvalidateWorkbookSavedCache(DisplayFromProjectId(foundOwner ?? owner));
 
             // WHAT THE VBE MADE OF IT, SHOWN AS IT SHOWS IT. The native editor respaces a line,
             // closes a string and writes `1.0` as `1#` the moment the line is left; the page kept
@@ -3665,22 +3582,29 @@ internal sealed partial class AddInSession : IDisposable
                      + (stored is not null && stored != text ? " (the editor reformatted it)" : string.Empty)
                      + (hostRewrite ? " (host rewrite; the engine's live copy follows)" : string.Empty));
 
-            // The write just made the workbook dirty; the tab dots follow. The page skips the
-            // rebuild when nothing it draws has changed, so a write that changed no flag is free.
-            PublishModules();
-
-            // The full pass re-reads every module, reseeds the engine, and diagnoses the whole
-            // project - work worth doing, but not per pause: the live pass keeps the shown
-            // module honest between full passes, and a full pass running is what a completion
-            // queues behind. It runs when the write was structural, or when its turn has come.
-            // A host rewrite never waits its turn: the developer just watched the text change,
-            // and the Problems pane must follow it now, not a quiet-period later.
-            var now = Environment.TickCount64;
-            if (hostRewrite || !wroteDiff || now - _lastFullAnalysis > FullAnalysisQuietMilliseconds)
+            if (!deferBatchRefresh)
             {
-                _lastFullAnalysis = now;
-                _fullAnalysisDeferred = false;
-                _analysis?.Reanalyse();
+                // The write just made the workbook dirty; the tab dots follow. The page skips the
+                // rebuild when nothing it draws has changed, so a write that changed no flag is free.
+                PublishModules();
+
+                // The full pass re-reads every module, reseeds the engine, and diagnoses the whole
+                // project - work worth doing, but not per pause: the live pass keeps the shown
+                // module honest between full passes, and a full pass running is what a completion
+                // queues behind. It runs when the write was structural, or when its turn has come.
+                // A host rewrite never waits its turn: the developer just watched the text change,
+                // and the Problems pane must follow it now, not a quiet-period later.
+                var now = Environment.TickCount64;
+                if (hostRewrite || !wroteDiff || now - _lastFullAnalysis > FullAnalysisQuietMilliseconds)
+                {
+                    _lastFullAnalysis = now;
+                    _fullAnalysisDeferred = false;
+                    _analysis?.Reanalyse();
+                }
+                else
+                {
+                    _fullAnalysisDeferred = true;
+                }
             }
             else
             {
@@ -3771,16 +3695,14 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
-    /// <summary>
-    /// Writes only the lines that changed between the baseline and the new text: the common
-    /// prefix and suffix are found, and the window between them is deleted and re-inserted at
-    /// one anchor, so nothing shifts under anything. False when the change is too large to be
-    /// typing - a paste of a module's worth of text is a whole replace, honestly.
-    ///
-    /// The window it removes is kept until the replacement is in, so an insert the editor refuses
-    /// gives the removed lines back instead of costing them. Free here, unlike on the whole-replace
-    /// path: these lines are already in hand.
-    /// </summary>
+    private void FinishDeferredBatchRefresh()
+    {
+        PublishModules();
+        _lastFullAnalysis = Environment.TickCount64;
+        _fullAnalysisDeferred = false;
+        _analysis?.Reanalyse();
+    }
+
     /// <summary>
     /// What a diff write put into the module: where it started, how many lines it inserted, how
     /// many the module should hold afterwards, and the exact text of the window. Enough to check
@@ -4447,18 +4369,6 @@ internal sealed partial class AddInSession : IDisposable
     private int _pollsRemaining;
 
     /// <summary>
-    /// Whether VBA will accept a breakpoint on a line.
-    ///
-    /// Only executable statements can carry one. Asking the editor to set one anywhere else puts a
-    /// modal dialog on screen saying so, which is the host's answer to a question the developer did
-    /// not ask: they clicked a margin, and a dialog is not a reasonable reply to that. The line is
-    /// checked here so the common refusals never reach it.
-    ///
-    /// Declarations are excluded, not modifiers. A procedure can start with the same words a
-    /// module-level declaration does, and a breakpoint on the opening line of a procedure is
-    /// perfectly legal, so it is what follows the modifiers that decides.
-    /// </summary>
-    /// <summary>
     /// The shown module's lines, as the surface holds them - which is what the developer is
     /// clicking in, and so what the breakpoint rule has to be judged against.
     ///
@@ -4470,14 +4380,14 @@ internal sealed partial class AddInSession : IDisposable
             ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
             : [];
 
-    /// <summary>
-    /// Answers the Search panel: the engine searches the modules it holds - live text where a
-    /// module is being edited - and the hits come back with workbook display names. The edits
-    /// the developer has not paused long enough to write are flushed first, so the search
-    /// describes what they see.
-    /// </summary>
     /// <summary>The referenced type libraries, loaded on the browser's first question.</summary>
     private TypeLibraryCatalog? _typeLibraries;
+
+    private void InvalidateTypeLibraries()
+    {
+        _typeLibraries?.Dispose();
+        _typeLibraries = null;
+    }
 
     /// <summary>
     /// The catalog of every library the open projects reference, built once. References are
@@ -4987,14 +4897,10 @@ internal sealed partial class AddInSession : IDisposable
                 if (replacement is not null && matches.Length > 0)
                 {
                     replaced = ReplaceMatches(matches);
-
-                    // The modules changed under everything that mirrors them. The shown one is
-                    // resynced NOW - waiting for a pane event left the editor showing the old
-                    // text while the panel claimed the replacement had happened ("replace is
-                    // not working", 2026-08-04) - and the full pass re-reads the rest.
-                    ResyncFromModule();
-                    _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
-                    _analysis?.Reanalyse();
+                    if (replaced > 0)
+                    {
+                        _resyncPanePolls = Math.Max(_resyncPanePolls, 2);
+                    }
                 }
 
                 // A replace answers with its count and an empty list rather than the matches
@@ -5022,188 +4928,175 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Rewrites every match through its own module, from the ranges the engine answered.
+    /// Rewrites every match through <see cref="WriteModule(string, string, string?, bool, bool, bool, bool)"/>,
+    /// from the ranges the engine answered.
     ///
-    /// Grouped per module and applied from the last match to the first, so a replacement that
-    /// adds or removes lines cannot move a match still to be written. Each match's lines are
-    /// read at the moment of writing and must still hold the text the engine matched; one that
-    /// does not is left alone, so a hit that went stale between the search and the write
-    /// rewrites nothing.
+    /// Grouped per module and applied in memory from the last match to the first, so a replacement
+    /// that adds or removes lines cannot move a match still to be applied. Refuses cleanly while
+    /// code is running, validates every modified module up front with <see cref="BreakModeLineEdits"/>
+    /// in break mode so VBE never raises a modal reset prompt partway through a multi-module
+    /// replace, and refreshes the tab strip and analyzer once after the batch.
     /// </summary>
     private int ReplaceMatches(EngineSearchMatch[] matches)
     {
-        var replaced = 0;
         _editorSurface?.FlushEdits();
 
+        var mode = ProjectModeNow();
+        if (mode != DesignMode && mode != BreakMode)
+        {
+            Log.Warn("search: replace refused while code is running");
+            _editorSurface?.Notify("Replace cannot write while code is running. Break or Reset the run, then try again.");
+            return 0;
+        }
+
+        var planned = new List<(string? ProjectId, string? ResolvedOwner, string Module, string Before, string After, int Count)>();
         foreach (var group in matches.GroupBy(m => (m.ProjectId, m.Module)))
         {
             try
             {
-                using var component = FindComponent(group.Key.Module, group.Key.ProjectId, out _);
-                using var code = component?.GetObject("CodeModule");
-                if (code is null)
+                using var component = FindComponent(group.Key.Module, group.Key.ProjectId, out var foundOwner);
+                if (component is null || ProjectReader.ReadSource(component) is not { } beforeSource)
                 {
                     continue;
                 }
 
-                var inModule = 0;
-                var rawWindows = new List<Core.Editor.Breakpoints.WrittenWindow>();
-                foreach (var match in group.OrderByDescending(m => m.Line).ThenByDescending(m => m.Column))
+                var inModule = ApplySearchMatchesInMemory(beforeSource, group, out var adopted);
+                if (inModule == 0)
                 {
-                    if (ReplaceRange(code, match) is { } window)
-                    {
-                        inModule++;
-                        rawWindows.Add(window);
-                    }
+                    continue;
                 }
 
-                replaced += inModule;
-
-                // A replace is a host rewrite: the engine's live copy of this module - which
-                // outranks its seeded copy in every answer - still holds the pre-replace text
-                // for any module the developer has typed in, and the dirty-dot comparison
-                // still holds the pre-replace text as current. Both adopt the truth here.
-                if (inModule > 0 && component is not null
-                    && ProjectReader.ReadSource(component) is { } adopted)
+                var resolvedOwner = foundOwner ?? group.Key.ProjectId;
+                if (mode == BreakMode
+                    && !BreakModeLineEdits(beforeSource, adopted, group.Key.Module, resolvedOwner, out _))
                 {
-                    var display = DisplayFromProjectId(group.Key.ProjectId);
-                    ReconcileBreakpointsAfterWrite(
-                        group.Key.Module, display, group.Key.ProjectId, MergeWrittenWindows(rawWindows), adopted);
-                    _writtenModules[WrittenKey(group.Key.Module, display)] = adopted;
-                    if (_editorSurface?.Mirrors(group.Key.Module, display) != true)
-                    {
-                        _analysis?.NotifyLiveText(group.Key.Module, adopted, null, group.Key.ProjectId);
-                    }
-
-                    // AND THE SURFACE, which is the copy the developer is looking at.
-                    //
-                    // It cannot be left to the ResyncFromModule call that follows this, and the
-                    // reason is the line above. That resync asks "has the module changed since we
-                    // last wrote it?" by comparing the module against `_writtenModules` - so
-                    // updating the baseline here, which the dirty dot needs, tells the resync that
-                    // nothing changed outside the surface and it skips every module this just
-                    // rewrote. The two lines disabled each other: the workbook held the
-                    // replacement, the editor went on showing the text from before it, and the
-                    // next keystroke would have written the stale text back over the replacement.
-                    //
-                    // Measured 2026-08-11 by the new search suite. This is the second time this
-                    // exact symptom has been fixed - "replace is not working", 2026-08-04, which
-                    // is what added the resync - and it came back because the fix depended on a
-                    // heuristic that a later, unrelated, correct change made blind.
-                    _editorSurface?.Sync(group.Key.Module, display, adopted, clearUnwritten: true);
+                    Log.Warn($"search: replace refused in break mode ({group.Key.Module} edit may reset the debugger)");
+                    _editorSurface?.Notify(
+                        $"Replace was not applied while stopped: editing '{group.Key.Module}' would reset the debugger. "
+                        + "Reset the run and replace again.");
+                    return 0;
                 }
+
+                planned.Add((group.Key.ProjectId, resolvedOwner, group.Key.Module, beforeSource, adopted, inModule));
             }
             catch (Exception ex)
             {
-                Log.Info($"search: could not replace in {group.Key.Module} ({ex.GetType().Name})");
+                Log.Info($"search: could not prepare replacement in {group.Key.Module} ({ex.GetType().Name})");
             }
+        }
+
+        var replaced = 0;
+        foreach (var (projectId, resolvedOwner, moduleName, _, adopted, inModule) in planned)
+        {
+            try
+            {
+                if (WriteModule(
+                        moduleName,
+                        adopted,
+                        resolvedOwner ?? projectId,
+                        hostRewrite: true,
+                        clearUnwritten: true,
+                        deferBatchRefresh: true) is { } refused)
+                {
+                    Log.Warn($"search: replace in {moduleName} refused ({refused})");
+                    _editorSurface?.Notify(refused);
+                    continue;
+                }
+
+                replaced += inModule;
+            }
+            catch (Exception ex)
+            {
+                Log.Info($"search: could not replace in {moduleName} ({ex.GetType().Name})");
+            }
+        }
+
+        if (replaced > 0)
+        {
+            FinishDeferredBatchRefresh();
         }
 
         return replaced;
     }
 
-    /// <summary>
-    /// Writes one match's replacement over the range the engine gave for it. False when the
-    /// module no longer holds the matched text there.
-    ///
-    /// A match inside one line whose replacement is one line goes through ReplaceLine, which
-    /// touches that line and nothing else. Anything that spans lines, or becomes several, has
-    /// its lines deleted and the new ones inserted in their place.
-    /// </summary>
-    private static Core.Editor.Breakpoints.WrittenWindow? ReplaceRange(DispatchObject code, EngineSearchMatch match)
+    private static int ApplySearchMatchesInMemory(
+        string beforeSource,
+        IEnumerable<EngineSearchMatch> matches,
+        out string rewrittenSource)
     {
-        var endLine = match.EndLine > 0 ? match.EndLine : match.Line;
-        var endColumn = match.EndLine > 0 ? match.EndColumn : match.Column + match.Length;
-        var matched = match.Matched;
-        var replacement = match.Replacement;
-
-        if (matched is null || replacement is null
-            || match.Line < 1 || endLine < match.Line || endLine > code.GetInt32("CountOfLines"))
+        rewrittenSource = beforeSource;
+        if (beforeSource.Length == 0)
         {
-            return null;
+            return 0;
         }
 
-        var count = endLine - match.Line + 1;
-        var lines = (code.GetStringIndexed("Lines", match.Line, count) ?? string.Empty)
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Split('\n');
-        if (lines.Length != count)
+        var lines = new List<string>(
+            beforeSource
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace('\r', '\n')
+                .Split('\n'));
+
+        var replaced = 0;
+        foreach (var match in matches.OrderByDescending(m => m.Line).ThenByDescending(m => m.Column))
         {
-            return null;
-        }
+            var endLine = match.EndLine > 0 ? match.EndLine : match.Line;
+            var endColumn = match.EndLine > 0 ? match.EndColumn : match.Column + match.Length;
+            var matched = match.Matched;
+            var replacement = match.Replacement;
 
-        var first = lines[0];
-        var last = lines[^1];
-        if (match.Column < 1 || match.Column - 1 > first.Length || endColumn < 1 || endColumn - 1 > last.Length)
-        {
-            return null;
-        }
-
-        var head = first[..(match.Column - 1)];
-        var tail = last[(endColumn - 1)..];
-
-        // What stands between the head and the tail is what is about to be replaced, and it
-        // has to be what the engine matched.
-        var whole = string.Join('\n', lines);
-        var standing = whole[head.Length..(whole.Length - tail.Length)];
-        if (!string.Equals(standing, matched, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var rewritten = head + replacement.Replace("\r\n", "\n", StringComparison.Ordinal) + tail;
-        if (count == 1 && !rewritten.Contains('\n', StringComparison.Ordinal))
-        {
-            code.Invoke("ReplaceLine", match.Line, rewritten);
-            return new Core.Editor.Breakpoints.WrittenWindow(match.Line, 1, 1, InPlace: true);
-        }
-
-        var insertedLines = rewritten.Split('\n').Length;
-        code.Invoke("DeleteLines", match.Line, count);
-        code.Invoke("InsertLines", match.Line, rewritten.Replace("\n", "\r\n", StringComparison.Ordinal));
-        return new Core.Editor.Breakpoints.WrittenWindow(match.Line, count, insertedLines, InPlace: false);
-    }
-
-    /// <summary>
-    /// Orders replacement windows ascending and merges any windows that touch a shared pre-edit
-    /// line so Breakpoints.AfterWrite receives disjoint ascending windows.
-    /// </summary>
-    private static List<Core.Editor.Breakpoints.WrittenWindow> MergeWrittenWindows(
-        List<Core.Editor.Breakpoints.WrittenWindow> descending)
-    {
-        if (descending.Count <= 1)
-        {
-            return descending;
-        }
-
-        var ordered = descending.OrderBy(w => w.At).ThenByDescending(w => w.Removing).ToList();
-        var merged = new List<Core.Editor.Breakpoints.WrittenWindow>(ordered.Count);
-        foreach (var cur in ordered)
-        {
-            if (merged.Count == 0)
+            if (matched is null
+                || replacement is null
+                || match.Line < 1
+                || endLine < match.Line
+                || endLine > lines.Count)
             {
-                merged.Add(cur);
                 continue;
             }
 
-            var prev = merged[^1];
-            var prevEnd = prev.At + prev.Removing;
-            if (prevEnd > cur.At)
+            var count = endLine - match.Line + 1;
+            var first = lines[match.Line - 1];
+            var last = lines[endLine - 1];
+            if (match.Column < 1
+                || match.Column - 1 > first.Length
+                || endColumn < 1
+                || endColumn - 1 > last.Length)
             {
-                var curEnd = cur.At + cur.Removing;
-                var overlap = Math.Min(prevEnd, curEnd) - cur.At;
-                var removing = Math.Max(prevEnd, curEnd) - prev.At;
-                var inserting = prev.Inserting + cur.Inserting - overlap;
-                merged[^1] = new Core.Editor.Breakpoints.WrittenWindow(
-                    prev.At, removing, inserting, InPlace: prev.InPlace && cur.InPlace && removing == inserting);
+                continue;
+            }
+
+            var head = first[..(match.Column - 1)];
+            var tail = last[(endColumn - 1)..];
+            var whole = count == 1
+                ? first
+                : string.Join('\n', lines.GetRange(match.Line - 1, count));
+            var standing = whole[head.Length..(whole.Length - tail.Length)];
+            if (!string.Equals(standing, matched, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var rewritten = head
+                + replacement.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n')
+                + tail;
+            if (count == 1 && !rewritten.Contains('\n', StringComparison.Ordinal))
+            {
+                lines[match.Line - 1] = rewritten;
             }
             else
             {
-                merged.Add(cur);
+                lines.RemoveRange(match.Line - 1, count);
+                lines.InsertRange(match.Line - 1, rewritten.Split('\n'));
             }
+
+            replaced++;
         }
 
-        return merged;
+        if (replaced > 0)
+        {
+            rewrittenSource = string.Join("\r\n", lines);
+        }
+
+        return replaced;
     }
 
     /// <summary>
@@ -5790,12 +5683,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Sends the surface the properties of the selected component, shaped the way the editor's own
-    /// Properties window shapes them: an object header naming the component and its class, the
-    /// code name as "(Name)" sorted first, and for a document component the host object's
-    /// browsable properties alongside it.
-    /// </summary>
-    /// <summary>
     /// The control the Properties panel is aimed at, on the form `_propertiesTarget` names -
     /// the canvas selection's half of M4. Null means the panel shows the component itself,
     /// which is everything that existed before controls could be selected. Cleared wherever
@@ -5893,22 +5780,45 @@ internal sealed partial class AddInSession : IDisposable
             var described = typed is null ? null : _propertyTypes.Describe(typed);
 
             // Names first, values second. Enumerating names runs nothing; it is the value reads
-            // that must be limited to what is known to be safe.
+            // that must be limited to what is known to be safe. For non-document components we keep
+            // the already-fetched Property wrappers so the second pass does not re-fetch by name.
             var names = new List<string>(count);
+            var keptProperties = componentType != DocumentComponent
+                ? new List<(string Name, DispatchObject Property)>(count)
+                : null;
+            try
+            {
             for (var i = 1; i <= count; i++)
             {
-                using var property = properties.GetItem(i);
+                var property = properties.GetItem(i);
+                if (property is null)
+                {
+                    continue;
+                }
 
+                var retained = false;
                 try
                 {
-                    if (property?.GetString("Name") is { Length: > 0 } name)
+                    if (property.GetString("Name") is { Length: > 0 } name)
                     {
                         names.Add(name);
+                        if (keptProperties is not null)
+                        {
+                            keptProperties.Add((name, property));
+                            retained = true;
+                        }
                     }
                 }
                 catch (Exception)
                 {
                     // A property that will not even say its name has nothing to offer the panel.
+                }
+                finally
+                {
+                    if (!retained)
+                    {
+                        property.Dispose();
+                    }
                 }
             }
 
@@ -5944,8 +5854,9 @@ internal sealed partial class AddInSession : IDisposable
                 entries.Add(new SurfacePropertyEntry("(Name)", target, true, false));
             }
 
-            foreach (var name in names)
+            for (var idx = 0; idx < names.Count; idx++)
             {
+                var name = names[idx];
                 if (allowed is not null && !allowed.Contains(name))
                 {
                     continue;
@@ -5961,7 +5872,8 @@ internal sealed partial class AddInSession : IDisposable
                     continue;
                 }
 
-                using var property = properties.GetItem(name);
+                using var ownedDocProp = keptProperties is null ? properties.GetItem(name) : null;
+                var property = keptProperties is not null ? keptProperties[idx].Property : ownedDocProp;
                 if (property is null)
                 {
                     continue;
@@ -6025,6 +5937,17 @@ internal sealed partial class AddInSession : IDisposable
             }
             finally
             {
+                if (keptProperties is not null)
+                {
+                    foreach (var (_, kept) in keptProperties)
+                    {
+                        kept.Dispose();
+                    }
+                }
+            }
+            }
+            finally
+            {
                 typed?.Dispose();
                 if (componentType == 3)
                 {
@@ -6064,9 +5987,10 @@ internal sealed partial class AddInSession : IDisposable
     {
         try
         {
-            if (component.GetInt32("Type") != DocumentComponent)
+            var componentType = component.GetInt32("Type");
+            if (componentType != DocumentComponent)
             {
-                return component.GetObject("Designer");
+                return componentType is 3 or 11 ? component.GetObject("Designer") : null;
             }
 
             if (DisplayFromProjectId(projectId) is not { Length: > 0 } display)
@@ -6100,32 +6024,8 @@ internal sealed partial class AddInSession : IDisposable
                 }
 
                 using var sheets = workbook.GetObject("Sheets");
-                var count = sheets?.GetInt32("Count") ?? 0;
-                for (var i = 1; i <= count; i++)
-                {
-                    var sheet = sheets!.GetItem(i);
-                    if (sheet is null)
-                    {
-                        continue;
-                    }
-
-                    var sheetTransferred = false;
-                    try
-                    {
-                        if (string.Equals(sheet.GetString("CodeName"), name, StringComparison.OrdinalIgnoreCase))
-                        {
-                            sheetTransferred = true;
-                            return sheet;
-                        }
-                    }
-                    finally
-                    {
-                        if (!sheetTransferred)
-                        {
-                            sheet.Dispose();
-                        }
-                    }
-                }
+                return sheets?.FirstItemMatching(
+                    sheet => string.Equals(sheet.GetString("CodeName"), name, StringComparison.OrdinalIgnoreCase));
             }
             finally
             {
@@ -6134,8 +6034,6 @@ internal sealed partial class AddInSession : IDisposable
                     workbook.Dispose();
                 }
             }
-
-            return null;
         }
         catch (Exception ex)
         {
@@ -6446,17 +6344,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// One property, rendered for the panel. Whether it is offered for editing comes from the type
-    /// it currently holds: values of simple types are editable, objects and the unreadable are not.
-    /// The editor can still refuse an edit, and that refusal is reported when it happens.
-    /// </summary>
-    /// <summary>
-    /// A font as the panel shows one: its parts, each a row a developer can edit, because a font
-    /// is the one object-valued property this panel can serve. Both panels build them here - the
-    /// control's, and now the component's - so a form's font rows and a button's are the same
-    /// rows rather than two lists that agree today.
-    /// </summary>
-    /// <summary>
     /// The sizes a font list offers. This one is WRITTEN DOWN rather than measured, unlike the
     /// faces beside it and unlike everything else in this panel: a point size is a number, not a
     /// capability, so there is nothing to ask the machine. It is the ramp every office
@@ -6465,6 +6352,10 @@ internal sealed partial class AddInSession : IDisposable
     private static readonly string[] FontSizes =
         ["8", "9", "10", "11", "12", "14", "16", "18", "20", "22", "24", "28", "36", "48", "72"];
 
+    /// <summary>
+    /// A font as the panel shows one: its parts, each a row a developer can edit, because a font
+    /// is the one object-valued property this panel can serve.
+    /// </summary>
     private static List<SurfacePropertyEntry> FontRows(DispatchObject? font)
     {
         var rows = new List<SurfacePropertyEntry>(4);
@@ -7048,16 +6939,6 @@ internal sealed partial class AddInSession : IDisposable
         _analysis?.Reanalyse();
     }
 
-    /// <summary>
-    /// Works out whether execution is stopped, and marks the line it is stopped on.
-    ///
-    /// The project reports its own mode, which is the only reading of this that is neither
-    /// localised nor inferred. The first attempt used whether the reset command was available, and
-    /// that is enabled in design mode as well, so the marker appeared before anything had run.
-    ///
-    /// The line comes from the editor's own caret, which it moves onto the statement it stopped at.
-    /// There is no property for the current statement; this is the only thing that reports it.
-    /// </summary>
     /// <summary>What the Locals panel last got, so unchanged readings send nothing.</summary>
     private string? _lastLocalsKey;
 
@@ -7702,11 +7583,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// How often the project tree is refreshed while the editor has no panes. With no panes
-    /// there are no window events, and the explorer is the only way the first module gets
-    /// opened, so it cannot be allowed to sit stale.
-    /// </summary>
-    /// <summary>
     /// How often the pane picture is re-derived in the moments after a close, until the resync
     /// polls a close asks for are spent. Short because the thing being waited for is a window
     /// teardown that takes about five milliseconds, and the developer is watching a tab they
@@ -7714,6 +7590,11 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private const uint ClosingPollMilliseconds = 16;
 
+    /// <summary>
+    /// How often the project tree is refreshed while the editor has no panes. With no panes
+    /// there are no window events, and the explorer is the only way the first module gets
+    /// opened, so it cannot be allowed to sit stale.
+    /// </summary>
     private const uint EmptyWorkspacePollMilliseconds = 1000;
 
     /// <summary>
@@ -8260,13 +8141,7 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Runs a line the developer entered in the Immediate panel.
-    ///
-    /// Their edits go to the module first. Evaluating compiles the project, so a line that refers
-    /// to something just typed has to be able to see it.
-    /// </summary>
-    /// <summary>
-    /// The addresses the page is allowed to have opened. Three, exactly, spelled here.
+    /// The addresses the page is allowed to have opened.
     ///
     /// This is a list rather than a check on the scheme or the host because the page asks for the
     /// opening and the page is the part of this product most exposed to whatever it renders. An
@@ -8506,15 +8381,11 @@ internal sealed partial class AddInSession : IDisposable
         {
             try
             {
-                using var component = FindComponent(tab.Module, tab.ProjectId, out _);
-                using var designer = component?.GetObject("Designer");
-                if (component is null || designer is null)
-                {
-                    continue;
-                }
-
-                var shape = FormDesignService.FingerprintOf(designer);
-                FormDesignService.KeepDesignerDown(component);
+                var shape = WithFormDesigner<string?>(
+                    tab.Module,
+                    tab.ProjectId,
+                    (_, designer, _) => FormDesignService.FingerprintOf(designer),
+                    _ => null);
                 if (shape is null)
                 {
                     // A form that would not answer is not a form that changed. Treating a failed
@@ -8550,12 +8421,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// The canvas's double-click: the control's default event handler in the code-behind,
-    /// written when it is not there and shown either way - the native designer's own
-    /// gesture. The form's own handlers answer to "UserForm" whatever the form is called,
-    /// which is VBA's convention rather than ours.
-    /// </summary>
-    /// <summary>
     /// Bring to Front / Send to Back from the canvas: MSForms' own ZOrder, on the model.
     ///
     /// The one canvas gesture that does NOT write the document, because the dialect cannot say
@@ -8577,29 +8442,26 @@ internal sealed partial class AddInSession : IDisposable
         {
             try
             {
-                using var component = FindComponent(moduleName, projectId, out _);
-                using var designer = component?.GetObject("Designer");
-                if (component is null || designer is null)
-                {
-                    surface.Notify($"{moduleName} has no designer.");
-                    return;
-                }
-
-                try
-                {
-                    if (!FormDesignService.ZOrderControl(designer, controlName, toFront))
+                WithFormDesigner(
+                    moduleName,
+                    projectId,
+                    (_, designer, _) =>
                     {
-                        surface.Notify($"no control named {controlName} on {moduleName}");
-                        return;
-                    }
+                        if (!FormDesignService.ZOrderControl(designer, controlName, toFront))
+                        {
+                            surface.Notify($"no control named {controlName} on {moduleName}");
+                            return false;
+                        }
 
-                    surface.Notify($"{controlName} moved to the {(toFront ? "front" : "back")}.");
-                    Log.Info($"designer: {controlName} to the {(toFront ? "front" : "back")} on {moduleName}");
-                }
-                finally
-                {
-                    FormDesignService.KeepDesignerDown(component);
-                }
+                        surface.Notify($"{controlName} moved to the {(toFront ? "front" : "back")}.");
+                        Log.Info($"designer: {controlName} to the {(toFront ? "front" : "back")} on {moduleName}");
+                        return true;
+                    },
+                    _ =>
+                    {
+                        surface.Notify($"{moduleName} has no designer.");
+                        return false;
+                    });
             }
             catch (Exception why)
             {
@@ -8627,27 +8489,22 @@ internal sealed partial class AddInSession : IDisposable
         {
             try
             {
-                using var component = FindComponent(moduleName, projectId, out _);
-                using var designer = component?.GetObject("Designer");
-                if (component is null || designer is null)
-                {
-                    surface.Notify($"{moduleName} has no designer.");
-                    return;
-                }
+                var updated = WithFormDesigner<string?>(
+                    moduleName,
+                    projectId,
+                    (component, designer, _) =>
+                        FormDesignService.SetControlProperty(component, designer, controlName, property, value, null),
+                    _ =>
+                    {
+                        surface.Notify($"{moduleName} has no designer.");
+                        return null;
+                    });
 
-                string shown;
-                try
+                if (updated is not null)
                 {
-                    shown = FormDesignService.SetControlProperty(
-                        component, designer, controlName, property, value, null);
+                    Log.Info($"designer: {controlName}.{property} is {updated} on {moduleName}");
+                    RefreshDesignerTabFor(moduleName, projectId);
                 }
-                finally
-                {
-                    FormDesignService.KeepDesignerDown(component);
-                }
-
-                Log.Info($"designer: {controlName}.{property} is {shown} on {moduleName}");
-                RefreshDesignerTabFor(moduleName, projectId);
             }
             catch (Exception why)
             {
@@ -8656,6 +8513,12 @@ internal sealed partial class AddInSession : IDisposable
         });
     }
 
+    /// <summary>
+    /// The canvas's double-click: the control's default event handler in the code-behind,
+    /// written when it is not there and shown either way - the native designer's own
+    /// gesture. The form's own handlers answer to "UserForm" whatever the form is called,
+    /// which is VBA's convention rather than ours.
+    /// </summary>
     private void OnDesignerEventStub(string moduleName, string? projectDisplay, string? controlName)
     {
         if (_editorSurface is not { } surface)
@@ -10494,275 +10357,124 @@ internal sealed partial class AddInSession : IDisposable
     /// that did change. A rename that quietly reaches most of a project compiles until the module
     /// nobody renamed runs.
     /// </summary>
-    private void OnRenameRequested(int requestId, int offset, string newName)
+    private readonly record struct RefactoringApplyPlan(
+        string? Refused,
+        (string Module, string Source)[] Edits,
+        string UndoOld,
+        string UndoNew,
+        Action<EditorSurface, string?>? CustomHostStep = null);
+
+    /// <summary>
+    /// Shared AOT-safe host driver for every engine-backed refactoring: flushes unwritten typing,
+    /// queries the analyzer off the STA thread under a 20s deadline, captures pre-edit module
+    /// texts for undo, writes all modified modules on the host thread, and runs a single tab-strip
+    /// publish and full analysis pass for the whole batch.
+    /// </summary>
+    private void ApplyRefactoringFromEngine<TOutcome>(
+        string logTag,
+        Func<string, string> formatFailureContext,
+        string notOpenMessage,
+        string unavailableMessage,
+        string exceptionMessage,
+        string stopPhrase,
+        bool refuseWhenNoneWritten,
+        Func<AnalysisService, string, CancellationToken, Task<(TOutcome? Answer, string? ProjectId, bool Available)>> queryEngine,
+        Func<TOutcome, string, RefactoringApplyPlan> buildPlan,
+        Action<string> replyRefused,
+        Action<EditorSurface, TOutcome, string, IReadOnlyList<string>, string?> replyApplied)
     {
         var surface = _editorSurface;
         var module = surface?.Module;
 
         if (surface is null || module is null || _analysis is not { } analysis)
         {
-            _editorSurface?.ShowRenamed(requestId, null, newName, [], 0, "There is nothing here to rename.");
+            replyRefused(notOpenMessage);
             return;
         }
 
         surface.FlushEdits();
         var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
 
         _ = Task.Run(async () =>
         {
-            string? oldName = null;
-            string? refused = null;
-            string? renamedComponent = null;
-            string? resolvedProjectId = targetProjectId;
-            string[] changed = [];
-            var replaced = 0;
-            Xlide.Vbe.Core.Engine.EngineRenamedModule[] modules = [];
-
-            try
-            {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis.RenameAsync(module, offset, newName, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
-                {
-                    refused = "The analyzer is not available, so nothing was renamed.";
-                }
-                else
-                {
-                    oldName = outcome.Answer.OldName;
-                    refused = outcome.Answer.Refused;
-                    modules = outcome.Answer.Modules;
-                    replaced = modules.Sum(entry => entry.Replaced);
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-
-                    // The word was a MODULE's name, not a symbol in one. The engine says so
-                    // rather than the page guessing, because only the engine knows every module
-                    // of the workbook - and the page only knows the ones with a tab open. The
-                    // component half is the add-in's either way, so it goes to the same route
-                    // the explorer's Rename uses.
-                    renamedComponent = outcome.Answer.Module;
-                }
-            }
-            catch (Exception ex)
-            {
-                refused = "The rename could not be worked out, so nothing was renamed.";
-                Log.Info($"rename: {module}@{offset} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is not null)
-            {
-                surface.RunOnHostThread(() =>
-                    surface.ShowRenamed(requestId, oldName, newName, [], 0, refused));
-                return;
-            }
-
-            if (renamedComponent is { } component)
-            {
-                // A module rename with nothing else naming it still has a component to rename,
-                // so it does NOT get the empty-modules early return below.
-                surface.RunOnHostThread(() =>
-                    ApplyModuleRename(requestId, component, resolvedProjectId, newName, modules));
-                return;
-            }
-
-            if (modules.Length == 0)
-            {
-                surface.RunOnHostThread(() =>
-                    surface.ShowRenamed(requestId, oldName, newName, [], 0, "Nothing to rename."));
-                return;
-            }
-
-            // The writes are the host's own object model, so they belong on the host thread -
-            // the same thread every other module write happens on.
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(resolvedProjectId) ?? display;
-                // What each module holds now, so this can be put back. Read before the first
-                // write, and read from the MODULES rather than reused from the engine's input,
-                // because the editor rewrites what it is handed.
-                var before = CaptureBefore(modules.Select(entry => entry.Module), resolvedProjectId);
-
-                var written = new List<string>(modules.Length);
-                string? stopped = null;
-
-                foreach (var entry in modules)
-                {
-                    try
-                    {
-                        // A refused write stops the rename here, exactly as a thrown one does. It
-                        // used to be counted as a module renamed, which is the reading a developer
-                        // can least afford in the middle of a rename: half the uses rewritten and a
-                        // report saying all of them were.
-                        if (WriteModule(entry.Module, entry.Source, resolvedProjectId, hostRewrite: true) is { } refused)
-                        {
-                            stopped = $"'{entry.Module}' could not be written, so the rename stopped there. {refused}";
-                            break;
-                        }
-
-                        written.Add(entry.Module);
-
-                        // The page holds a model per OPEN module. Syncing one that is not open is
-                        // harmless - the page has nothing by that name to sync - and syncing one
-                        // that is open is the whole point.
-                        surface.Sync(entry.Module, resolvedDisplay, entry.Source, clearUnwritten: true);
-                    }
-                    catch (Exception ex)
-                    {
-                        stopped = $"'{entry.Module}' could not be written, so the rename stopped there.";
-                        Log.Error($"rename: writing {entry.Module} failed", ex);
-                        break;
-                    }
-                }
-
-                if (written.Count > 0)
-                {
-                    _undoableRename = new RenameUndo(
-                        oldName ?? string.Empty,
-                        newName,
-                        null,
-                        resolvedProjectId,
-                        before);
-                }
-
-                Log.Info($"rename: {oldName} -> {newName}, {replaced} use(s) in {written.Count} module(s)");
-                surface.ShowRenamed(requestId, oldName, newName, [.. written], replaced, stopped);
-
-                // The findings describe the old names until something asks again.
-                _analysis?.Reanalyse();
-            });
-        });
-    }
-
-    /// <summary>
-    /// Lifts the selected lines into a Private procedure below the one they came from.
-    ///
-    /// ONE MODULE, ONE WRITE, and the same shape as a rename: the engine works out the whole new
-    /// text and refuses anything it cannot make safely, so by the time a single character is
-    /// written the transformation is already known to be possible. What is left here is the
-    /// host's half - the write, the sync into the open tab, and the undo slot that makes Ctrl+Z
-    /// put it back, because an edit the host made was never on the page's undo stack.
-    /// </summary>
-    /// <summary>
-    /// Puts a property pair in front of a module variable and makes the variable private.
-    ///
-    /// The third of these, and the same shape as the two before it: the engine works out the whole
-    /// new text and refuses what it cannot write, so the host's half is one write, one sync and
-    /// the undo slot. Nothing outside the module changes, because the property keeps the
-    /// variable's name.
-    /// </summary>
-    /// <summary>
-    /// Replaces a local with what it was assigned, and takes its declaration away.
-    ///
-    /// Nothing is asked of the developer: what the name stands for is already in the code. The
-    /// engine refuses anything it cannot do without deciding a question of VBA's - brackets around
-    /// an argument change how it binds - so the host's half is the usual write, sync and undo.
-    /// </summary>
-    /// <summary>
-    /// Moves a procedure into another module, with every qualified call site that named the old
-    /// one repointed.
-    ///
-    /// SEVERAL MODULES, which makes this the rename's shape rather than the other refactorings':
-    /// the engine works out every module's new text before a character is written, and the writes
-    /// stop at the first refusal rather than carrying on - half a move is a project that does not
-    /// compile, and reporting it as done is the reading a developer can least afford.
-    /// </summary>
-    /// <summary>
-    /// Turns a local into a parameter, and gives every call site the value it used to be assigned.
-    ///
-    /// The other multi-module one, and the same bargain as the move: nothing is written until every
-    /// module's new text is known, and the writes stop at the first refusal rather than leaving
-    /// half the callers passing an argument the signature does not have.
-    /// </summary>
-    private void OnIntroduceParameterRequested(int requestId, int offset)
-    {
-        var surface = _editorSurface;
-        var module = surface?.Module;
-
-        if (surface is null || module is null || _analysis is not { } analysis)
-        {
-            _editorSurface?.ShowParameterIntroduced(requestId, null, null, null, null, [], 0,
-                "There is nothing open to work on.");
-            return;
-        }
-
-        surface.FlushEdits();
-        var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
-
-        _ = Task.Run(async () =>
-        {
-            Xlide.Vbe.Core.Engine.EngineIntroduceParameter? answer = null;
-            string? resolvedProjectId = targetProjectId;
+            TOutcome? answer = default;
+            var available = false;
+            var resolvedProjectId = targetProjectId;
             string? refused = null;
 
             try
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis
-                    .IntroduceParameterAsync(module, offset, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
+                var (engineAnswer, engineProjectId, engineAvailable) =
+                    await queryEngine(analysis, module, deadline.Token).ConfigureAwait(false);
+                available = engineAvailable;
+                if (!available || engineAnswer is null)
                 {
-                    refused = "The analyzer is not available, so nothing changed.";
+                    refused = unavailableMessage;
                 }
                 else
                 {
-                    answer = outcome.Answer;
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-                    refused = outcome.Answer.Refused;
+                    answer = engineAnswer;
+                    resolvedProjectId = engineProjectId ?? targetProjectId;
                 }
             }
             catch (Exception ex)
             {
-                refused = "The parameter could not be worked out, so nothing changed.";
-                Log.Info($"parameter: {module}@{offset} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is null && (answer?.Modules is null || answer.Modules.Length == 0))
-            {
-                refused = "The engine did not say what the modules should hold, so nothing changed.";
+                refused = exceptionMessage;
+                Log.Info($"{logTag}: {formatFailureContext(module)} failed ({ex.GetType().Name})");
             }
 
             if (refused is not null)
             {
                 var why = refused;
-                surface.RunOnHostThread(() =>
-                    surface.ShowParameterIntroduced(requestId, null, null, null, null, [], 0, why));
+                surface.RunOnHostThread(() => replyRefused(why));
                 return;
             }
 
             var made = answer!;
+            var plan = buildPlan(made, module);
+            if (plan.Refused is { } planRefused)
+            {
+                surface.RunOnHostThread(() => replyRefused(planRefused));
+                return;
+            }
+
             var applyProjectId = resolvedProjectId;
+            if (plan.CustomHostStep is { } customStep)
+            {
+                surface.RunOnHostThread(() => customStep(surface, applyProjectId));
+                return;
+            }
 
             surface.RunOnHostThread(() =>
             {
                 surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
-                var before = CaptureBefore(made.Modules!.Select(one => one.Module), applyProjectId);
-                var written = new List<string>(made.Modules!.Length);
+                var before = CaptureBefore(plan.Edits.Select(one => one.Module), applyProjectId);
+                var written = new List<string>(plan.Edits.Length);
                 string? stopped = null;
 
-                foreach (var entry in made.Modules!)
+                foreach (var (editModule, editSource) in plan.Edits)
                 {
                     try
                     {
-                        if (WriteModule(entry.Module, entry.Source, applyProjectId, hostRewrite: true) is { } why)
+                        if (WriteModule(
+                                editModule,
+                                editSource,
+                                applyProjectId,
+                                hostRewrite: true,
+                                clearUnwritten: true,
+                                deferBatchRefresh: true) is { } why)
                         {
-                            stopped = $"'{entry.Module}' could not be written, so it stopped there. {why}";
+                            stopped = $"'{editModule}' could not be written, so {stopPhrase}. {why}";
                             break;
                         }
 
-                        written.Add(entry.Module);
-                        surface.Sync(entry.Module, resolvedDisplay, entry.Source, clearUnwritten: true);
+                        written.Add(editModule);
                     }
                     catch (Exception ex)
                     {
-                        stopped = $"'{entry.Module}' could not be written, so it stopped there.";
-                        Log.Error($"parameter: writing {entry.Module} failed", ex);
+                        stopped = $"'{editModule}' could not be written, so {stopPhrase}.";
+                        Log.Error($"{logTag}: writing {editModule} failed", ex);
                         break;
                     }
                 }
@@ -10770,675 +10482,410 @@ internal sealed partial class AddInSession : IDisposable
                 if (written.Count > 0)
                 {
                     _undoableRename = new RenameUndo(
-                        made.Parameter ?? string.Empty,
-                        made.Procedure ?? module,
+                        plan.UndoOld,
+                        plan.UndoNew,
                         null,
                         applyProjectId,
                         before);
+                    FinishDeferredBatchRefresh();
+                }
+                else if (refuseWhenNoneWritten && stopped is not null)
+                {
+                    replyRefused(stopped);
+                    return;
                 }
 
-                Log.Info($"parameter: {made.Parameter} As {made.Type} on {made.Procedure}, "
-                    + $"{made.CallSites ?? 0} call site(s)");
+                replyApplied(surface, made, module, written, stopped);
+            });
+        });
+    }
+
+    private void OnRenameRequested(int requestId, int offset, string newName)
+    {
+        string? oldName = null;
+        ApplyRefactoringFromEngine(
+            logTag: "rename",
+            formatFailureContext: m => $"{m}@{offset}",
+            notOpenMessage: "There is nothing here to rename.",
+            unavailableMessage: "The analyzer is not available, so nothing was renamed.",
+            exceptionMessage: "The rename could not be worked out, so nothing was renamed.",
+            stopPhrase: "the rename stopped there",
+            refuseWhenNoneWritten: false,
+            queryEngine: async (analysis, module, token) =>
+            {
+                var answered = await analysis.RenameAsync(module, offset, newName, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, _) =>
+            {
+                oldName = made.OldName;
+                if (made.Refused is not null)
+                {
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
+                }
+
+                if (made.Module is { } component)
+                {
+                    return new RefactoringApplyPlan(
+                        null,
+                        [],
+                        string.Empty,
+                        string.Empty,
+                        (surface, projectId) => ApplyModuleRename(requestId, component, projectId, newName, made.Modules));
+                }
+
+                if (made.Modules.Length == 0)
+                {
+                    return new RefactoringApplyPlan("Nothing to rename.", [], string.Empty, string.Empty);
+                }
+
+                return new RefactoringApplyPlan(
+                    null,
+                    [.. made.Modules.Select(entry => (entry.Module, entry.Source))],
+                    oldName ?? string.Empty,
+                    newName);
+            },
+            replyRefused: why => _editorSurface?.ShowRenamed(requestId, oldName, newName, [], 0, why),
+            replyApplied: (surface, made, _, written, stopped) =>
+            {
+                var replaced = made.Modules.Sum(entry => entry.Replaced);
+                Log.Info($"rename: {oldName} -> {newName}, {replaced} use(s) in {written.Count} module(s)");
+                surface.ShowRenamed(requestId, oldName, newName, [.. written], replaced, stopped);
+            });
+    }
+
+    /// <summary>
+    /// Turns a local into a parameter, and gives every call site the value it used to be assigned.
+    /// </summary>
+    private void OnIntroduceParameterRequested(int requestId, int offset) =>
+        ApplyRefactoringFromEngine(
+            logTag: "parameter",
+            formatFailureContext: m => $"{m}@{offset}",
+            notOpenMessage: "There is nothing open to work on.",
+            unavailableMessage: "The analyzer is not available, so nothing changed.",
+            exceptionMessage: "The parameter could not be worked out, so nothing changed.",
+            stopPhrase: "it stopped there",
+            refuseWhenNoneWritten: false,
+            queryEngine: async (analysis, module, token) =>
+            {
+                var answered = await analysis.IntroduceParameterAsync(module, offset, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, module) =>
+            {
+                if (made.Refused is not null)
+                {
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
+                }
+
+                if (made.Modules is null || made.Modules.Length == 0)
+                {
+                    return new RefactoringApplyPlan(
+                        "The engine did not say what the modules should hold, so nothing changed.",
+                        [],
+                        string.Empty,
+                        string.Empty);
+                }
+
+                return new RefactoringApplyPlan(
+                    null,
+                    [.. made.Modules.Select(entry => (entry.Module, entry.Source))],
+                    made.Parameter ?? string.Empty,
+                    made.Procedure ?? module);
+            },
+            replyRefused: why => _editorSurface?.ShowParameterIntroduced(requestId, null, null, null, null, [], 0, why),
+            replyApplied: (surface, made, _, written, stopped) =>
+            {
+                Log.Info($"parameter: {made.Parameter} As {made.Type} on {made.Procedure}, {made.CallSites ?? 0} call site(s)");
                 surface.ShowParameterIntroduced(
                     requestId, made.Parameter, made.Type, made.Value, made.Procedure,
                     [.. written], made.CallSites ?? 0, stopped);
-
-                _analysis?.Reanalyse();
             });
-        });
-    }
 
-    private void OnMoveToModuleRequested(int requestId, int offset, string targetModule)
-    {
-        var surface = _editorSurface;
-        var module = surface?.Module;
-
-        if (surface is null || module is null || _analysis is not { } analysis)
-        {
-            _editorSurface?.ShowMoved(requestId, null, null, null, [], 0, "There is nothing open to move from.");
-            return;
-        }
-
-        surface.FlushEdits();
-        var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
-
-        _ = Task.Run(async () =>
-        {
-            Xlide.Vbe.Core.Engine.EngineMoveToModule? answer = null;
-            string? resolvedProjectId = targetProjectId;
-            string? refused = null;
-
-            try
+    /// <summary>
+    /// Moves a procedure into another module, repointing every qualified call site that named the old one.
+    /// </summary>
+    private void OnMoveToModuleRequested(int requestId, int offset, string targetModule) =>
+        ApplyRefactoringFromEngine(
+            logTag: "move",
+            formatFailureContext: m => $"{m}@{offset} to {targetModule}",
+            notOpenMessage: "There is nothing open to move from.",
+            unavailableMessage: "The analyzer is not available, so nothing was moved.",
+            exceptionMessage: "The move could not be worked out, so nothing changed.",
+            stopPhrase: "the move stopped there",
+            refuseWhenNoneWritten: false,
+            queryEngine: async (analysis, module, token) =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis
-                    .MoveToModuleAsync(module, offset, targetModule, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
+                var answered = await analysis.MoveToModuleAsync(module, offset, targetModule, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, module) =>
+            {
+                if (made.Refused is not null)
                 {
-                    refused = "The analyzer is not available, so nothing was moved.";
-                }
-                else
-                {
-                    answer = outcome.Answer;
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-                    refused = outcome.Answer.Refused;
-                }
-            }
-            catch (Exception ex)
-            {
-                refused = "The move could not be worked out, so nothing changed.";
-                Log.Info($"move: {module}@{offset} to {targetModule} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is null && (answer?.Modules is null || answer.Modules.Length == 0))
-            {
-                refused = "The engine did not say what the modules should hold, so nothing changed.";
-            }
-
-            if (refused is not null)
-            {
-                var why = refused;
-                surface.RunOnHostThread(() =>
-                    surface.ShowMoved(requestId, null, null, null, [], 0, why));
-                return;
-            }
-
-            var made = answer!;
-            var applyProjectId = resolvedProjectId;
-
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
-                var before = CaptureBefore(made.Modules!.Select(one => one.Module), applyProjectId);
-                var written = new List<string>(made.Modules!.Length);
-                string? stopped = null;
-
-                foreach (var entry in made.Modules!)
-                {
-                    try
-                    {
-                        if (WriteModule(entry.Module, entry.Source, applyProjectId, hostRewrite: true) is { } why)
-                        {
-                            stopped = $"'{entry.Module}' could not be written, so the move stopped there. {why}";
-                            break;
-                        }
-
-                        written.Add(entry.Module);
-                        surface.Sync(entry.Module, resolvedDisplay, entry.Source, clearUnwritten: true);
-                    }
-                    catch (Exception ex)
-                    {
-                        stopped = $"'{entry.Module}' could not be written, so the move stopped there.";
-                        Log.Error($"move: writing {entry.Module} failed", ex);
-                        break;
-                    }
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
                 }
 
-                if (written.Count > 0)
+                if (made.Modules is null || made.Modules.Length == 0)
                 {
-                    _undoableRename = new RenameUndo(
-                        made.From ?? module,
-                        made.To ?? targetModule,
-                        null,
-                        applyProjectId,
-                        before);
+                    return new RefactoringApplyPlan(
+                        "The engine did not say what the modules should hold, so nothing changed.",
+                        [],
+                        string.Empty,
+                        string.Empty);
                 }
 
+                return new RefactoringApplyPlan(
+                    null,
+                    [.. made.Modules.Select(entry => (entry.Module, entry.Source))],
+                    made.From ?? module,
+                    made.To ?? targetModule);
+            },
+            replyRefused: why => _editorSurface?.ShowMoved(requestId, null, null, null, [], 0, why),
+            replyApplied: (surface, made, _, written, stopped) =>
+            {
                 Log.Info($"move: {made.Moved} from {made.From} to {made.To}, "
                     + $"{written.Count} module(s), {made.Requalified ?? 0} call site(s) repointed");
                 surface.ShowMoved(
                     requestId, made.Moved, made.From, made.To, [.. written], made.Requalified ?? 0, stopped);
-
-                _analysis?.Reanalyse();
             });
-        });
-    }
 
-    private void OnInlineVariableRequested(int requestId, int offset)
-    {
-        var surface = _editorSurface;
-        var module = surface?.Module;
-
-        if (surface is null || module is null || _analysis is not { } analysis)
-        {
-            _editorSurface?.ShowVariableInlined(requestId, null, null, 0, null,
-                "There is nothing open to inline in.");
-            return;
-        }
-
-        surface.FlushEdits();
-        var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
-
-        _ = Task.Run(async () =>
-        {
-            Xlide.Vbe.Core.Engine.EngineInlineVariable? answer = null;
-            string? resolvedProjectId = targetProjectId;
-            string? refused = null;
-
-            try
+    /// <summary>
+    /// Replaces a local variable with its assigned expression and removes its declaration.
+    /// </summary>
+    private void OnInlineVariableRequested(int requestId, int offset) =>
+        ApplyRefactoringFromEngine(
+            logTag: "inline",
+            formatFailureContext: m => $"{m}@{offset}",
+            notOpenMessage: "There is nothing open to inline in.",
+            unavailableMessage: "The analyzer is not available, so nothing was inlined.",
+            exceptionMessage: "The value could not be worked out, so nothing changed.",
+            stopPhrase: "nothing was inlined",
+            refuseWhenNoneWritten: true,
+            queryEngine: async (analysis, module, token) =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis
-                    .InlineVariableAsync(module, offset, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
+                var answered = await analysis.InlineVariableAsync(module, offset, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, module) =>
+            {
+                if (made.Refused is not null)
                 {
-                    refused = "The analyzer is not available, so nothing was inlined.";
-                }
-                else
-                {
-                    answer = outcome.Answer;
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-                    refused = outcome.Answer.Refused;
-                }
-            }
-            catch (Exception ex)
-            {
-                refused = "The value could not be worked out, so nothing changed.";
-                Log.Info($"inline: {module}@{offset} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is null && answer?.Source is null)
-            {
-                refused = "The engine did not say what the module should hold, so nothing changed.";
-            }
-
-            if (refused is not null)
-            {
-                var why = refused;
-                surface.RunOnHostThread(() =>
-                    surface.ShowVariableInlined(requestId, null, null, 0, null, why));
-                return;
-            }
-
-            var made = answer!;
-            var applyProjectId = resolvedProjectId;
-
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
-                var before = CaptureBefore([module], applyProjectId);
-
-                try
-                {
-                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
-                    {
-                        surface.ShowVariableInlined(requestId, null, null, 0, null,
-                            $"'{module}' could not be written, so nothing was inlined. {stopped}");
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"inline: writing {module} failed", ex);
-                    surface.ShowVariableInlined(requestId, null, null, 0, null,
-                        $"'{module}' could not be written, so nothing was inlined.");
-                    return;
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
                 }
 
-                _undoableRename = new RenameUndo(
-                    made.Variable ?? string.Empty,
-                    made.Value ?? string.Empty,
+                if (made.Source is null)
+                {
+                    return new RefactoringApplyPlan(
+                        "The engine did not say what the module should hold, so nothing changed.",
+                        [],
+                        string.Empty,
+                        string.Empty);
+                }
+
+                return new RefactoringApplyPlan(
                     null,
-                    applyProjectId,
-                    before);
-
-                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
-
+                    [(module, made.Source)],
+                    made.Variable ?? string.Empty,
+                    made.Value ?? string.Empty);
+            },
+            replyRefused: why => _editorSurface?.ShowVariableInlined(requestId, null, null, 0, null, why),
+            replyApplied: (surface, made, module, _, _) =>
+            {
                 Log.Info($"inline: {made.Variable} -> {made.Value} in {module}, {made.Replaced} use(s)");
                 surface.ShowVariableInlined(
                     requestId, made.Variable, made.Value, made.Replaced ?? 0, module, null);
-
-                _analysis?.Reanalyse();
             });
-        });
-    }
 
     /// <summary>
     /// Gives a selected expression a name: a declaration and its assignment above the statement it
     /// came from, and the selection replaced by the name.
-    ///
-    /// The fourth of these and the same shape as the three before it. What is different is where
-    /// the TYPE comes from - the analyzer, through resolveExpressionType, rather than from
-    /// anything decided here - and that it also answers whether the assignment needs Set, which no
-    /// rule of thumb over a type name can settle.
     /// </summary>
-    private void OnExtractVariableRequested(int requestId, int startOffset, int endOffset, string newName)
-    {
-        var surface = _editorSurface;
-        var module = surface?.Module;
-
-        if (surface is null || module is null || _analysis is not { } analysis)
-        {
-            _editorSurface?.ShowVariableExtracted(requestId, null, null, false, null, null,
-                "There is nothing open to extract from.");
-            return;
-        }
-
-        surface.FlushEdits();
-        var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
-
-        _ = Task.Run(async () =>
-        {
-            Xlide.Vbe.Core.Engine.EngineExtractVariable? answer = null;
-            string? resolvedProjectId = targetProjectId;
-            string? refused = null;
-
-            try
+    private void OnExtractVariableRequested(int requestId, int startOffset, int endOffset, string newName) =>
+        ApplyRefactoringFromEngine(
+            logTag: "variable",
+            formatFailureContext: m => $"{m} {startOffset}-{endOffset}",
+            notOpenMessage: "There is nothing open to extract from.",
+            unavailableMessage: "The analyzer is not available, so nothing was extracted.",
+            exceptionMessage: "The expression could not be worked out, so nothing changed.",
+            stopPhrase: "nothing was extracted",
+            refuseWhenNoneWritten: true,
+            queryEngine: async (analysis, module, token) =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis
-                    .ExtractVariableAsync(module, startOffset, endOffset, newName, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
+                var answered = await analysis.ExtractVariableAsync(module, startOffset, endOffset, newName, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, module) =>
+            {
+                if (made.Refused is not null)
                 {
-                    refused = "The analyzer is not available, so nothing was extracted.";
-                }
-                else
-                {
-                    answer = outcome.Answer;
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-                    refused = outcome.Answer.Refused;
-                }
-            }
-            catch (Exception ex)
-            {
-                refused = "The expression could not be worked out, so nothing changed.";
-                Log.Info($"variable: {module} {startOffset}-{endOffset} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is null && answer?.Source is null)
-            {
-                refused = "The engine did not say what the module should hold, so nothing changed.";
-            }
-
-            if (refused is not null)
-            {
-                var why = refused;
-                surface.RunOnHostThread(() =>
-                    surface.ShowVariableExtracted(requestId, null, null, false, null, null, why));
-                return;
-            }
-
-            var made = answer!;
-            var applyProjectId = resolvedProjectId;
-
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
-                var before = CaptureBefore([module], applyProjectId);
-
-                try
-                {
-                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
-                    {
-                        surface.ShowVariableExtracted(requestId, null, null, false, null, null,
-                            $"'{module}' could not be written, so nothing was extracted. {stopped}");
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"variable: writing {module} failed", ex);
-                    surface.ShowVariableExtracted(requestId, null, null, false, null, null,
-                        $"'{module}' could not be written, so nothing was extracted.");
-                    return;
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
                 }
 
-                _undoableRename = new RenameUndo(
-                    made.Expression ?? newName,
-                    made.Variable ?? newName,
+                if (made.Source is null)
+                {
+                    return new RefactoringApplyPlan(
+                        "The engine did not say what the module should hold, so nothing changed.",
+                        [],
+                        string.Empty,
+                        string.Empty);
+                }
+
+                return new RefactoringApplyPlan(
                     null,
-                    applyProjectId,
-                    before);
-
-                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
-
+                    [(module, made.Source)],
+                    made.Expression ?? newName,
+                    made.Variable ?? newName);
+            },
+            replyRefused: why => _editorSurface?.ShowVariableExtracted(requestId, null, null, false, null, null, why),
+            replyApplied: (surface, made, module, _, _) =>
+            {
                 Log.Info($"variable: {made.Variable} As {made.Type} = {made.Expression} in {module}");
                 surface.ShowVariableExtracted(
                     requestId, made.Variable, made.Type, made.IsObject ?? false, made.Expression, module, null);
-
-                _analysis?.Reanalyse();
             });
-        });
-    }
 
-    private void OnEncapsulateFieldRequested(int requestId, string fieldName)
-    {
-        var surface = _editorSurface;
-        var module = surface?.Module;
-
-        if (surface is null || module is null || _analysis is not { } analysis)
-        {
-            _editorSurface?.ShowEncapsulated(requestId, null, null, [], null, "There is nothing open to encapsulate in.");
-            return;
-        }
-
-        surface.FlushEdits();
-        var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
-
-        _ = Task.Run(async () =>
-        {
-            Xlide.Vbe.Core.Engine.EngineEncapsulateField? answer = null;
-            string? resolvedProjectId = targetProjectId;
-            string? refused = null;
-
-            try
+    /// <summary>
+    /// Puts a property pair in front of a module variable and makes the variable private.
+    /// </summary>
+    private void OnEncapsulateFieldRequested(int requestId, string fieldName) =>
+        ApplyRefactoringFromEngine(
+            logTag: "encapsulate",
+            formatFailureContext: m => $"{m}.{fieldName}",
+            notOpenMessage: "There is nothing open to encapsulate in.",
+            unavailableMessage: "The analyzer is not available, so nothing was changed.",
+            exceptionMessage: "The property could not be worked out, so nothing changed.",
+            stopPhrase: "nothing was encapsulated",
+            refuseWhenNoneWritten: true,
+            queryEngine: async (analysis, module, token) =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis
-                    .EncapsulateFieldAsync(module, fieldName, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
+                var answered = await analysis.EncapsulateFieldAsync(module, fieldName, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, module) =>
+            {
+                if (made.Refused is not null)
                 {
-                    refused = "The analyzer is not available, so nothing was changed.";
-                }
-                else
-                {
-                    answer = outcome.Answer;
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-                    refused = outcome.Answer.Refused;
-                }
-            }
-            catch (Exception ex)
-            {
-                refused = "The property could not be worked out, so nothing changed.";
-                Log.Info($"encapsulate: {module}.{fieldName} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is null && answer?.Source is null)
-            {
-                refused = "The engine did not say what the module should hold, so nothing changed.";
-            }
-
-            if (refused is not null)
-            {
-                var why = refused;
-                surface.RunOnHostThread(() =>
-                    surface.ShowEncapsulated(requestId, null, null, [], null, why));
-                return;
-            }
-
-            var made = answer!;
-            var applyProjectId = resolvedProjectId;
-
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
-                var before = CaptureBefore([module], applyProjectId);
-
-                try
-                {
-                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
-                    {
-                        surface.ShowEncapsulated(requestId, null, null, [], null,
-                            $"'{module}' could not be written, so nothing was encapsulated. {stopped}");
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"encapsulate: writing {module} failed", ex);
-                    surface.ShowEncapsulated(requestId, null, null, [], null,
-                        $"'{module}' could not be written, so nothing was encapsulated.");
-                    return;
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
                 }
 
-                // The same slot the other three use, holding what the module said before an edit
-                // the HOST made, which the page's undo stack never saw.
-                _undoableRename = new RenameUndo(
-                    made.Field ?? fieldName,
-                    made.BackingField ?? fieldName,
+                if (made.Source is null)
+                {
+                    return new RefactoringApplyPlan(
+                        "The engine did not say what the module should hold, so nothing changed.",
+                        [],
+                        string.Empty,
+                        string.Empty);
+                }
+
+                return new RefactoringApplyPlan(
                     null,
-                    applyProjectId,
-                    before);
-
-                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
-
+                    [(module, made.Source)],
+                    made.Field ?? fieldName,
+                    made.BackingField ?? fieldName);
+            },
+            replyRefused: why => _editorSurface?.ShowEncapsulated(requestId, null, null, [], null, why),
+            replyApplied: (surface, made, module, _, _) =>
+            {
                 Log.Info($"encapsulate: {module}.{made.Field} is now a property over {made.BackingField}");
                 surface.ShowEncapsulated(
                     requestId, made.Field, made.BackingField, made.Accessors ?? [], module, null);
-
-                _analysis?.Reanalyse();
             });
-        });
-    }
 
     /// <summary>
     /// Writes the stubs a class owes the interfaces it declares.
-    ///
-    /// The same shape as an extraction, and for the same reason: the engine works out the whole
-    /// new text and refuses anything it cannot write, so the host's half is one write, one sync
-    /// and the undo slot. What differs is that nothing is asked of the developer first - the
-    /// members, their names and their signatures are all the interface's, so there is nothing to
-    /// name and no dialog to name it in.
     /// </summary>
-    private void OnImplementInterfaceRequested(int requestId, string? interfaceName)
-    {
-        var surface = _editorSurface;
-        var module = surface?.Module;
-
-        if (surface is null || module is null || _analysis is not { } analysis)
-        {
-            _editorSurface?.ShowImplemented(requestId, [], [], null, "There is nothing open to implement into.");
-            return;
-        }
-
-        surface.FlushEdits();
-        var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
-
-        _ = Task.Run(async () =>
-        {
-            Xlide.Vbe.Core.Engine.EngineImplementInterface? answer = null;
-            string? resolvedProjectId = targetProjectId;
-            string? refused = null;
-
-            try
+    private void OnImplementInterfaceRequested(int requestId, string? interfaceName) =>
+        ApplyRefactoringFromEngine(
+            logTag: "implement",
+            formatFailureContext: static m => m,
+            notOpenMessage: "There is nothing open to implement into.",
+            unavailableMessage: "The analyzer is not available, so nothing was written.",
+            exceptionMessage: "The members could not be worked out, so nothing changed.",
+            stopPhrase: "nothing was implemented",
+            refuseWhenNoneWritten: true,
+            queryEngine: async (analysis, module, token) =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis
-                    .ImplementInterfaceAsync(module, interfaceName, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
+                var answered = await analysis.ImplementInterfaceAsync(module, interfaceName, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, module) =>
+            {
+                if (made.Refused is not null)
                 {
-                    refused = "The analyzer is not available, so nothing was written.";
-                }
-                else
-                {
-                    answer = outcome.Answer;
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-                    refused = outcome.Answer.Refused;
-                }
-            }
-            catch (Exception ex)
-            {
-                refused = "The members could not be worked out, so nothing changed.";
-                Log.Info($"implement: {module} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is null && answer?.Source is null)
-            {
-                refused = "The engine did not say what the module should hold, so nothing changed.";
-            }
-
-            if (refused is not null)
-            {
-                var why = refused;
-                surface.RunOnHostThread(() =>
-                    surface.ShowImplemented(requestId, [], [], null, why));
-                return;
-            }
-
-            var written = answer!;
-            var applyProjectId = resolvedProjectId;
-
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
-                var before = CaptureBefore([module], applyProjectId);
-
-                try
-                {
-                    if (WriteModule(module, written.Source!, applyProjectId, hostRewrite: true) is { } stopped)
-                    {
-                        surface.ShowImplemented(requestId, [], [], null,
-                            $"'{module}' could not be written, so nothing was implemented. {stopped}");
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"implement: writing {module} failed", ex);
-                    surface.ShowImplemented(requestId, [], [], null,
-                        $"'{module}' could not be written, so nothing was implemented.");
-                    return;
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
                 }
 
-                var interfaces = written.Interfaces ?? [];
-                var added = written.Added ?? [];
+                if (made.Source is null)
+                {
+                    return new RefactoringApplyPlan(
+                        "The engine did not say what the module should hold, so nothing changed.",
+                        [],
+                        string.Empty,
+                        string.Empty);
+                }
 
-                // The same slot rename and extraction use, holding the same thing: what a module
-                // said before an edit the HOST made, which the page's undo stack never saw.
-                _undoableRename = new RenameUndo(
-                    module,
-                    interfaces.Length > 0 ? interfaces[0] : module,
+                var interfaces = made.Interfaces ?? [];
+                return new RefactoringApplyPlan(
                     null,
-                    applyProjectId,
-                    before);
-
-                surface.Sync(module, resolvedDisplay, written.Source!, clearUnwritten: true);
-
+                    [(module, made.Source)],
+                    module,
+                    interfaces.Length > 0 ? interfaces[0] : module);
+            },
+            replyRefused: why => _editorSurface?.ShowImplemented(requestId, [], [], null, why),
+            replyApplied: (surface, made, module, _, _) =>
+            {
+                var interfaces = made.Interfaces ?? [];
+                var added = made.Added ?? [];
                 Log.Info($"implement: {module} gained {added.Length} member(s) of {string.Join(", ", interfaces)}");
                 surface.ShowImplemented(requestId, interfaces, added, module, null);
-
-                _analysis?.Reanalyse();
             });
-        });
-    }
 
-    private void OnExtractMethodRequested(int requestId, int startLine, int endLine, string newName)
-    {
-        var surface = _editorSurface;
-        var module = surface?.Module;
-
-        if (surface is null || module is null || _analysis is not { } analysis)
-        {
-            _editorSurface?.ShowExtracted(requestId, null, null, null, null, "There is nothing open to extract from.");
-            return;
-        }
-
-        surface.FlushEdits();
-        var targetProjectId = _shownProject;
-        var display = DisplayFromProjectId(targetProjectId);
-
-        _ = Task.Run(async () =>
-        {
-            Xlide.Vbe.Core.Engine.EngineExtractMethod? answer = null;
-            string? resolvedProjectId = targetProjectId;
-            string? refused = null;
-
-            try
+    /// <summary>
+    /// Lifts the selected lines into a Private procedure below the one they came from.
+    /// </summary>
+    private void OnExtractMethodRequested(int requestId, int startLine, int endLine, string newName) =>
+        ApplyRefactoringFromEngine(
+            logTag: "extract",
+            formatFailureContext: m => $"{m} {startLine}-{endLine}",
+            notOpenMessage: "There is nothing open to extract from.",
+            unavailableMessage: "The analyzer is not available, so nothing was extracted.",
+            exceptionMessage: "The extraction could not be worked out, so nothing changed.",
+            stopPhrase: "nothing was extracted",
+            refuseWhenNoneWritten: true,
+            queryEngine: async (analysis, module, token) =>
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                var answered = await analysis
-                    .ExtractMethodAsync(module, startLine, endLine, newName, deadline.Token)
-                    .ConfigureAwait(false);
-
-                if (answered is not { } outcome)
+                var answered = await analysis.ExtractMethodAsync(module, startLine, endLine, newName, token).ConfigureAwait(false);
+                return answered is { } o ? (o.Answer, o.ProjectId, true) : (null, null, false);
+            },
+            buildPlan: (made, module) =>
+            {
+                if (made.Refused is not null)
                 {
-                    refused = "The analyzer is not available, so nothing was extracted.";
-                }
-                else
-                {
-                    answer = outcome.Answer;
-                    resolvedProjectId = outcome.ProjectId ?? targetProjectId;
-                    refused = outcome.Answer.Refused;
-                }
-            }
-            catch (Exception ex)
-            {
-                refused = "The extraction could not be worked out, so nothing changed.";
-                Log.Info($"extract: {module} {startLine}-{endLine} failed ({ex.GetType().Name})");
-            }
-
-            if (refused is null && answer?.Source is null)
-            {
-                refused = "The engine did not say what the module should hold, so nothing changed.";
-            }
-
-            if (refused is not null)
-            {
-                var why = refused;
-                surface.RunOnHostThread(() =>
-                    surface.ShowExtracted(requestId, null, null, null, null, why));
-                return;
-            }
-
-            var made = answer!;
-            var applyProjectId = resolvedProjectId;
-
-            // The write is the host's own object model, so it belongs on the host thread - the
-            // same thread every other module write happens on.
-            surface.RunOnHostThread(() =>
-            {
-                surface.FlushEdits();
-                var resolvedDisplay = DisplayFromProjectId(applyProjectId) ?? display;
-                // Read before the first write, and read from the MODULE rather than reused from
-                // what the engine was given, because the editor rewrites what it is handed.
-                var before = CaptureBefore([module], applyProjectId);
-
-                try
-                {
-                    if (WriteModule(module, made.Source!, applyProjectId, hostRewrite: true) is { } stopped)
-                    {
-                        surface.ShowExtracted(requestId, null, null, null, null,
-                            $"'{module}' could not be written, so nothing was extracted. {stopped}");
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error($"extract: writing {module} failed", ex);
-                    surface.ShowExtracted(requestId, null, null, null, null,
-                        $"'{module}' could not be written, so nothing was extracted.");
-                    return;
+                    return new RefactoringApplyPlan(made.Refused, [], string.Empty, string.Empty);
                 }
 
-                // One slot, shared with rename, because it holds the same thing: what a module
-                // said before an edit the HOST made, which the page's undo stack never saw.
-                _undoableRename = new RenameUndo(
-                    made.From ?? module,
-                    made.Procedure ?? newName,
+                if (made.Source is null)
+                {
+                    return new RefactoringApplyPlan(
+                        "The engine did not say what the module should hold, so nothing changed.",
+                        [],
+                        string.Empty,
+                        string.Empty);
+                }
+
+                return new RefactoringApplyPlan(
                     null,
-                    applyProjectId,
-                    before);
-
-                surface.Sync(module, resolvedDisplay, made.Source!, clearUnwritten: true);
-
+                    [(module, made.Source)],
+                    made.From ?? module,
+                    made.Procedure ?? newName);
+            },
+            replyRefused: why => _editorSurface?.ShowExtracted(requestId, null, null, null, null, why),
+            replyApplied: (surface, made, module, _, _) =>
+            {
                 Log.Info($"extract: {made.From} -> {made.Procedure} in {module} ({made.Signature})");
                 surface.ShowExtracted(requestId, made.Procedure, made.From, made.Signature, module, null);
-
-                // The findings describe the module as it was until something asks again.
-                _analysis?.Reanalyse();
             });
-        });
-    }
 
     /// <summary>
     /// Renames a module and everything that names it, across the workbook, whether each module
@@ -11513,16 +10960,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Renames the component, then writes what every module must say afterwards. The host thread
-    /// owns both, and both entry points - the explorer's Rename and renaming a module's name in
-    /// code - land here so there is one order rather than two.
-    ///
-    /// The component goes first because it is the only step the HOST can still refuse, and the
-    /// only one whose failure leaves nothing changed. Its answer is read back rather than
-    /// assumed: the editor normalises a name it dislikes, and rewriting every caller to a name it
-    /// did not accept would break all of them at once.
-    /// </summary>
-    /// <summary>
     /// What one rename changed, kept so it can be put back.
     ///
     /// A rename is the one operation here that edits several modules at once, and the editor's
@@ -11571,13 +11008,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Puts the last rename back: every module's text as it was, and the component's old name.
-    ///
-    /// The component goes LAST, mirroring the order the rename does it in. A rename renames the
-    /// component first because that is the only step the host can still refuse; an undo rewrites
-    /// the callers first, so the project is never pointing at a name that does not exist.
-    /// </summary>
-    /// <summary>
     /// What an undo came to, for a caller that is not the page. The page learns all of this from
     /// ShowRenamed; a script calling the same operation through the door used to be told `ran:
     /// true` whether the undo restored six modules, restored two and stopped, or found nothing to
@@ -11590,6 +11020,10 @@ internal sealed partial class AddInSession : IDisposable
         string[] Modules,
         string? Stopped);
 
+    /// <summary>
+    /// Puts the last rename back: every module's text as it was, and the component's old name.
+    /// The component goes last, mirroring the order the rename does it in.
+    /// </summary>
     private UndoRenameOutcome UndoRename(int requestId)
     {
         var surface = _editorSurface;
@@ -11605,7 +11039,6 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         surface.FlushEdits();
-        var display = DisplayFromProjectId(undo.ProjectId);
         var restored = new List<string>(undo.Before.Length);
         string? stopped = null;
 
@@ -11619,14 +11052,19 @@ internal sealed partial class AddInSession : IDisposable
 
             try
             {
-                if (WriteModule(target, text, undo.ProjectId, hostRewrite: true) is { } refused)
+                if (WriteModule(
+                        target,
+                        text,
+                        undo.ProjectId,
+                        hostRewrite: true,
+                        clearUnwritten: true,
+                        deferBatchRefresh: true) is { } refused)
                 {
                     stopped = $"'{target}' could not be written, so the undo stopped there. {refused}";
                     break;
                 }
 
                 restored.Add(module);
-                surface.Sync(target, display, text, clearUnwritten: true);
             }
             catch (Exception ex)
             {
@@ -11670,6 +11108,10 @@ internal sealed partial class AddInSession : IDisposable
         return new UndoRenameOutcome(stopped is null, undo.NewName, undo.OldName, [.. restored], stopped);
     }
 
+    /// <summary>
+    /// Renames the component first (the step the host can refuse with nothing changed), then
+    /// writes every referencing module's updated text and refreshes once after the batch.
+    /// </summary>
     private void ApplyModuleRename(
         int requestId,
         string moduleName,
@@ -11684,7 +11126,6 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         surface.FlushEdits();
-        var display = DisplayFromProjectId(projectId);
 
         // Captured BEFORE the component is renamed, while every module still answers to the name
         // it has now - including the one about to change.
@@ -11730,7 +11171,13 @@ internal sealed partial class AddInSession : IDisposable
 
             try
             {
-                if (WriteModule(target, entry.Source, projectId, hostRewrite: true) is { } refused)
+                if (WriteModule(
+                        target,
+                        entry.Source,
+                        projectId,
+                        hostRewrite: true,
+                        clearUnwritten: true,
+                        deferBatchRefresh: true) is { } refused)
                 {
                     stopped = $"'{target}' could not be written, so the rename stopped there. {refused}";
                     break;
@@ -11738,7 +11185,6 @@ internal sealed partial class AddInSession : IDisposable
 
                 written.Add(target);
                 replaced += entry.Replaced;
-                surface.Sync(target, display, entry.Source, clearUnwritten: true);
             }
             catch (Exception ex)
             {
@@ -11752,7 +11198,7 @@ internal sealed partial class AddInSession : IDisposable
         surface.ShowRenamed(requestId, moduleName, actual, [.. written], replaced, stopped);
 
         PublishProjects();
-        _analysis?.Reanalyse();
+        FinishDeferredBatchRefresh();
     }
 
     /// <summary>
@@ -12429,14 +11875,6 @@ internal sealed partial class AddInSession : IDisposable
         PublishProperties();
     }
 
-    /// <summary>
-    /// Tells the surface which modules the editor has open, for its tab strip.
-    ///
-    /// The list comes from the editor's own collection of open panes rather than from the project's
-    /// components, so the tabs are the modules the developer actually has open, not every module
-    /// that exists. Reading a component's pane would create one, which would put a tab up for a
-    /// module nobody opened.
-    /// </summary>
     /// <summary>The mode the title last reported, so a refresh costs no COM call.</summary>
     private string? _titleMode = "design";
 
@@ -12812,14 +12250,6 @@ internal sealed partial class AddInSession : IDisposable
         (display + "\0" + module).ToLowerInvariant();
 
     /// <summary>
-    /// The application's workbook wearing this display name, through the trust-free route, or
-    /// null when the application or the name cannot be found. One walk, shared by the Saved
-    /// read and the save itself: the two were the same Workbooks/Count/GetItem/match-on-Name
-    /// loop written twice, differing only in what they did on the match (the audit's B23).
-    /// Ownership transfers - the caller disposes; exceptions propagate to the callers, whose
-    /// recoveries differ on purpose.
-    /// </summary>
-    /// <summary>
     /// The host's collection of open documents, by the name the host gives it: Excel's Workbooks
     /// and Word's Documents answer the same members - Name, Saved, Save. Access has none: a
     /// database is not a document, its modules are saved into it by the editor's own Save, and
@@ -12834,6 +12264,14 @@ internal sealed partial class AddInSession : IDisposable
         _ => null,
     };
 
+    /// <summary>
+    /// The application's workbook wearing this display name, through the trust-free route, or
+    /// null when the application or the name cannot be found. One walk, shared by the Saved
+    /// read and the save itself: the two were the same Workbooks/Count/GetItem/match-on-Name
+    /// loop written twice, differing only in what they did on the match (the audit's B23).
+    /// Ownership transfers - the caller disposes; exceptions propagate to the callers, whose
+    /// recoveries differ on purpose.
+    /// </summary>
     private DispatchObject? FindWorkbookByDisplay(string display)
     {
         if (HostDocumentsProperty is not { } documents)
@@ -12860,35 +12298,41 @@ internal sealed partial class AddInSession : IDisposable
         DispatchObject hostApp, string collectionProperty, string display)
     {
         using var items = hostApp.GetObject(collectionProperty);
-        var count = items?.GetInt32("Count") ?? 0;
-
-        for (var i = 1; i <= count; i++)
+        if (items is null)
         {
-            var item = items!.GetItem(i);
-            if (item is null)
-            {
-                continue;
-            }
+            return null;
+        }
 
-            var transferred = false;
-            try
+        try
+        {
+            var direct = items.CallObject("Item", display);
+            if (direct is not null)
             {
-                if (string.Equals(item.GetString("Name"), display, StringComparison.OrdinalIgnoreCase))
+                var transferred = false;
+                try
                 {
-                    transferred = true;
-                    return item;
+                    if (string.Equals(direct.GetString("Name"), display, StringComparison.OrdinalIgnoreCase))
+                    {
+                        transferred = true;
+                        return direct;
+                    }
                 }
-            }
-            finally
-            {
-                if (!transferred)
+                finally
                 {
-                    item.Dispose();
+                    if (!transferred)
+                    {
+                        direct.Dispose();
+                    }
                 }
             }
         }
+        catch (Exception)
+        {
+            // Collection does not index by this display spelling or refused direct lookup; scan instead.
+        }
 
-        return null;
+        return items.FirstItemMatching(
+            item => string.Equals(item.GetString("Name"), display, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>AutoSave answers per document display name, with when each was read.</summary>
@@ -12943,6 +12387,29 @@ internal sealed partial class AddInSession : IDisposable
         return on;
     }
 
+    private const long WorkbookSavedCacheTtlMilliseconds = 500;
+    private readonly Dictionary<string, (bool? Saved, long At)> _workbookSavedCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private void InvalidateWorkbookSavedCache(string? display = null)
+    {
+        if (string.IsNullOrEmpty(display))
+        {
+            _workbookSavedCache.Clear();
+            return;
+        }
+
+        _workbookSavedCache.Remove(display);
+    }
+
+    private void ForgetWorkbookSavedCache(HashSet<string> liveDisplays)
+    {
+        foreach (var name in _workbookSavedCache.Keys.Where(name => !liveDisplays.Contains(name)).ToList())
+        {
+            _workbookSavedCache.Remove(name);
+        }
+    }
+
     /// <summary>
     /// A workbook's Saved flag, by display name, through the same trust-free application route
     /// the evaluator uses. Null when it cannot be read - a missing dot is a small wrong, a
@@ -12950,29 +12417,38 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private bool? WorkbookSaved(string display)
     {
+        var now = Environment.TickCount64;
+        if (_workbookSavedCache.TryGetValue(display, out var cached)
+            && now - cached.At < WorkbookSavedCacheTtlMilliseconds)
+        {
+            return cached.Saved;
+        }
+
         try
         {
+            bool? saved = null;
             using var book = FindWorkbookByDisplay(display);
             if (book is not null)
             {
-                return book.GetBool("Saved");
+                saved = book.GetBool("Saved");
             }
-
-            // A host with no document to ask - Access - is asked about the PROJECT instead: the
-            // editor's own flag for whether its modules have been saved since they changed,
-            // which is the question every caller here is asking anyway.
-            if (HostDocumentsProperty is null)
+            else if (HostDocumentsProperty is null)
             {
+                // A host with no document to ask - Access - is asked about the PROJECT instead: the
+                // editor's own flag for whether its modules have been saved since they changed,
+                // which is the question every caller here is asking anyway.
                 using var project = FindProjectByDisplayName(display);
-                return project?.GetBool("Saved");
+                saved = project?.GetBool("Saved");
             }
 
-            return null;
+            _workbookSavedCache[display] = (saved, now);
+            return saved;
         }
         catch (Exception)
         {
             // The application answer went stale - a workbook closed mid-read, or the host is
             // busy. Re-found on the next read.
+            InvalidateWorkbookSavedCache(display);
             _hostApp?.Dispose();
             _hostApp = null;
         }
@@ -12980,11 +12456,6 @@ internal sealed partial class AddInSession : IDisposable
         return null;
     }
 
-    /// <summary>
-    /// What the developer calls a project, from its identity alone: the file's name for a saved
-    /// workbook, the identity itself otherwise. Lowercase for saved ones - comparisons on the
-    /// page side are case-insensitive.
-    /// </summary>
     /// <summary>
     /// A module's text reduced to something two sides can be compared on.
     ///
@@ -13007,6 +12478,11 @@ internal sealed partial class AddInSession : IDisposable
         return $"{normalised.Length}:{normalised.GetHashCode(StringComparison.Ordinal)}";
     }
 
+    /// <summary>
+    /// What the developer calls a project, from its identity alone: the file's name for a saved
+    /// workbook, the identity itself otherwise. Lowercase for saved ones - comparisons on the
+    /// page side are case-insensitive.
+    /// </summary>
     private string? DisplayFromProjectId(string? projectId)
     {
         if (string.IsNullOrEmpty(projectId))
@@ -13109,13 +12585,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Sends the surface the whole project tree, for its explorer.
-    ///
-    /// Every component, not only the ones with a pane open: this is what the developer navigates
-    /// by, so it has to show modules that have never been opened. Reading a component's pane would
-    /// create one, so nothing here touches CodeModule.
-    /// </summary>
-    /// <summary>
     /// A worksheet's or chart's name on its tab, for the explorer to show beside its code name
     /// (#98): "Sheet4 (Sheet1)" when the two have drifted apart, as the native Project Explorer
     /// shows it. Read through the component's Properties, the trust-free road the Properties
@@ -13130,6 +12599,9 @@ internal sealed partial class AddInSession : IDisposable
 
     /// <summary>The sheet captions the tree was last published with, to notice a renamed tab.</summary>
     private string? _publishedCaptions;
+
+    /// <summary>The sorted unlocked readable project IDs last published, to invalidate cached type libraries.</summary>
+    private string? _lastReadableProjectsKey;
 
     /// <summary>
     /// The developer came back to the editor: a tab renamed in Excel meanwhile shows in the tree
@@ -13184,6 +12656,13 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Sends the surface the whole project tree, for its explorer.
+    ///
+    /// Every component, not only the ones with a pane open: this is what the developer navigates
+    /// by, so it has to show modules that have never been opened. Reading a component's pane would
+    /// create one, so nothing here touches CodeModule.
+    /// </summary>
     private void PublishProjects()
     {
         var surface = _editorSurface;
@@ -13389,6 +12868,13 @@ internal sealed partial class AddInSession : IDisposable
             {
                 _projectNames.TryRemove(stale, out _);
                 _projectVbaNames.TryRemove(stale, out _);
+            }
+
+            var readableKey = string.Join("\0", readable.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+            if (!string.Equals(_lastReadableProjectsKey, readableKey, StringComparison.Ordinal))
+            {
+                _lastReadableProjectsKey = readableKey;
+                InvalidateTypeLibraries();
             }
 
             // The tree is where a file opening or closing is noticed, so it is where the Tests
@@ -13692,50 +13178,24 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             using var projects = _editor.GetObject("VBProjects");
-            var count = projects?.GetInt32("Count") ?? 0;
-
-            for (var i = 1; i <= count; i++)
+            return projects?.FirstItemMatching(project =>
             {
-                var project = projects!.GetItem(i);
-                if (project is null)
+                if (wantedId is not null)
                 {
-                    continue;
+                    return string.Equals(ProjectReader.Identity(project).Id, wantedId, StringComparison.OrdinalIgnoreCase);
                 }
 
-                // The item is held in a plain local because a match hands it to the caller, so it
-                // cannot be a `using`. That makes the read below the dangerous part: both routes
-                // to a name read a property, an unsaved workbook raises rather than answering, and
-                // the catch outside this loop would swallow the throw with the wrapper still in
-                // hand. Dispose on the way out and let it carry on to that catch.
-                bool matches;
-                try
-                {
-                    matches = wantedId is not null
-                        ? string.Equals(ProjectReader.Identity(project).Id, wantedId, StringComparison.OrdinalIgnoreCase)
-                        : string.Equals(WorkbookDisplayName(project), displayName, StringComparison.OrdinalIgnoreCase)
-                            || (byFileName is not null
-                                && string.Equals(WorkbookDisplayName(project), byFileName, StringComparison.OrdinalIgnoreCase));
-                }
-                catch
-                {
-                    project.Dispose();
-                    throw;
-                }
-
-                if (matches)
-                {
-                    return project;
-                }
-
-                project.Dispose();
-            }
+                var workbookDisplay = WorkbookDisplayName(project);
+                return string.Equals(workbookDisplay, displayName, StringComparison.OrdinalIgnoreCase)
+                    || (byFileName is not null
+                        && string.Equals(workbookDisplay, byFileName, StringComparison.OrdinalIgnoreCase));
+            });
         }
         catch (Exception ex)
         {
             Log.Info($"project: '{displayName}' could not be looked up ({ex.GetType().Name})");
+            return null;
         }
-
-        return null;
     }
 
     /// <summary>
@@ -14247,11 +13707,6 @@ internal sealed partial class AddInSession : IDisposable
     private string? _immediateCaption;
 
     /// <summary>
-    /// Publishes every finding to the surface's panel, across all modules - except the ones the
-    /// active-line hold is keeping back, so the panel and the badges never announce a verdict
-    /// about a line still being typed.
-    /// </summary>
-    /// <summary>
     /// Forgets one module's findings and redraws. For a module whose text has been replaced behind
     /// the analyzer's back: stale findings outlive their code otherwise, because a live answer is
     /// only accepted while its module is the one on screen.
@@ -14276,6 +13731,11 @@ internal sealed partial class AddInSession : IDisposable
         PublishFindingsToSurface();
     }
 
+    /// <summary>
+    /// Publishes every finding to the surface's panel, across all modules - except the ones the
+    /// active-line hold is keeping back, so the panel and the badges never announce a verdict
+    /// about a line still being typed.
+    /// </summary>
     private void PublishFindingsToSurface()
     {
         // The engine's findings and this session's own - the attribute annotations' drift -
@@ -14293,19 +13753,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// A close asked for by the developer - the tab's X, its middle-click, Ctrl+W, or the tab
-    /// menu. A module whose text still differs from the workbook's last saved text does not just
-    /// close: the developer is asked first, and the answer comes back through the same message
-    /// with a choice on it. "save" saves the workbook - the editor persists all of a workbook's
-    /// modules together, so saving the workbook is what saving a module means - and "discard"
-    /// writes the saved text back over the module, which is the closest thing to closing without
-    /// saving that a document living inside a workbook can have.
-    ///
-    /// The question gates on the module's OWN text, not the workbook dot. The dot is a workbook
-    /// fact and can stand on a sibling's changes; a question here offers a revert of THIS module,
-    /// so it is only asked when this module's changes can be named - and therefore reverted.
-    /// </summary>
-    /// <summary>
     /// What a close request came to. The tab's X does not read this - it either sees its tab go or
     /// sees the question appear - but a script driving the same path has neither, and answering it
     /// a bare true was the same lie the `open` branch beside it was fixed for. `Awaiting` is the
@@ -14322,6 +13769,19 @@ internal sealed partial class AddInSession : IDisposable
             new(false, "the developer was asked before closing", question);
     }
 
+    /// <summary>
+    /// A close asked for by the developer - the tab's X, its middle-click, Ctrl+W, or the tab
+    /// menu. A module whose text still differs from the workbook's last saved text does not just
+    /// close: the developer is asked first, and the answer comes back through the same message
+    /// with a choice on it. "save" saves the workbook - the editor persists all of a workbook's
+    /// modules together, so saving the workbook is what saving a module means - and "discard"
+    /// writes the saved text back over the module, which is the closest thing to closing without
+    /// saving that a document living inside a workbook can have.
+    ///
+    /// The question gates on the module's OWN text, not the workbook dot. The dot is a workbook
+    /// fact and can stand on a sibling's changes; a question here offers a revert of THIS module,
+    /// so it is only asked when this module's changes can be named - and therefore reverted.
+    /// </summary>
     private CloseOutcome OnModuleCloseRequested(string component, string? projectDisplay, string? action)
     {
         var display = projectDisplay is { Length: > 0 }
@@ -14437,8 +13897,14 @@ internal sealed partial class AddInSession : IDisposable
     /// Saved flag is read by. False when the workbook cannot be found or the save is refused -
     /// the caller keeps the tab open on false, so it needs the truth, not best effort.
     /// </summary>
-    private bool SaveWorkbookOf(string display)
+    private bool SaveWorkbookOf(string display) => SaveWorkbookOf(display, out _);
+
+    private bool SaveWorkbookOf(
+        string display,
+        out List<Xlide.Vbe.Core.Scm.ScmLiveModule>? exportedLive,
+        bool applyAnnotations = true)
     {
+        exportedLive = null;
         try
         {
             using var book = FindWorkbookByDisplay(display);
@@ -14448,9 +13914,10 @@ internal sealed partial class AddInSession : IDisposable
                 return false;
             }
 
-            if (_settings.ApplyAttributesOnSave)
+            var projectId = ProjectIdFromDisplay(display);
+            if (applyAnnotations && _settings.ApplyAttributesOnSave)
             {
-                ApplyAnnotationsBeforeSave(ProjectIdFromDisplay(display));
+                ApplyAnnotationsBeforeSave(projectId);
             }
 
             if (book is not null)
@@ -14469,6 +13936,7 @@ internal sealed partial class AddInSession : IDisposable
                 }
             }
 
+            InvalidateWorkbookSavedCache(display);
             Log.Info($"close: saved {display}");
 
             // A SAVE IS A ROUND BOUNDARY. "When I last saved" is already how a developer thinks
@@ -14478,11 +13946,12 @@ internal sealed partial class AddInSession : IDisposable
             CloseChangeRounds($"saved {display}");
 
             // And the folder follows the save, exactly as it follows Ctrl+S.
-            ExportForSourceControl(ProjectIdFromDisplay(display));
+            ExportForSourceControl(projectId, out exportedLive);
             return true;
         }
         catch (Exception ex)
         {
+            InvalidateWorkbookSavedCache(display);
             Log.Error($"close: {display} could not be saved", ex);
             _hostApp?.Dispose();
             _hostApp = null;
@@ -14664,6 +14133,7 @@ internal sealed partial class AddInSession : IDisposable
                     componentKind: ComponentKind(kind));
             }
 
+            InvalidateWorkbookSavedCache(DisplayFromProjectId(actualProjectId) ?? projectName);
             if (name is not null)
             {
                 var createdDisplay = DisplayFromProjectId(actualProjectId) ?? projectName;
@@ -14683,27 +14153,6 @@ internal sealed partial class AddInSession : IDisposable
     }
 
     /// <summary>
-    /// Removes a component and everything this session was still holding on its behalf.
-    ///
-    /// The COM call is one line; the rest is why this is a method. A component that goes leaves
-    /// four kinds of record behind, and each one that survives is a lie about a module that no
-    /// longer exists: the page's unwritten edits, this session's baseline of what it last wrote,
-    /// the breakpoints recorded against its lines, and the properties panel's target.
-    ///
-    /// The unwritten edits are DISCARDED rather than flushed, and the order matters. Pruning a
-    /// closed document flushes its pending text, which is right for a tab being closed and wrong
-    /// here: the write would land on a component that is already gone, and it reaches WriteModule,
-    /// which complains to the developer about a module they just deleted. So the edits are dropped
-    /// before the removal, not left for the prune that follows it.
-    ///
-    /// A document module is refused rather than attempted. ThisWorkbook and a sheet's code belong
-    /// to the workbook and the host answers Remove on them with a bare HRESULT.
-    ///
-    /// Returns null when the component is gone, and why it is not otherwise. The same shape the
-    /// write and show routes were given this release, and for the same reason: a refusal that only
-    /// reaches the log is a refusal the caller reports as success.
-    /// </summary>
-    /// <summary>
     /// Exports a component to a user-chosen file and removes it only if the export succeeds.
     /// Cancelling the Save dialog or hitting an export error leaves the component untouched.
     /// </summary>
@@ -14719,7 +14168,6 @@ internal sealed partial class AddInSession : IDisposable
 
         string actualName;
         int kind;
-        string? startAt = null;
         string? chosen;
 
         try
@@ -14746,27 +14194,8 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
-            var ownerProjectId = foundIn ?? projectId ?? _shownProject ?? string.Empty;
-            var remembered = LoadSyncSettings().For(ownerProjectId).Folder;
-            if (remembered is { Length: > 0 } && Directory.Exists(remembered))
-            {
-                startAt = remembered;
-            }
-            else if (foundIn is { Length: > 0 } && Path.IsPathRooted(foundIn))
-            {
-                var bookDir = Path.GetDirectoryName(foundIn);
-                if (!string.IsNullOrEmpty(bookDir) && Directory.Exists(bookDir))
-                {
-                    startAt = bookDir;
-                }
-            }
-
-            var (ext, label) = kind switch
-            {
-                2 => ("cls", "VBA Class Module"),
-                3 => ("frm", "VBA UserForm"),
-                _ => ("bas", "VBA Standard Module"),
-            };
+            var startAt = ResolveDefaultExportFolder(foundIn, projectId);
+            var (ext, label) = ExportFilterForKind(kind);
 
             chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
@@ -14833,7 +14262,7 @@ internal sealed partial class AddInSession : IDisposable
         return null;
     }
 
-    private void ExportComponent(string component, string? projectName, bool asText)
+    private void ExportComponent(string component, string? projectName)
     {
         if (string.IsNullOrWhiteSpace(component))
         {
@@ -14863,16 +14292,12 @@ internal sealed partial class AddInSession : IDisposable
             var kind = target.GetInt32("Type");
             var (ext, label) = ExportFilterForKind(kind);
             var startAt = ResolveDefaultExportFolder(foundIn, projectId);
-            IReadOnlyList<(string What, string Pattern)> filters = asText
-                ? [("Text File", "*.txt"), (label, $"*.{ext}"), ("All Files", "*.*")]
-                : [(label, $"*.{ext}"), ("Text File", "*.txt"), ("All Files", "*.*")];
-            var defaultExt = asText ? "txt" : ext;
             var chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
-                asText ? $"Export {actualName} as text" : $"Export {actualName}",
-                filters,
-                $"{actualName}.{defaultExt}",
-                defaultExt,
+                $"Export {actualName}",
+                [(label, $"*.{ext}"), ("Text File", "*.txt"), ("All Files", "*.*")],
+                $"{actualName}.{ext}",
+                ext,
                 startAt);
 
             if (chosen is null)
@@ -15031,6 +14456,27 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Removes a component and everything this session was still holding on its behalf.
+    ///
+    /// The COM call is one line; the rest is why this is a method. A component that goes leaves
+    /// four kinds of record behind, and each one that survives is a lie about a module that no
+    /// longer exists: the page's unwritten edits, this session's baseline of what it last wrote,
+    /// the breakpoints recorded against its lines, and the properties panel's target.
+    ///
+    /// The unwritten edits are DISCARDED rather than flushed, and the order matters. Pruning a
+    /// closed document flushes its pending text, which is right for a tab being closed and wrong
+    /// here: the write would land on a component that is already gone, and it reaches WriteModule,
+    /// which complains to the developer about a module they just deleted. So the edits are dropped
+    /// before the removal, not left for the prune that follows it.
+    ///
+    /// A document module is refused rather than attempted. ThisWorkbook and a sheet's code belong
+    /// to the workbook and the host answers Remove on them with a bare HRESULT.
+    ///
+    /// Returns null when the component is gone, and why it is not otherwise. The same shape the
+    /// write and show routes were given this release, and for the same reason: a refusal that only
+    /// reaches the log is a refusal the caller reports as success.
+    /// </summary>
     private string? RemoveComponent(string component, string? projectName)
     {
         if (string.IsNullOrWhiteSpace(component))
@@ -15165,6 +14611,7 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             Sync.ModuleSyncService.InvalidateExportedHeaders(foundIn ?? projectId, removed);
+            InvalidateWorkbookSavedCache(owner);
 
             Log.Info($"project: removed {removed}" + (owner is null ? string.Empty : $" from {owner}"));
 
@@ -15199,13 +14646,8 @@ internal sealed partial class AddInSession : IDisposable
     /// nothing exactly when both modules were already open. The active pane matters because the
     /// run and debug commands act on it; the surface matters because it is what the developer
     /// sees; neither is left to depend on the editor choosing to move a window.
-    /// </summary>
-    /// <summary>
-    /// Null when the module is on screen. Anything else is why it is not.
     ///
-    /// A name nothing answers to used to return here in silence, and the route above it replied ok
-    /// to the caller, so asking for a module that is not there and asking for one that is looked
-    /// identical from outside. The same shape as the write route, found the same afternoon.
+    /// Returns null when the module is on screen, or why it is not otherwise.
     /// </summary>
     private string? ShowModule(string component, string? projectDisplay = null, bool native = true)
     {
@@ -15334,7 +14776,6 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
-    /// <summary>Finds a component by name across every open project, or null when there is none.</summary>
     /// <summary>
     /// The project of the editor's own active pane, when its component carries this name. The
     /// caption-matched pane picture cannot tell two same-named modules apart; the object
@@ -15364,6 +14805,7 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
+    /// <summary>Finds a component by name across every open project, or null when there is none.</summary>
     private DispatchObject? FindComponent(string component) => FindComponent(component, null, out _);
 
     /// <summary>
@@ -15399,41 +14841,12 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             using var components = project.GetObject("VBComponents");
-            if (components is null)
+            var matched = components?.FirstItemMatching(candidate =>
+                string.Equals(candidate.GetString("Name"), component, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
             {
-                continue;
-            }
-
-            var componentCount = components.GetInt32("Count");
-            for (var j = 1; j <= componentCount; j++)
-            {
-                var candidate = components.GetItem(j);
-                if (candidate is null)
-                {
-                    continue;
-                }
-
-                // A plain local, because a match hands the component to the caller. The name read
-                // is the part that can raise, and nothing here catches: the throw would leave the
-                // finalizer thread to release the wrapper, which is not a release at all.
-                string? name;
-                try
-                {
-                    name = candidate.GetString("Name");
-                }
-                catch
-                {
-                    candidate.Dispose();
-                    throw;
-                }
-
-                if (string.Equals(name, component, StringComparison.OrdinalIgnoreCase))
-                {
-                    foundProject = identity;
-                    return candidate;
-                }
-
-                candidate.Dispose();
+                foundProject = identity;
+                return matched;
             }
         }
 
@@ -15479,35 +14892,20 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             using var components = project.GetObject("VBComponents");
-            if (components is null)
+            using var match = components?.FirstItemMatching(candidate =>
             {
-                continue;
-            }
-
-            var componentCount = components.GetInt32("Count");
-            for (var j = 1; j <= componentCount; j++)
-            {
-                using var candidate = components.GetItem(j);
-                if (candidate is null)
-                {
-                    continue;
-                }
-
-                string? name;
                 try
                 {
-                    name = candidate.GetString("Name");
+                    return string.Equals(candidate.GetString("Name"), component, StringComparison.OrdinalIgnoreCase);
                 }
                 catch
                 {
-                    continue;
+                    return false;
                 }
-
-                if (string.Equals(name, component, StringComparison.OrdinalIgnoreCase))
-                {
-                    matches.Add(ProjectReader.Identity(project).Id);
-                    break;
-                }
+            });
+            if (match is not null)
+            {
+                matches.Add(ProjectReader.Identity(project).Id);
             }
         }
 
@@ -15607,6 +15005,8 @@ internal sealed partial class AddInSession : IDisposable
         return project is null ? null : ProjectReader.Identity(project).Id;
     }
 
+    private long _lastPublishedSeedEdition;
+
     /// <summary>
     /// Sends each open document the squiggles that belong to it.
     ///
@@ -15620,8 +15020,6 @@ internal sealed partial class AddInSession : IDisposable
     /// it already shows, and re-sending those sets on every line the caret enters while typing
     /// was the audit's C12. No names means what it always meant: publish to every document.
     /// </summary>
-    private long _lastPublishedSeedEdition;
-
     private bool PublishMarkersToSurface(params string?[] touchedModules)
     {
         var surface = _editorSurface;
@@ -15846,13 +15244,6 @@ internal sealed partial class AddInSession : IDisposable
     private bool CanCoverChrome() => _editorSurface is { IsReady: true };
 
     /// <summary>
-    /// Recomputes where the surface belongs, now.
-    ///
-    /// For the moments that are not window events: a menu item has just opened or closed a native
-    /// window, or the page has just come up. Waiting for the next window event leaves the wrong
-    /// thing covered in the meantime.
-    /// </summary>
-    /// <summary>
     /// The synchronous resize path: bounds and nothing else. The full pass reads the object
     /// model and sweeps children for band regions, and per WM_SIZE tick of a drag that was
     /// the visible lag ("the resize draw lags behind the mouse", 2026-08-04). Inside the
@@ -15909,6 +15300,13 @@ internal sealed partial class AddInSession : IDisposable
         PlaceSurfaceFast();
     }
 
+    /// <summary>
+    /// Recomputes where the surface belongs, now.
+    ///
+    /// For the moments that are not window events: a menu item has just opened or closed a native
+    /// window, or the page has just come up. Waiting for the next window event leaves the wrong
+    /// thing covered in the meantime.
+    /// </summary>
     private void RefreshSurfacePlacement()
     {
         var placementStarted = Environment.TickCount64;
@@ -16477,16 +15875,29 @@ internal sealed partial class AddInSession : IDisposable
 
             for (var i = 1; i <= count; i++)
             {
-                using var project = projects.GetItem(i);
-                if (project is null)
+                try
                 {
-                    continue;
-                }
+                    using var project = projects.GetItem(i);
+                    if (project is null)
+                    {
+                        continue;
+                    }
 
-                var name = project.GetString("Name");
-                using var components = project.GetObject("VBComponents");
-                var componentCount = components?.GetInt32("Count") ?? 0;
-                Log.Info($"  project '{name}' with {componentCount} component(s)");
+                    var name = project.GetString("Name");
+                    if (ProjectReader.IsLocked(project))
+                    {
+                        Log.Info($"  project '{name}' (locked)");
+                        continue;
+                    }
+
+                    using var components = project.GetObject("VBComponents");
+                    var componentCount = components?.GetInt32("Count") ?? 0;
+                    Log.Info($"  project '{name}' with {componentCount} component(s)");
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"  project {i} could not be inspected ({ex.GetType().Name}: {ex.Message})");
+                }
             }
         }
         catch (Exception ex)

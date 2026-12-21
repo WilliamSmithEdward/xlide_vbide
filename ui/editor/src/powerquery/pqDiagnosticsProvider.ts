@@ -1,19 +1,31 @@
-import {
-  computeUnusedStepRemovalRange,
-  diagnoseMDocument,
-  type MAnalyzeOptions,
-  type MDiagnostic,
-  type MDiagnosticFixRange,
-  type MDiagnosticSeverity,
-} from "./mDiagnostics";
-import { offsetToPosition } from "./mLexer";
-import { parseMDocument, type MDocumentAnalysis } from "./mParser";
+import { suggestMStdLibMember } from "./mCatalog.js";
+import { computeLineStarts, offsetToPosition } from "./mLexer.js";
+import { parseMDocument, type MBinding, type MDocumentAnalysis, type MScope } from "./mParser.js";
 
-export type PqDiagnosticsSource = "builtin" | "upstream";
+export type MDiagnosticSeverity = "error" | "warning" | "info";
 
-export interface PqDiagnosticsResult {
-  readonly diagnostics: MDiagnostic[];
-  readonly source: PqDiagnosticsSource;
+export interface MDiagnosticFixRange {
+  readonly startLine: number;
+  readonly startColumn: number;
+  readonly endLine: number;
+  readonly endColumn: number;
+}
+
+export interface MDiagnostic {
+  readonly code: string;
+  readonly severity: MDiagnosticSeverity;
+  readonly message: string;
+  readonly startLine: number;
+  readonly startColumn: number;
+  readonly endLine: number;
+  readonly endColumn: number;
+  readonly start: number;
+  readonly end: number;
+  readonly unnecessary?: boolean;
+  /** Optional quick-fix replacement text (applied to `fixRange` when present, or the diagnostic span). */
+  readonly fixTitle?: string;
+  readonly fixReplacement?: string;
+  readonly fixRange?: MDiagnosticFixRange;
 }
 
 /** Diagnostic shape returned by xlide-engine.exe (`powerQuery/analyze` from upstream xlide_vscode v12+). */
@@ -23,6 +35,11 @@ export interface UpstreamPqDiagnostic {
   readonly message: string;
   readonly start: number;
   readonly end: number;
+  readonly startLine?: number;
+  readonly startColumn?: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
+  readonly suggestion?: string;
 }
 
 /** Cross-query cycle reported by upstream `analyzePowerQueryGraph`. */
@@ -32,23 +49,65 @@ export interface UpstreamPqGraphCycle {
   readonly message: string;
 }
 
-function computeLineStarts(text: string): number[] {
-  const starts: number[] = [0];
-  for (let i = 0; i < text.length; i++) {
-    const ch = text.charCodeAt(i);
-    if (ch === 13) {
-      if (text.charCodeAt(i + 1) === 10) i++;
-      starts.push(i + 1);
-    } else if (ch === 10) {
-      starts.push(i + 1);
+export function computeUnusedStepRemovalRange(
+  analysis: MDocumentAnalysis,
+  scope: MScope,
+  stepIdx: number,
+  steps: readonly MBinding[],
+): MDiagnosticFixRange | undefined {
+  if (steps.length < 2) return undefined;
+  const step = steps[stepIdx]!;
+  const src = analysis.source;
+  let removeStart = step.startOffset;
+  let removeEnd = step.endOffset;
+
+  if (stepIdx < steps.length - 1) {
+    // Non-final step: locate the actual comma token after this step (skipping comments safely).
+    const commaTok = analysis.tokens.find((t) => t.start >= removeEnd);
+    if (commaTok && commaTok.kind === "punct" && commaTok.value === ",") {
+      let p = commaTok.end;
+      while (p < src.length && (src[p] === " " || src[p] === "\t")) p++;
+      if (src[p] === "\r" && src[p + 1] === "\n") p += 2;
+      else if (src[p] === "\n" || src[p] === "\r") p++;
+      removeEnd = p;
+      // Also strip leading indentation on the step's own line if nothing else precedes it on that line.
+      let lineStart = removeStart;
+      while (lineStart > 0 && src[lineStart - 1] !== "\n" && src[lineStart - 1] !== "\r") {
+        lineStart--;
+      }
+      if (/^[ \t]*$/.test(src.slice(lineStart, removeStart))) {
+        removeStart = lineStart;
+      }
+    } else {
+      return undefined;
+    }
+  } else {
+    // Last step before `in`: locate the actual comma token between the preceding step and this step
+    // (never scanning raw comment text where a `,` inside `/* ... */` would corrupt the comment).
+    const prevStep = steps[stepIdx - 1]!;
+    const commaTok = analysis.tokens.find((t) => t.start >= prevStep.endOffset && t.end <= removeStart);
+    if (commaTok && commaTok.kind === "punct" && commaTok.value === ",") {
+      removeStart = commaTok.start;
+    } else {
+      return undefined;
     }
   }
-  return starts;
+
+  if (removeStart >= removeEnd || removeStart < scope.startOffset) return undefined;
+  const sPos = offsetToPosition(analysis.lineStarts, removeStart);
+  const ePos = offsetToPosition(analysis.lineStarts, removeEnd);
+  return {
+    startLine: sPos.line,
+    startColumn: sPos.column,
+    endLine: ePos.line,
+    endColumn: ePos.column,
+  };
 }
 
 /**
- * Converts upstream `xlide_vscode` M diagnostics (UTF-16 offsets) into editor `MDiagnostic`
- * records with 1-based line/column positions. No local fallback analyzer is invoked.
+ * Converts upstream `xlide_vscode` M diagnostics into editor `MDiagnostic` records with
+ * 1-based line/column positions. Uses precomputed upstream coordinates directly when present
+ * and computes `lineStarts` lazily only when needed.
  */
 export function adaptUpstreamPqDiagnostics(
   formula: string,
@@ -56,9 +115,11 @@ export function adaptUpstreamPqDiagnostics(
   cycles: readonly UpstreamPqGraphCycle[] = [],
   queryName?: string,
 ): MDiagnostic[] {
-  const lineStarts = computeLineStarts(formula);
   const maxOff = formula.length;
   const out: MDiagnostic[] = [];
+
+  let lineStarts: number[] | null = null;
+  const getLineStarts = (): number[] => (lineStarts ??= computeLineStarts(formula));
 
   let parsed: MDocumentAnalysis | null = null;
   const getParsed = (): MDocumentAnalysis => (parsed ??= parseMDocument(formula));
@@ -66,8 +127,31 @@ export function adaptUpstreamPqDiagnostics(
   for (const d of upstream) {
     const start = Math.max(0, Math.min(maxOff, d.start));
     const end = Math.max(start, Math.min(maxOff, d.end));
-    const sPos = offsetToPosition(lineStarts, start);
-    const ePos = offsetToPosition(lineStarts, end);
+
+    let startLine: number;
+    let startColumn: number;
+    let endLine: number;
+    let endColumn: number;
+    if (
+      d.startLine !== undefined &&
+      d.startColumn !== undefined &&
+      d.endLine !== undefined &&
+      d.endColumn !== undefined
+    ) {
+      startLine = d.startLine;
+      startColumn = d.startColumn;
+      endLine = d.endLine;
+      endColumn = d.endColumn;
+    } else {
+      const starts = getLineStarts();
+      const sPos = offsetToPosition(starts, start);
+      const ePos = offsetToPosition(starts, end);
+      startLine = d.startLine ?? sPos.line;
+      startColumn = d.startColumn ?? sPos.column;
+      endLine = d.endLine ?? ePos.line;
+      endColumn = d.endColumn ?? ePos.column;
+    }
+
     const isUnused = d.code === "pq-unused-step";
 
     let fixTitle: string | undefined;
@@ -78,10 +162,17 @@ export function adaptUpstreamPqDiagnostics(
       fixTitle = "Remove trailing comma before 'in'";
       fixReplacement = "";
     } else if (d.code === "pq-unknown-stdlib-member") {
-      const m = /Did you mean '([^']+)'\?/.exec(d.message);
-      if (m?.[1]) {
-        fixTitle = `Replace with '${m[1]}'`;
-        fixReplacement = m[1];
+      let suggestion = d.suggestion && d.suggestion.length > 0 ? d.suggestion : undefined;
+      if (!suggestion) {
+        const callee = formula.slice(start, end).trim();
+        const dot = callee.indexOf(".");
+        if (dot > 0) {
+          suggestion = suggestMStdLibMember(callee.slice(0, dot), callee.slice(dot + 1));
+        }
+      }
+      if (suggestion) {
+        fixTitle = `Replace with '${suggestion}'`;
+        fixReplacement = suggestion;
       }
     } else if (isUnused) {
       const analysis = getParsed();
@@ -108,10 +199,10 @@ export function adaptUpstreamPqDiagnostics(
       // Keep unused steps as blue info squigglies for consistency across the editor.
       severity: isUnused ? "info" : d.severity,
       message: d.message,
-      startLine: sPos.line,
-      startColumn: sPos.column,
-      endLine: ePos.line,
-      endColumn: ePos.column,
+      startLine,
+      startColumn,
+      endLine,
+      endColumn,
       start,
       end,
       ...(isUnused ? { unnecessary: true } : {}),
@@ -122,9 +213,10 @@ export function adaptUpstreamPqDiagnostics(
   }
 
   if (queryName && cycles.length > 0) {
+    const starts = getLineStarts();
     const lower = queryName.toLowerCase();
     // Clamp line-1 span to the actual first line length so end/endColumn never overshoot onto line 2.
-    let line1End = lineStarts.length > 1 ? lineStarts[1]! : formula.length;
+    let line1End = starts.length > 1 ? starts[1]! : formula.length;
     while (line1End > 0 && (formula.charCodeAt(line1End - 1) === 10 || formula.charCodeAt(line1End - 1) === 13)) {
       line1End--;
     }
@@ -146,52 +238,4 @@ export function adaptUpstreamPqDiagnostics(
   }
 
   return out;
-}
-
-/**
- * Pluggable Power Query static-analysis provider seam.
- *
- * Defaults to the lightweight built-in M syntax/catalog checker (`diagnoseMDocument`).
- * When upstream `xlide_vscode` ships Power Query static analysis in the bundled `engine/`
- * sidecar, a sidecar-backed provider can register here without changing the Explorer,
- * Problems pane, Monaco markers, modal workbench, or HTTP API.
- */
-export interface PqDiagnosticsProvider {
-  readonly id: string;
-  readonly source: PqDiagnosticsSource;
-  diagnose(analysis: MDocumentAnalysis, options: MAnalyzeOptions): MDiagnostic[];
-}
-
-const builtinProvider: PqDiagnosticsProvider = {
-  id: "xlide-builtin-pq",
-  source: "builtin",
-  diagnose(analysis, options) {
-    return diagnoseMDocument(analysis, options);
-  },
-};
-
-let activeProvider: PqDiagnosticsProvider = builtinProvider;
-let providerVersion = 1;
-
-export function registerPqDiagnosticsProvider(provider: PqDiagnosticsProvider | null): void {
-  activeProvider = provider ?? builtinProvider;
-  providerVersion++;
-}
-
-export function getPqDiagnosticsProvider(): PqDiagnosticsProvider {
-  return activeProvider;
-}
-
-export function getPqDiagnosticsProviderVersion(): number {
-  return providerVersion;
-}
-
-export function runPqDiagnostics(
-  analysis: MDocumentAnalysis,
-  options: MAnalyzeOptions = {},
-): PqDiagnosticsResult {
-  return {
-    diagnostics: activeProvider.diagnose(analysis, options),
-    source: activeProvider.source,
-  };
 }

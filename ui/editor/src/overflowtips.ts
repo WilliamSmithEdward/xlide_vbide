@@ -27,7 +27,7 @@ const REACH = 4;
  * The element at or above `start` that is styled to end in an ellipsis, or null. Nothing inside
  * a code editor: its lines scroll, and Monaco's own widgets say what they mean to.
  */
-export function ellipsisHolder(start: Element | null): HTMLElement | null {
+function ellipsisHolder(start: Element | null): HTMLElement | null {
   if (start === null || start.closest(".monaco-editor") !== null) {
     return null;
   }
@@ -65,7 +65,7 @@ export function fullText(holder: HTMLElement): string {
  * already explains itself on hover says something more useful than its own text repeated.
  * Answers the title now standing because of this module, or null.
  */
-export function refreshOverflowTip(holder: HTMLElement): string | null {
+function refreshOverflowTip(holder: HTMLElement): string | null {
   const ours = holder.dataset[OURS] !== undefined;
 
   // One pixel of grace: scrollWidth is rounded and a fractional layout width is not.

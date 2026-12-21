@@ -25,15 +25,19 @@ import {
     projectClassMemberAtDefinition,
     sourceMemberDefinitionsAt,
 } from '../../../xlide_vscode/src/vbaReferenceResolution';
-import { VBA_IDENTIFIER_PATTERN } from '../../../xlide_vscode/src/vbaSourceScan';
 import type { VbaModuleSymbols } from '../../../xlide_vscode/src/vbaSymbolIndex';
 import { buildVbaProjectIndex, setVbaProjectModule } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor } from './analyzerInput.js';
 import {
+    IDENTIFIER,
+    RESERVED,
+    applyOffsetEditsStrict,
     blankStringsAndComments,
+    identifierAt,
     matchesProjectQualifier,
     precededByMemberOp,
     skipSpaceAndContinuationBackward,
+    type OffsetEdit,
 } from './refactorUtils';
 import type { LocationPayload, ModulePayload } from './protocol';
 
@@ -156,7 +160,7 @@ export function definitionsFor(
     // member's own declaration wherever it lives, which is what makes this cross-module at all.
     const members = sourceMemberDefinitionsAt(
         source,
-        word.text,
+        word.name,
         word.end,
         project,
         modules,
@@ -194,8 +198,8 @@ export function definitionsFor(
     }
 
     const resolved = qualifier
-        ? project.resolveQualifiedDefinition(qualifier, word.text)
-        : project.resolveDefinition(moduleName, word.text, offset);
+        ? project.resolveQualifiedDefinition(qualifier, word.name)
+        : project.resolveDefinition(moduleName, word.name, offset);
 
     return resolved
         .map((symbol) => locationOf(byModule, symbol.moduleName, symbol.nameSpan))
@@ -304,7 +308,7 @@ function referencesForUncached(
     // not on a member - the unified resolver owns those, and it knows more than this does.
     const onMember = sourceMemberDefinitionsAt(
         source,
-        word.text,
+        word.name,
         word.end,
         project,
         modules,
@@ -312,7 +316,7 @@ function referencesForUncached(
         current?.type,
         current?.documentType,
     ).length > 0
-        || (projectClassMemberAtDefinition(project, moduleName, word.text, offset)?.definitions?.length ?? 0) > 0;
+        || (projectClassMemberAtDefinition(project, moduleName, word.name, offset)?.definitions?.length ?? 0) > 0;
 
     if (!onMember) {
         const reference = resolveTypeReferenceAt(source, offset, {
@@ -331,14 +335,14 @@ function referencesForUncached(
         // Cursor directly on a Type or Enum declaration's nameSpan: resolve both type-position
         // uses (`As Status`) and any value-position enum references (`Status.Active`).
         const declaredTypes = project
-            .resolveTypeDefinitions(moduleName, word.text)
+            .resolveTypeDefinitions(moduleName, word.name)
             .filter((definition) => definition.kind !== 'class'
                 && definition.moduleName.toLowerCase() === moduleName.toLowerCase()
                 && definition.nameSpan !== undefined
                 && offset >= definition.nameSpan.start
                 && offset <= definition.nameSpan.end);
         if (declaredTypes.length > 0) {
-            return typeReferencesFor(symbols, word.text, declaredTypes, includeDeclaration);
+            return typeReferencesFor(symbols, word.name, declaredTypes, includeDeclaration);
         }
     }
 
@@ -349,7 +353,7 @@ function referencesForUncached(
         source,
         moduleName,
         current,
-        word.text,
+        word.name,
         word.end,
         offset,
         includeDeclaration,
@@ -375,36 +379,6 @@ function referencesForUncached(
 }
 
 /**
- * A VBA identifier: a letter, then letters, digits and underscores, up to 255 characters. Checked
- * here rather than on the surface because a rename that produces something VBA cannot parse turns
- * one compiling project into a broken one across several modules at once, and the surface has no
- * business knowing the language's rules.
- *
- * A LETTER MEANS ANY LETTER. This read [A-Za-z] until 2026-08-09, so renaming something TO
- * `Calculér` or `Вычислить` was refused as not a legal name, by us, on a language that accepts
- * both. The marks are here for the same reason they are in the analyzer's pattern: Thai and
- * Devanagari build one letter from a base and a mark.
- *
- * Not the spec's VBA_IDENTIFIER_NAME_RE, and the difference is deliberate: that one admits a
- * leading underscore and VBA does not, and the 255-character ceiling is real. Loosening either to
- * share a constant would accept names the host then refuses.
- */
-const IDENTIFIER = /^\p{L}[\p{L}\p{M}\p{N}_]{0,254}$/u;
-
-/**
- * The reserved words a rename must not produce. Not the full keyword list - a name that merely
- * collides with a statement keyword is caught by the analyzer's own diagnostics on the next pass,
- * and refusing every one of them here would reject names VBA accepts.
- */
-const RESERVED = new Set([
-    'as', 'byref', 'byval', 'call', 'case', 'const', 'dim', 'do', 'each', 'else', 'elseif', 'end',
-    'error', 'exit', 'false', 'for', 'function', 'get', 'goto', 'if', 'in', 'is', 'let', 'loop',
-    'me', 'new', 'next', 'nothing', 'null', 'on', 'option', 'private', 'property', 'public',
-    'redim', 'resume', 'return', 'select', 'set', 'sub', 'then', 'to', 'true', 'until', 'wend',
-    'while', 'with',
-]);
-
-/**
  * Every module a rename rewrites, with its new text.
  *
  * Whole texts rather than edit lists: the add-in writes modules, and a module with no tab open
@@ -426,27 +400,27 @@ export function renameFor(
     if (!IDENTIFIER.test(newName)) {
         return {
             modules: [],
-            oldName: word.text,
+            oldName: word.name,
             refused: `'${newName}' is not a VBA name. A name starts with a letter and holds letters, digits and underscores.`,
         };
     }
 
     if (RESERVED.has(newName.toLowerCase())) {
-        return { modules: [], oldName: word.text, refused: `'${newName}' is a VBA keyword.` };
+        return { modules: [], oldName: word.name, refused: `'${newName}' is a VBA keyword.` };
     }
 
-    if (newName.toLowerCase() === word.text.toLowerCase()) {
+    if (newName.toLowerCase() === word.name.toLowerCase()) {
         // Same name in different case is a recasing, which is a real edit and is allowed. The
         // same name in the same case is not.
-        if (newName === word.text) {
-            return { modules: [], oldName: word.text, refused: 'That is already its name.' };
+        if (newName === word.name) {
+            return { modules: [], oldName: word.name, refused: 'That is already its name.' };
         }
     }
 
     if (isProcedureLabelAt(source, offset)) {
         return {
             modules: [],
-            oldName: word.text,
+            oldName: word.name,
             refused: 'Renaming line labels is not supported.',
         };
     }
@@ -471,39 +445,39 @@ export function renameFor(
     // the word stands where only a module can - before a dot, or after As, New or Implements.
     // A workbook with modules called Log, Config or Data has locals called Log, Config and Data,
     // and renaming one of those renamed the MODULE and left the local untouched (2026-08-07).
-    const targetMod = symbols.byModule.get(word.text.toLowerCase());
+    const targetMod = symbols.byModule.get(word.name.toLowerCase());
     if ((!anchor.at || anchor.isModuleRoot)
         && !anchor.ambiguous
         && targetMod) {
         const typePos = namesAType(source, word.start, symbols);
         const isQualifiedModule = !precededByMemberOp(source, word.start) && qualifies(source, word.end);
         const isTypeModule = typePos !== null
-            && isModuleTypeReference(symbols, moduleName, word.text, targetMod, typePos);
+            && isModuleTypeReference(symbols, moduleName, word.name, targetMod, typePos);
         const isBarePredeclared = targetMod.predeclaredId === true
             && !precededByMemberOp(source, word.start)
             && !followedByNamedArgAssign(source, word.end)
             && !isNonValueDeclarationAt(source, word.start)
-            && symbols.project.resolveDefinition(moduleName, word.text, word.start).length === 0;
+            && symbols.project.resolveDefinition(moduleName, word.name, word.start).length === 0;
         if (anchor.isModuleRoot || isQualifiedModule || isTypeModule || isBarePredeclared) {
-            const renamed = renameModuleFor(symbols, word.text, newName);
-            return { ...renamed, oldName: word.text, module: renamed.refused ? undefined : word.text };
+            const renamed = renameModuleFor(symbols, word.name, newName);
+            return { ...renamed, oldName: word.name, module: renamed.refused ? undefined : word.name };
         }
     }
 
     if (anchor.ambiguous) {
-        return { modules: [], oldName: word.text, refused: anchor.ambiguous };
+        return { modules: [], oldName: word.name, refused: anchor.ambiguous };
     }
 
     // The new name must not already mean something where the old one does. Skip this check for a
     // recasing (same letters, different case), because case-insensitive resolution finds the
     // symbol being renamed itself.
-    if (newName.toLowerCase() !== word.text.toLowerCase()) {
+    if (newName.toLowerCase() !== word.name.toLowerCase()) {
         const checkModule = anchor.at?.module ?? moduleName;
         const checkSource = anchor.at?.source ?? source;
         const checkOffset = anchor.at?.offset ?? offset;
         const collision = renameCollisionAt(symbols, checkModule, checkSource, checkOffset, newName);
         if (collision) {
-            return { modules: [], oldName: word.text, refused: collision };
+            return { modules: [], oldName: word.name, refused: collision };
         }
     }
 
@@ -514,8 +488,8 @@ export function renameFor(
     if (sites.length === 0) {
         return {
             modules: [],
-            oldName: word.text,
-            refused: `'${word.text}' could not be resolved, so nothing was renamed.`,
+            oldName: word.name,
+            refused: `'${word.name}' could not be resolved, so nothing was renamed.`,
         };
     }
 
@@ -539,16 +513,16 @@ export function renameFor(
             // that silently skips a module is the failure this whole feature exists to avoid.
             return {
                 modules: [],
-                oldName: word.text,
+                oldName: word.name,
                 refused: `'${locations[0].module}' could not be read, so nothing was renamed.`,
             };
         }
 
-        const rewritten = replaceAll(module.source, locations, newName, word.text);
+        const rewritten = replaceAll(module.source, locations, newName, word.name);
         if (rewritten === null) {
             return {
                 modules: [],
-                oldName: word.text,
+                oldName: word.name,
                 refused: `'${module.moduleName}' changed while renaming, so nothing was renamed.`,
             };
         }
@@ -556,7 +530,7 @@ export function renameFor(
         out.push({ module: module.moduleName, source: rewritten, replaced: locations.length });
     }
 
-    return { modules: out, oldName: word.text, ambiguous };
+    return { modules: out, oldName: word.name, ambiguous };
 }
 
 /**
@@ -1146,20 +1120,10 @@ function replaceSpans(
     spans: readonly { start: number; length: number }[],
     text: string,
 ): string | null {
-    const ordered = [...spans].sort((left, right) => left.start - right.start);
-    const parts: string[] = [];
-    let cursor = 0;
-
-    for (const span of ordered) {
-        if (span.start < cursor || span.length < 0 || span.start + span.length > source.length) {
-            return null;
-        }
-        parts.push(source.slice(cursor, span.start), text);
-        cursor = span.start + span.length;
-    }
-
-    parts.push(source.slice(cursor));
-    return parts.join('');
+    return applyOffsetEditsStrict(
+        source,
+        spans.map((span) => ({ start: span.start, end: span.start + span.length, text })),
+    );
 }
 
 function isProcedureLabelAt(source: string, offset: number): boolean {
@@ -1285,38 +1249,27 @@ function replaceAll(
     expectedName?: string,
 ): string | null {
     const starts = lineStarts(source);
-
-    const offsets = locations
-        .map((where) => {
-            const line = starts[where.line - 1];
-            return line === undefined ? null : { start: line + where.column - 1, length: where.length };
-        })
-        .filter((span): span is { start: number; length: number } => span !== null);
-
-    if (offsets.length !== locations.length) {
-        return null;
-    }
-
-    offsets.sort((left, right) => left.start - right.start);
-
     const expectedLower = expectedName?.toLowerCase();
-    const parts: string[] = [];
-    let cursor = 0;
+    const edits: OffsetEdit[] = [];
 
-    for (const span of offsets) {
-        if (span.start < cursor || span.length < 0 || span.start + span.length > source.length) {
+    for (const where of locations) {
+        const line = starts[where.line - 1];
+        if (line === undefined || where.length < 0) {
+            return null;
+        }
+        const start = line + where.column - 1;
+        const end = start + where.length;
+        if (start < 0 || end > source.length) {
             return null;
         }
         if (expectedLower !== undefined
-            && source.slice(span.start, span.start + span.length).toLowerCase() !== expectedLower) {
+            && source.slice(start, end).toLowerCase() !== expectedLower) {
             return null;
         }
-        parts.push(source.slice(cursor, span.start), newName);
-        cursor = span.start + span.length;
+        edits.push({ start, end, text: newName });
     }
 
-    parts.push(source.slice(cursor));
-    return parts.join('');
+    return applyOffsetEditsStrict(source, edits);
 }
 
 /**
@@ -1531,53 +1484,6 @@ function typeReferencesFor(
     }
 
     return { references: out, ambiguous };
-}
-
-/**
- * The identifier the offset is inside or immediately after, or nothing.
- *
- * FOUND BY THE ANALYZER'S OWN RULE, not by walking characters against a local idea of what one is.
- * This walked outwards while `/[A-Za-z0-9_]/` matched, so a procedure called `Calculér` was read as
- * `Calcul` and one called `Вычислить` as nothing at all - and everything built on this then looked
- * up a name that does not exist. Measured 2026-08-09 against five scripts: go to definition
- * answered "0 definition(s)" for every one of them, and rename produced text with the name still
- * in it, while an ASCII-named procedure in the SAME module resolved correctly.
- *
- * It looked like an analyzer defect from outside, because the symbol tree holds the right name and
- * the outline shows it. It was here.
- *
- * Scanning with the shared pattern also fixes something the character walk got wrong on its own
- * terms: a name cannot START with a digit, and walking outwards from an offset happily accepted
- * one. Bounded to the line the offset is on, which is what the walk did too, since no identifier
- * character matched a newline.
- */
-const IDENTIFIER_SCAN = new RegExp(VBA_IDENTIFIER_PATTERN, 'gu');
-
-function identifierAt(source: string, offset: number): { text: string; start: number; end: number } | null {
-    const at = Math.min(Math.max(offset, 0), source.length);
-    const lineStart = source.lastIndexOf('\n', Math.max(0, at - 1)) + 1;
-    const lineBreak = source.indexOf('\n', at);
-    const lineEnd = lineBreak < 0 ? source.length : lineBreak;
-    const line = source.slice(lineStart, lineEnd);
-    const wanted = at - lineStart;
-
-    IDENTIFIER_SCAN.lastIndex = 0;
-    for (let found = IDENTIFIER_SCAN.exec(line); found !== null; found = IDENTIFIER_SCAN.exec(line)) {
-        const start = found.index;
-        const end = start + found[0].length;
-
-        // Inside it, or immediately after it: a caret at the end of a word is on that word, which
-        // is what a developer means by clicking there.
-        if (wanted >= start && wanted <= end) {
-            return { text: found[0], start: lineStart + start, end: lineStart + end };
-        }
-
-        if (start > wanted) {
-            break;
-        }
-    }
-
-    return null;
 }
 
 /**

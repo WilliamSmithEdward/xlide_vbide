@@ -783,37 +783,26 @@ export class PanelDocks {
     let moved = false;
     let target: DropTarget | null = null;
     let ended = false;
+    let rafId = 0;
+    let pendingX = startX;
+    let pendingY = startY;
+    let hasPendingMove = false;
 
     const compass = new DragCompass();
 
-    const move = (during: PointerEvent): void => {
-      if (ended || during.pointerId !== pointerId) {
+    const applyFrame = (): void => {
+      rafId = 0;
+      if (ended || !moved) {
         return;
       }
-      if ((during.buttons & 1) === 0) {
-        target = null;
-        end(new PointerEvent("pointercancel", { pointerId }));
-        return;
-      }
-      if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
-        return;
-      }
-
-      if (!moved) {
-        moved = true;
-        this.dragArmed = true;
-        tab.classList.add("dragging");
-        compass.begin(() => {
-          target = null;
-          end(new PointerEvent("pointercancel", { pointerId }));
-        });
-      }
-
+      hasPendingMove = false;
+      const clientX = pendingX;
+      const clientY = pendingY;
       target = null;
 
       const inside = (box: DOMRect): boolean =>
-        during.clientX >= box.left && during.clientX <= box.right
-        && during.clientY >= box.top && during.clientY <= box.bottom;
+        clientX >= box.left && clientX <= box.right
+        && clientY >= box.top && clientY <= box.bottom;
 
       /*
        * THE SMALLEST BODY UNDER THE POINTER WINS, not the first one found.
@@ -841,17 +830,18 @@ export class PanelDocks {
       // body layout reads.
       for (const host of this.groupHosts) {
         const stripBox = host.strip.getBoundingClientRect();
-        if (during.clientX >= stripBox.left && during.clientX <= stripBox.right
-          && during.clientY >= stripBox.top - STRIP_DRAG_REACH
-          && during.clientY <= stripBox.bottom + STRIP_DRAG_REACH) {
-          const index = this.tabIndexAt(host.strip, during.clientX, name);
+        if (clientX >= stripBox.left && clientX <= stripBox.right
+          && clientY >= stripBox.top - STRIP_DRAG_REACH
+          && clientY <= stripBox.bottom + STRIP_DRAG_REACH) {
+          const otherTabs = [...host.strip.querySelectorAll<HTMLElement>(".panel-tab")]
+            .filter((one) => one !== tab);
+          const index = this.tabIndexAt(host.strip, clientX, name, otherTabs);
+          const before = otherTabs[index] ?? null;
           target = { kind: "strip", side: host.side, path: host.path, index };
 
           // The strip shows the landing itself, by moving the tab as the pointer crosses
           // its neighbours' midpoints - the same feedback the editor's tabs give, and
           // clearer than any overlay could be about where a tab will sit.
-          const before = [...host.strip.querySelectorAll<HTMLElement>(".panel-tab")]
-            .filter((one) => one !== tab)[index] ?? null;
           if (before) {
             if (tab.parentElement !== host.strip || tab.nextElementSibling !== before) {
               host.strip.insertBefore(tab, before);
@@ -886,7 +876,7 @@ export class PanelDocks {
           : from.tabs.length > 1 ? EDGE_ZONES
           : [];
 
-        const zone = compass.over(box, during.clientX, during.clientY, allowed);
+        const zone = compass.over(box, clientX, clientY, allowed);
         target = zone ? { kind: "group", side: host.side, path: host.path, zone } : null;
         // The centre joins this group's tabs; an edge carves a new group beside it.
         compass.preview(zone ? zoneRect(box, zone) : null, zone === "center" ? "join" : "new");
@@ -898,15 +888,18 @@ export class PanelDocks {
       // No centre here - a tool pane never joins the editor's own tabs.
       const area = this.editorRegion();
       if (area.width > 0 && area.height > 0 && inside(area)) {
-        const zone = compass.over(area, during.clientX, during.clientY, EDGE_ZONES);
+        const zone = compass.over(area, clientX, clientY, EDGE_ZONES);
+        const dockRect = zone && zone !== "center" && this.layout[zone]
+          ? this.dockElements[zone].getBoundingClientRect()
+          : null;
         target = zone && zone !== "center" ? { kind: "side", side: zone, separate: true } : null;
 
         if (!zone || zone === "center") {
           compass.preview(null);
-        } else if (this.layout[zone]) {
+        } else if (dockRect) {
           // A second group sits between the editor and the existing dock groups.
           const innerEdge = { left: "right", right: "left", top: "bottom", bottom: "top" } as const;
-          compass.preview(zoneRect(this.dockElements[zone].getBoundingClientRect(), innerEdge[zone]), "new");
+          compass.preview(zoneRect(dockRect, innerEdge[zone]), "new");
         } else {
           compass.preview(zoneRect(area, zone), "new");
         }
@@ -917,12 +910,54 @@ export class PanelDocks {
       compass.clear();
     };
 
+    const move = (during: PointerEvent): void => {
+      if (ended || during.pointerId !== pointerId) {
+        return;
+      }
+      if ((during.buttons & 1) === 0) {
+        target = null;
+        end(new PointerEvent("pointercancel", { pointerId }));
+        return;
+      }
+      if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
+        return;
+      }
+
+      if (!moved) {
+        moved = true;
+        this.dragArmed = true;
+        tab.classList.add("dragging");
+        compass.begin(() => {
+          target = null;
+          end(new PointerEvent("pointercancel", { pointerId }));
+        });
+      }
+
+      pendingX = during.clientX;
+      pendingY = during.clientY;
+      hasPendingMove = true;
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(applyFrame);
+      }
+    };
+
     const end = (finish: Event): void => {
       if (ended) {
         return;
       }
       if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
         return;
+      }
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (finish.type !== "pointercancel" && finish.type !== "blur" && moved && hasPendingMove) {
+        if (finish instanceof PointerEvent) {
+          pendingX = finish.clientX;
+          pendingY = finish.clientY;
+        }
+        applyFrame();
       }
       ended = true;
       if (this.activeDragEnd === cancelDrag) {
@@ -968,13 +1003,18 @@ export class PanelDocks {
    * Where in a strip a pointer at this x means, counting the tabs the dragged one is not:
    * before the first tab whose midpoint the pointer has not yet crossed, or at the end.
    */
-  private tabIndexAt(strip: HTMLElement, x: number, dragging: string): number {
-    const midpoints = [...strip.querySelectorAll<HTMLElement>(".panel-tab")]
-      .filter((tab) => tab.dataset.panel !== dragging)
-      .map((tab) => {
-        const box = tab.getBoundingClientRect();
-        return box.left + box.width / 2;
-      });
+  private tabIndexAt(
+    strip: HTMLElement,
+    x: number,
+    dragging: string,
+    prequeriedTabs?: readonly HTMLElement[],
+  ): number {
+    const candidates = prequeriedTabs
+      ?? [...strip.querySelectorAll<HTMLElement>(".panel-tab")].filter((tab) => tab.dataset.panel !== dragging);
+    const midpoints = candidates.map((tab) => {
+      const box = tab.getBoundingClientRect();
+      return box.left + box.width / 2;
+    });
 
     return indexAtMidpoints(midpoints, x);
   }

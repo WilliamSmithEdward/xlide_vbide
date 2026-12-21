@@ -138,6 +138,17 @@ internal sealed class AnalysisService : IAsyncDisposable
     private bool IsProjectIgnored(string? projectId, string? displayName = null, string? projectName = null) =>
         ProductSettings.IsProjectIgnored(_ignoredProjects, projectId, displayName, projectName);
 
+    private bool IsKnownProjectIgnored(string? projectId)
+    {
+        if (string.IsNullOrEmpty(projectId))
+        {
+            return false;
+        }
+
+        _projectMeta.TryGetValue(projectId, out var meta);
+        return IsProjectIgnored(projectId, meta.DisplayName, meta.ProjectName);
+    }
+
     /// <summary>
     /// A number that moves when the override POLICY moves, folded into the unchanged-project
     /// skip. The skip compares sources, and an override changes no source: without this, turning
@@ -339,6 +350,12 @@ internal sealed class AnalysisService : IAsyncDisposable
     {
         var homes = _moduleHomes;
         var preferred = PreferredProject;
+        var preferredIgnored = preferred is not null && IsKnownProjectIgnored(preferred);
+
+        if (aboutShownModule && preferredIgnored)
+        {
+            return null;
+        }
 
         if (homes.TryGetValue(moduleName, out var candidates) && candidates.Count > 0)
         {
@@ -348,17 +365,35 @@ internal sealed class AnalysisService : IAsyncDisposable
                 {
                     if (string.Equals(candidate.ProjectId, preferred, StringComparison.OrdinalIgnoreCase))
                     {
-                        return candidate;
+                        return preferredIgnored ? null : candidate;
                     }
                 }
             }
 
+            if (preferredIgnored && !_projectMeta.ContainsKey(preferred!))
+            {
+                return null;
+            }
+
             if (!aboutShownModule || preferred is null)
             {
-                return candidates[0];
+                foreach (var candidate in candidates)
+                {
+                    if (!IsKnownProjectIgnored(candidate.ProjectId))
+                    {
+                        return candidate;
+                    }
+                }
+
+                return null;
             }
 
             return (preferred, "standard");
+        }
+
+        if (preferredIgnored)
+        {
+            return null;
         }
 
         if (aboutShownModule && preferred is not null)
@@ -371,6 +406,11 @@ internal sealed class AnalysisService : IAsyncDisposable
         string? sole = null;
         foreach (var entry in _openProjects)
         {
+            if (IsKnownProjectIgnored(entry.Key))
+            {
+                continue;
+            }
+
             if (sole is not null)
             {
                 return null;
@@ -839,10 +879,15 @@ internal sealed class AnalysisService : IAsyncDisposable
             return;
         }
 
+        if (projectId is { Length: > 0 } && IsKnownProjectIgnored(projectId))
+        {
+            return;
+        }
+
         var home = projectId is { Length: > 0 }
             ? projectId
             : ResolveHome(moduleName) is { } found ? found.ProjectId : null;
-        if (home is null)
+        if (home is null || IsKnownProjectIgnored(home))
         {
             return;
         }
@@ -1564,13 +1609,18 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
+        if (projectId is { Length: > 0 } && IsKnownProjectIgnored(projectId))
+        {
+            return null;
+        }
+
         if (ResolveNamedHome(moduleName, projectId) is { } resolved)
         {
             return await engine.OutlineAsync(resolved.ProjectId, moduleName, resolved.ModuleType, source, cancellation)
                 .ConfigureAwait(false);
         }
 
-        if (source is not null)
+        if (source is not null && !IsKnownProjectIgnored(PreferredProject))
         {
             return await engine.OutlineAsync(projectId ?? "__unseeded__", moduleName, "standard", source, cancellation)
                 .ConfigureAwait(false);
@@ -1667,9 +1717,14 @@ internal sealed class AnalysisService : IAsyncDisposable
     /// </summary>
     private (string ProjectId, string ModuleType)? ResolveNamedHome(string moduleName, string? projectId)
     {
-        if (projectId is null)
+        if (string.IsNullOrEmpty(projectId))
         {
             return ResolveHome(moduleName, aboutShownModule: false);
+        }
+
+        if (IsKnownProjectIgnored(projectId))
+        {
+            return null;
         }
 
         if (_moduleHomes.TryGetValue(moduleName, out var candidates))
@@ -1684,6 +1739,56 @@ internal sealed class AnalysisService : IAsyncDisposable
         }
 
         return (projectId, "standard");
+    }
+
+    private void SetModuleHomes(string projectId, EngineModule[] modules)
+    {
+        var rehomed = new Dictionary<string, List<(string ProjectId, string ModuleType)>>(
+            _moduleHomes.Count,
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (name, homes) in _moduleHomes)
+        {
+            var kept = homes
+                .Where(h => !string.Equals(h.ProjectId, projectId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (kept.Count > 0)
+            {
+                rehomed[name] = kept;
+            }
+        }
+
+        foreach (var module in modules)
+        {
+            if (!rehomed.TryGetValue(module.ModuleName, out var list))
+            {
+                rehomed[module.ModuleName] = list = [];
+            }
+
+            list.Add((projectId, module.Type));
+        }
+
+        _moduleHomes = rehomed;
+    }
+
+    private void RemoveModuleHomes(string projectId)
+    {
+        var pruned = new Dictionary<string, List<(string ProjectId, string ModuleType)>>(
+            _moduleHomes.Count,
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (name, homes) in _moduleHomes)
+        {
+            var kept = homes
+                .Where(h => !string.Equals(h.ProjectId, projectId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (kept.Count > 0)
+            {
+                pruned[name] = kept;
+            }
+        }
+
+        _moduleHomes = pruned;
     }
 
     /// <summary>
@@ -1704,6 +1809,11 @@ internal sealed class AnalysisService : IAsyncDisposable
         CancellationToken cancellation)
     {
         if (_engine is not { IsRunning: true } engine)
+        {
+            return null;
+        }
+
+        if (projectId is { Length: > 0 } && IsKnownProjectIgnored(projectId))
         {
             return null;
         }
@@ -1820,11 +1930,67 @@ internal sealed class AnalysisService : IAsyncDisposable
 
         // A referenced project before the ones that reference it, so that by the time a workbook
         // is asked whether anything moved, its library has already been seeded by this pass.
-        foreach (var snapshot in InReferenceOrder(snapshots))
+        var ordered = InReferenceOrder(snapshots);
+        var byId = new Dictionary<string, ProjectSnapshot>(ordered.Count, StringComparer.OrdinalIgnoreCase);
+        var byProjectName = new Dictionary<string, List<ProjectSnapshot>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in ordered)
         {
-            _projectMeta[snapshot.ProjectId] = (snapshot.DisplayName, snapshot.ProjectName);
-            if (IsProjectIgnored(snapshot.ProjectId, snapshot.DisplayName, snapshot.ProjectName))
+            _projectMeta[s.ProjectId] = (s.DisplayName, s.ProjectName);
+            byId[s.ProjectId] = s;
+            if (s.ProjectName is { Length: > 0 } pName)
             {
+                if (!byProjectName.TryGetValue(pName, out var list))
+                {
+                    byProjectName[pName] = list = [];
+                }
+
+                list.Add(s);
+            }
+        }
+
+        var referencedByActive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void MarkReferencedDependencies(ProjectSnapshot source)
+        {
+            if (source.ReferenceProjects is not { Length: > 0 } refs)
+            {
+                return;
+            }
+
+            foreach (var reference in refs)
+            {
+                ProjectSnapshot? target = null;
+                if (reference.ProjectId is { Length: > 0 } refId)
+                {
+                    byId.TryGetValue(refId, out target);
+                }
+                else if (reference.Name is { Length: > 0 } refName
+                    && byProjectName.TryGetValue(refName, out var matches)
+                    && matches.Count == 1)
+                {
+                    target = matches[0];
+                }
+
+                if (target is not null && referencedByActive.Add(target.ProjectId))
+                {
+                    MarkReferencedDependencies(target);
+                }
+            }
+        }
+
+        foreach (var s in ordered)
+        {
+            if (!IsProjectIgnored(s.ProjectId, s.DisplayName, s.ProjectName))
+            {
+                MarkReferencedDependencies(s);
+            }
+        }
+
+        foreach (var snapshot in ordered)
+        {
+            var ignored = IsProjectIgnored(snapshot.ProjectId, snapshot.DisplayName, snapshot.ProjectName);
+            if (ignored && !referencedByActive.Contains(snapshot.ProjectId))
+            {
+                SetModuleHomes(snapshot.ProjectId, snapshot.Modules);
                 Log.Verbose($"engine: {snapshot.ProjectId} is ignored, skipping analysis");
                 continue;
             }
@@ -1872,21 +2038,36 @@ internal sealed class AnalysisService : IAsyncDisposable
                     // the comparison above has just established that the module set is the same.
                     factTypes.UnionWith(held.Types ?? []);
                     factProcedures.UnionWith(held.Procedures ?? []);
-                    everything.AddRange(held.Findings);
+                    if (!ignored)
+                    {
+                        everything.AddRange(held.Findings);
+                    }
+
                     _openProjects.TryAdd(snapshot.ProjectId, 0);
-                    Log.Verbose($"engine: {snapshot.ProjectId} is unchanged, so its {held.Findings.Count} finding(s) stand");
+                    if (ignored)
+                    {
+                        Log.Verbose($"engine: {snapshot.ProjectId} is ignored (referenced dependency) and unchanged");
+                    }
+                    else
+                    {
+                        Log.Verbose($"engine: {snapshot.ProjectId} is unchanged, so its {held.Findings.Count} finding(s) stand");
+                    }
+
                     continue;
                 }
 
                 // The text moved, and the whole project's sources are in hand: the one moment
                 // auto-rediscovery needs, at no read of its own.
-                try
+                if (!ignored)
                 {
-                    SnapshotObserved?.Invoke(snapshot.ProjectId, snapshot.Modules);
-                }
-                catch (Exception ex)
-                {
-                    Log.Warn($"engine: a snapshot observer failed, {ex.Message}");
+                    try
+                    {
+                        SnapshotObserved?.Invoke(snapshot.ProjectId, snapshot.Modules);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warn($"engine: a snapshot observer failed, {ex.Message}");
+                    }
                 }
 
                 // Build COM type-library models on this background pool thread rather than the
@@ -1909,7 +2090,11 @@ internal sealed class AnalysisService : IAsyncDisposable
                     _seeded.TryRemove(snapshot.ProjectId, out _);
                     if (held is not null)
                     {
-                        everything.AddRange(held.Findings);
+                        if (!ignored)
+                        {
+                            everything.AddRange(held.Findings);
+                        }
+
                         factTypes.UnionWith(held.Types);
                         factProcedures.UnionWith(held.Procedures);
                     }
@@ -1933,35 +2118,25 @@ internal sealed class AnalysisService : IAsyncDisposable
                 // This project's homes, rebuilt into a fresh map and swapped in whole: readers
                 // snapshot the reference, and a name shared across workbooks keeps every home it
                 // has rather than the last writer's.
-                var rehomed = new Dictionary<string, List<(string ProjectId, string ModuleType)>>(
-                    _moduleHomes.Count,
-                    StringComparer.OrdinalIgnoreCase);
-
-                foreach (var (name, homes) in _moduleHomes)
-                {
-                    var kept = homes
-                        .Where(h => !string.Equals(h.ProjectId, snapshot.ProjectId, StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-                    if (kept.Count > 0)
-                    {
-                        rehomed[name] = kept;
-                    }
-                }
-
-                foreach (var module in snapshot.Modules)
-                {
-                    if (!rehomed.TryGetValue(module.ModuleName, out var list))
-                    {
-                        rehomed[module.ModuleName] = list = [];
-                    }
-
-                    list.Add((snapshot.ProjectId, module.Type));
-                }
-
-                _moduleHomes = rehomed;
+                SetModuleHomes(snapshot.ProjectId, snapshot.Modules);
                 PruneModuleCaches(
                     snapshot.ProjectId,
                     snapshot.Modules.Select(m => m.ModuleName.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal));
+
+                if (ignored)
+                {
+                    Log.Info($"engine: {snapshot.ProjectId} opened for cross-project symbols (ignored; diagnostics skipped)");
+                    _seeded[snapshot.ProjectId] = new SeededProject(
+                        snapshot.Generation,
+                        snapshot.Modules.ToDictionary(m => m.ModuleName, SeedOf, StringComparer.Ordinal),
+                        [],
+                        opened.Types ?? [],
+                        opened.Procedures ?? [],
+                        policyEdition,
+                        ReferenceSeedOf(snapshot));
+                    _seedEditions[snapshot.ProjectId] = Interlocked.Increment(ref _seedEdition);
+                    continue;
+                }
 
                 var findings = new List<Finding>();
 
@@ -1994,8 +2169,7 @@ internal sealed class AnalysisService : IAsyncDisposable
 
                     if (asking.ElapsedMilliseconds >= 50)
                     {
-                        Log.Verbose($"engine: {module.ModuleName} took {asking.ElapsedMilliseconds}ms to diagnose"
-                                    + $" ({module.Source.Length} character(s))");
+                        Log.Verbose($"engine: {module.ModuleName} took {asking.ElapsedMilliseconds}ms to diagnose ({module.Source.Length} character(s))");
                     }
 
                     if (result is null)
@@ -2052,7 +2226,7 @@ internal sealed class AnalysisService : IAsyncDisposable
 
                 // Not recorded as seeded, so the next pass reads it again from scratch.
                 _seeded.TryRemove(snapshot.ProjectId, out _);
-                if (held is not null)
+                if (!ignored && held is not null)
                 {
                     everything.AddRange(held.Findings);
                 }
@@ -2094,7 +2268,6 @@ internal sealed class AnalysisService : IAsyncDisposable
                 _seeded.TryRemove(known, out _);
                 _seededGenerations.TryRemove(known, out _);
                 _seedEditions.TryRemove(known, out _);
-                _projectMeta.TryRemove(known, out _);
                 PruneModuleCaches(known);
 
                 try
@@ -2107,22 +2280,20 @@ internal sealed class AnalysisService : IAsyncDisposable
                     Log.Info($"engine: {known} could not be closed ({ex.GetType().Name})");
                 }
 
-                var pruned = new Dictionary<string, List<(string ProjectId, string ModuleType)>>(
-                    _moduleHomes.Count,
-                    StringComparer.OrdinalIgnoreCase);
-
-                foreach (var (name, homes) in _moduleHomes)
+                if (!present.Contains(known))
                 {
-                    var kept = homes
-                        .Where(h => !string.Equals(h.ProjectId, known, StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-                    if (kept.Count > 0)
-                    {
-                        pruned[name] = kept;
-                    }
+                    _projectMeta.TryRemove(known, out _);
+                    RemoveModuleHomes(known);
                 }
+            }
+        }
 
-                _moduleHomes = pruned;
+        foreach (var tracked in _projectMeta.Keys)
+        {
+            if (!present.Contains(tracked))
+            {
+                _projectMeta.TryRemove(tracked, out _);
+                RemoveModuleHomes(tracked);
             }
         }
 
@@ -2367,13 +2538,17 @@ internal sealed class AnalysisService : IAsyncDisposable
             return null;
         }
 
+        if (IsKnownProjectIgnored(projectId is { Length: > 0 } ? projectId : PreferredProject))
+        {
+            return [];
+        }
+
         if (ResolveNamedHome(moduleName, projectId) is not { } home)
         {
             return null;
         }
 
-        _projectMeta.TryGetValue(home.ProjectId, out var meta);
-        if (IsProjectIgnored(home.ProjectId, meta.DisplayName, meta.ProjectName))
+        if (IsKnownProjectIgnored(home.ProjectId))
         {
             return [];
         }

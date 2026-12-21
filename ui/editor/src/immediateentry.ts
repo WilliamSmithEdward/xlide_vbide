@@ -76,25 +76,33 @@ export class ImmediateEntry {
 
     // ONE LINE. A newline typed or pasted becomes a space: the native window runs one line per
     // Enter, and a line broken in two would be two statements the developer never typed.
+    let pendingSingleLine = false;
     this.model.onDidChangeContent(() => {
       if (!this.programmaticEdit) {
         this.historyIndex = this.history.length;
       }
-      if (this.model.getLineCount() > 1) {
-        const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
-        for (let line = 1; line < this.model.getLineCount(); line++) {
-          const endCol = this.model.getLineMaxColumn(line);
-          edits.push({
-            range: new monaco.Range(line, endCol, line + 1, 1),
-            text: " ",
-          });
-        }
-        this.programmaticEdit = true;
-        try {
-          this.editor.executeEdits("immediate-single-line", edits);
-        } finally {
-          this.programmaticEdit = false;
-        }
+      if (this.model.getLineCount() > 1 && !pendingSingleLine) {
+        pendingSingleLine = true;
+        queueMicrotask(() => {
+          pendingSingleLine = false;
+          if (this.model.isDisposed() || this.model.getLineCount() <= 1) {
+            return;
+          }
+          const edits: monaco.editor.IIdentifiedSingleEditOperation[] = [];
+          for (let line = 1; line < this.model.getLineCount(); line++) {
+            const endCol = this.model.getLineMaxColumn(line);
+            edits.push({
+              range: new monaco.Range(line, endCol, line + 1, 1),
+              text: " ",
+            });
+          }
+          this.programmaticEdit = true;
+          try {
+            this.editor.executeEdits("immediate-single-line", edits);
+          } finally {
+            this.programmaticEdit = false;
+          }
+        });
       }
     });
 

@@ -340,6 +340,30 @@ check("the editor outdents a line as it becomes EndIf, and End If as before", ()
   assert.equal(outdents.test("    EndIfCount = 1"), false, "a name that begins with EndIf");
 });
 
+check("time literals inside block If conditions do not split on ':' and Event declarations canonicalize", () => {
+  assert.deepEqual(format(
+    "public event Changed(byval at as Date)",
+    "sub CheckShift(byval t as Date)",
+    "if t > #12:30:00 PM# then",
+    "raiseevent Changed(t)",
+    "elseif t < #08:00:00# then",
+    "Debug.Print t",
+    "end if",
+    "for i = 1 to 2: Print #1, i: Close #1: next i",
+    "end sub",
+  ), [
+    "Public Event Changed(ByVal at As Date)",
+    "Sub CheckShift(ByVal t As Date)",
+    "    If t > #12:30:00 PM# Then",
+    "        RaiseEvent Changed(t)",
+    "    ElseIf t < #08:00:00# Then",
+    "        Debug.Print t",
+    "    End If",
+    "    For i = 1 To 2: Print #1, i: Close #1: Next i",
+    "End Sub",
+  ]);
+});
+
 let failures = 0;
 for (const { name, fn } of checks) {
   try {

@@ -557,7 +557,7 @@ internal sealed partial class AddInSession
 
             if (WorkbookSaved(display) == false)
             {
-                if (!SaveWorkbookOf(display))
+                if (!SaveWorkbookOf(display, out exportedLive, applyAnnotations: false))
                 {
                     refusal = ScmError($"{display} could not be saved, so nothing was committed");
                     return null;
@@ -1254,20 +1254,6 @@ internal sealed partial class AddInSession
         public override string ToString() => _said.ToString();
     }
 
-    /// <summary>The last commit that touched the folder, parents and all; null before the first.</summary>
-    private static GitCommit? LastCommit(ScmRepo repo)
-    {
-        var logged = Git(repo.Git, repo.Root, GitDeadline,
-            "log", "-1", $"--format={GitArguments.LogFormat}", "--name-status", "-M", "--", repo.Rel);
-        if (!logged.Ok)
-        {
-            return null;
-        }
-
-        var commits = GitLog.Parse(logged.StdOut);
-        return commits.Count == 0 ? null : commits[0];
-    }
-
     private static ScmLastCommitReply? LastCommitReply(GitCommit? last) =>
         last is null ? null : new ScmLastCommitReply(last.Hash, ShortOf(last.Hash), last.Author, last.When, last.Subject);
 
@@ -1699,7 +1685,8 @@ internal sealed partial class AddInSession
 
                     if ((attrs & FileAttributes.Directory) != 0)
                     {
-                        if ((attrs & FileAttributes.ReparsePoint) == 0)
+                        if ((attrs & FileAttributes.ReparsePoint) == 0
+                            && !ModuleSync.SkippedScanDirectories.Contains(name))
                         {
                             dirs.Push(entry);
                         }

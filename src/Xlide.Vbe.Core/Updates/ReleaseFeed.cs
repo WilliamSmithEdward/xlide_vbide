@@ -140,10 +140,6 @@ public static partial class ReleaseFeed
     public static string LatestReleaseApiUrl { get; } = string.Create(CultureInfo.InvariantCulture,
         $"https://api.github.com/repos/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}/releases/latest");
 
-    /// <summary>The releases page a developer reads.</summary>
-    public static string ReleasesPageUrl { get; } = string.Create(CultureInfo.InvariantCulture,
-        $"https://github.com/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}/releases");
-
     /// <summary>Every path under the repository on github.com starts with this.</summary>
     internal static string RepositoryPathPrefix { get; } = string.Create(CultureInfo.InvariantCulture,
         $"/{ProductIdentity.RepositoryOwner}/{ProductIdentity.RepositoryName}/");

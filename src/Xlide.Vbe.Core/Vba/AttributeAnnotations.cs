@@ -334,10 +334,7 @@ public static class AttributeAnnotations
     }
 
     private static bool IsBlankOrComment(ReadOnlySpan<char> trimmed) =>
-        trimmed.IsEmpty
-        || trimmed[0] == '\''
-        || (trimmed.StartsWith("Rem", StringComparison.OrdinalIgnoreCase)
-            && (trimmed.Length == 3 || (!char.IsLetterOrDigit(trimmed[3]) && trimmed[3] != '_')));
+        trimmed.IsEmpty || DeclarationSyntax.IsCommentLine(trimmed);
 
     /// <summary>The documented spelling of a kind's name, apostrophe and at-sign included.</summary>
     public static string Spelled(AnnotationKind kind) => $"'@{kind}";

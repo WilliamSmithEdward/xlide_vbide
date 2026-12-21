@@ -144,7 +144,6 @@ export function startsStatement(before: string): boolean {
 // ---- The list in use: read from the store, and told to whoever is listening. ----
 
 let current: Snippet[] = parseSnippets(readStored());
-const listeners = new Set<() => void>();
 
 function readStored(): string | null {
   try {
@@ -161,7 +160,6 @@ function readStored(): string | null {
 watchUiPreference("snippets", (stored) => {
   writeUiPreference("snippets", stored);
   current = parseSnippets(stored);
-  listeners.forEach((listener) => listener());
 });
 
 /** The developer's snippets, in the order they keep them. */
@@ -173,11 +171,4 @@ export function snippets(): readonly Snippet[] {
 export function saveSnippets(next: readonly Snippet[]): void {
   current = next.map((snippet) => ({ ...snippet }));
   writeUiPreference("snippets", serialiseSnippets(current));
-  listeners.forEach((listener) => listener());
-}
-
-/** Hears of every change to the list. Returns the way to stop listening. */
-export function onSnippetsChanged(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
 }

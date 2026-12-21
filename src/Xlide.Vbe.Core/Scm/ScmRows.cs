@@ -41,39 +41,7 @@ public static class ScmRows
         ArgumentNullException.ThrowIfNull(headFiles);
         ArgumentNullException.ThrowIfNull(renames);
 
-        var head = ByFileName(headFiles);
-        var rows = new List<ScmRow>();
-        var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var module in live)
-        {
-            if (FileOf(module, head) is { } paired)
-            {
-                claimed.Add(paired.File);
-                if (!ModuleSync.SameCode(paired.Text, module.Code))
-                {
-                    rows.Add(new ScmRow(module.Name, module.Kind, paired.File, "modified", null));
-                }
-            }
-            else
-            {
-                rows.Add(new ScmRow(
-                    module.Name, module.Kind, ModuleSync.FileNameFor(module.Name, module.Kind), "added", null));
-            }
-        }
-
-        foreach (var (file, text) in head)
-        {
-            if (!claimed.Contains(file) && ModuleSync.IsModuleFileName(file))
-            {
-                rows.Add(new ScmRow(
-                    ModuleSync.ModuleNameFromFileName(file),
-                    ModuleSync.ClassifyFile(file, text),
-                    file,
-                    "deleted",
-                    null));
-            }
-        }
+        var rows = CompareLiveToFiles(live, headFiles, "modified", "added", "deleted");
 
         var originByCurrent = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (from, to) in renames)
@@ -122,28 +90,38 @@ public static class ScmRows
         ArgumentNullException.ThrowIfNull(live);
         ArgumentNullException.ThrowIfNull(folderFiles);
 
-        var folder = ByFileName(folderFiles);
+        return Sorted(CompareLiveToFiles(live, folderFiles, "folderNewer", "missingInFolder", "missingInProject"));
+    }
+
+    private static List<ScmRow> CompareLiveToFiles(
+        IReadOnlyList<ScmLiveModule> live,
+        IReadOnlyDictionary<string, string> rawFiles,
+        string changedStatus,
+        string onlyInLiveStatus,
+        string onlyInFilesStatus)
+    {
+        var files = ByFileName(rawFiles);
         var rows = new List<ScmRow>();
         var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var module in live)
         {
-            if (FileOf(module, folder) is { } paired)
+            if (FileOf(module, files) is { } paired)
             {
                 claimed.Add(paired.File);
                 if (!ModuleSync.SameCode(paired.Text, module.Code))
                 {
-                    rows.Add(new ScmRow(module.Name, module.Kind, paired.File, "folderNewer", null));
+                    rows.Add(new ScmRow(module.Name, module.Kind, paired.File, changedStatus, null));
                 }
             }
             else
             {
                 rows.Add(new ScmRow(
-                    module.Name, module.Kind, ModuleSync.FileNameFor(module.Name, module.Kind), "missingInFolder", null));
+                    module.Name, module.Kind, ModuleSync.FileNameFor(module.Name, module.Kind), onlyInLiveStatus, null));
             }
         }
 
-        foreach (var (file, text) in folder)
+        foreach (var (file, text) in files)
         {
             if (!claimed.Contains(file) && ModuleSync.IsModuleFileName(file))
             {
@@ -151,12 +129,12 @@ public static class ScmRows
                     ModuleSync.ModuleNameFromFileName(file),
                     ModuleSync.ClassifyFile(file, text),
                     file,
-                    "missingInProject",
+                    onlyInFilesStatus,
                     null));
             }
         }
 
-        return Sorted(rows);
+        return rows;
     }
 
     /// <summary>

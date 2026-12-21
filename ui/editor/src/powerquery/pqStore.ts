@@ -1,6 +1,5 @@
-import type { MDiagnostic } from "./mDiagnostics";
-import { parseMDocument, type MDocumentAnalysis } from "./mParser";
-import { runPqDiagnostics } from "./pqDiagnosticsProvider";
+import { parseMDocument, type MDocumentAnalysis } from "./mParser.js";
+import type { MDiagnostic } from "./pqDiagnosticsProvider.js";
 
 export interface PowerQueryGroup {
   readonly id: string;
@@ -213,9 +212,59 @@ export function loadTargetBadge(conn: PowerQueryConnection | undefined): string 
   }
 }
 
+export interface WorkbookQueryHierarchy {
+  readonly groupById: Map<string, PowerQueryGroup>;
+  readonly childrenByParent: Map<string, PowerQueryGroup[]>;
+  readonly queriesByGroup: Map<string, PowerQueryItem[]>;
+}
+
+export function buildWorkbookQueryHierarchy(
+  wb: Pick<PowerQueryWorkbook, "groups" | "queries">,
+  filterFn?: (q: PowerQueryItem) => boolean,
+): WorkbookQueryHierarchy {
+  const groupById = new Map<string, PowerQueryGroup>();
+  const childrenByParent = new Map<string, PowerQueryGroup[]>();
+  for (const g of wb.groups) {
+    groupById.set(g.id, g);
+  }
+  for (const g of wb.groups) {
+    const parentKey = g.parentId && groupById.has(g.parentId) ? g.parentId : "";
+    let list = childrenByParent.get(parentKey);
+    if (!list) {
+      list = [];
+      childrenByParent.set(parentKey, list);
+    }
+    list.push(g);
+  }
+
+  const queriesByGroup = new Map<string, PowerQueryItem[]>();
+  for (const q of wb.queries) {
+    if (filterFn && !filterFn(q)) continue;
+    const gid = q.groupId && groupById.has(q.groupId) ? q.groupId : "";
+    let list = queriesByGroup.get(gid);
+    if (!list) {
+      list = [];
+      queriesByGroup.set(gid, list);
+    }
+    list.push(q);
+  }
+
+  return { groupById, childrenByParent, queriesByGroup };
+}
+
 interface CachedAnalysis {
   readonly formula: string;
   readonly analysis: MDocumentAnalysis;
+}
+
+interface CachedExternalRefs {
+  readonly formula: string;
+  readonly refs: readonly string[];
+}
+
+interface StoredDiagnostics {
+  readonly diagnostics: readonly MDiagnostic[];
+  readonly formula: string | undefined;
 }
 
 export class PowerQueryStore {
@@ -230,7 +279,8 @@ export class PowerQueryStore {
 
   private readonly drafts = new Map<string, PowerQueryDraft>();
   private readonly analysisCache = new Map<string, CachedAnalysis>();
-  private readonly diagnosticsByKey = new Map<string, readonly MDiagnostic[]>();
+  private readonly externalRefsCache = new Map<string, CachedExternalRefs>();
+  private readonly diagnosticsByKey = new Map<string, StoredDiagnostics>();
   private readonly previewsByStepKey = new Map<string, CachedPreviewEntry>();
   private readonly schemaByKey = new Map<string, readonly PowerQueryPreviewColumn[]>();
   private readonly schemaIsFinalByKey = new Map<string, boolean>();
@@ -325,6 +375,7 @@ export class PowerQueryStore {
           this.diagnosticsByKey.delete(key);
           if (formulaChanged) {
             this.analysisCache.delete(key);
+            this.externalRefsCache.delete(key);
             this.schemaIsFinalByKey.delete(key);
           }
         }
@@ -344,6 +395,11 @@ export class PowerQueryStore {
     for (const key of Array.from(this.analysisCache.keys())) {
       if (!liveKeys.has(key)) {
         this.analysisCache.delete(key);
+      }
+    }
+    for (const key of Array.from(this.externalRefsCache.keys())) {
+      if (!liveKeys.has(key)) {
+        this.externalRefsCache.delete(key);
       }
     }
     for (const key of Array.from(this.schemaByKey.keys())) {
@@ -436,6 +492,7 @@ export class PowerQueryStore {
     if (this.drafts.delete(key)) {
       this.diagnosticsByKey.delete(key);
       this.analysisCache.delete(key);
+      this.externalRefsCache.delete(key);
       this.emit("draft");
     }
   }
@@ -476,54 +533,72 @@ export class PowerQueryStore {
     return analysis;
   }
 
-  public setDiagnostics(project: string, queryName: string, diags: readonly MDiagnostic[]): void {
+  public getExternalRefs(project: string, queryName: string, formula?: string): readonly string[] {
+    const effectiveFormula = formula ?? this.getEffectiveFormula(project, queryName);
+    const key = this.itemKey(project, queryName);
+    const cached = this.externalRefsCache.get(key);
+    if (cached && cached.formula === effectiveFormula) {
+      return cached.refs;
+    }
+    const analysis = this.getAnalysis(project, queryName, effectiveFormula);
+    const refs = [...analysis.externalRefs];
+    this.externalRefsCache.set(key, { formula: effectiveFormula, refs });
+    return refs;
+  }
+
+  public setDiagnostics(
+    project: string,
+    queryName: string,
+    diagnostics: readonly MDiagnostic[],
+    formula?: string,
+  ): void {
     const key = this.itemKey(project, queryName);
     const prev = this.diagnosticsByKey.get(key);
     if (
       prev &&
-      prev.length === diags.length &&
-      prev.every(
+      prev.formula === formula &&
+      prev.diagnostics.length === diagnostics.length &&
+      prev.diagnostics.every(
         (p, idx) =>
-          p.code === diags[idx]!.code &&
-          p.start === diags[idx]!.start &&
-          p.end === diags[idx]!.end &&
-          p.message === diags[idx]!.message,
+          p.code === diagnostics[idx]!.code &&
+          p.start === diagnostics[idx]!.start &&
+          p.end === diagnostics[idx]!.end &&
+          p.message === diagnostics[idx]!.message,
       )
     ) {
       return;
     }
-    this.diagnosticsByKey.set(key, diags);
+    this.diagnosticsByKey.set(key, { diagnostics, formula });
     this.emit("diagnostics");
   }
 
   public getDiagnostics(project: string, queryName: string): readonly MDiagnostic[] {
-    return this.diagnosticsByKey.get(this.itemKey(project, queryName)) ?? [];
+    return this.diagnosticsByKey.get(this.itemKey(project, queryName))?.diagnostics ?? [];
+  }
+
+  public getDiagnosticsForFormula(
+    project: string,
+    queryName: string,
+    formula: string,
+  ): readonly MDiagnostic[] | null {
+    const entry = this.diagnosticsByKey.get(this.itemKey(project, queryName));
+    if (!entry) return null;
+    if (entry.formula !== undefined && entry.formula !== formula) return null;
+    return entry.diagnostics;
   }
 
   public allDiagnostics(): { project: string; queryName: string; diagnostic: MDiagnostic }[] {
     const out: { project: string; queryName: string; diagnostic: MDiagnostic }[] = [];
     for (const wb of this.snapshot.workbooks) {
       for (const q of wb.queries) {
-        const list = this.diagnosticsByKey.get(pqItemKey(wb.display, q.name));
-        if (!list) continue;
-        for (const d of list) {
+        const entry = this.diagnosticsByKey.get(pqItemKey(wb.display, q.name));
+        if (!entry) continue;
+        for (const d of entry.diagnostics) {
           out.push({ project: wb.display, queryName: q.name, diagnostic: d });
         }
       }
     }
     return out;
-  }
-
-  public diagnoseQuery(project: string, queryName: string, formula: string): MDiagnostic[] {
-    const wb = this.findWorkbook(project);
-    const workbookQueries = wb ? wb.queries.map((q) => q.name) : [];
-    const analysis = this.getAnalysis(project, queryName, formula);
-    const { diagnostics } = runPqDiagnostics(analysis, {
-      workbookQueries,
-      currentQueryName: queryName,
-    });
-    this.setDiagnostics(project, queryName, diagnostics);
-    return diagnostics;
   }
 
   /** Stores a live preview result and updates the query's cached column schema for M IntelliSense. */

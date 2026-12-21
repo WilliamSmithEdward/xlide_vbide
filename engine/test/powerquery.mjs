@@ -11,20 +11,36 @@ const { call, stop } = await startEngine('powerquery');
 const { check, done } = reporter();
 
 try {
-    const clean = await call('powerQuery/analyze', {
-        formula: [
-            'let',
-            '    Source = #table({"Product", "Qty"}, {{"A", 1}, {"B", 2}}),',
-            '    Filtered = Table.SelectRows(Source, each [Qty] > 0)',
-            'in',
-            '    Filtered',
-        ].join('\n'),
+    const cleanFormula = [
+        'let',
+        '    Source = #table({"Product", "Qty"}, {{"A", 1}, {"B", 2}}),',
+        '    Filtered = Table.SelectRows(Source, each [Qty] > 0)',
+        'in',
+        '    Filtered',
+    ].join('\n');
+
+    const cleanLive = await call('powerQuery/analyze', {
+        formula: cleanFormula,
     });
 
-    check('clean query produces zero diagnostics and upstream source', () => {
+    check('default live analyze skips column regex scans and returns zero counts', () => {
+        assert.equal(cleanLive.source, 'upstream');
+        assert.deepEqual(cleanLive.diagnostics, []);
+        assert.equal(cleanLive.errorCount, 0);
+        assert.equal(cleanLive.warningCount, 0);
+        assert.equal(cleanLive.infoCount, 0);
+        assert.deepEqual(cleanLive.cycles, []);
+        assert.deepEqual(cleanLive.columns, []);
+    });
+
+    const clean = await call('powerQuery/analyze', {
+        formula: cleanFormula,
+        includeColumns: true,
+    });
+
+    check('includeColumns: true infers known columns on clean query', () => {
         assert.equal(clean.source, 'upstream');
         assert.deepEqual(clean.diagnostics, []);
-        assert.deepEqual(clean.cycles, []);
         assert.ok(clean.columns.includes('Product'), `expected Product column, got ${JSON.stringify(clean.columns)}`);
         assert.ok(clean.columns.includes('Qty'), `expected Qty column, got ${JSON.stringify(clean.columns)}`);
     });
@@ -41,12 +57,59 @@ try {
         ].join('\n'),
     });
 
-    check('upstream M analyzer flags unused step, division by zero, hardcoded path, and unknown stdlib member', () => {
+    check('upstream M analyzer flags unused step, division by zero, hardcoded path, and unknown stdlib member with counts and positions', () => {
         const codes = new Set(buggy.diagnostics.map((d) => d.code));
         assert.ok(codes.has('pq-unused-step'), `missing pq-unused-step in ${JSON.stringify([...codes])}`);
         assert.ok(codes.has('pq-division-by-zero'), `missing pq-division-by-zero in ${JSON.stringify([...codes])}`);
         assert.ok(codes.has('pq-hardcoded-local-path'), `missing pq-hardcoded-local-path in ${JSON.stringify([...codes])}`);
         assert.ok(codes.has('pq-unknown-stdlib-member'), `missing pq-unknown-stdlib-member in ${JSON.stringify([...codes])}`);
+        assert.equal(buggy.errorCount + buggy.warningCount + buggy.infoCount, buggy.diagnostics.length);
+        assert.equal(buggy.errorCount, 0);
+        assert.equal(buggy.warningCount, 2);
+        assert.equal(buggy.infoCount, 3);
+        for (const d of buggy.diagnostics) {
+            assert.ok(d.startLine >= 1 && d.startColumn >= 1, `expected 1-based start position: ${JSON.stringify(d)}`);
+            assert.ok(d.endLine >= d.startLine && d.endColumn >= 1, `expected 1-based end position: ${JSON.stringify(d)}`);
+        }
+        const farUnknown = buggy.diagnostics.find((d) => d.code === 'pq-unknown-stdlib-member');
+        assert.equal(farUnknown?.suggestion, undefined);
+    });
+
+    const typoFormula = [
+        'let',
+        '    Source = #table({"A"}, {{1}}),',
+        '    Out = Table.SelectRow(Source, each true)',
+        'in',
+        '    Out',
+    ].join('\r\n');
+
+    await call('workspace/setLocale', {
+        locale: 'de',
+        messages: {
+            'pq.diag.unknownStdlibMemberWithSuggestion': 'Unbekanntes Mitglied "{fullName}".',
+        },
+    });
+    const localizedTypo = await call('powerQuery/analyze', {
+        formula: typoFormula,
+        queries: [{ name: 'TypoQ', formula: typoFormula }],
+    });
+    await call('workspace/setLocale', { locale: 'en' });
+
+    check('pq-unknown-stdlib-member attaches locale-independent suggestion and 1-based CRLF positions', () => {
+        assert.equal(localizedTypo.warningCount, 1);
+        const top = localizedTypo.diagnostics.find((d) => d.code === 'pq-unknown-stdlib-member');
+        assert.ok(top, `expected pq-unknown-stdlib-member, got ${JSON.stringify(localizedTypo.diagnostics)}`);
+        assert.equal(top.suggestion, 'Table.SelectRows');
+        assert.ok(!top.message.includes('Table.SelectRows'), `localized message omitted suggestion prose: ${top.message}`);
+        assert.equal(top.startLine, 3);
+        assert.equal(top.startColumn, 11);
+        assert.equal(top.endLine, 3);
+        assert.equal(top.endColumn, 26);
+
+        const batchDiag = localizedTypo.byQuery?.TypoQ?.find((d) => d.code === 'pq-unknown-stdlib-member');
+        assert.equal(batchDiag?.suggestion, 'Table.SelectRows');
+        assert.equal(batchDiag?.startLine, 3);
+        assert.equal(batchDiag?.startColumn, 11);
     });
 
     const cyclic = await call('powerQuery/analyze', {

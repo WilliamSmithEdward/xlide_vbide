@@ -113,9 +113,40 @@ public class FolderAnnotationTests
     public void TheCanonicalFormIsTheDocumentedOne()
     {
         Assert.Equal("'@Folder(\"Accounts.Ledger\")", FolderAnnotation.Canonical("Accounts.Ledger"));
-        Assert.Collection(
-            FolderAnnotation.Segments("Accounts.Ledger"),
-            first => Assert.Equal("Accounts", first),
-            second => Assert.Equal("Ledger", second));
+    }
+
+    [Fact]
+    public void SetDeduplicatesDeclarationsFolderLinesAndPreservesUserFormPreambleAndBodyComments()
+    {
+        var source = string.Join("\r\n",
+            "VERSION 5.00",
+            "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} EntryForm",
+            "   ShowModal       =   0   'False",
+            "   RightToLeft     =   -1  'True",
+            "End",
+            "Attribute VB_Name = \"EntryForm\"",
+            "'@Folder(\"First.Old\")",
+            "Option Explicit",
+            "'@Folder(\"Second.Stale\")",
+            "",
+            "Private Sub UserForm_Initialize()",
+            "    '@Folder(\"InsideBody\")",
+            "End Sub",
+            "");
+
+        var updated = FolderAnnotation.Set(source, "Forms.Dialogs");
+        Assert.Equal("Forms.Dialogs", FolderAnnotation.Of(updated));
+        Assert.DoesNotContain("First.Old", updated);
+        Assert.DoesNotContain("Second.Stale", updated);
+        Assert.Contains("'@Folder(\"InsideBody\")", updated);
+
+        var cleared = FolderAnnotation.Set(source, null);
+        Assert.Null(FolderAnnotation.Of(cleared));
+        Assert.DoesNotContain("First.Old", cleared);
+        Assert.DoesNotContain("Second.Stale", cleared);
+        Assert.Contains("'@Folder(\"InsideBody\")", cleared);
+
+        var insertedIntoForm = FolderAnnotation.Set(cleared, "Forms.Fresh");
+        Assert.Contains("Attribute VB_Name = \"EntryForm\"\r\n'@Folder(\"Forms.Fresh\")\r\nOption Explicit", insertedIntoForm);
     }
 }

@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "এখনও কোনো কোয়েরি নেই (তৈরি করতে + ক্লিক করুন)",
   "ui.vbide.explorer.openDesigner": "ডিজাইনার খুলুন",
   "ui.vbide.explorer.exportFile": "ফাইল এক্সপোর্ট করুন...",
-  "ui.vbide.explorer.exportTextFile": "টেক্সট (.txt) হিসেবে এক্সপোর্ট করুন...",
   "ui.vbide.explorer.copyModuleName": "মডিউলের নাম কপি করুন",
   "ui.vbide.explorer.removeComponent": "সরিয়ে ফেলুন...",
   "ui.vbide.outline.sortTitle": "আউটলাইন সিম্বল সাজান",

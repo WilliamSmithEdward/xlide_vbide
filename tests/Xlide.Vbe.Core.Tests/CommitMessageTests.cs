@@ -97,4 +97,70 @@ public sealed class CommitMessageTests
     {
         Assert.Equal(string.Empty, CommitMessage.Suggest([Round("claude", "  ")]));
     }
+
+    [Fact]
+    public void ChronologicalFoldHandlesRemoveThenAddAndCancelsAddThenRemove()
+    {
+        // Newest first: added in round 2 after being removed in round 1 settles to Written.
+        var replaced = new[]
+        {
+            Round("claude", null, ("added", "Ledger", null)),
+            Round("claude", null, ("removed", "Ledger", null)),
+        };
+        Assert.Equal("claude: Written Ledger", CommitMessage.Suggest(replaced));
+
+        // Newest first: removed in round 2 after being added in round 1 cancels out completely.
+        var fleeting = new[]
+        {
+            Round("claude", null, ("removed", "Scratch", null)),
+            Round("claude", null, ("added", "Scratch", null)),
+        };
+        Assert.Equal(string.Empty, CommitMessage.Suggest(fleeting));
+
+        // Written or renamed then removed becomes Removed.
+        var removedAfterEdit = new[]
+        {
+            Round("claude", null, ("removed", "Accounts", null)),
+            Round("claude", null, ("renamed", "Accounts", "Ledger")),
+            Round("claude", null, ("written", "Ledger", null)),
+        };
+        Assert.Equal("claude: Removed Accounts (was Ledger)", CommitMessage.Suggest(removedAfterEdit));
+    }
+
+    [Fact]
+    public void MultiRoundRenamesPreserveEarliestOriginAndClearSelfRenames()
+    {
+        // A -> B (older), then B -> C (newer).
+        var chained = new[]
+        {
+            Round("claude", null, ("renamed", "C", "B")),
+            Round("claude", null, ("renamed", "B", "A")),
+        };
+        Assert.Equal("claude: Renamed C (was A)", CommitMessage.Suggest(chained));
+
+        // A -> B (older), then Written B (newer).
+        var renamedThenWritten = new[]
+        {
+            Round("claude", null, ("written", "B", null)),
+            Round("claude", null, ("renamed", "B", "A")),
+        };
+        Assert.Equal("claude: Written B (was A)", CommitMessage.Suggest(renamedThenWritten));
+
+        // Written A -> Renamed B -> Renamed A clears From because final name matches origin.
+        var roundTripEdit = new[]
+        {
+            Round("claude", null, ("renamed", "A", "B")),
+            Round("claude", null, ("renamed", "B", "A")),
+            Round("claude", null, ("written", "A", null)),
+        };
+        Assert.Equal("claude: Written A", CommitMessage.Suggest(roundTripEdit));
+
+        // Pure rename A -> B -> A cancels out.
+        var roundTripPure = new[]
+        {
+            Round("claude", null, ("renamed", "A", "B")),
+            Round("claude", null, ("renamed", "B", "A")),
+        };
+        Assert.Equal(string.Empty, CommitMessage.Suggest(roundTripPure));
+    }
 }

@@ -19,6 +19,7 @@ import type { HostTransport, ObLibrary, ObMember, ObType } from "./bridge.js";
 import { showContextMenu } from "./contextmenu.js";
 import { getActiveUiLanguage, loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
+import { installSplitterDrag } from "./livedrag.js";
 import { effectiveTheme, isThemeSetting, showTheme, THEME_DARK, THEME_LIGHT } from "./theme.js";
 
 const TYPE_ICONS: Record<string, string> = {
@@ -297,62 +298,17 @@ export function bootObjectBrowserPage(): void {
     detail.style.height = `${clamped}px`;
   };
 
-  let activeSplitStop: (() => void) | null = null;
-  splitter.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    activeSplitStop?.();
-    const pointerId = event.pointerId;
-    try {
-      splitter.setPointerCapture(pointerId);
-    } catch {
-      // Capture can fail if the pointer is already released.
-    }
-    const startY = event.clientY;
-    const startHeight = detail.getBoundingClientRect().height;
-    let done = false;
-    const move = (moved: PointerEvent): void => {
-      if (done || moved.pointerId !== pointerId) {
-        return;
-      }
-      if ((moved.buttons & 1) === 0) {
-        stop();
-        return;
-      }
-      sizeDetail(startHeight + (startY - moved.clientY));
-    };
-    const stop = (finish?: Event): void => {
-      if (done) {
-        return;
-      }
-      if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
-        return;
-      }
-      done = true;
-      if (activeSplitStop === stop) {
-        activeSplitStop = null;
-      }
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-      splitter.removeEventListener("lostpointercapture", stop);
-      window.removeEventListener("blur", stop);
-      if (splitter.hasPointerCapture(pointerId)) {
-        try {
-          splitter.releasePointerCapture(pointerId);
-        } catch {
-          // Already released.
-        }
-      }
-    };
-    activeSplitStop = stop;
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-    splitter.addEventListener("lostpointercapture", stop);
-    window.addEventListener("blur", stop);
+  let dragHeight = 0;
+  installSplitterDrag(splitter, {
+    positionOf: (event) => event.clientY,
+    onStart: () => {
+      dragHeight = detail.getBoundingClientRect().height;
+    },
+    apply: (delta) => {
+      dragHeight -= delta;
+      sizeDetail(dragHeight);
+    },
+    settle: () => {},
   });
 
   splitter.addEventListener("keydown", (event) => {

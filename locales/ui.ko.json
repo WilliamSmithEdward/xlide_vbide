@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "아직 쿼리가 없습니다(+를 클릭하여 생성)",
   "ui.vbide.explorer.openDesigner": "디자이너 열기",
   "ui.vbide.explorer.exportFile": "파일 내보내기...",
-  "ui.vbide.explorer.exportTextFile": "텍스트(.txt)로 내보내기...",
   "ui.vbide.explorer.copyModuleName": "모듈 이름 복사",
   "ui.vbide.explorer.removeComponent": "제거...",
   "ui.vbide.outline.sortTitle": "개요 기호 정렬",

@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "مفيش استعلامات لسه (اضغط + عشان تعمل واحد)",
   "ui.vbide.explorer.openDesigner": "فتح المصمم",
   "ui.vbide.explorer.exportFile": "تصدير ملف...",
-  "ui.vbide.explorer.exportTextFile": "تصدير كنص (.txt)...",
   "ui.vbide.explorer.copyModuleName": "نسخ اسم الموديول",
   "ui.vbide.explorer.removeComponent": "إزالة...",
   "ui.vbide.outline.sortTitle": "ترتيب رموز المخطط",

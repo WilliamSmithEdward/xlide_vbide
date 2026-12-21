@@ -581,21 +581,6 @@ public static class ModuleSync
     private static bool IsAttributeLine(ReadOnlySpan<char> line) =>
         line.TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// True for a line of the block a file carries ahead of its code: VERSION, the BEGIN/END
-    /// block, and the designer properties a UserForm keeps inside it.
-    ///
-    /// None of it is code and none of it is edited, so the shown comparison drops it along with
-    /// the attributes, and the shim reads the same lines back off an export to learn what kind of
-    /// module it is looking at. One predicate for both: they were written separately, they
-    /// disagreed about the UserForm properties, and the half that draws the diff was the half
-    /// without them - so a form's comparison opened with a screenful of designer noise.
-    ///
-    /// Only ever consulted BEFORE the first line of code, so a Caption or a Client inside a
-    /// procedure is code like anything else.
-    /// </summary>
-    public static bool IsHeaderPreamble(string line) => IsHeaderPreamble(line.AsSpan());
-
     private static bool IsBeginLine(ReadOnlySpan<char> trimmed) =>
         trimmed.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase)
         && (trimmed.Length == 5 || char.IsWhiteSpace(trimmed[5]));
@@ -603,18 +588,14 @@ public static class ModuleSync
     private static bool IsEndLine(ReadOnlySpan<char> trimmed) =>
         trimmed.TrimEnd().Equals("END", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsHeaderPreamble(ReadOnlySpan<char> line)
-    {
-        var trimmed = line.TrimStart();
-        return trimmed.StartsWith("VERSION", StringComparison.OrdinalIgnoreCase)
-            || IsBeginLine(trimmed)
-            || IsEndLine(trimmed)
-            || trimmed.StartsWith("MultiUse", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("Caption", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("Client", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("OleObjectBlob", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("StartUpPosition", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsHeaderPreamble(ReadOnlySpan<char> trimmed) =>
+        trimmed.StartsWith("VERSION", StringComparison.OrdinalIgnoreCase)
+        || IsEndLine(trimmed)
+        || trimmed.StartsWith("MultiUse", StringComparison.OrdinalIgnoreCase)
+        || trimmed.StartsWith("Caption", StringComparison.OrdinalIgnoreCase)
+        || trimmed.StartsWith("Client", StringComparison.OrdinalIgnoreCase)
+        || trimmed.StartsWith("OleObjectBlob", StringComparison.OrdinalIgnoreCase)
+        || trimmed.StartsWith("StartUpPosition", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Stateful header preamble scanner that tracks nested <c>BEGIN ... END</c> blocks in
@@ -650,7 +631,8 @@ public static class ModuleSync
                 return true;
             }
 
-            return IsAttributeLine(line) || IsHeaderPreamble(line);
+            return trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
+                || IsHeaderPreamble(trimmed);
         }
     }
 
@@ -1010,10 +992,11 @@ public static class ModuleSync
     /// project that is nearly in sync, then need no table at all, and the table that remains is
     /// over the part that actually differs rather than over both files.
     /// </summary>
-    public static IReadOnlyList<SyncDiffLine> Diff(string leftText, string rightText)
+    public static IReadOnlyList<SyncDiffLine> Diff(string leftText, string rightText) =>
+        DiffLines(SplitLines(leftText), SplitLines(rightText));
+
+    private static List<SyncDiffLine> DiffLines(string[] left, string[] right)
     {
-        var left = SplitLines(leftText);
-        var right = SplitLines(rightText);
         var output = new List<SyncDiffLine>();
 
         var head = 0;
@@ -1338,6 +1321,13 @@ public static class ModuleSync
                     ? SyncStatus.Unchanged
                     : existing is not null ? SyncStatus.WillWrite : SyncStatus.WillCreate;
 
+            IReadOnlyList<SyncDiffLine> emptyDiff = [];
+            var (codeDiff, fullDiff) = !includeDiffs || readError is not null
+                ? (emptyDiff, emptyDiff)
+                : unchanged
+                    ? (IdenticalCode(module.Source), Identical(module.Source))
+                    : DiffModulePair(module.Source, onDisk);
+
             return new SyncItem
             {
                 Id = $"export:{module.Name}",
@@ -1358,16 +1348,8 @@ public static class ModuleSync
                     SyncStatus.WillWrite => $"{fileName} (overwritten)",
                     _ => fileName,
                 },
-                Diff = !includeDiffs || readError is not null
-                    ? []
-                    : unchanged
-                        ? IdenticalCode(module.Source)
-                        : Diff(CodeWithoutHeader(module.Source), CodeWithoutHeader(onDisk)),
-                DiffWithHeaders = !includeDiffs || readError is not null
-                    ? []
-                    : unchanged
-                        ? Identical(module.Source)
-                        : Diff(module.Source, onDisk),
+                Diff = codeDiff,
+                DiffWithHeaders = fullDiff,
                 PayloadSource = module.Source,
             };
         }).ToList();
@@ -1386,6 +1368,14 @@ public static class ModuleSync
                     continue;
                 }
 
+                IReadOnlyList<SyncDiffLine> emptyDiff = [];
+                (IReadOnlyList<SyncDiffLine> staleDiff, IReadOnlyList<SyncDiffLine> staleFullDiff) =
+                    !includeDiffs || isSidecar
+                        ? (emptyDiff, emptyDiff)
+                        : isDesign
+                            ? MakeUniformDiffPair(Diff(string.Empty, file.Source))
+                            : DiffModulePair(string.Empty, file.Source);
+
                 items.Add(new SyncItem
                 {
                     Id = $"export-stale:{file.FileName}",
@@ -1402,8 +1392,8 @@ public static class ModuleSync
                     IsDesign = isDesign,
                     LeftTitle = "Not in the project",
                     RightTitle = $"{file.FileName} (deleted)",
-                    Diff = !includeDiffs || isSidecar ? [] : Diff(string.Empty, isDesign ? file.Source : CodeWithoutHeader(file.Source)),
-                    DiffWithHeaders = !includeDiffs || isSidecar ? [] : Diff(string.Empty, file.Source),
+                    Diff = staleDiff,
+                    DiffWithHeaders = staleFullDiff,
                     PayloadSource = string.Empty,
                 });
             }
@@ -1778,6 +1768,13 @@ public static class ModuleSync
                 warning = warning is null ? folderNote : $"{warning} {folderNote}";
             }
 
+            IReadOnlyList<SyncDiffLine> emptyDiff = [];
+            var (codeDiff, fullDiff) = !includeDiffs || file.ReadError is not null
+                ? (emptyDiff, emptyDiff)
+                : status == SyncStatus.Unchanged
+                    ? (IdenticalCode(file.Source), Identical(file.Source))
+                    : DiffModulePair(file.Source, projectSource);
+
             return new SyncItem
             {
                 Id = $"import:{file.FileName}",
@@ -1799,16 +1796,8 @@ public static class ModuleSync
                     SyncStatus.SkippingImport => isDuplicate ? $"{moduleName} (duplicate conflict)" : $"{moduleName} (cannot be created)",
                     _ => moduleName,
                 },
-                Diff = !includeDiffs || file.ReadError is not null
-                    ? []
-                    : status == SyncStatus.Unchanged
-                        ? IdenticalCode(file.Source)
-                        : Diff(CodeWithoutHeader(file.Source), CodeWithoutHeader(projectSource)),
-                DiffWithHeaders = !includeDiffs || file.ReadError is not null
-                    ? []
-                    : status == SyncStatus.Unchanged
-                        ? Identical(file.Source)
-                        : Diff(file.Source, projectSource),
+                Diff = codeDiff,
+                DiffWithHeaders = fullDiff,
                 PayloadSource = file.Source,
                 DiskFolder = diskFolder,
                 AnnotatedFolder = annotatedFolder,
@@ -1830,6 +1819,11 @@ public static class ModuleSync
                     continue;
                 }
 
+                IReadOnlyList<SyncDiffLine> emptyDiff = [];
+                var (staleDiff, staleFullDiff) = includeDiffs
+                    ? DiffModulePair(string.Empty, module.Source)
+                    : (emptyDiff, emptyDiff);
+
                 items.Add(new SyncItem
                 {
                     Id = $"import-stale:{module.Name}",
@@ -1845,8 +1839,8 @@ public static class ModuleSync
                     CannotBeCreated = false,
                     LeftTitle = "Not in the folder",
                     RightTitle = $"{module.Name} (deleted)",
-                    Diff = includeDiffs ? Diff(string.Empty, CodeWithoutHeader(module.Source)) : [],
-                    DiffWithHeaders = includeDiffs ? Diff(string.Empty, module.Source) : [],
+                    Diff = staleDiff,
+                    DiffWithHeaders = staleFullDiff,
                     PayloadSource = string.Empty,
                 });
             }
@@ -1945,6 +1939,108 @@ public static class ModuleSync
 
     private static string[] SplitLines(string text) =>
         text.Length == 0 ? [] : NormaliseEol(text).Split('\n');
+
+    private static (IReadOnlyList<SyncDiffLine>, IReadOnlyList<SyncDiffLine>) MakeUniformDiffPair(
+        IReadOnlyList<SyncDiffLine> diff) => (diff, diff);
+
+    private static (IReadOnlyList<SyncDiffLine> CodeDiff, IReadOnlyList<SyncDiffLine> FullDiff) DiffModulePair(
+        string leftSource,
+        string rightSource)
+    {
+        var left = SplitHeaderAndBody(leftSource);
+        var right = SplitHeaderAndBody(rightSource);
+
+        var codeDiff = DiffLines(left.BodyCodeLines, right.BodyCodeLines);
+        if (left.HasInBodyAttributes || right.HasInBodyAttributes)
+        {
+            return (codeDiff, DiffLines(left.AllLines, right.AllLines));
+        }
+
+        var leftHeaderCount = left.HeaderLines.Length;
+        var rightHeaderCount = right.HeaderLines.Length;
+        if (leftHeaderCount == 0 && rightHeaderCount == 0)
+        {
+            return (codeDiff, codeDiff);
+        }
+
+        var headerDiff = DiffLines(left.HeaderLines, right.HeaderLines);
+        if (codeDiff.Count == 0)
+        {
+            return (codeDiff, headerDiff);
+        }
+
+        var fullDiff = new List<SyncDiffLine>(headerDiff.Count + codeDiff.Count);
+        fullDiff.AddRange(headerDiff);
+        foreach (var line in codeDiff)
+        {
+            fullDiff.Add(new SyncDiffLine(
+                line.LeftNumber is { } ln ? ln + leftHeaderCount : null,
+                line.RightNumber is { } rn ? rn + rightHeaderCount : null,
+                line.Left,
+                line.Right,
+                line.Kind));
+        }
+
+        return (codeDiff, fullDiff);
+    }
+
+    private static (string[] AllLines, string[] HeaderLines, string[] BodyCodeLines, bool HasInBodyAttributes) SplitHeaderAndBody(
+        string source)
+    {
+        if (source.Length == 0)
+        {
+            return ([], [], [], false);
+        }
+
+        var allLines = SplitLines(source);
+        var scanner = new HeaderPreambleScanner();
+        var headerEnd = 0;
+
+        for (var i = 0; i < allLines.Length; i++)
+        {
+            var raw = allLines[i].AsSpan();
+            if (scanner.IsHeaderLine(raw) || raw.Trim().IsEmpty)
+            {
+                headerEnd = i + 1;
+                continue;
+            }
+
+            break;
+        }
+
+        if (headerEnd >= allLines.Length)
+        {
+            return (allLines, allLines, [], false);
+        }
+
+        var hasInBodyAttributes = false;
+        for (var i = headerEnd; i < allLines.Length; i++)
+        {
+            if (IsAttributeLine(allLines[i]))
+            {
+                hasInBodyAttributes = true;
+                break;
+            }
+        }
+
+        var headerLines = headerEnd == 0 ? [] : allLines[..headerEnd];
+        if (!hasInBodyAttributes)
+        {
+            var bodyLines = headerEnd == 0 ? allLines : allLines[headerEnd..];
+            return (allLines, headerLines, bodyLines, false);
+        }
+
+        var keptBody = new List<string>(allLines.Length - headerEnd);
+        for (var i = headerEnd; i < allLines.Length; i++)
+        {
+            if (!IsAttributeLine(allLines[i]))
+            {
+                keptBody.Add(allLines[i]);
+            }
+        }
+
+        return (allLines, headerLines, [.. keptBody], true);
+    }
 
     /// <summary>
     /// How many differing lines either side may have before the comparison stops trying to line

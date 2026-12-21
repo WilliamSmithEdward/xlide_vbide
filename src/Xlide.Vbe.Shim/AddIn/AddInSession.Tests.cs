@@ -66,11 +66,6 @@ internal sealed partial class AddInSession
     /// <summary>The key an outcome is filed under: the file's identity, then the test's.</summary>
     private static string TestKey(string projectId, string id) => $"{projectId}\0{id}";
 
-    /// <summary>
-    /// The pane's whole picture right now: every open file's tests merged with their latest
-    /// outcomes. Discovery walks the live projects on every call - tests are code, and code
-    /// moves under the pane - except mid-run, where the run's own snapshot stands in.
-    /// </summary>
     /// <summary>True once a walk has covered every open file, so the cache can be trusted.</summary>
     private bool _testsWalked;
 
@@ -87,6 +82,11 @@ internal sealed partial class AddInSession
         }
     }
 
+    /// <summary>
+    /// The pane's whole picture right now: every open file's tests merged with their latest
+    /// outcomes. Discovery walks the live projects on every call - tests are code, and code
+    /// moves under the pane - except mid-run, where the run's own snapshot stands in.
+    /// </summary>
     internal SetTestsMessage TestsSnapshot() => ComposeTests(_testsLive ?? Shown(ReadTestFiles()));
 
     /// <summary>
@@ -124,7 +124,7 @@ internal sealed partial class AddInSession
     /// named to an action has to be findable, and a file the walk has covered has to be known
     /// afterwards or the reconcile asks for the walk again on every tree publish.
     /// </summary>
-    private List<TestFile> ReadTestFiles()
+    private List<TestFile> ReadTestFiles(string? explicitFile = null)
     {
         var files = new List<TestFile>();
 
@@ -146,6 +146,11 @@ internal sealed partial class AddInSession
 
             try
             {
+                if (ProjectReader.IsLocked(project))
+                {
+                    continue;
+                }
+
                 var (id, own) = ProjectReader.Identity(project);
 
                 // THE NAME THE TREE USES, not the project's own. Two workbooks that have never
@@ -162,6 +167,15 @@ internal sealed partial class AddInSession
                 // is one the developer cannot see anyway; the gate on it now lives in
                 // <see cref="Shown"/>, with the active-file rule it belongs to.
                 var display = DisplayFromProjectId(id) ?? own;
+                var projectName = project.GetString("Name");
+                var explicitlyNamed = explicitFile is { Length: > 0 }
+                    && (string.Equals(display, explicitFile, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(id, explicitFile, StringComparison.OrdinalIgnoreCase));
+                if (!explicitlyNamed && IsProjectIgnored(id, display, projectName))
+                {
+                    continue;
+                }
+
                 var modules = TestRunService.ReadStandardModules(project);
                 var tests = TestRunService.DiscoverFrom(modules);
                 var assertModule = modules.FirstOrDefault(m =>
@@ -185,7 +199,10 @@ internal sealed partial class AddInSession
             _testsSeen.Clear();
             foreach (var file in ordered)
             {
-                _testsSeen[file.ProjectId] = file;
+                if (!IsProjectIgnored(file.ProjectId, file.Name))
+                {
+                    _testsSeen[file.ProjectId] = file with { Modules = null };
+                }
             }
         }
 
@@ -512,9 +529,16 @@ internal sealed partial class AddInSession
         var forgotten = ForgetClosedFiles(liveProjectIds);
 
         bool unknown;
+        var prunedIgnored = false;
         lock (_testsSeen)
         {
-            unknown = liveProjectIds.Any(id => !_testsSeen.ContainsKey(id));
+            foreach (var ignoredId in _testsSeen.Keys.Where(id => IsProjectIgnored(id)).ToList())
+            {
+                _testsSeen.Remove(ignoredId);
+                prunedIgnored = true;
+            }
+
+            unknown = liveProjectIds.Any(id => !IsProjectIgnored(id) && !_testsSeen.ContainsKey(id));
         }
 
         if (unknown)
@@ -525,7 +549,7 @@ internal sealed partial class AddInSession
             return;
         }
 
-        if (!forgotten)
+        if (!forgotten && !prunedIgnored)
         {
             return;
         }
@@ -650,6 +674,8 @@ internal sealed partial class AddInSession
             _autoSaveRead.Remove(name);
         }
 
+        ForgetWorkbookSavedCache(liveDisplays);
+
         if (_pendingBreakpointRestores.Count > 0)
         {
             var keepPending = _pendingBreakpointRestores.Where(entry =>
@@ -760,10 +786,12 @@ internal sealed partial class AddInSession
         }
 
         _editorSurface?.FlushEdits();
-        var files = ReadTestFiles();
-        if (files.Count == 0)
+        var files = ReadTestFiles(file);
+        if (files.Count == 0 && action != "refresh")
         {
-            return "no project is open";
+            return file is { Length: > 0 }
+                ? $"no open file called {file}"
+                : _projectNames.IsEmpty ? "no project is open" : "no non-ignored project is open";
         }
 
         // A named file narrows everything below it. Named and not found is an answer, not a
@@ -815,6 +843,7 @@ internal sealed partial class AddInSession
                 }
 
                 var did = new List<string>();
+                var updatedSupportByProject = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var one in wanted)
                 {
                     using var project = ProjectFor(one);
@@ -824,9 +853,32 @@ internal sealed partial class AddInSession
                     }
 
                     did.Add($"{one.Name}: {TestRunService.InstallSupport(project)}");
+                    updatedSupportByProject[one.ProjectId] = TestRunService.SupportState(project);
                 }
 
                 Log.Info($"tests: support module {string.Join("; ", did)}");
+
+                if (updatedSupportByProject.Count > 0)
+                {
+                    for (var idx = 0; idx < files.Count; idx++)
+                    {
+                        if (updatedSupportByProject.TryGetValue(files[idx].ProjectId, out var nextSupport))
+                        {
+                            files[idx] = files[idx] with { Support = nextSupport };
+                        }
+                    }
+
+                    lock (_testsSeen)
+                    {
+                        foreach (var (projId, nextSupport) in updatedSupportByProject)
+                        {
+                            if (_testsSeen.TryGetValue(projId, out var cached))
+                            {
+                                _testsSeen[projId] = cached with { Support = nextSupport };
+                            }
+                        }
+                    }
+                }
 
                 // The install changes what the projects contain, so the tree and the engine are
                 // told, the way a component added by hand tells them - without this the
@@ -834,7 +886,8 @@ internal sealed partial class AddInSession
                 // undeclared variable (the owner's screenshot, 2026-08-20).
                 PublishProjects();
                 _analysis?.Reanalyse();
-                PublishTests();
+                _lastTestsPublishTicks = Environment.TickCount64;
+                _editorSurface?.ShowTests(ComposeTests(Shown(files)));
                 return did.Count == 0 ? "nothing to install into" : string.Join("; ", did);
             }
 
@@ -1148,11 +1201,13 @@ internal sealed partial class AddInSession
             _testsLive = null;
             _testsRanAt = DateTimeOffset.Now;
             watch.Stop();
-            PublishTests();
+            _lastTestsPublishTicks = Environment.TickCount64;
+            _editorSurface?.ShowTests(TestsSnapshotCached());
 
             // The run added and removed its generated modules; the tree and the engine hear
             // about it so neither carries a ghost of a module that no longer exists - and a
-            // test is allowed to have edited real modules, which the engine should re-read.
+            // test is allowed to have edited real modules, which the engine re-reads and feeds
+            // back to OnAnalysisSnapshot.
             PublishProjects();
             _analysis?.Reanalyse();
             Log.Info($"tests: {landed} result(s) in {watch.ElapsedMilliseconds}ms");

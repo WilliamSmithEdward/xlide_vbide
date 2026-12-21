@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "Запросов пока нет (нажмите +, чтобы создать)",
   "ui.vbide.explorer.openDesigner": "Открыть конструктор",
   "ui.vbide.explorer.exportFile": "Экспорт файла...",
-  "ui.vbide.explorer.exportTextFile": "Экспортировать как текст (.txt)...",
   "ui.vbide.explorer.copyModuleName": "Копировать имя модуля",
   "ui.vbide.explorer.removeComponent": "Удалить...",
   "ui.vbide.outline.sortTitle": "Сортировка символов структуры",

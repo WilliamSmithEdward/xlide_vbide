@@ -98,6 +98,7 @@ internal sealed partial class AddInSession
         }
 
         added = true;
+        InvalidateTypeLibraries();
         Log.Info($"reference: added {displayName} ({guid}) to {projectDisplay ?? "the active project"}");
 
         // THE FINDING HAS TO GO NOW. Nothing in any module's text changed, so no pass would be

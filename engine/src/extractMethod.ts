@@ -23,23 +23,20 @@
 
 import { parseModule, type BodyNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine, isUserDefinedTypeName } from './refactorUtils';
+import {
+    IDENTIFIER,
+    RESERVED,
+    applyOffsetEdits,
+    blankStringsAndComments,
+    flattenBody,
+    hasSiblingStatementOnLine,
+    isUserDefinedTypeName,
+    labelsInCode,
+    moduleNameCollisionKind,
+    namesIn,
+    typeOfSuffix,
+} from './refactorUtils';
 import type { ExtractMethodResult, LocationPayload } from './protocol';
-
-/**
- * A VBA identifier, and the same rule the rename box applies: a letter, then letters, digits and
- * underscores. Shared wording rather than a shared constant, because rename's list also refuses a
- * leading underscore for a reason that is its own.
- */
-const IDENTIFIER = /^\p{L}[\p{L}\p{M}\p{N}_]{0,254}$/u;
-
-const RESERVED = new Set([
-    'as', 'byref', 'byval', 'call', 'case', 'const', 'dim', 'do', 'each', 'else', 'elseif', 'end',
-    'error', 'exit', 'false', 'for', 'function', 'get', 'goto', 'if', 'in', 'is', 'let', 'loop',
-    'me', 'new', 'next', 'nothing', 'null', 'on', 'option', 'private', 'property', 'public',
-    'redim', 'resume', 'return', 'select', 'set', 'sub', 'then', 'to', 'true', 'until', 'wend',
-    'while', 'with',
-]);
 
 /**
  * The types a Function may return here.
@@ -160,7 +157,7 @@ export function extractMethodFor(
         return refuse('There are no statements in that selection.');
     }
 
-    const nodes = flatten(procedure.body);
+    const nodes = flattenBody(procedure.body);
     const refusal = crossings(nodes, source, starts, procedure.span.start, procedure.span.end, selected, startLine, endLine);
     if (refusal) {
         return refuse(refusal);
@@ -178,8 +175,11 @@ export function extractMethodFor(
         }
     }
 
+    const mentionedInSelection = namesIn(selected);
     const locals = localsOf(procedure, starts);
-    if (locals.some((local) => local.isStatic && usedIn(local, symbols, moduleName, source, startLine, endLine))) {
+    if (locals.some((local) => local.isStatic
+        && mentionedInSelection.has(local.name.toLowerCase())
+        && usedIn(local, symbols, moduleName, source, startLine, endLine))) {
         return refuse('The selection uses a Static local, whose value outlives the call. Extracting it would change that, so this one has to be done by hand.');
     }
 
@@ -214,10 +214,15 @@ export function extractMethodFor(
     let result: Local | undefined;
 
     for (const local of locals) {
-        const usage = usageOf(local, symbols, moduleName, source, startLine, endLine);
         const declaredInside = local.declaredAt !== undefined
             && local.declaredAt.line >= startLine
             && local.declaredAt.line <= endLine;
+
+        if (!declaredInside && !mentionedInSelection.has(local.name.toLowerCase())) {
+            continue;
+        }
+
+        const usage = usageOf(local, symbols, moduleName, source, startLine, endLine);
 
         if (declaredInside && (usage.usedBefore || usage.usedAfter)) {
             return refuse(`'${local.name}' is declared inside the selection and used outside it. Move its declaration above the selection first.`);
@@ -392,55 +397,6 @@ function endsWithLineContinuation(lineText: string): boolean {
     return /(?:^|[ \t])_$/.test(code);
 }
 
-function moduleNameCollisionKind(module: ReturnType<typeof parseModule>, lower: string): 'procedure' | 'declaration' | null {
-    for (const member of module.members) {
-        switch (member.kind) {
-            case 'Procedure':
-                if (member.name.toLowerCase() === lower) {
-                    return 'procedure';
-                }
-                break;
-            case 'Type':
-            case 'Declare':
-            case 'Event':
-                if (member.name.toLowerCase() === lower) {
-                    return 'declaration';
-                }
-                break;
-            case 'VariableGroup':
-                if (member.declarations.some((one) => one.name.toLowerCase() === lower)) {
-                    return 'declaration';
-                }
-                break;
-            case 'Enum':
-                if (member.name.toLowerCase() === lower
-                    || member.members.some((item) => item.name.toLowerCase() === lower)) {
-                    return 'declaration';
-                }
-                break;
-            default:
-                break;
-        }
-    }
-    return null;
-}
-
-/** Every node in a procedure body, blocks and their contents alike. */
-function flatten(body: readonly BodyNode[]): BodyNode[] {
-    const out: BodyNode[] = [];
-    const visit = (nodes: readonly BodyNode[]): void => {
-        for (const node of nodes) {
-            out.push(node);
-            const nested = (node as { body?: readonly BodyNode[] }).body;
-            if (nested) {
-                visit(nested);
-            }
-        }
-    };
-    visit(body);
-    return out;
-}
-
 /**
  * Control flow, blocks and receivers that cross the selection's edge.
  *
@@ -563,7 +519,7 @@ function crossings(
 
     // A jump whose landing place is not coming with it, and a landing place jumped to from
     // outside: both leave one half of the pair unable to see the other.
-    const labelsInside = new Set(labelsOf(body).map((label) => label.toLowerCase()));
+    const labelsInside = labelsInCode(body);
     for (const match of body.matchAll(/\b(?:GoTo|GoSub)\s+([\p{L}_][\p{L}\p{M}\p{N}_]*|\d+)/giu)) {
         const target = (match[1] as string).toLowerCase();
         if (target !== '0' && !labelsInside.has(target)) {
@@ -607,23 +563,6 @@ function hasLeadingDot(text: string): boolean {
     return /(^|[\s(,=+\-*/&<>^\\:])[.!][ \t]*[\p{L}_\[]/mu.test(text);
 }
 
-/** Line labels: `Fail:`, `10:`, and colonless numeric line numbers (`100 Debug.Print 2`) at line start. */
-function labelsOf(text: string): string[] {
-    const found: string[] = [];
-    for (const line of splitLines(text)) {
-        const named = /^[ \t]*([\p{L}_][\p{L}\p{M}\p{N}_]*):(?!=)/u.exec(line);
-        if (named) {
-            found.push(named[1] as string);
-            continue;
-        }
-        const numeric = /^[ \t]*(\d+)(?::(?!=)|[ \t]+|$)/u.exec(line);
-        if (numeric) {
-            found.push(numeric[1] as string);
-        }
-    }
-    return found;
-}
-
 /**
  * The text with comments (apostrophe and statement-start Rem) and string literals blanked, so a
  * keyword quoted in a message is not read as the statement it names. Length is preserved.
@@ -665,7 +604,7 @@ function localsOf(procedure: ProcedureNode, starts: readonly number[]): Local[] 
         });
     }
 
-    for (const node of flatten(procedure.body)) {
+    for (const node of flattenBody(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
         }
@@ -690,20 +629,6 @@ function localsOf(procedure: ProcedureNode, starts: readonly number[]): Local[] 
     }
 
     return locals;
-}
-
-/** `Long` from `&`, and so on; Variant when a declaration says nothing at all. */
-function typeOfSuffix(suffix: string | undefined): string {
-    switch (suffix) {
-        case '%': return 'Integer';
-        case '&': return 'Long';
-        case '^': return 'LongLong';
-        case '@': return 'Currency';
-        case '!': return 'Single';
-        case '#': return 'Double';
-        case '$': return 'String';
-        default: return 'Variant';
-    }
 }
 
 /** Every use of one local in its own module, the declaration itself left out. */

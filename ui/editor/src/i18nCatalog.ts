@@ -270,7 +270,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.explorer.pqEmpty": "No queries yet (click + to create)",
   "ui.vbide.explorer.openDesigner": "Open Designer",
   "ui.vbide.explorer.exportFile": "Export File...",
-  "ui.vbide.explorer.exportTextFile": "Export as Text (.txt)...",
   "ui.vbide.explorer.copyModuleName": "Copy Module Name",
   "ui.vbide.explorer.removeComponent": "Remove...",
   "ui.vbide.outline.sortTitle": "Sort outline symbols",

@@ -161,13 +161,23 @@ public static class ModuleAttributes
     /// <summary>The literal for a text, quotes doubled.</summary>
     public static string Literal(string text) => $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
-    private static bool? BooleanValue(string value) =>
-        value.Trim().ToUpperInvariant() switch
+    internal static bool? BooleanValue(ReadOnlySpan<char> value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Equals("True", StringComparison.OrdinalIgnoreCase)
+            || trimmed.SequenceEqual("-1"))
         {
-            "TRUE" or "-1" => true,
-            "FALSE" or "0" => false,
-            _ => null,
-        };
+            return true;
+        }
+
+        if (trimmed.Equals("False", StringComparison.OrdinalIgnoreCase)
+            || trimmed.SequenceEqual("0"))
+        {
+            return false;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The letter of an Excel macro hotkey out of the value the editor stores for it. The stored

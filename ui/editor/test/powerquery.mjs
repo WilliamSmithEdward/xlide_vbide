@@ -21,7 +21,6 @@ async function loadModule(relPath) {
 const catalogMod = await loadModule('src/powerquery/mCatalog.ts');
 const lexerMod = await loadModule('src/powerquery/mLexer.ts');
 const parserMod = await loadModule('src/powerquery/mParser.ts');
-const diagMod = await loadModule('src/powerquery/mDiagnostics.ts');
 const formatMod = await loadModule('src/powerquery/mFormat.ts');
 const lineageMod = await loadModule('src/powerquery/mLineage.ts');
 const pqApiMod = await loadModule('src/powerquery/pqApi.ts');
@@ -115,37 +114,73 @@ test('parseMDocument extracts let/in applied steps, function params, active call
   assert.equal(active.activeParam, 4);
 });
 
-test('diagnoseMDocument catches case mismatches, typos, arg counts, enum mismatches, trailing comma, and unused steps', () => {
-  const bad = [
-    'let',
-    '    Source = table.fromrows({{1}}),',
-    '    BadMember = Table.SelectRow(Source, each true),',
-    '    BadArgs = Table.Join(Source, "Id"),',
-    '    BadEnum = Table.Join(Source, "Id", Source, "Id", Order.Ascending),',
-    '    UnusedStep = 42,',
-    'in',
-    '    BadEnum',
-  ].join('\n');
+test('suggestMStdLibMember, escapeMStringLiteral, computeLineStarts, positionToOffset, and adaptUpstreamPqDiagnostics handle localized messages', () => {
+  assert.equal(catalogMod.escapeMStringLiteral('A "B"\r\n\t#(lf)'), 'A ""B""#(cr)#(lf)#(tab)#(#)(lf)');
+  assert.equal(catalogMod.suggestMStdLibMember('Table', 'SelectRow'), 'Table.SelectRows');
+  assert.equal(catalogMod.suggestMStdLibMember('Table', 'selectrows'), 'Table.SelectRows');
+  assert.equal(catalogMod.suggestMStdLibMember('Table', 'SelectRows'), undefined);
+  assert.equal(catalogMod.suggestMStdLibMember('Table', 'CompletelyUnrelatedSymbolName'), undefined);
 
-  const analysis = parserMod.parseMDocument(bad);
-  const diags = diagMod.diagnoseMDocument(analysis, { workbookQueries: ['Customers'] });
-  const codes = new Set(diags.map((d) => d.code));
+  const sample = 'let\r\n    Source = 1,\n    Out = Source\r\nin\r\n    Out';
+  const starts = lexerMod.computeLineStarts(sample);
+  for (let off = 0; off <= sample.length; off++) {
+    if (sample[off - 1] === '\r' && sample[off] === '\n') continue;
+    const pos = lexerMod.offsetToPosition(starts, off);
+    assert.equal(lexerMod.positionToOffset(starts, pos.line, pos.column, sample.length), off);
+  }
 
-  assert.ok(codes.has('PQ104'), 'trailing comma before in');
-  assert.ok(codes.has('PQ201'), 'case mismatch on table.fromrows');
-  assert.ok(codes.has('PQ204'), 'unknown member Table.SelectRow');
-  assert.ok(codes.has('PQ301'), 'too few args on Table.Join');
-  assert.ok(codes.has('PQ303'), 'enum mismatch Order.Ascending in JoinKind slot');
-
-  const caseDiag = diags.find((d) => d.code === 'PQ201');
-  assert.equal(caseDiag.fixReplacement, 'Table.FromRows');
-  const typoDiag = diags.find((d) => d.code === 'PQ204');
-  assert.equal(typoDiag.fixReplacement, 'Table.SelectRows');
-
-  // Unused step warning fires on clean-syntax query
-  const unusedSrc = 'let\n    A = 1,\n    Dead = 2\nin\n    A';
-  const unusedDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(unusedSrc));
-  assert.ok(unusedDiags.some((d) => d.code === 'PQ401' && d.severity === 'info' && d.unnecessary === true));
+  // Non-English localized pq-unknown-stdlib-member message (no English "Did you mean '...'?") still produces quick fix!
+  const formula = 'let\n    Source = Table.SelectRow(Data, each true),\n    Unused = 42,\nin\n    Source';
+  const badStart = formula.indexOf('Table.SelectRow');
+  const unusedStart = formula.indexOf('Unused');
+  const commaStart = formula.lastIndexOf(',');
+  const diags = providerMod.adaptUpstreamPqDiagnostics(
+    formula,
+    [
+      {
+        code: 'pq-unknown-stdlib-member',
+        severity: 'warning',
+        message: "Membre inconnu 'Table.SelectRow'.",
+        start: badStart,
+        end: badStart + 'Table.SelectRow'.length,
+        startLine: 2,
+        startColumn: 14,
+        endLine: 2,
+        endColumn: 29,
+      },
+      {
+        code: 'pq-unknown-stdlib-member',
+        severity: 'warning',
+        message: 'Explicit upstream suggestion wins',
+        start: badStart,
+        end: badStart + 'Table.SelectRow'.length,
+        suggestion: 'Table.FirstN',
+      },
+      {
+        code: 'pq-unused-step',
+        severity: 'warning',
+        message: 'Étape inutilisée Unused',
+        start: unusedStart,
+        end: unusedStart + 'Unused'.length,
+      },
+      {
+        code: 'pq-trailing-comma',
+        severity: 'error',
+        message: 'Virgule finale avant in',
+        start: commaStart,
+        end: commaStart + 1,
+      },
+    ],
+  );
+  assert.equal(diags.length, 4);
+  assert.equal(diags[0].fixReplacement, 'Table.SelectRows');
+  assert.equal(diags[0].startLine, 2);
+  assert.equal(diags[0].startColumn, 14);
+  assert.equal(diags[1].fixReplacement, 'Table.FirstN');
+  assert.equal(diags[2].severity, 'info');
+  assert.equal(diags[2].unnecessary, true);
+  assert.ok(diags[2].fixRange);
+  assert.equal(diags[3].fixReplacement, '');
 });
 
 test('formatMDocument formats let/in cleanly and is idempotent', () => {
@@ -183,21 +218,48 @@ test('computeWorkbookLineage, findQueryReferences, and rewriteQueryReferences ha
   assert.equal(untouched.count, 0);
 });
 
-test('pqApi analyze, outline, lineage, references, rewriteReferences, format, and catalog work cleanly', () => {
+test('pqApi pqAnalyzeFromUpstream, outline, lineage, references, rewriteReferences, format, and catalog work cleanly', () => {
   const queries = [
     { name: 'BaseData', formula: 'let Source = Excel.CurrentWorkbook() in Source' },
-    { name: 'Summary', formula: 'let Source = BaseData, Filtered = Table.SelectRow(Source, each true) in Filtered' },
+    { name: 'Summary', formula: 'let Source = BaseData, Unused = 1, Filtered = Table.SelectRow(Source, each true) in Filtered' },
   ];
 
-  const analyzed = pqApiMod.pqAnalyze(queries[1].formula, ['BaseData', 'Summary'], 'Summary');
+  const badStart = queries[1].formula.indexOf('Table.SelectRow');
+  const unusedStart = queries[1].formula.indexOf('Unused');
+  const analyzed = pqApiMod.pqAnalyzeFromUpstream(
+    queries[1].formula,
+    [
+      {
+        code: 'pq-unknown-stdlib-member',
+        severity: 'error',
+        message: "Unknown member 'Table.SelectRow'.",
+        start: badStart,
+        end: badStart + 'Table.SelectRow'.length,
+      },
+      {
+        code: 'pq-unused-step',
+        severity: 'warning',
+        message: 'Unused step Unused',
+        start: unusedStart,
+        end: unusedStart + 'Unused'.length,
+      },
+    ],
+    [],
+    'Summary',
+  );
   assert.equal(analyzed.ok, true);
+  assert.equal(analyzed.queryName, 'Summary');
   assert.equal(analyzed.queryKind, 'query');
+  assert.equal(analyzed.diagnosticsSource, 'upstream');
   assert.equal(analyzed.errorCount, 1);
+  assert.equal(analyzed.warningCount, 0);
+  assert.equal(analyzed.infoCount, 1);
   assert.ok(Array.isArray(analyzed.externalRefs) && analyzed.externalRefs.includes('BaseData'));
-  assert.equal(analyzed.diagnostics[0].code, 'PQ204');
+  assert.equal(analyzed.diagnostics[0].code, 'pq-unknown-stdlib-member');
+  assert.equal(analyzed.diagnostics[0].fixReplacement, 'Table.SelectRows');
 
   const outlined = pqApiMod.pqOutline(queries[1].formula);
-  assert.equal(outlined.outline.length, 2);
+  assert.equal(outlined.outline.length, 3);
 
   const lin = pqApiMod.pqLineage(queries, 'Summary');
   assert.equal(lin.focus, 'Summary');
@@ -295,17 +357,16 @@ test('parser handles multiline equality, nested let call args, non-recursive sel
     '    Added',
   ].join('\n');
   const nestedAnalysis = parserMod.parseMDocument(nestedCall);
-  const nestedDiags = diagMod.diagnoseMDocument(nestedAnalysis);
-  assert.equal(nestedDiags.filter((d) => d.severity === 'error').length, 0);
+  assert.equal(nestedAnalysis.parseErrors.length, 0);
+  const addColCall = nestedAnalysis.calls.find((c) => c.callee === 'Table.AddColumn');
+  assert.equal(addColCall.argCount, 3);
 
   // Non-recursive self-shadowing: RHS Sales refers to external workbook query Sales
   const selfShadow = 'let\n    Sales = Table.SelectRows(Sales, each [Amt] > 0)\nin\n    Sales';
   const selfAnalysis = parserMod.parseMDocument(selfShadow);
   assert.ok(selfAnalysis.externalRefs.has('Sales'));
-  const selfDiags = diagMod.diagnoseMDocument(selfAnalysis, { workbookQueries: ['Sales'] });
-  assert.equal(selfDiags.filter((d) => d.severity === 'error').length, 0);
 
-  // Complex type expressions + record sibling fields + section attributes must not raise PQ202
+  // Complex type expressions + record sibling fields + section attributes leave zero externalRefs
   const complexSrc = [
     '[Version = "1.0"]',
     'section Demo;',
@@ -316,8 +377,9 @@ test('parser handles multiline equality, nested let call args, non-recursive sel
     'in',
     '    [Rec = Rec, T = T, Fn = Fn]',
   ].join('\n');
-  const complexDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(complexSrc));
-  assert.equal(complexDiags.filter((d) => d.severity === 'error').length, 0);
+  const complexAnalysis = parserMod.parseMDocument(complexSrc);
+  assert.equal(complexAnalysis.parseErrors.length, 0);
+  assert.equal(complexAnalysis.externalRefs.size, 0);
 
   // IsParameterQuery inside a comment must NOT classify query as parameter
   const commentedParam = '// IsParameterQuery = true\nlet A = 1 in A';
@@ -339,35 +401,48 @@ test('formatter preserves field selectors, nested let indent, trailing comments,
   assert.ok(commentKept.includes('A = 1, // note'), `expected trailing comment preserved, got:\n${commentKept}`);
 });
 
-test('pluggable PQ diagnostics provider seam supports external analyzers and clean reset', () => {
-  const analysis = parserMod.parseMDocument('let A = 1 in A');
-  const v0 = providerMod.getPqDiagnosticsProviderVersion();
-  const custom = {
-    id: 'upstream-mock',
-    source: 'upstream',
-    diagnose: () => [{
-      code: 'UP001',
-      severity: 'warning',
-      message: 'Synthetic upstream finding',
-      startLine: 1,
-      startColumn: 1,
-      endLine: 1,
-      endColumn: 4,
-    }],
-  };
-  providerMod.registerPqDiagnosticsProvider(custom);
-  try {
-    assert.equal(providerMod.getPqDiagnosticsProvider().id, 'upstream-mock');
-    assert.equal(providerMod.getPqDiagnosticsProviderVersion(), v0 + 1);
-    const out = providerMod.runPqDiagnostics(analysis);
-    assert.equal(out.source, 'upstream');
-    assert.equal(out.diagnostics.length, 1);
-    assert.equal(out.diagnostics[0].code, 'UP001');
-  } finally {
-    providerMod.registerPqDiagnosticsProvider(null);
-  }
-  assert.equal(providerMod.getPqDiagnosticsProvider().id, 'xlide-builtin-pq');
-  assert.equal(providerMod.getPqDiagnosticsProviderVersion(), v0 + 2);
+test('resolveIdentifierAtOffset, collectLocalBindingReferences, and computeRelatedQueryRewrites handle shadowing and @Self', () => {
+  const src = [
+    'let',
+    '    Source = ExternalTable,',
+    '    Step1 = Source + 1,',
+    '    Nested = let Source = 10 in Source + Step1',
+    'in',
+    '    Nested + Source',
+  ].join('\n');
+  const analysis = parserMod.parseMDocument(src);
+  const declOff = src.indexOf('Source = ExternalTable') + 2;
+  const refOff1 = src.indexOf('Source + 1') + 2;
+  const innerRefOff = src.indexOf('Source + Step1') + 2;
+  const outRefOff = src.lastIndexOf('Source') + 2;
+
+  const outerBinding = parserMod.resolveIdentifierAtOffset(analysis, declOff);
+  assert.ok(outerBinding && outerBinding.name === 'Source' && outerBinding.startLine === 2);
+  assert.equal(parserMod.resolveIdentifierAtOffset(analysis, refOff1)?.token.start, outerBinding.token.start);
+  assert.equal(parserMod.resolveIdentifierAtOffset(analysis, outRefOff)?.token.start, outerBinding.token.start);
+
+  const innerBinding = parserMod.resolveIdentifierAtOffset(analysis, innerRefOff);
+  assert.ok(innerBinding && innerBinding.startLine === 4 && innerBinding.token.start !== outerBinding.token.start);
+
+  const outerRefs = parserMod.collectLocalBindingReferences(analysis, outerBinding);
+  assert.equal(outerRefs.length, 2);
+  const innerRefs = parserMod.collectLocalBindingReferences(analysis, innerBinding);
+  assert.equal(innerRefs.length, 1);
+
+  const rewrites = lineageMod.computeRelatedQueryRewrites(
+    [
+      { name: 'Fact', formula: '(n) => if n <= 1 then 1 else n * @Fact(n - 1)' },
+      { name: 'Caller', formula: 'let Out = Fact(5) in Out' },
+      { name: 'Shadow', formula: 'let Fact = 1 in Fact' },
+    ],
+    'fact',
+    'Factorial 2026',
+  );
+  assert.equal(rewrites.length, 2);
+  assert.equal(rewrites[0].name, 'Factorial 2026');
+  assert.ok(rewrites[0].formula.includes('@#"Factorial 2026"'));
+  assert.equal(rewrites[1].name, 'Caller');
+  assert.ok(rewrites[1].formula.includes('#"Factorial 2026"(5)'));
 });
 
 test('pqLineage preserves downstream on cyclic upstream and rewriteQueryReferences rewrites @Self', () => {
@@ -435,7 +510,7 @@ test('pqpreview helpers compute column profiles, step deltas, CSV, M literals, a
   assert.equal(previewMod.formatMLiteralValue({ __xlide: 'date', text: '2026-12-12' }), '#date(2026, 12, 12)');
 
   const snip = previewMod.buildInsertedStepSnippet('filterNotNull', '__PREV__', 'Amount');
-  const updated = previewMod.insertStepIntoMFormula('let\r\n    Source = #table({"Amount"}, {{1}})\r\nin\r\n    Source', snip.stepName, snip.expression);
+  const updated = previewMod.insertStepIntoMFormulaDetailed('let\r\n    Source = #table({"Amount"}, {{1}})\r\nin\r\n    Source', snip.stepName, snip.expression)?.formula;
   assert.ok(updated.includes('#"Filtered Rows" = Table.SelectRows(Source, each [Amount] <> null and [Amount] <> "")'));
   assert.ok(updated.endsWith('in\r\n    #"Filtered Rows"'));
 });
@@ -476,16 +551,16 @@ in
     Fn(1)`;
   const p2 = parserMod.parseMDocument(fnExpr);
   assert.equal(p2.parseErrors.length, 0, JSON.stringify(p2.parseErrors));
-  const d2 = diagMod.diagnoseMDocument(p2);
-  assert.equal(d2.length, 0, `expected zero diagnostics for custom type ref & nullable return, got ${JSON.stringify(d2)}`);
+  assert.equal(p2.externalRefs.size, 0);
 
   const nestedSelf = `let
     X = 1,
     Y = let X = X + 1 in X
 in
     Y`;
-  const d3 = diagMod.diagnoseMDocument(parserMod.parseMDocument(nestedSelf));
-  assert.equal(d3.length, 0, `expected zero diagnostics for nested let self-shadowing, got ${JSON.stringify(d3)}`);
+  const p3 = parserMod.parseMDocument(nestedSelf);
+  assert.equal(p3.parseErrors.length, 0);
+  assert.equal(p3.externalRefs.size, 0);
 
   const badIf = parserMod.parseMDocument('if true 1 else 2');
   assert.ok(badIf.parseErrors.some((e) => e.code === 'PQ110'), JSON.stringify(badIf.parseErrors));
@@ -503,41 +578,31 @@ in
   assert.ok(trailingCommaList.parseErrors.some((e) => e.code === 'PQ114'));
 });
 
-test('diagnostics prioritize local scope, validate intrinsic calls, and provide range-accurate quick fixes', () => {
-  // Exact-case workbook query resolves cleanly even when a different-case local exists
-  const exactWb = parserMod.parseMDocument('let\n    sales = 1,\n    Out = Sales\nin\n    Out');
-  const dExactWb = diagMod.diagnoseMDocument(exactWb, { workbookQueries: ['Sales'] });
-  assert.ok(!dExactWb.some((d) => d.code === 'PQ203'), JSON.stringify(dExactWb));
-
-  // Unresolved identifier matching both local and workbook query case-insensitively prefers local scope (PQ203 over PQ202)
-  const shadow = parserMod.parseMDocument('let\n    sales = 1,\n    Out = SaLeS\nin\n    Out');
-  const dShadow = diagMod.diagnoseMDocument(shadow, { workbookQueries: ['SALES'] });
-  assert.ok(dShadow.some((d) => d.code === 'PQ203' && d.fixReplacement === 'sales'), JSON.stringify(dShadow));
-
-  // Non-callable #sections() -> PQ304 and wrong-arity #date(2026) -> PQ301
-  const badIntr = parserMod.parseMDocument('let a = #sections(), b = #date(2026) in a');
-  const dIntr = diagMod.diagnoseMDocument(badIntr);
-  assert.ok(dIntr.some((d) => d.code === 'PQ304'), JSON.stringify(dIntr));
-  assert.ok(dIntr.some((d) => d.code === 'PQ301'), JSON.stringify(dIntr));
-
-  // PQ108, PQ111, PQ114, and safe PQ401 quick fixes carry fixTitle, fixReplacement, and fixRange
-  const d108 = diagMod.diagnoseMDocument(parserMod.parseMDocument('let\n    A = 1\n    B = A\nin\n    B'));
-  assert.ok(d108.some((d) => d.code === 'PQ108' && d.fixTitle && d.fixReplacement === ',' && d.fixRange), JSON.stringify(d108));
-
-  const d111 = diagMod.diagnoseMDocument(parserMod.parseMDocument('if true then 1'));
-  assert.ok(d111.some((d) => d.code === 'PQ111' && d.fixTitle && d.fixRange), JSON.stringify(d111));
-
-  const d114 = diagMod.diagnoseMDocument(parserMod.parseMDocument('{1, 2,}'));
-  assert.ok(d114.some((d) => d.code === 'PQ114' && d.fixTitle && d.fixReplacement === ''), JSON.stringify(d114));
-
-  const d401 = diagMod.diagnoseMDocument(parserMod.parseMDocument('let\n    Unused = 1,\n    Used = 2\nin\n    Used'));
-  const unusedFix = d401.find((d) => d.code === 'PQ401');
-  assert.ok(unusedFix && unusedFix.fixTitle && unusedFix.fixRange && unusedFix.fixReplacement === '', JSON.stringify(d401));
-
-  // Intrinsic caseMismatch in pqCatalog API
+test('pqCatalog intrinsic caseMismatch and buildWorkbookQueryHierarchy group tree work cleanly', () => {
   const catDate = pqApiMod.pqCatalog({ name: '#Date' });
   assert.equal(catDate.caseMismatch, true);
   assert.equal(catDate.symbol.name, '#date');
+
+  const hierarchy = storeMod.buildWorkbookQueryHierarchy(
+    {
+      groups: [
+        { id: 'g-root', name: 'Staging', description: '', parentId: null, order: 0 },
+        { id: 'g-child', name: 'Clean', description: '', parentId: 'g-root', order: 1 },
+        { id: 'g-orphan', name: 'Orphan', description: '', parentId: 'missing', order: 2 },
+      ],
+      queries: [
+        { name: 'QRoot', formula: '1', description: '', groupId: 'g-root', isParameterQuery: false, connection: { loadTarget: 'connectionOnly', ranges: [], inModel: false, refreshWithRefreshAll: true, backgroundQuery: false } },
+        { name: 'QChild', formula: '2', description: '', groupId: 'g-child', isParameterQuery: false, connection: { loadTarget: 'connectionOnly', ranges: [], inModel: false, refreshWithRefreshAll: true, backgroundQuery: false } },
+        { name: 'QUngrouped', formula: '3', description: '', groupId: 'unknown', isParameterQuery: false, connection: { loadTarget: 'connectionOnly', ranges: [], inModel: false, refreshWithRefreshAll: true, backgroundQuery: false } },
+      ],
+    },
+    (q) => q.name !== 'QRoot',
+  );
+  assert.equal(hierarchy.childrenByParent.get('').length, 2);
+  assert.equal(hierarchy.childrenByParent.get('g-root').length, 1);
+  assert.equal(hierarchy.queriesByGroup.get('g-root'), undefined);
+  assert.equal(hierarchy.queriesByGroup.get('g-child')[0].name, 'QChild');
+  assert.equal(hierarchy.queriesByGroup.get('')[0].name, 'QUngrouped');
 });
 
 test('formatter handles EOL, spread ..., non-unary null/true/false, postfix ?, else let, /* */, and contextual keywords', () => {
@@ -616,8 +681,30 @@ test('formatMFieldSelector, formatMLiteralValue, insertStepIntoMFormulaDetailed,
       }],
     }],
   });
+  store.setDraft('Book1.xlsx', 'Sales', 'let Source = RawTable in Source');
+  const refs1 = store.getExternalRefs('Book1.xlsx', 'Sales');
+  const refs2 = store.getExternalRefs('Book1.xlsx', 'Sales');
+  assert.deepEqual(refs1, ['RawTable']);
+  assert.equal(refs1, refs2, 'getExternalRefs must return cached array when formula is unchanged');
+
+  const sampleDiag = [{
+    code: 'pq-trailing-comma',
+    severity: 'error',
+    message: 'Trailing comma',
+    startLine: 1,
+    startColumn: 1,
+    endLine: 1,
+    endColumn: 2,
+    start: 0,
+    end: 1,
+  }];
+  store.setDiagnostics('Book1.xlsx', 'Sales', sampleDiag, 'let Source = 2 in Source');
+  assert.equal(store.getDiagnostics('Book1.xlsx', 'Sales').length, 1);
+  assert.deepEqual(store.getDiagnosticsForFormula('Book1.xlsx', 'Sales', 'let Source = 2 in Source'), sampleDiag);
+  assert.equal(store.getDiagnosticsForFormula('Book1.xlsx', 'Sales', 'let Source = 3 in Source'), null);
+
   store.setDraft('Book1.xlsx', 'Sales', 'let Source = 2 in Source');
-  store.diagnoseQuery('Book1.xlsx', 'Sales', 'let Source = 2 in Source');
+  assert.deepEqual(store.getExternalRefs('Book1.xlsx', 'Sales'), []);
   store.setPreview('Book1.xlsx', 'Sales', 'Source', 'let Source = 2 in Source', {
     ok: true, source: 'live', kind: 'table', elapsedMs: 5, draft: true, truncated: false,
     columns: [{ name: 'StepCol', typeName: 'Int64.Type', kind: 'number', nullable: false }],
@@ -657,12 +744,18 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   assert.equal(catalogMod.unquoteMIdentifier(catalogMod.formatMIdentifier('Price #(USD)')), 'Price #(USD)');
   assert.equal(catalogMod.unquoteMIdentifier(catalogMod.formatMIdentifier('Line1\nLine2\tEnd')), 'Line1\nLine2\tEnd');
 
-  // Unused-step quick fix must not slice inside block comments containing commas
+  // Unused-step quick fix via adaptUpstreamPqDiagnostics must not slice inside block comments containing commas
   const withCommentComma = 'let\n    Source = 1 /* note, here */ ,\n    Unused = 2\nin\n    Source';
-  const ccAnalysis = parserMod.parseMDocument(withCommentComma);
-  const ccDiags = diagMod.diagnoseMDocument(ccAnalysis);
-  const pq401 = ccDiags.find((d) => d.code === 'PQ401');
-  assert.ok(pq401 && pq401.fixRange, 'should offer PQ401 quick fix');
+  const unusedOff = withCommentComma.indexOf('Unused');
+  const ccDiags = providerMod.adaptUpstreamPqDiagnostics(withCommentComma, [{
+    code: 'pq-unused-step',
+    severity: 'warning',
+    message: 'Unused step Unused',
+    start: unusedOff,
+    end: unusedOff + 'Unused'.length,
+  }]);
+  const pq401 = ccDiags.find((d) => d.code === 'pq-unused-step');
+  assert.ok(pq401 && pq401.fixRange, 'should offer pq-unused-step quick fix');
   const lines = withCommentComma.split('\n');
   const off = (ln, col) => lines.slice(0, ln - 1).reduce((a, l) => a + l.length + 1, 0) + (col - 1);
   const afterFix =
@@ -677,20 +770,12 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   assert.equal(catchAnalysis.externalRefs.has('_'), false);
   assert.equal(catchAnalysis.externalRefs.has('x'), false);
 
-  // Custom type in `catch (e as MyErr) =>` must not trigger PQ401
+  // Custom type in `catch (e as MyErr) =>` resolves MyErr in local scope
   const catchType = 'let\n    MyErr = type record,\n    x = try 1 / 0 catch (e as MyErr) => e[Message]\nin\n    x';
-  const catchTypeDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(catchType));
-  assert.equal(catchTypeDiags.some((d) => d.code === 'PQ401'), false);
-
-  // Compound enum expression `Order.Ascending + 1` must not trigger PQ303
-  const compoundEnum = 'let\n    A = Table.Join(t1, "a", t2, "a", Order.Ascending + 1)\nin\n    A';
-  const compoundDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(compoundEnum));
-  assert.equal(compoundDiags.some((d) => d.code === 'PQ303'), false);
-
-  // Self-shadowed stdlib call on RHS (without @) still runs PQ302
-  const selfShadow = 'let\n    Text.Trim = (x) => Text.Trim(x, " ", "extra")\nin\n    Text.Trim("a")';
-  const selfShadowDiags = diagMod.diagnoseMDocument(parserMod.parseMDocument(selfShadow));
-  assert.equal(selfShadowDiags.some((d) => d.code === 'PQ302'), true);
+  const catchTypeAnalysis = parserMod.parseMDocument(catchType);
+  assert.equal(catchTypeAnalysis.externalRefs.has('MyErr'), false);
+  const myErrBinding = catchTypeAnalysis.allBindings.find((b) => b.name === 'MyErr');
+  assert.equal(parserMod.collectLocalBindingReferences(catchTypeAnalysis, myErrBinding).length, 1);
 
   // Formatter: `!` before keyword, `table []`, `nullable [...]`, `{-5..-1}`, nested `let` with inner `if`/`try`
   assert.ok(formatMod.formatMDocument('let x = if List{0}! then 1 else 2 in x', '    ', '\n').includes('List{0}! then'));
@@ -775,7 +860,7 @@ test('deep hardening: Markdown backslash escaping, unused-step block comment com
   assert.deepEqual(eagerStore.getDiagnostics('Demo.xlsm', 'StaticCatalog'), []);
 });
 
-test('VS Code PQ parity: 18 database connectors and PQ501-PQ509 semantic/perf diagnostics', () => {
+test('VS Code PQ parity: 18 database connectors are registered in M catalog', () => {
   const cat = catalogMod.getMLibraryCatalog();
   for (const fn of [
     'Odbc.DataSource', 'Odbc.Query', 'OleDb.DataSource', 'OleDb.Query',
@@ -786,68 +871,6 @@ test('VS Code PQ parity: 18 database connectors and PQ501-PQ509 semantic/perf di
   ]) {
     assert.ok(cat.byName.has(fn), `Expected database connector '${fn}' in M catalog`);
   }
-
-  const diag = (src) => diagMod.diagnoseMDocument(parserMod.parseMDocument(src));
-
-  // PQ501: Empty let ... in (no duplicate alongside PQ112, and no false positive on `[let in = 1]`)
-  const dEmptyLet = diag('let in 1');
-  assert.ok(dEmptyLet.some((d) => (d.code === 'PQ501' || d.code === 'PQ112') && d.severity === 'error'));
-  assert.equal(dEmptyLet.filter((d) => d.code === 'PQ501' || d.code === 'PQ112').length, 1);
-  assert.ok(!diag('let R = [let in = 1] in R[let in]').some((d) => d.code === 'PQ501'));
-
-  // PQ502: Cyclic let step + @ quick fix (no false positive when inner lambda/record shadows step name)
-  const dSelf = diag('let Fact = (n) => if n <= 1 then 1 else n * Fact(n - 1) in Fact(5)');
-  const selfDiag = dSelf.find((d) => d.code === 'PQ502' && d.severity === 'error');
-  assert.ok(selfDiag, 'Expected PQ502 for unprefixed self-recursion');
-  assert.equal(selfDiag.fixReplacement, '@Fact');
-  const dSelfOk = diag('let Fact = (n) => if n <= 1 then 1 else n * @Fact(n - 1) in Fact(5)');
-  assert.ok(!dSelfOk.some((d) => d.code === 'PQ502'), 'Explicit @Fact recursion must not flag PQ502');
-  assert.ok(!diag('let x = (x) => x + 1 in x(5)').some((d) => d.code === 'PQ502'), 'Shadowed lambda param must not flag PQ502');
-  assert.ok(!diag('let A = (B) => B + 1, B = A(5) in B').some((d) => d.code === 'PQ502'), 'Shadowed param B must not create cycle');
-  assert.ok(!diag('let A = [A = 1, B = A + 1] in A').some((d) => d.code === 'PQ502'), 'Record field shadowing must not flag PQ502');
-  const dMutual = diag('let A = B + 1, B = A + 1 in A');
-  assert.ok(dMutual.some((d) => d.code === 'PQ502' && d.severity === 'error'));
-
-  // PQ503: Duplicate record key
-  const dDupRec = diag('[a = 1, b = 2, a = 3]');
-  assert.ok(dDupRec.some((d) => d.code === 'PQ503' && d.severity === 'error'));
-
-  // PQ504: Duplicate table column in #table and Table.RenameColumns (no false positive on compound exprs)
-  const dDupTbl = diag('#table({"A", "B", "A"}, {{1, 2, 3}})');
-  assert.ok(dDupTbl.some((d) => d.code === 'PQ504' && d.severity === 'error'));
-  assert.ok(!diag('#table({"A" & "1", "A" & "2"}, {{1, 2}})').some((d) => d.code === 'PQ504'));
-  const dDupRen = diag('let S = #table({"A", "B"}, {{1, 2}}), R = Table.RenameColumns(S, {{"A", "X"}, {"B", "X"}}) in R');
-  assert.ok(dDupRen.some((d) => d.code === 'PQ504' && d.severity === 'error'));
-  assert.ok(!diag('let S = #table({"A", "B"}, {{1, 2}}), R = Table.RenameColumns(S, {{"A", "X" & "1"}, {"B", "X" & "2"}}) in R').some((d) => d.code === 'PQ504'));
-
-  // PQ505: Literal division by zero (including .0 / 0x0, skipping field selectors like [A/0])
-  assert.ok(diag('let X = 10 / 0 in X').some((d) => d.code === 'PQ505' && d.severity === 'warning'));
-  assert.ok(diag('let X = 10 / .0 in X').some((d) => d.code === 'PQ505' && d.severity === 'warning'));
-  assert.ok(diag('let X = 10 / 0x0 in X').some((d) => d.code === 'PQ505' && d.severity === 'warning'));
-  assert.ok(!diag('each [A/0] > 0').some((d) => d.code === 'PQ505'));
-
-  // PQ506: Table.Buffer before folding op (allowing Table.Buffer(Table.Sort(...)) + Table.Distinct, no duplicates on nested let)
-  const dBufEarly = diag('let S = Excel.CurrentWorkbook(), B = Table.Buffer(S), F = Table.SelectRows(B, each [Name] <> null) in F');
-  assert.ok(dBufEarly.some((d) => d.code === 'PQ506' && d.severity === 'warning'));
-  const dBufSortDistinct = diag('let S = Excel.CurrentWorkbook(), B = Table.Buffer(Table.Sort(S, {"Name"})), D = Table.Distinct(B) in D');
-  assert.ok(!dBufSortDistinct.some((d) => d.code === 'PQ506'), 'Table.Buffer(Table.Sort(...)) + Table.Distinct idiom must not flag PQ506');
-  const dBufNested = diag('let S = Excel.CurrentWorkbook(), Outer = let B = Table.Buffer(S), F = Table.SelectRows(B, each [Name] <> null) in F, Final = Table.Sort(Outer, {"Name"}) in Final');
-  assert.equal(dBufNested.filter((d) => d.code === 'PQ506').length, 1);
-
-  // PQ507: Table.RowCount / List.Count inside each (skipping idiomatic _, [Col], _[Items], Text.Split([Name], ","))
-  const dCountEach = diag('let S = Excel.CurrentWorkbook(), A = Table.AddColumn(S, "N", each Table.RowCount(S)) in A');
-  assert.ok(dCountEach.some((d) => d.code === 'PQ507' && d.severity === 'warning'));
-  assert.ok(!diag('let S = Excel.CurrentWorkbook(), A = Table.AddColumn(S, "N", each List.Count([Items])) in A').some((d) => d.code === 'PQ507'));
-  assert.ok(!diag('let S = Excel.CurrentWorkbook(), A = Table.AddColumn(S, "N", each List.Count(_[Items])) in A').some((d) => d.code === 'PQ507'));
-  assert.ok(!diag('let S = Excel.CurrentWorkbook(), A = Table.AddColumn(S, "N", each List.Count(Text.Split([Name], ","))) in A').some((d) => d.code === 'PQ507'));
-
-  // PQ508: Dynamic URL concatenation in Web.Contents
-  const dWebDyn = diag('let id = "42", R = Web.Contents("https://api.example.com/items/" & id) in R');
-  assert.ok(dWebDyn.some((d) => d.code === 'PQ508' && d.severity === 'warning'));
-
-  // PQ509: Hardcoded local user path (both backslash and forward slash)
-  assert.ok(diag('File.Contents("C:\\Users\\Alice\\Desktop\\data.csv")').some((d) => d.code === 'PQ509' && d.severity === 'info'));
-  assert.ok(diag('File.Contents("C:/Users/Alice/Desktop/data.csv")').some((d) => d.code === 'PQ509' && d.severity === 'info'));
 });
 
 console.log(`powerquery: ${passed}/${passed} passed`);

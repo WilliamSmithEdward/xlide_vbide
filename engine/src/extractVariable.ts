@@ -28,20 +28,13 @@ import {
 } from '../../../xlide_vscode/src/analyzer';
 import { assembleContext } from './moduleContext';
 import { lineStarts, toLineColumn } from './navigation';
-import { blankStringsAndComments, precededByMemberOp } from './refactorUtils';
+import {
+    IDENTIFIER,
+    RESERVED,
+    bareNamesInExpression,
+    blankStringsAndComments,
+} from './refactorUtils';
 import type { ExtractVariableParams, ExtractVariableResult, ModulePayload } from './protocol';
-
-/** The same rule the rename box applies: a letter, then letters, digits and underscores. */
-const IDENTIFIER = /^\p{L}[\p{L}\p{M}\p{N}_]{0,254}$/u;
-
-/** Keywords a declaration cannot be named after. The analyzer catches the rest on the next pass. */
-const RESERVED = new Set([
-    'as', 'byref', 'byval', 'call', 'case', 'const', 'dim', 'do', 'each', 'else', 'elseif', 'end',
-    'error', 'exit', 'false', 'for', 'function', 'get', 'goto', 'if', 'in', 'is', 'let', 'loop',
-    'me', 'new', 'next', 'nothing', 'null', 'on', 'option', 'private', 'property', 'public',
-    'redim', 'resume', 'return', 'select', 'set', 'sub', 'then', 'to', 'true', 'until', 'wend',
-    'while', 'with',
-]);
 
 export function extractVariableFor(
     seeded: readonly ModulePayload[],
@@ -305,18 +298,6 @@ function declaredNames(module: ReturnType<typeof parseModule>, procedure: Proced
     };
 
     locals(procedure.body);
-    return names;
-}
-
-function bareNamesInExpression(expression: string): Set<string> {
-    const names = new Set<string>();
-    const code = blankStringsAndComments(expression);
-    for (const match of code.matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
-        const at = match.index ?? 0;
-        if (!precededByMemberOp(code, at)) {
-            names.add(match[0].toLowerCase());
-        }
-    }
     return names;
 }
 

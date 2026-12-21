@@ -186,7 +186,9 @@ function withFormPairsCreatable(plan: ModuleSyncPlan, folder: string): ModuleSyn
         };
 
         const raw = item.leftRawCode ?? '';
-        const blobMatch = /OleObjectBlob\s*=\s*"([^"]+)"/i.exec(raw);
+        const firstAttr = /^[ \t]*Attribute[ \t]+VB_/im.exec(raw);
+        const designerHeader = firstAttr ? raw.slice(0, firstAttr.index) : raw;
+        const blobMatch = /OleObjectBlob\s*=\s*"([^"]+)"/i.exec(designerHeader);
         if (blobMatch) {
             const named = blobMatch[1]!.replace(/\\/g, '/').split('/').pop() ?? '';
             if (!named || named === '.' || named === '..') {

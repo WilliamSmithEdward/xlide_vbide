@@ -17,22 +17,7 @@ namespace Xlide.Vbe.Core.Tests;
 public class SavedDesignTests
 {
     /// <summary>The fixture, or null on a checkout that has not generated one.</summary>
-    private static string? Fixture()
-    {
-        var here = AppContext.BaseDirectory;
-        for (var up = 0; up < 8 && here is not null; up++)
-        {
-            if (File.Exists(Path.Combine(here, "xlide_vbide.slnx")))
-            {
-                var fixture = Path.Combine(here, "artifacts", "fixtures", "FormFixture.xlsm");
-                return File.Exists(fixture) ? fixture : null;
-            }
-
-            here = Path.GetDirectoryName(here);
-        }
-
-        return null;
-    }
+    private static string? Fixture() => TestFixtures.TryFind("FormFixture.xlsm");
 
     [Fact]
     public void AWorkbookThatIsNotThereHasNoBaseline()
