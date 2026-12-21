@@ -55,7 +55,7 @@ test('gate requires every scanner, valid artifacts and successful jobs', () => {
     // The installer is the malware report's concern, not the security report's.
     assert.equal(report(statuses, { RELEASE_SCAN: 'true' }).passed, true);
     for (const result of [yara, clam]) {
-      result.inventory.push({ path: 'release/xlide-setup.exe', sha256: 'd'.repeat(64), size: 123 });
+      result.inventory.push({ path: 'release/xlide.msi', sha256: 'd'.repeat(64), size: 123 });
       result.scannedFiles++;
       writeFileSync(join(root, result.scanner, 'result.json'), JSON.stringify(result));
     }

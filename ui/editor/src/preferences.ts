@@ -1,6 +1,6 @@
 /** UI preferences share the native per-user store. localStorage is only the current WebView
  * cache and a migration source for older builds; it is never the cross-session authority. */
-type PreferenceKey = "paneLayout" | "sourceControl" | "editorGroups" | "snippets";
+type PreferenceKey = "paneLayout" | "sourceControl" | "editorGroups" | "snippets" | "daxQueries" | "mdxQueries";
 const legacyKeys: Record<PreferenceKey, string> = {
   paneLayout: "xlide.docks.v1",
   sourceControl: "xlide.scm.v1",
@@ -8,6 +8,9 @@ const legacyKeys: Record<PreferenceKey, string> = {
   // Never a legacy value: snippets arrived after the shared store did (#256). The name is
   // only where this WebView caches them between reloads.
   snippets: "xlide.snippets.v1",
+  // The DAX queries, by workbook: neither layout nor in any workbook file.
+  daxQueries: "xlide.dax.queries",
+  mdxQueries: "xlide.mdx.queries",
 };
 const values = new Map<PreferenceKey, string>();
 const foundOnLoad = new Set<PreferenceKey>();

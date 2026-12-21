@@ -131,7 +131,7 @@ public sealed class UpdateSource
 public static partial class ReleaseFeed
 {
     /// <summary>The installer's file name in every release.</summary>
-    public const string InstallerAssetName = "xlide-setup.exe";
+    public const string InstallerAssetName = "xlide.msi";
 
     /// <summary>Release notes longer than this are cut for the dialog; the page has the rest.</summary>
     public const int NotesLimit = 6000;
@@ -155,7 +155,7 @@ public static partial class ReleaseFeed
     public static string DownloadFileName(string version)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
-        return string.Create(CultureInfo.InvariantCulture, $"xlide-setup-{version}.exe");
+        return string.Create(CultureInfo.InvariantCulture, $"xlide-{version}.msi");
     }
 
     /// <summary>

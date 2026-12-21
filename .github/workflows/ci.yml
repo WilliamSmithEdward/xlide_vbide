@@ -73,7 +73,7 @@ jobs:
           dotnet=false
           shim=false
 
-          if printf '%s\n' "$changed" | grep -Eq '^(\.github/workflows/ci\.yml|Directory\.Build\.props|global\.json|xlide_vbide\.slnx)$'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(\.github/workflows/ci\.yml|Directory\.Build\.props|global\.json|xlide\.slnx)$'; then
             engine=true
             page=true
             dotnet=true
@@ -120,12 +120,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: xlide_vbide
+          path: xlide
           persist-credentials: false
 
       - name: Verify analyzer pin
         shell: pwsh
-        working-directory: xlide_vbide
+        working-directory: xlide
         run: |
           $pin = Get-Content .github/analyzer.json -Raw | ConvertFrom-Json
           if ($pin.commit -ne '79c4aa8c044490b5e7ed2dec058c386c6ee83286') {
@@ -146,14 +146,14 @@ jobs:
           cache: npm
           cache-dependency-path: |
             xlide_vscode/package-lock.json
-            xlide_vbide/engine/package-lock.json
+            xlide/engine/package-lock.json
 
       - name: Install companion and engine dependencies in parallel
         shell: bash
         run: |
           (cd xlide_vscode && npm ci --prefer-offline --no-audit --no-fund) &
           pid_companion=$!
-          (cd xlide_vbide/engine && npm ci --prefer-offline --no-audit --no-fund) &
+          (cd xlide/engine && npm ci --prefer-offline --no-audit --no-fund) &
           pid_engine=$!
           status=0
           wait "$pid_companion" || status=1
@@ -162,7 +162,7 @@ jobs:
 
       - name: Typecheck and build the engine
         shell: bash
-        working-directory: xlide_vbide/engine
+        working-directory: xlide/engine
         env:
           RUNNER_OS_NAME: ${{ matrix.os }}
         run: |
@@ -174,7 +174,7 @@ jobs:
       - name: Functional and refactoring suites (bounded parallel pool)
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
-        working-directory: xlide_vbide/engine
+        working-directory: xlide/engine
         run: |
           node test/run-parallel.mjs \
             smoke language forms positions freshness search quick-lane knowledge powerquery \
@@ -185,7 +185,7 @@ jobs:
       - name: Performance ratio suites
         if: matrix.os == 'ubuntu-24.04'
         shell: bash
-        working-directory: xlide_vbide/engine
+        working-directory: xlide/engine
         run: |
           for suite in pass-cost edit-reuse index-reuse project-size; do
             echo "==> $suite"
@@ -195,7 +195,7 @@ jobs:
       - name: Windows ICU parity and smoke suites
         if: matrix.os == 'windows-2025'
         shell: bash
-        working-directory: xlide_vbide/engine
+        working-directory: xlide/engine
         run: node test/run-parallel.mjs language smoke
 
   # The editor page: built, typechecked and tested here, then handed to the shim jobs, which
@@ -330,9 +330,9 @@ jobs:
           name: editor-page
           path: ui/editor/dist
 
-      - name: Build an installer with both shims
+      - name: Build the .msi with both shims
         shell: pwsh
-        run: ./installer/build.ps1 -WithoutEngine
+        run: ./installer/build.ps1 -NoBuildPage
 
       - name: Check that each shim is a native server
         shell: pwsh
@@ -391,7 +391,7 @@ jobs:
 
       - name: Install, check both widths resolve, and uninstall
         shell: powershell
-        run: ./tools/harness/Test-InstallerWidths.ps1 -Installer artifacts/xlide-setup-editor-only.exe
+        run: ./tools/harness/Test-InstallerWidths.ps1 -Installer artifacts/installer/xlide.msi
 
       - name: Keep the load reports on failure
         if: failure()
@@ -495,7 +495,7 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          $logs = Join-Path $env:LOCALAPPDATA 'xlide_vbide/logs'
+          $logs = Join-Path $env:LOCALAPPDATA 'xlide/logs'
           if (Test-Path $logs) { Copy-Item (Join-Path $logs '*.log') artifacts/shim-load/ -ErrorAction SilentlyContinue }
 
       - name: Keep the reports on failure

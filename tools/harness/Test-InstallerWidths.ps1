@@ -23,7 +23,7 @@
     given is not something this shows.
 
 .EXAMPLE
-    tools\harness\Test-InstallerWidths.ps1 -Installer artifacts\xlide-setup.exe
+    tools\harness\Test-InstallerWidths.ps1 -Installer artifacts\installer\xlide.msi
 #>
 [CmdletBinding()]
 param(
@@ -61,16 +61,21 @@ $parts = [ordered] @{
     'the class, 64-bit view'   = "HKCU:\Software\Classes\CLSID\$class"
     'the class, 32-bit view'   = "HKCU:\Software\Classes\WOW6432Node\CLSID\$class"
     'the ProgID'               = "HKCU:\Software\Classes\$progId"
+    'the ribbon add-in key'    = 'HKCU:\Software\Microsoft\Office\Excel\Addins\Xlide.ExcelAddIn'
+    'the ribbon class, 64-bit' = 'HKCU:\Software\Classes\CLSID\{E9245E6C-8292-4F10-A6DD-3FADD2AAADE2}'
+    'the ribbon class, 32-bit' = 'HKCU:\Software\Classes\WOW6432Node\CLSID\{E9245E6C-8292-4F10-A6DD-3FADD2AAADE2}'
 }
 
-function Invoke-Setup([string[]] $Arguments) {
-    # Through Start-Process, so the exit code is the installer's own whatever it wrote.
-    $run = Start-Process -FilePath $setup -ArgumentList $Arguments -NoNewWindow -PassThru -Wait
+function Invoke-Setup([string] $Action) {
+    # Through Start-Process, so the exit code is msiexec's own whatever it wrote. Quiet, with a
+    # verbose log beside the package for when it answers anything but 0.
+    $log = "$setup.$($Action.TrimStart('/')).log"
+    $run = Start-Process -FilePath 'msiexec.exe' -ArgumentList $Action, "`"$setup`"", '/qn', '/l*v', "`"$log`"" -PassThru -Wait
     return $run.ExitCode
 }
 
 Write-Host "==> Installing from $setup" -ForegroundColor Cyan
-$code = Invoke-Setup @('--silent')
+$code = Invoke-Setup '/i'
 if ($code -ne 0) { throw "The installer answered $code." }
 
 $missing = @($parts.Keys | Where-Object { -not (Test-Path -LiteralPath $parts[$_]) })
@@ -89,7 +94,7 @@ $asked = $LASTEXITCODE
 # Uninstalled whatever the check said, so a failed run does not leave the runner installed for
 # the steps after it.
 Write-Host '==> Uninstalling' -ForegroundColor Cyan
-$code = Invoke-Setup @('--uninstall', '--silent')
+$code = Invoke-Setup '/x'
 if ($code -ne 0) { throw "The uninstall answered $code." }
 
 $left = @($parts.Keys | Where-Object { Test-Path -LiteralPath $parts[$_] })

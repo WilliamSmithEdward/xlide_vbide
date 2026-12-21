@@ -1,0 +1,1711 @@
+﻿"DeployProject"
+{
+"VSVersion" = "3:800"
+"ProjectType" = "8:{978C614F-708E-4E1A-B201-565925725DBA}"
+"IsWebType" = "8:FALSE"
+"ProjectName" = "8:Setup"
+"LanguageId" = "3:1033"
+"CodePage" = "3:1252"
+"UILanguageId" = "3:1033"
+"SccProjectName" = "8:"
+"SccLocalPath" = "8:"
+"SccAuxPath" = "8:"
+"SccProvider" = "8:"
+    "Hierarchy"
+    {
+        "Entry"
+        {
+        "MsmKey" = "8:_0028B73CDB8146E7ABE443614A028B49"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_04923C2A8A5040539252E17ABDD5BDC1"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_2F9900F33F1641608A947C7DB4097BCB"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_3F1D450015634C9E922DD62AF1FB9A83"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_6238A1D9F0AE41E2BCF210656AAC037D"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_631FE65099D64C528F6D51BE586BFBD3"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_74DD51794E274D29BA8D38CB18E3D39B"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_933C6FC42E65436D9D432FAF3B37FCE5"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_BC1591A24B9345FEAC74AF57851B8ED4"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_D3A5324829044991AEA556CB40BD11DA"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_A5C4AF3D4FBE4D1F8BFBCaf53DCC1711"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+        "Entry"
+        {
+        "MsmKey" = "8:_B6D5BE4A5B8646C3A4E9574B30498A12"
+        "OwnerKey" = "8:_UNDEFINED"
+        "MsmSig" = "8:_UNDEFINED"
+        }
+    }
+    "Configurations"
+    {
+        "Debug"
+        {
+        "DisplayName" = "8:Debug"
+        "IsDebugOnly" = "11:TRUE"
+        "IsReleaseOnly" = "11:FALSE"
+        "OutputFilename" = "8:Debug\\Setup.msi"
+        "PackageFilesAs" = "3:2"
+        "PackageFileSize" = "3:-2147483648"
+        "CabType" = "3:1"
+        "Compression" = "3:2"
+        "SignOutput" = "11:FALSE"
+        "CertificateFile" = "8:"
+        "PrivateKeyFile" = "8:"
+        "TimeStampServer" = "8:"
+        "InstallerBootstrapper" = "3:2"
+            "BootstrapperCfg:{63ACBE69-63AA-4F98-B2B6-99F9E24495F2}"
+            {
+            "Enabled" = "11:TRUE"
+            "PromptEnabled" = "11:TRUE"
+            "PrerequisitesLocation" = "2:1"
+            "Url" = "8:"
+            "ComponentsUrl" = "8:"
+            }
+        }
+        "Release"
+        {
+        "DisplayName" = "8:Release"
+        "IsDebugOnly" = "11:FALSE"
+        "IsReleaseOnly" = "11:TRUE"
+        "OutputFilename" = "8:Release\\Setup.msi"
+        "PackageFilesAs" = "3:2"
+        "PackageFileSize" = "3:-2147483648"
+        "CabType" = "3:1"
+        "Compression" = "3:2"
+        "SignOutput" = "11:FALSE"
+        "CertificateFile" = "8:"
+        "PrivateKeyFile" = "8:"
+        "TimeStampServer" = "8:"
+        "InstallerBootstrapper" = "3:2"
+            "BootstrapperCfg:{63ACBE69-63AA-4F98-B2B6-99F9E24495F2}"
+            {
+            "Enabled" = "11:TRUE"
+            "PromptEnabled" = "11:TRUE"
+            "PrerequisitesLocation" = "2:1"
+            "Url" = "8:"
+            "ComponentsUrl" = "8:"
+                "Items"
+                {
+                    "{EDC2488A-8267-493A-A98E-7D9C3B36CDF3}:.NETFramework,Version=v4.7.2"
+                    {
+                    "Name" = "8:Microsoft .NET Framework 4.7.2 (x86 and x64)"
+                    "ProductCode" = "8:.NETFramework,Version=v4.7.2"
+                    }
+                }
+            }
+        }
+    }
+    "Deployable"
+    {
+        "CustomAction"
+        {
+        }
+        "DefaultFeature"
+        {
+        "Name" = "8:DefaultFeature"
+        "Title" = "8:"
+        "Description" = "8:"
+        }
+        "ExternalPersistence"
+        {
+            "LaunchCondition"
+            {
+            }
+        }
+        "File"
+        {
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_0028B73CDB8146E7ABE443614A028B49"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\xlide.ico"
+            "TargetName" = "8:xlide.ico"
+            "Tag" = "8:"
+            "Folder" = "8:_33B805DAAEC24819A41E74EC0C18532F"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_04923C2A8A5040539252E17ABDD5BDC1"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\ui\\editor\\dist\\editor.js"
+            "TargetName" = "8:editor.js"
+            "Tag" = "8:"
+            "Folder" = "8:_5C29980DA5104AE3AD2649BE123B3CE2"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_2F9900F33F1641608A947C7DB4097BCB"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\xlide.exe"
+            "TargetName" = "8:xlide.exe"
+            "Tag" = "8:"
+            "Folder" = "8:_33B805DAAEC24819A41E74EC0C18532F"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_3F1D450015634C9E922DD62AF1FB9A83"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\Xlide.Vbe.Shim.dll"
+            "TargetName" = "8:Xlide.Vbe.Shim.dll"
+            "Tag" = "8:"
+            "Folder" = "8:_33B805DAAEC24819A41E74EC0C18532F"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_6238A1D9F0AE41E2BCF210656AAC037D"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\ui\\editor\\dist\\editor.css"
+            "TargetName" = "8:editor.css"
+            "Tag" = "8:"
+            "Folder" = "8:_5C29980DA5104AE3AD2649BE123B3CE2"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_631FE65099D64C528F6D51BE586BFBD3"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\ui\\editor\\dist\\editor.worker.js"
+            "TargetName" = "8:editor.worker.js"
+            "Tag" = "8:"
+            "Folder" = "8:_5C29980DA5104AE3AD2649BE123B3CE2"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_74DD51794E274D29BA8D38CB18E3D39B"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\ui\\editor\\dist\\codicon.ttf"
+            "TargetName" = "8:codicon.ttf"
+            "Tag" = "8:"
+            "Folder" = "8:_5C29980DA5104AE3AD2649BE123B3CE2"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_933C6FC42E65436D9D432FAF3B37FCE5"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\ui\\editor\\dist\\index.html"
+            "TargetName" = "8:index.html"
+            "Tag" = "8:"
+            "Folder" = "8:_5C29980DA5104AE3AD2649BE123B3CE2"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_BC1591A24B9345FEAC74AF57851B8ED4"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\ui\\editor\\dist\\boot.js"
+            "TargetName" = "8:boot.js"
+            "Tag" = "8:"
+            "Folder" = "8:_5C29980DA5104AE3AD2649BE123B3CE2"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_D3A5324829044991AEA556CB40BD11DA"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x64\\WebView2Loader.dll"
+            "TargetName" = "8:WebView2Loader.dll"
+            "Tag" = "8:"
+            "Folder" = "8:_33B805DAAEC24819A41E74EC0C18532F"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_A5C4AF3D4FBE4D1F8BFBCaf53DCC1711"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x86\\Xlide.Vbe.Shim.dll"
+            "TargetName" = "8:Xlide.Vbe.Shim.dll"
+            "Tag" = "8:"
+            "Folder" = "8:_F870A1C227844D67A6F28505C86DBD21"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+            "{1FB2D0AE-D3B9-43D4-B9DD-F88EC61E35DE}:_B6D5BE4A5B8646C3A4E9574B30498A12"
+            {
+            "SourcePath" = "8:..\\artifacts\\publish\\Xlide.Vbe.Shim\\release_win-x86\\WebView2Loader.dll"
+            "TargetName" = "8:WebView2Loader.dll"
+            "Tag" = "8:"
+            "Folder" = "8:_F870A1C227844D67A6F28505C86DBD21"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Vital" = "11:TRUE"
+            "ReadOnly" = "11:FALSE"
+            "Hidden" = "11:FALSE"
+            "System" = "11:FALSE"
+            "Permanent" = "11:FALSE"
+            "SharedLegacy" = "11:FALSE"
+            "PackageAs" = "3:1"
+            "Register" = "3:1"
+            "Exclude" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "IsolateTo" = "8:"
+            }
+        }
+        "FileType"
+        {
+        }
+        "Folder"
+        {
+            "{3C67513D-01DD-4637-8A68-80971EB9504F}:_33B805DAAEC24819A41E74EC0C18532F"
+            {
+            "DefaultLocation" = "8:[LocalAppDataFolder]Programs\\[ProductName]"
+            "Name" = "8:#1925"
+            "AlwaysCreate" = "11:FALSE"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Property" = "8:TARGETDIR"
+                "Folders"
+                {
+                    "{9EF0B969-E518-4E46-987F-47570745A589}:_F870A1C227844D67A6F28505C86DBD21"
+                    {
+                    "Name" = "8:x86"
+                    "AlwaysCreate" = "11:FALSE"
+                    "Condition" = "8:"
+                    "Transitive" = "11:FALSE"
+                    "Property" = "8:X86FOLDER"
+                        "Folders"
+                        {
+                        }
+                    }
+                    "{9EF0B969-E518-4E46-987F-47570745A589}:_3B04855D9BF14B09B72632E01DA73566"
+                    {
+                    "Name" = "8:ui"
+                    "AlwaysCreate" = "11:FALSE"
+                    "Condition" = "8:"
+                    "Transitive" = "11:FALSE"
+                    "Property" = "8:_E529B4E122234C9AA593859E23B1560E"
+                        "Folders"
+                        {
+                            "{9EF0B969-E518-4E46-987F-47570745A589}:_6742515BEBC8409AAF19E3FAFED3B8CE"
+                            {
+                            "Name" = "8:editor"
+                            "AlwaysCreate" = "11:FALSE"
+                            "Condition" = "8:"
+                            "Transitive" = "11:FALSE"
+                            "Property" = "8:_8AB637EE68D2418180093E8B58315129"
+                                "Folders"
+                                {
+                                    "{9EF0B969-E518-4E46-987F-47570745A589}:_5C29980DA5104AE3AD2649BE123B3CE2"
+                                    {
+                                    "Name" = "8:dist"
+                                    "AlwaysCreate" = "11:FALSE"
+                                    "Condition" = "8:"
+                                    "Transitive" = "11:FALSE"
+                                    "Property" = "8:_68DDAA6CE5464FBF86B4EA0BD8FC17ED"
+                                        "Folders"
+                                        {
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "{1525181F-901A-416C-8A58-119130FE478E}:_7E30DC4B66FF4BDEA173FE7042C8BD41"
+            {
+            "Name" = "8:#1916"
+            "AlwaysCreate" = "11:FALSE"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Property" = "8:DesktopFolder"
+                "Folders"
+                {
+                }
+            }
+            "{1525181F-901A-416C-8A58-119130FE478E}:_AFCE6F03EB0A40C08204D79A7E710739"
+            {
+            "Name" = "8:#1919"
+            "AlwaysCreate" = "11:FALSE"
+            "Condition" = "8:"
+            "Transitive" = "11:FALSE"
+            "Property" = "8:ProgramMenuFolder"
+                "Folders"
+                {
+                }
+            }
+        }
+        "LaunchCondition"
+        {
+        }
+        "Locator"
+        {
+        }
+        "MsiBootstrapper"
+        {
+        "LangId" = "3:1033"
+        "RequiresElevation" = "11:FALSE"
+        }
+        "Product"
+        {
+        "Name" = "8:Microsoft Visual Studio"
+        "ProductName" = "8:xlide"
+        "ProductCode" = "8:{D2256542-795E-49AA-BB3F-DC3CB99B45BB}"
+        "PackageCode" = "8:{FFA62088-4DBE-47C2-BEC6-73DF0436BC9F}"
+        "UpgradeCode" = "8:{E4E0FC62-5A62-4C64-8547-95454271D43C}"
+        "AspNetVersion" = "8:2.0.50727.0"
+        "RestartWWWService" = "11:FALSE"
+        "RemovePreviousVersions" = "11:FALSE"
+        "DetectNewerInstalledVersion" = "11:TRUE"
+        "InstallAllUsers" = "11:FALSE"
+        "ProductVersion" = "8:1.0.0"
+        "Manufacturer" = "8:XL Add-in"
+        "ARPHELPTELEPHONE" = "8:"
+        "ARPHELPLINK" = "8:"
+        "Title" = "8:Setup"
+        "Subject" = "8:"
+        "ARPCONTACT" = "8:XL Add-in"
+        "Keywords" = "8:"
+        "ARPCOMMENTS" = "8:"
+        "ARPURLINFOABOUT" = "8:"
+        "ARPPRODUCTICON" = "8:"
+        "ARPIconIndex" = "3:0"
+        "SearchPath" = "8:"
+        "UseSystemSearchPath" = "11:TRUE"
+        "TargetPlatform" = "3:1"
+        "PreBuildEvent" = "8:"
+        "PostBuildEvent" = "8:"
+        "RunPostBuildEvent" = "3:0"
+        }
+        "Registry"
+        {
+            "HKLM"
+            {
+                "Keys"
+                {
+                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_73D974F708564DC59454EE3791DAC958"
+                    {
+                    "Name" = "8:Software"
+                    "Condition" = "8:"
+                    "AlwaysCreate" = "11:FALSE"
+                    "DeleteAtUninstall" = "11:FALSE"
+                    "Transitive" = "11:FALSE"
+                        "Keys"
+                        {
+                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_C96D5483F8BF4C32AE9816B01C4B0DD1"
+                            {
+                            "Name" = "8:[Manufacturer]"
+                            "Condition" = "8:"
+                            "AlwaysCreate" = "11:FALSE"
+                            "DeleteAtUninstall" = "11:FALSE"
+                            "Transitive" = "11:FALSE"
+                                "Keys"
+                                {
+                                }
+                                "Values"
+                                {
+                                }
+                            }
+                        }
+                        "Values"
+                        {
+                        }
+                    }
+                }
+            }
+            "HKCU"
+            {
+                "Keys"
+                {
+                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000001"
+                    {
+                        "Name" = "8:Software"
+                        "Condition" = "8:"
+                        "AlwaysCreate" = "11:FALSE"
+                        "DeleteAtUninstall" = "11:FALSE"
+                        "Transitive" = "11:FALSE"
+                        "Keys"
+                        {
+                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000002"
+                            {
+                                "Name" = "8:Classes"
+                                "Condition" = "8:"
+                                "AlwaysCreate" = "11:FALSE"
+                                "DeleteAtUninstall" = "11:FALSE"
+                                "Transitive" = "11:FALSE"
+                                "Keys"
+                                {
+                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000003"
+                                    {
+                                        "Name" = "8:CLSID"
+                                        "Condition" = "8:"
+                                        "AlwaysCreate" = "11:FALSE"
+                                        "DeleteAtUninstall" = "11:FALSE"
+                                        "Transitive" = "11:FALSE"
+                                        "Keys"
+                                        {
+                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000004"
+                                            {
+                                                "Name" = "8:{588903F2-4CDE-4607-828A-6870A1F3FDC1}"
+                                                "Condition" = "8:"
+                                                "AlwaysCreate" = "11:FALSE"
+                                                "DeleteAtUninstall" = "11:FALSE"
+                                                "Transitive" = "11:FALSE"
+                                                "Keys"
+                                                {
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000005"
+                                                    {
+                                                        "Name" = "8:InprocServer32"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                        }
+                                                        "Values"
+                                                        {
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000034"
+                                                            {
+                                                                "Name" = "8:"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:[TARGETDIR]Xlide.Vbe.Shim.dll"
+                                                            }
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000035"
+                                                            {
+                                                                "Name" = "8:ThreadingModel"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:Apartment"
+                                                            }
+                                                        }
+                                                    }
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000006"
+                                                    {
+                                                        "Name" = "8:ProgID"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                        }
+                                                        "Values"
+                                                        {
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000036"
+                                                            {
+                                                                "Name" = "8:"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:Xlide.VbeAddIn"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                "Values"
+                                                {
+                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000037"
+                                                    {
+                                                        "Name" = "8:"
+                                                        "Condition" = "8:"
+                                                        "Transitive" = "11:FALSE"
+                                                        "ValueTypes" = "3:1"
+                                                        "Value" = "8:xlide"
+                                                    }
+                                                }
+                                            }
+                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000014"
+                                            {
+                                                "Name" = "8:{E9245E6C-8292-4F10-A6DD-3FADD2AAADE2}"
+                                                "Condition" = "8:"
+                                                "AlwaysCreate" = "11:FALSE"
+                                                "DeleteAtUninstall" = "11:FALSE"
+                                                "Transitive" = "11:FALSE"
+                                                "Keys"
+                                                {
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000015"
+                                                    {
+                                                        "Name" = "8:InprocServer32"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                        }
+                                                        "Values"
+                                                        {
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000038"
+                                                            {
+                                                                "Name" = "8:"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:[TARGETDIR]Xlide.Vbe.Shim.dll"
+                                                            }
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000039"
+                                                            {
+                                                                "Name" = "8:ThreadingModel"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:Apartment"
+                                                            }
+                                                        }
+                                                    }
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000016"
+                                                    {
+                                                        "Name" = "8:ProgID"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                        }
+                                                        "Values"
+                                                        {
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000040"
+                                                            {
+                                                                "Name" = "8:"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:Xlide.ExcelAddIn"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                "Values"
+                                                {
+                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000041"
+                                                    {
+                                                        "Name" = "8:"
+                                                        "Condition" = "8:"
+                                                        "Transitive" = "11:FALSE"
+                                                        "ValueTypes" = "3:1"
+                                                        "Value" = "8:xlide"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        "Values"
+                                        {
+                                        }
+                                    }
+                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000007"
+                                    {
+                                        "Name" = "8:WOW6432Node"
+                                        "Condition" = "8:"
+                                        "AlwaysCreate" = "11:FALSE"
+                                        "DeleteAtUninstall" = "11:FALSE"
+                                        "Transitive" = "11:FALSE"
+                                        "Keys"
+                                        {
+                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000008"
+                                            {
+                                                "Name" = "8:CLSID"
+                                                "Condition" = "8:"
+                                                "AlwaysCreate" = "11:FALSE"
+                                                "DeleteAtUninstall" = "11:FALSE"
+                                                "Transitive" = "11:FALSE"
+                                                "Keys"
+                                                {
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000009"
+                                                    {
+                                                        "Name" = "8:{588903F2-4CDE-4607-828A-6870A1F3FDC1}"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000010"
+                                                            {
+                                                                "Name" = "8:InprocServer32"
+                                                                "Condition" = "8:"
+                                                                "AlwaysCreate" = "11:FALSE"
+                                                                "DeleteAtUninstall" = "11:FALSE"
+                                                                "Transitive" = "11:FALSE"
+                                                                "Keys"
+                                                                {
+                                                                }
+                                                                "Values"
+                                                                {
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000042"
+                                                                    {
+                                                                        "Name" = "8:"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:[X86FOLDER]Xlide.Vbe.Shim.dll"
+                                                                    }
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000043"
+                                                                    {
+                                                                        "Name" = "8:ThreadingModel"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:Apartment"
+                                                                    }
+                                                                }
+                                                            }
+                                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000011"
+                                                            {
+                                                                "Name" = "8:ProgID"
+                                                                "Condition" = "8:"
+                                                                "AlwaysCreate" = "11:FALSE"
+                                                                "DeleteAtUninstall" = "11:FALSE"
+                                                                "Transitive" = "11:FALSE"
+                                                                "Keys"
+                                                                {
+                                                                }
+                                                                "Values"
+                                                                {
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000044"
+                                                                    {
+                                                                        "Name" = "8:"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:Xlide.VbeAddIn"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        "Values"
+                                                        {
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000045"
+                                                            {
+                                                                "Name" = "8:"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:xlide"
+                                                            }
+                                                        }
+                                                    }
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000017"
+                                                    {
+                                                        "Name" = "8:{E9245E6C-8292-4F10-A6DD-3FADD2AAADE2}"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000018"
+                                                            {
+                                                                "Name" = "8:InprocServer32"
+                                                                "Condition" = "8:"
+                                                                "AlwaysCreate" = "11:FALSE"
+                                                                "DeleteAtUninstall" = "11:FALSE"
+                                                                "Transitive" = "11:FALSE"
+                                                                "Keys"
+                                                                {
+                                                                }
+                                                                "Values"
+                                                                {
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000046"
+                                                                    {
+                                                                        "Name" = "8:"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:[X86FOLDER]Xlide.Vbe.Shim.dll"
+                                                                    }
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000047"
+                                                                    {
+                                                                        "Name" = "8:ThreadingModel"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:Apartment"
+                                                                    }
+                                                                }
+                                                            }
+                                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000019"
+                                                            {
+                                                                "Name" = "8:ProgID"
+                                                                "Condition" = "8:"
+                                                                "AlwaysCreate" = "11:FALSE"
+                                                                "DeleteAtUninstall" = "11:FALSE"
+                                                                "Transitive" = "11:FALSE"
+                                                                "Keys"
+                                                                {
+                                                                }
+                                                                "Values"
+                                                                {
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000048"
+                                                                    {
+                                                                        "Name" = "8:"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:Xlide.ExcelAddIn"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        "Values"
+                                                        {
+                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000049"
+                                                            {
+                                                                "Name" = "8:"
+                                                                "Condition" = "8:"
+                                                                "Transitive" = "11:FALSE"
+                                                                "ValueTypes" = "3:1"
+                                                                "Value" = "8:xlide"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                "Values"
+                                                {
+                                                }
+                                            }
+                                        }
+                                        "Values"
+                                        {
+                                        }
+                                    }
+                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000012"
+                                    {
+                                        "Name" = "8:Xlide.VbeAddIn"
+                                        "Condition" = "8:"
+                                        "AlwaysCreate" = "11:FALSE"
+                                        "DeleteAtUninstall" = "11:FALSE"
+                                        "Transitive" = "11:FALSE"
+                                        "Keys"
+                                        {
+                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000013"
+                                            {
+                                                "Name" = "8:CLSID"
+                                                "Condition" = "8:"
+                                                "AlwaysCreate" = "11:FALSE"
+                                                "DeleteAtUninstall" = "11:FALSE"
+                                                "Transitive" = "11:FALSE"
+                                                "Keys"
+                                                {
+                                                }
+                                                "Values"
+                                                {
+                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000050"
+                                                    {
+                                                        "Name" = "8:"
+                                                        "Condition" = "8:"
+                                                        "Transitive" = "11:FALSE"
+                                                        "ValueTypes" = "3:1"
+                                                        "Value" = "8:{588903F2-4CDE-4607-828A-6870A1F3FDC1}"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        "Values"
+                                        {
+                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000051"
+                                            {
+                                                "Name" = "8:"
+                                                "Condition" = "8:"
+                                                "Transitive" = "11:FALSE"
+                                                "ValueTypes" = "3:1"
+                                                "Value" = "8:xlide"
+                                            }
+                                        }
+                                    }
+                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000020"
+                                    {
+                                        "Name" = "8:Xlide.ExcelAddIn"
+                                        "Condition" = "8:"
+                                        "AlwaysCreate" = "11:FALSE"
+                                        "DeleteAtUninstall" = "11:FALSE"
+                                        "Transitive" = "11:FALSE"
+                                        "Keys"
+                                        {
+                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000021"
+                                            {
+                                                "Name" = "8:CLSID"
+                                                "Condition" = "8:"
+                                                "AlwaysCreate" = "11:FALSE"
+                                                "DeleteAtUninstall" = "11:FALSE"
+                                                "Transitive" = "11:FALSE"
+                                                "Keys"
+                                                {
+                                                }
+                                                "Values"
+                                                {
+                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000052"
+                                                    {
+                                                        "Name" = "8:"
+                                                        "Condition" = "8:"
+                                                        "Transitive" = "11:FALSE"
+                                                        "ValueTypes" = "3:1"
+                                                        "Value" = "8:{E9245E6C-8292-4F10-A6DD-3FADD2AAADE2}"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        "Values"
+                                        {
+                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000053"
+                                            {
+                                                "Name" = "8:"
+                                                "Condition" = "8:"
+                                                "Transitive" = "11:FALSE"
+                                                "ValueTypes" = "3:1"
+                                                "Value" = "8:xlide"
+                                            }
+                                        }
+                                    }
+                                }
+                                "Values"
+                                {
+                                }
+                            }
+                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000022"
+                            {
+                                "Name" = "8:Microsoft"
+                                "Condition" = "8:"
+                                "AlwaysCreate" = "11:FALSE"
+                                "DeleteAtUninstall" = "11:FALSE"
+                                "Transitive" = "11:FALSE"
+                                "Keys"
+                                {
+                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000023"
+                                    {
+                                        "Name" = "8:VBA"
+                                        "Condition" = "8:"
+                                        "AlwaysCreate" = "11:FALSE"
+                                        "DeleteAtUninstall" = "11:FALSE"
+                                        "Transitive" = "11:FALSE"
+                                        "Keys"
+                                        {
+                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000024"
+                                            {
+                                                "Name" = "8:VBE"
+                                                "Condition" = "8:"
+                                                "AlwaysCreate" = "11:FALSE"
+                                                "DeleteAtUninstall" = "11:FALSE"
+                                                "Transitive" = "11:FALSE"
+                                                "Keys"
+                                                {
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000025"
+                                                    {
+                                                        "Name" = "8:6.0"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000026"
+                                                            {
+                                                                "Name" = "8:Addins64"
+                                                                "Condition" = "8:"
+                                                                "AlwaysCreate" = "11:FALSE"
+                                                                "DeleteAtUninstall" = "11:FALSE"
+                                                                "Transitive" = "11:FALSE"
+                                                                "Keys"
+                                                                {
+                                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000027"
+                                                                    {
+                                                                        "Name" = "8:Xlide.VbeAddIn"
+                                                                        "Condition" = "8:"
+                                                                        "AlwaysCreate" = "11:FALSE"
+                                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "Keys"
+                                                                        {
+                                                                        }
+                                                                        "Values"
+                                                                        {
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000054"
+                                                                            {
+                                                                                "Name" = "8:Description"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:1"
+                                                                                "Value" = "8:Modern VBA development inside the Visual Basic Editor."
+                                                                            }
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000055"
+                                                                            {
+                                                                                "Name" = "8:FriendlyName"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:1"
+                                                                                "Value" = "8:xlide"
+                                                                            }
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000056"
+                                                                            {
+                                                                                "Name" = "8:LoadBehavior"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:3"
+                                                                                "Value" = "3:3"
+                                                                            }
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000057"
+                                                                            {
+                                                                                "Name" = "8:CommandLineSafe"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:3"
+                                                                                "Value" = "3:0"
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                                "Values"
+                                                                {
+                                                                }
+                                                            }
+                                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000028"
+                                                            {
+                                                                "Name" = "8:Addins"
+                                                                "Condition" = "8:"
+                                                                "AlwaysCreate" = "11:FALSE"
+                                                                "DeleteAtUninstall" = "11:FALSE"
+                                                                "Transitive" = "11:FALSE"
+                                                                "Keys"
+                                                                {
+                                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000029"
+                                                                    {
+                                                                        "Name" = "8:Xlide.VbeAddIn"
+                                                                        "Condition" = "8:"
+                                                                        "AlwaysCreate" = "11:FALSE"
+                                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "Keys"
+                                                                        {
+                                                                        }
+                                                                        "Values"
+                                                                        {
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000058"
+                                                                            {
+                                                                                "Name" = "8:Description"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:1"
+                                                                                "Value" = "8:Modern VBA development inside the Visual Basic Editor."
+                                                                            }
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000059"
+                                                                            {
+                                                                                "Name" = "8:FriendlyName"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:1"
+                                                                                "Value" = "8:xlide"
+                                                                            }
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000060"
+                                                                            {
+                                                                                "Name" = "8:LoadBehavior"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:3"
+                                                                                "Value" = "3:3"
+                                                                            }
+                                                                            "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000061"
+                                                                            {
+                                                                                "Name" = "8:CommandLineSafe"
+                                                                                "Condition" = "8:"
+                                                                                "Transitive" = "11:FALSE"
+                                                                                "ValueTypes" = "3:3"
+                                                                                "Value" = "3:0"
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                                "Values"
+                                                                {
+                                                                }
+                                                            }
+                                                        }
+                                                        "Values"
+                                                        {
+                                                        }
+                                                    }
+                                                }
+                                                "Values"
+                                                {
+                                                }
+                                            }
+                                        }
+                                        "Values"
+                                        {
+                                        }
+                                    }
+                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000030"
+                                    {
+                                        "Name" = "8:Office"
+                                        "Condition" = "8:"
+                                        "AlwaysCreate" = "11:FALSE"
+                                        "DeleteAtUninstall" = "11:FALSE"
+                                        "Transitive" = "11:FALSE"
+                                        "Keys"
+                                        {
+                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000031"
+                                            {
+                                                "Name" = "8:Excel"
+                                                "Condition" = "8:"
+                                                "AlwaysCreate" = "11:FALSE"
+                                                "DeleteAtUninstall" = "11:FALSE"
+                                                "Transitive" = "11:FALSE"
+                                                "Keys"
+                                                {
+                                                    "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000032"
+                                                    {
+                                                        "Name" = "8:Addins"
+                                                        "Condition" = "8:"
+                                                        "AlwaysCreate" = "11:FALSE"
+                                                        "DeleteAtUninstall" = "11:FALSE"
+                                                        "Transitive" = "11:FALSE"
+                                                        "Keys"
+                                                        {
+                                                            "{60EA8692-D2D5-43EB-80DC-7906BF13D6EF}:_00000000000000000000000000000033"
+                                                            {
+                                                                "Name" = "8:Xlide.ExcelAddIn"
+                                                                "Condition" = "8:"
+                                                                "AlwaysCreate" = "11:FALSE"
+                                                                "DeleteAtUninstall" = "11:FALSE"
+                                                                "Transitive" = "11:FALSE"
+                                                                "Keys"
+                                                                {
+                                                                }
+                                                                "Values"
+                                                                {
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000062"
+                                                                    {
+                                                                        "Name" = "8:Description"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:Opens xlide from the ribbon, without opening the Visual Basic Editor first."
+                                                                    }
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000063"
+                                                                    {
+                                                                        "Name" = "8:FriendlyName"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:1"
+                                                                        "Value" = "8:xlide"
+                                                                    }
+                                                                    "{ADCFDA98-8FDD-45E4-90BC-E3D20B029870}:_00000000000000000000000000000064"
+                                                                    {
+                                                                        "Name" = "8:LoadBehavior"
+                                                                        "Condition" = "8:"
+                                                                        "Transitive" = "11:FALSE"
+                                                                        "ValueTypes" = "3:3"
+                                                                        "Value" = "3:3"
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        "Values"
+                                                        {
+                                                        }
+                                                    }
+                                                }
+                                                "Values"
+                                                {
+                                                }
+                                            }
+                                        }
+                                        "Values"
+                                        {
+                                        }
+                                    }
+                                }
+                                "Values"
+                                {
+                                }
+                            }
+                        }
+                        "Values"
+                        {
+                        }
+                    }
+                }
+            }
+            "HKCR"
+            {
+                "Keys"
+                {
+                }
+            }
+            "HKU"
+            {
+                "Keys"
+                {
+                }
+            }
+            "HKPU"
+            {
+                "Keys"
+                {
+                }
+            }
+        }
+        "Sequences"
+        {
+        }
+        "Shortcut"
+        {
+        }
+        "UserInterface"
+        {
+            "{DF760B10-853B-4699-99F2-AFF7185B4A62}:_3D4C9BD8E0704677899D61AAD105B80C"
+            {
+            "Name" = "8:#1900"
+            "Sequence" = "3:2"
+            "Attributes" = "3:1"
+                "Dialogs"
+                {
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_8C567046B1CA421089C9F371620C9D53"
+                    {
+                    "Sequence" = "3:300"
+                    "DisplayName" = "8:Confirm Installation"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdAdminConfirmDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_9379BF594593411B89FC0BC9CFA1D94C"
+                    {
+                    "Sequence" = "3:200"
+                    "DisplayName" = "8:Installation Folder"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdAdminFolderDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_DE88068C76D3418298D6A549DFCBE491"
+                    {
+                    "Sequence" = "3:100"
+                    "DisplayName" = "8:Welcome"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdAdminWelcomeDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "CopyrightWarning"
+                            {
+                            "Name" = "8:CopyrightWarning"
+                            "DisplayName" = "8:#1002"
+                            "Description" = "8:#1102"
+                            "Type" = "3:3"
+                            "ContextData" = "8:"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:1"
+                            "Value" = "8:#1202"
+                            "DefaultValue" = "8:#1202"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "Welcome"
+                            {
+                            "Name" = "8:Welcome"
+                            "DisplayName" = "8:#1003"
+                            "Description" = "8:#1103"
+                            "Type" = "3:3"
+                            "ContextData" = "8:"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:1"
+                            "Value" = "8:#1203"
+                            "DefaultValue" = "8:#1203"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                }
+            }
+            "{DF760B10-853B-4699-99F2-AFF7185B4A62}:_95D56377184D42FCA123E200B4D4280A"
+            {
+            "Name" = "8:#1901"
+            "Sequence" = "3:2"
+            "Attributes" = "3:2"
+                "Dialogs"
+                {
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_93959D8B98FF4E40B8AA0490A2AF908D"
+                    {
+                    "Sequence" = "3:100"
+                    "DisplayName" = "8:Progress"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdAdminProgressDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "ShowProgress"
+                            {
+                            "Name" = "8:ShowProgress"
+                            "DisplayName" = "8:#1009"
+                            "Description" = "8:#1109"
+                            "Type" = "3:5"
+                            "ContextData" = "8:1;True=1;False=0"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:0"
+                            "Value" = "3:1"
+                            "DefaultValue" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                }
+            }
+            "{2479F3F5-0309-486D-8047-8187E2CE5BA0}:_98209186312F4D88BA40D6997DFBA97A"
+            {
+            "UseDynamicProperties" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "SourcePath" = "8:<VsdDialogDir>\\VsdBasicDialogs.wim"
+            }
+            "{DF760B10-853B-4699-99F2-AFF7185B4A62}:_B0A217C64EB94008939AF94281B1E629"
+            {
+            "Name" = "8:#1902"
+            "Sequence" = "3:1"
+            "Attributes" = "3:3"
+                "Dialogs"
+                {
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_1B3085E386334223B8483457F29BA77D"
+                    {
+                    "Sequence" = "3:100"
+                    "DisplayName" = "8:Finished"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdFinishedDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "UpdateText"
+                            {
+                            "Name" = "8:UpdateText"
+                            "DisplayName" = "8:#1058"
+                            "Description" = "8:#1158"
+                            "Type" = "3:15"
+                            "ContextData" = "8:"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:1"
+                            "Value" = "8:#1258"
+                            "DefaultValue" = "8:#1258"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                }
+            }
+            "{2479F3F5-0309-486D-8047-8187E2CE5BA0}:_C9FAC4F6A5C94913BE4BAB3BB3596A04"
+            {
+            "UseDynamicProperties" = "11:FALSE"
+            "IsDependency" = "11:FALSE"
+            "SourcePath" = "8:<VsdDialogDir>\\VsdUserInterface.wim"
+            }
+            "{DF760B10-853B-4699-99F2-AFF7185B4A62}:_DF2B8BDEBE9D420D904087A381B116C9"
+            {
+            "Name" = "8:#1902"
+            "Sequence" = "3:2"
+            "Attributes" = "3:3"
+                "Dialogs"
+                {
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_ED09316DC1264A80BD17FD0E9CA9ECB8"
+                    {
+                    "Sequence" = "3:100"
+                    "DisplayName" = "8:Finished"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdAdminFinishedDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                }
+            }
+            "{DF760B10-853B-4699-99F2-AFF7185B4A62}:_E64F4AEF2D50487C8970DBEA98112586"
+            {
+            "Name" = "8:#1900"
+            "Sequence" = "3:1"
+            "Attributes" = "3:1"
+                "Dialogs"
+                {
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_4052E907F7504A3296D515FF1F4EC9DD"
+                    {
+                    "Sequence" = "3:100"
+                    "DisplayName" = "8:Welcome"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdWelcomeDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "CopyrightWarning"
+                            {
+                            "Name" = "8:CopyrightWarning"
+                            "DisplayName" = "8:#1002"
+                            "Description" = "8:#1102"
+                            "Type" = "3:3"
+                            "ContextData" = "8:"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:1"
+                            "Value" = "8:#1202"
+                            "DefaultValue" = "8:#1202"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "Welcome"
+                            {
+                            "Name" = "8:Welcome"
+                            "DisplayName" = "8:#1003"
+                            "Description" = "8:#1103"
+                            "Type" = "3:3"
+                            "ContextData" = "8:"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:1"
+                            "Value" = "8:#1203"
+                            "DefaultValue" = "8:#1203"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_5FF3E4197C904E7999CF696B62F0AA1F"
+                    {
+                    "Sequence" = "3:300"
+                    "DisplayName" = "8:Confirm Installation"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdConfirmDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_85470900256C4199B17428AAC66A27D1"
+                    {
+                    "Sequence" = "3:200"
+                    "DisplayName" = "8:Installation Folder"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdFolderDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "InstallAllUsersVisible"
+                            {
+                            "Name" = "8:InstallAllUsersVisible"
+                            "DisplayName" = "8:#1059"
+                            "Description" = "8:#1159"
+                            "Type" = "3:5"
+                            "ContextData" = "8:1;True=1;False=0"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:1"
+                            "Value" = "3:0"
+                            "DefaultValue" = "3:0"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                }
+            }
+            "{DF760B10-853B-4699-99F2-AFF7185B4A62}:_E671285086B14AC7AF40C751F90F1FA2"
+            {
+            "Name" = "8:#1901"
+            "Sequence" = "3:1"
+            "Attributes" = "3:2"
+                "Dialogs"
+                {
+                    "{688940B3-5CA9-4162-8DEE-2993FA9D8CBC}:_75C488541C7F4A44A3390270B59327FB"
+                    {
+                    "Sequence" = "3:100"
+                    "DisplayName" = "8:Progress"
+                    "UseDynamicProperties" = "11:TRUE"
+                    "IsDependency" = "11:FALSE"
+                    "SourcePath" = "8:<VsdDialogDir>\\VsdProgressDlg.wid"
+                        "Properties"
+                        {
+                            "BannerBitmap"
+                            {
+                            "Name" = "8:BannerBitmap"
+                            "DisplayName" = "8:#1001"
+                            "Description" = "8:#1101"
+                            "Type" = "3:8"
+                            "ContextData" = "8:Bitmap"
+                            "Attributes" = "3:4"
+                            "Setting" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                            "ShowProgress"
+                            {
+                            "Name" = "8:ShowProgress"
+                            "DisplayName" = "8:#1009"
+                            "Description" = "8:#1109"
+                            "Type" = "3:5"
+                            "ContextData" = "8:1;True=1;False=0"
+                            "Attributes" = "3:0"
+                            "Setting" = "3:0"
+                            "Value" = "3:1"
+                            "DefaultValue" = "3:1"
+                            "UsePlugInResources" = "11:TRUE"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "MergeModule"
+        {
+        }
+        "ProjectOutput"
+        {
+        }
+    }
+}

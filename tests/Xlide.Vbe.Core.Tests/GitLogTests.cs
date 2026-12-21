@@ -33,7 +33,7 @@ public sealed class GitLogTests
 
         """;
 
-    /// <summary>`git log -3` over xlide_vbide itself on 2026-09-08: a long body with a blank line
+    /// <summary>`git log -3` over xlide itself on 2026-09-08: a long body with a blank line
     /// and backticks in it, a release commit with no body, and paths with directories.</summary>
     private const string ProductHistory = """
         <RS>5bbbd77cafad268c3e2e1cc25f39859b4db2960c<NUL>5bbbd77<NUL>William Smith<NUL>williamsmithe@icloud.com<NUL>2026-09-06T14:10:05-07:00<NUL>The record-cost bound measures the shape, not the runner<NUL>CI went red on `Version 0.14.2` over a change-log path nothing had touched in

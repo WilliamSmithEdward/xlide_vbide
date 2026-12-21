@@ -983,6 +983,57 @@ internal sealed unsafe partial class DispatchObject : IDisposable
     }
 
     /// <summary>
+    /// Calls a method whose arguments are of mixed kinds - text, numbers, true/false, other
+    /// automation objects, and null for one left out - and returns the object it gives back, if
+    /// any. The Data Model speaks this way: <c>ModelMeasures.Add(name, table, formula, format, description)</c>.
+    /// </summary>
+    public DispatchObject? CallWith(string name, params ReadOnlySpan<object?> arguments)
+    {
+        var dispId = GetDispId(name);
+        if (dispId == DispId.Unknown)
+        {
+            throw new InvalidOperationException($"The object has no member named '{name}'.");
+        }
+
+        var variants = new ComVariant[arguments.Length];
+        try
+        {
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                variants[i] = arguments[i] switch
+                {
+                    // DISP_E_PARAMNOTFOUND: the argument is left out, so the callee's default applies.
+                    null => ComVariant.CreateRaw(VarEnum.VT_ERROR, unchecked((int)0x80020004)),
+                    string text => ComVariant.Create(text),
+                    int number => ComVariant.Create(number),
+                    bool flag => ComVariant.Create(flag),
+                    double real => ComVariant.Create(real),
+                    DispatchObject other => DispatchArgument(other),
+                    var other => throw new ArgumentException($"An argument of type {other.GetType().Name} cannot be passed to '{name}'."),
+                };
+            }
+
+            using var result = InvokeCore(dispId, InvokeKind.Method | InvokeKind.PropertyGet, variants);
+            return FromVariant(result);
+        }
+        finally
+        {
+            foreach (var variant in variants)
+            {
+                variant.Dispose();
+            }
+        }
+
+        // The variant releases what it holds when it is disposed, so it gets a reference of its own.
+        static ComVariant DispatchArgument(DispatchObject value)
+        {
+            ObjectDisposedException.ThrowIf(!value.IsAlive, value);
+            Marshal.AddRef(value.Pointer);
+            return ComVariant.CreateRaw(VarEnum.VT_DISPATCH, value.Pointer);
+        }
+    }
+
+    /// <summary>
     /// Calls a method with two integer arguments and renders whatever it returns as text - the
     /// shape of `CodeModule.Lines(1, CountOfLines)`, a module's whole text in one read.
     /// </summary>

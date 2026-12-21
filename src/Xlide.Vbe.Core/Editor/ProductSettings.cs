@@ -263,13 +263,31 @@ public sealed record ProductSettings
 
     /// <summary>
     /// Whether the editor asks GitHub for the newest release when it opens, once per Office
-    /// session, and offers it when it is newer than this build. On by default, because the
-    /// installer carries no code signature and a developer on an old build has no other way to
-    /// hear that a fix shipped. Off asks nothing; Check for updates on the wrench menu still
-    /// does, by hand.
+    /// session, and offers it when it is newer than this build. Off by default: the updater asks
+    /// this repository's releases (ProductIdentity.RepositoryOwner and RepositoryName), and it
+    /// publishes none yet. Check for updates on the wrench menu still asks, by hand.
     /// </summary>
     [JsonPropertyName("update.checkOnStart")]
-    public bool UpdateCheckOnStart { get; set; } = true;
+    public bool UpdateCheckOnStart { get; set; }
+
+    /// <summary>
+    /// Where the editor is: "standalone" or "vbe".
+    ///
+    /// "standalone" leaves the Visual Basic Editor exactly as Office ships it - nothing covered,
+    /// hidden, moved or restyled - and shows xlide only in its own window, xlide.exe, which
+    /// connects to the add-in in a running Office session. "vbe" is xlide as it was first made:
+    /// drawn over the editor's own frame. Read when the session starts, so a change takes effect
+    /// the next time Office starts. See docs/standalone-window.md.
+    /// </summary>
+    [JsonPropertyName("editor.window")]
+    public string EditorWindow { get; set; } = EditorWindowStandalone;
+
+    public const string EditorWindowStandalone = "standalone";
+    public const string EditorWindowVbe = "vbe";
+
+    /// <summary>True when the editor lives only in xlide.exe and the VBE is left untouched.</summary>
+    [JsonIgnore]
+    public bool LeavesVbeUntouched => !string.Equals(EditorWindow?.Trim(), EditorWindowVbe, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Which code decides what an import or export will do: "xlide" or "builtIn".
@@ -324,6 +342,15 @@ public sealed record ProductSettings
     [JsonPropertyName("projects.ignored")]
     public List<string>? IgnoredProjects { get; set; }
 
+    /// <summary>
+    /// Folders of .osts files listed under Office Scripts beside each OneDrive's
+    /// Documents\Office Scripts: copies kept on a local disk, a work OneDrive's other folders.
+    /// Added from the Explorer (Add Folder...) or by hand; kept in the order they were added.
+    /// </summary>
+    [JsonPropertyName("officeScripts.folders")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? OfficeScriptFolders { get; set; }
+
     public static ProductSettings Default { get; } = new();
 
     /// <summary>The settings with every value forced into its legal range.</summary>
@@ -345,6 +372,7 @@ public sealed record ProductSettings
                     StringComparer.Ordinal)
             : null,
         IgnoredProjects = NormalizeIgnoredProjects(IgnoredProjects),
+        OfficeScriptFolders = NormalizeFolders(OfficeScriptFolders),
         BlockLayout = string.Equals(BlockLayout, "compact", StringComparison.OrdinalIgnoreCase)
             ? "compact"
             : "comfy",
@@ -495,6 +523,39 @@ public sealed record ProductSettings
         }
 
         return true;
+    }
+
+    /// <summary>Folders trimmed, without blanks or repeats, in the order given.</summary>
+    private static List<string>? NormalizeFolders(IEnumerable<string>? entries)
+    {
+        if (entries is null)
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalized = new List<string>();
+        foreach (var entry in entries)
+        {
+            var folder = entry?.Trim();
+            if (string.IsNullOrEmpty(folder))
+            {
+                continue;
+            }
+
+            // A drive root keeps its separator ("D:\"); anything else loses a trailing one.
+            if (folder.Length > 3)
+            {
+                folder = folder.TrimEnd('\\', '/');
+            }
+
+            if (seen.Add(folder))
+            {
+                normalized.Add(folder);
+            }
+        }
+
+        return normalized.Count > 0 ? normalized : null;
     }
 
     private static List<string>? NormalizeIgnoredProjects(IEnumerable<string>? entries)

@@ -74,8 +74,28 @@ public static class RegistrationPlan
         entries.Add(new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "LoadBehavior", LoadAtStartup.ToString(), IsDword: true));
         entries.Add(new RegistryEntry($@"{addInsKey}\{ProductIdentity.AddInProgId}", "CommandLineSafe", "0", IsDword: true));
 
+        // THE EXCEL COM ADD-IN: the same library again, as a second class Excel loads at its own
+        // start. It adds the ribbon button that opens xlide without the VBE being opened first.
+        // Office's add-in key is one for both widths, like the ProgID, so both plans write it alike.
+        AddCoClass(entries, classes, ExcelClassKeyPath(bitness, scope), ProductIdentity.ExcelAddInClsid,
+            ProductIdentity.ExcelAddInProgId, ProductIdentity.FriendlyName, shimPath);
+        entries.Add(new RegistryEntry(ExcelAddInKeyPath, "Description", ProductIdentity.ExcelAddInDescription));
+        entries.Add(new RegistryEntry(ExcelAddInKeyPath, "FriendlyName", ProductIdentity.FriendlyName));
+        entries.Add(new RegistryEntry(ExcelAddInKeyPath, "LoadBehavior", LoadAtStartup.ToString(), IsDword: true));
+
         return entries;
     }
+
+    /// <summary>Key path, relative to the hive root, of the Excel COM add-in's entry.</summary>
+    public const string ExcelAddInKeyPath = @"Software\Microsoft\Office\Excel\Addins\" + ProductIdentity.ExcelAddInProgId;
+
+    /// <summary>The Excel COM add-in's class as a host of the given width resolves it; see <see cref="ClassKeyPath"/>.</summary>
+    public static string ExcelClassKeyPath(HostBitness bitness, RegistryScope scope) => bitness switch
+    {
+        HostBitness.X64 => $@"{ClassesRoot(scope)}\CLSID\{{{ProductIdentity.ExcelAddInClsid}}}",
+        HostBitness.X86 => $@"{ClassesRoot(scope)}\WOW6432Node\CLSID\{{{ProductIdentity.ExcelAddInClsid}}}",
+        _ => throw new ArgumentOutOfRangeException(nameof(bitness)),
+    };
 
     /// <summary>
     /// Root of the Click-to-Run registry overlay, relative to HKLM. C2R Office resolves the

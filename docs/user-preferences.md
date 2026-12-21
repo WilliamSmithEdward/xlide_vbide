@@ -1,6 +1,6 @@
 # Settings and layout
 
-XLIDE saves preferences for the current Windows user in `%LOCALAPPDATA%\xlide_vbide`.
+XLIDE saves preferences for the current Windows user in `%LOCALAPPDATA%\xlide`.
 Excel, Word, Access, and PowerPoint load the same preferences. Changes are saved as they
 are made, so closing an Office application is not required to retain a layout.
 

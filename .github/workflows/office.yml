@@ -76,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: xlide_vbide
+          path: xlide
           persist-credentials: false
 
       # The engine is built from the analyzer commit a release is built from, named in
@@ -86,7 +86,7 @@ jobs:
       # what CodeQL's untrusted-checkout rule reports.
       - name: Verify analyzer pin
         shell: pwsh
-        working-directory: xlide_vbide
+        working-directory: xlide
         run: |
           $pin = Get-Content .github/analyzer.json -Raw | ConvertFrom-Json
           if ($pin.commit -ne '79c4aa8c044490b5e7ed2dec058c386c6ee83286') {
@@ -108,12 +108,12 @@ jobs:
           cache: npm
           cache-dependency-path: |
             xlide_vscode/package-lock.json
-            xlide_vbide/engine/package-lock.json
-            xlide_vbide/ui/editor/package-lock.json
+            xlide/engine/package-lock.json
+            xlide/ui/editor/package-lock.json
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          global-json-file: xlide_vbide/global.json
+          global-json-file: xlide/global.json
 
       # Overlap Office installation (~2-3 min network download + Click-to-Run setup) with all
       # Node/esbuild/SEA/.NET AOT build work on the same runner so both finish in parallel.
@@ -122,7 +122,7 @@ jobs:
         timeout-minutes: 25
         run: |
           $root = $PWD.Path
-          $vbide = Join-Path $root 'xlide_vbide'
+          $vbide = Join-Path $root 'xlide'
           $vscode = Join-Path $root 'xlide_vscode'
           $officeLog = Join-Path $env:RUNNER_TEMP "office-install-$($env:WIDTH).log"
           $officeScript = Join-Path $vbide 'tools/harness/Install-OfficeOnRunner.ps1'
@@ -222,7 +222,7 @@ jobs:
 
       - name: Register the shim with the editor of this width
         shell: pwsh
-        working-directory: xlide_vbide
+        working-directory: xlide
         run: |
           $shim = Join-Path $PWD "artifacts/publish/Xlide.Vbe.Shim/debug_$env:RUNTIME/Xlide.Vbe.Shim.dll"
           dotnet run --project tools/Xlide.Vbe.Register -c Debug -- --apply --bitness $env:BITNESS --shim $shim
@@ -230,7 +230,7 @@ jobs:
 
       - name: Load xlide into Excel and drive it
         shell: powershell
-        working-directory: xlide_vbide
+        working-directory: xlide
         timeout-minutes: 20
         run: |
           $shim = Join-Path $PWD "artifacts\publish\Xlide.Vbe.Shim\debug_$env:RUNTIME\Xlide.Vbe.Shim.dll"
@@ -241,7 +241,7 @@ jobs:
       - name: Collect the screen and the shim's logs
         if: always()
         shell: powershell
-        working-directory: xlide_vbide
+        working-directory: xlide
         run: |
           New-Item -ItemType Directory -Path artifacts/office -Force | Out-Null
           try {
@@ -254,7 +254,7 @@ jobs:
           } catch {
             Write-Host "No screenshot: $($_.Exception.Message)"
           }
-          $logs = Join-Path $env:LOCALAPPDATA 'xlide_vbide/logs'
+          $logs = Join-Path $env:LOCALAPPDATA 'xlide/logs'
           if (Test-Path $logs) { Copy-Item (Join-Path $logs '*.log') artifacts/office/ -ErrorAction SilentlyContinue }
           # Everything each suite said. The job's own log keeps the end of a failed one only.
           if (Test-Path artifacts/office-suites) { Copy-Item artifacts/office-suites/*.log artifacts/office/ -ErrorAction SilentlyContinue }
@@ -265,5 +265,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: office-${{ matrix.width }}
-          path: xlide_vbide/artifacts/office/
+          path: xlide/artifacts/office/
           if-no-files-found: warn

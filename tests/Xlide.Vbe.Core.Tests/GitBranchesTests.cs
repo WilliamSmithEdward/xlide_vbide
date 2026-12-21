@@ -9,7 +9,7 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public sealed class GitBranchesTests
 {
-    /// <summary>xlide_vbide: one branch, checked out, tracking origin.</summary>
+    /// <summary>xlide: one branch, checked out, tracking origin.</summary>
     private const string OneTracked = "refs/heads/main<TAB>main<TAB>*<TAB>origin/main\n";
 
     /// <summary>A repository with `topic` tracking `main` and nothing tracking a remote.</summary>

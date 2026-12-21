@@ -91,9 +91,12 @@ internal static class Program
         {
             DeleteSubTreeIfPresent($@"{RegistrationPlan.AddInsKeyPath(bitness)}\{ProductIdentity.AddInProgId}");
             DeleteSubTreeIfPresent(RegistrationPlan.ClassKeyPath(bitness, RegistryScope.CurrentUser));
+            DeleteSubTreeIfPresent(RegistrationPlan.ExcelClassKeyPath(bitness, RegistryScope.CurrentUser));
         }
 
         DeleteSubTreeIfPresent($@"{RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser)}\{ProductIdentity.AddInProgId}");
+        DeleteSubTreeIfPresent(RegistrationPlan.ExcelAddInKeyPath);
+        DeleteSubTreeIfPresent($@"{RegistrationPlan.ClassesRoot(RegistryScope.CurrentUser)}\{ProductIdentity.ExcelAddInProgId}");
     }
 
     private static void DeleteSubTreeIfPresent(string path)

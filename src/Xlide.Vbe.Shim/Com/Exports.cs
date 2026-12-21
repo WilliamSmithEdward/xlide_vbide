@@ -13,6 +13,7 @@ namespace Xlide.Vbe.Shim.Com;
 public static unsafe class Exports
 {
     private static readonly Guid AddInClsid = new(ProductIdentity.AddInClsid);
+    private static readonly Guid ExcelAddInClsid = new(ProductIdentity.ExcelAddInClsid);
 
     /// <summary>Hands COM a factory for one of our coclasses.</summary>
     [UnmanagedCallersOnly(EntryPoint = "DllGetClassObject")]
@@ -40,7 +41,9 @@ public static unsafe class Exports
 
             Func<object>? create = *classId == AddInClsid
                 ? static () => new XlideAddIn()
-                : null;
+                : *classId == ExcelAddInClsid
+                    ? static () => new XlideExcelAddIn()
+                    : null;
 
             if (create is null)
             {

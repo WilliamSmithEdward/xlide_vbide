@@ -297,4 +297,26 @@ public class ProductSettingsTests
         Assert.False(settings.IsProjectIgnored(@"C:\Work\MyWorkbook.xlsm", "MyWorkbook.xlsm", "VBAProject"));
         Assert.False(settings.IsProjectIgnored(@"C:\Other\CustomTools.xlam", "CustomTools.xlam", "CustomTools"));
     }
+
+    [Fact]
+    public void TheEditorLeavesTheVbeAloneUnlessToldToDrawOverIt()
+    {
+        // docs/standalone-window.md: xlide shows in its own window and the VBE stays as Office
+        // made it, unless editor.window says "vbe".
+        Assert.True(ProductSettings.Default.LeavesVbeUntouched);
+        Assert.True(ProductSettings.Parse("{}").LeavesVbeUntouched);
+        Assert.True(ProductSettings.Parse("{\"editor.window\":\"standalone\"}").LeavesVbeUntouched);
+        Assert.False(ProductSettings.Parse("{\"editor.window\":\"vbe\"}").LeavesVbeUntouched);
+        Assert.False(ProductSettings.Parse("{\"editor.window\":\" VBE \"}").LeavesVbeUntouched);
+    }
+
+    [Fact]
+    public void UpdatesAreNotCheckedOnStartUnlessTurnedOn()
+    {
+        // Off until there are releases to offer: gabey9/xlide publishes none yet.
+        Assert.False(ProductSettings.Default.UpdateCheckOnStart);
+        Assert.False(ProductSettings.Parse("{}").UpdateCheckOnStart);
+        Assert.False(ProductSettings.Parse("{\"update.checkOnStart\":false}").UpdateCheckOnStart);
+        Assert.True(ProductSettings.Parse("{\"update.checkOnStart\":true}").UpdateCheckOnStart);
+    }
 }

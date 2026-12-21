@@ -28,9 +28,9 @@ internal sealed partial class AddInSession
     {
         var values = new Dictionary<string, string>();
 
-        // The three layout keys, and the developer's code snippets (#256). The snippets ride
-        // the same store and are not layout: ResetUiLayout above leaves them alone.
-        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "snippets" })
+        // The three layout keys, the developer's code snippets (#256) and DAX queries. Those two
+        // ride the same store and are not layout: ResetUiLayout above leaves them alone.
+        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "snippets", "daxQueries", "mdxQueries" })
         {
             try
             {
@@ -48,9 +48,13 @@ internal sealed partial class AddInSession
         catch (Exception ex)
         {
             Log.Error($"preferences: {key} could not be saved", ex);
-            _editorSurface?.Notify(key == "snippets"
-                ? "Your snippets could not be saved. They hold for this session only."
-                : "The layout could not be saved. Your arrangement holds for this session only.");
+            _editorSurface?.Notify(key switch
+            {
+                "snippets" => "Your snippets could not be saved. They hold for this session only.",
+                "daxQueries" => "Your DAX queries could not be saved. They hold for this session only.",
+                "mdxQueries" => "Your MDX queries could not be saved. They hold for this session only.",
+                _ => "The layout could not be saved. Your arrangement holds for this session only.",
+            });
         }
     }
 }

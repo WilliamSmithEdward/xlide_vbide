@@ -19,8 +19,11 @@ namespace Xlide.Vbe.Shim.Interop;
 /// </summary>
 internal static partial class FolderPicker
 {
-    /// <summary>Show an edit box, and the newer visual style rather than the Windows 95 tree.</summary>
+    /// <summary>The newer visual style rather than the Windows 95 tree.</summary>
     private const uint BrowseNewDialogStyle = 0x0040;
+
+    /// <summary>A box to type or paste a path into, under the tree.</summary>
+    private const uint BrowseEditBox = 0x0010;
 
     private const uint BrowseReturnOnlyFileSystemDirectories = 0x0001;
 
@@ -46,7 +49,7 @@ internal static partial class FolderPicker
         {
             Owner = owner,
             Title = title,
-            Flags = BrowseNewDialogStyle | BrowseReturnOnlyFileSystemDirectories,
+            Flags = BrowseNewDialogStyle | BrowseEditBox | BrowseReturnOnlyFileSystemDirectories,
             Callback = _startAt is null ? null : OnBrowseEvent,
         };
 

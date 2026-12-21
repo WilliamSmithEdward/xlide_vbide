@@ -8,8 +8,8 @@
     The symptom is a build that reports success and changes nothing on screen.
 
     This removes the installed product if it is there and hands registration back to the published
-    dev shim. The order matters: the uninstaller strips the registration unconditionally, so
-    registering first and uninstalling second would undo the repair.
+    dev shim. The order matters: uninstalling the .msi takes its registration away, so registering
+    first and uninstalling second would undo the repair.
 
     Which build it restores is inferred rather than assumed. The dev loop publishes Release by
     default but is routinely run as -Configuration Debug, since the xlide api only exists there, so
@@ -42,7 +42,7 @@ param(
     # Leave the installed product's files alone and only take the registration back.
     [switch] $LeaveInstalled,
 
-    # Let the uninstaller remove the shared data folder as well: logs, the WebView2 cache, and the
+    # Remove the shared data folder as well (%LOCALAPPDATA%\xlide): logs, the WebView2 cache, and the
     # xlide api's discovery files.
     [switch] $DiscardData
 )
@@ -56,7 +56,8 @@ $progId = 'Xlide.VbeAddIn'
 $inproc = "HKCU:\Software\Classes\CLSID\$clsid\InprocServer32"
 $addin = "HKCU:\Software\Microsoft\VBA\VBE\6.0\Addins64\$progId"
 $installFolder = Join-Path $env:LOCALAPPDATA 'Programs\xlide'
-$uninstaller = Join-Path $installFolder 'xlide-setup.exe'
+# The .msi's UpgradeCode (installer\Package.wxs): every version of the product shares it.
+$upgradeCode = '{CBF7EF6B-778D-4339-925D-2EA5705B4B2E}'
 $registerProject = Join-Path $repoRoot 'tools\Xlide.Vbe.Register\Xlide.Vbe.Register.csproj'
 
 function Get-ShimPath([string] $configuration) {
@@ -108,25 +109,22 @@ if (-not (Test-Path $devShim)) {
 
 if ($LeaveInstalled) {
     Write-Host '==> Leaving the installed product in place' -ForegroundColor DarkGray
-} elseif (Test-Path $uninstaller) {
+} elseif ($installed = @((New-Object -ComObject WindowsInstaller.Installer).RelatedProducts($upgradeCode))) {
     Write-Host '==> Removing the installed product' -ForegroundColor Cyan
 
-    $arguments = @('--uninstall', '--silent')
-    if (-not $DiscardData) { $arguments += '--keep-data' }
+    foreach ($product in $installed) {
+        $run = Start-Process msiexec.exe -ArgumentList '/x', $product, '/qn' -PassThru -Wait
+        if ($run.ExitCode -ne 0) { throw "msiexec /x $product exited with $($run.ExitCode). Nothing was changed." }
+    }
 
-    & $uninstaller @arguments
-    if ($LASTEXITCODE -ne 0) { throw "The uninstaller exited with $LASTEXITCODE. Nothing was changed." }
-
-    # It relaunches itself from a temporary copy so it can delete its own folder, so the work
-    # finishes after the process we started has already returned.
-    $deadline = (Get-Date).AddSeconds(30)
-    while ((Test-Path $installFolder) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-
-    if (Test-Path $installFolder) {
-        Write-Host "    $installFolder is still present; taking the registration back regardless." -ForegroundColor Yellow
+    # The package never touches the data folder; it goes only when asked.
+    $data = Join-Path $env:LOCALAPPDATA 'xlide'
+    if ($DiscardData -and (Test-Path $data)) {
+        Remove-Item -LiteralPath $data -Recurse -Force
+        Write-Host "    removed $data"
     }
 } elseif (Test-Path $installFolder) {
-    Write-Host "==> $installFolder exists but carries no uninstaller; leaving it" -ForegroundColor Yellow
+    Write-Host "==> $installFolder exists but no installed xlide package owns it; leaving it" -ForegroundColor Yellow
 } else {
     Write-Host '==> Nothing installed' -ForegroundColor DarkGray
 }

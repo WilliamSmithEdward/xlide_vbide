@@ -1,4 +1,4 @@
-// The code window's Object and Procedure lists over the pipe (xlide_vbide#101).
+// The code window's Object and Procedure lists over the pipe (upstream #101).
 //
 // The native Object list shows, besides (General), a document module's own object, a class's
 // Class, a form and each of its controls, and every WithEvents variable; the Procedure list shows

@@ -57,7 +57,7 @@ internal sealed class UpdateService : IDisposable
         // Deadlines are per call, below: a feed read is seconds and a download is minutes.
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(string.Create(CultureInfo.InvariantCulture,
-            $"xlide_vbide/{ProductVersion.Current}"));
+            $"xlide/{ProductVersion.Current}"));
         return client;
     }
 
@@ -239,36 +239,24 @@ internal sealed class UpdateService : IDisposable
     }
 
     /// <summary>
-    /// Starts a downloaded installer in its own window, telling it to close the Office
-    /// applications itself and to open <paramref name="reopen"/> again afterwards, on
-    /// <paramref name="reopenFile"/> when there is one. The developer has already said yes to
-    /// that in the update dialog, which is the only place this is called from (#262).
+    /// Starts a downloaded installer: the .msi, through msiexec with its own setup window. Office
+    /// holds the add-in's library open, so the installer's files-in-use step asks the developer to
+    /// let it close the Office applications, which is what replaces the library. The developer has
+    /// already said yes to installing in the update dialog, the only place this is called from (#262).
     /// </summary>
-    public static Process Launch(string path, string? reopen, string? reopenFile)
+    public static Process Launch(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        // A console program started from a windowed process gets a console of its own, which
-        // is the window the developer reads the installer in. Not through the shell: the
-        // file is ours and verified, and a direct start leaves no association to consult.
-        var start = new ProcessStartInfo(path)
+        // Not through the shell: the file is ours and verified, and msiexec is named outright
+        // rather than found through the .msi association.
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"))
         {
             UseShellExecute = false,
             WorkingDirectory = Path.GetDirectoryName(path) ?? string.Empty,
         };
-
-        start.ArgumentList.Add("--close-hosts");
-        if (reopen is { Length: > 0 })
-        {
-            start.ArgumentList.Add("--reopen");
-            start.ArgumentList.Add(reopen);
-
-            if (reopenFile is { Length: > 0 })
-            {
-                start.ArgumentList.Add("--reopen-file");
-                start.ArgumentList.Add(reopenFile);
-            }
-        }
+        start.ArgumentList.Add("/i");
+        start.ArgumentList.Add(path);
 
         return Process.Start(start) ?? throw new UpdateException("Windows did not start the installer");
     }
@@ -297,7 +285,7 @@ internal sealed class UpdateService : IDisposable
     {
         try
         {
-            foreach (var file in Directory.EnumerateFiles(folder, "xlide-setup-*.exe*"))
+            foreach (var file in Directory.EnumerateFiles(folder, "xlide-*.msi*"))
             {
                 if (!string.Equals(file, keep, StringComparison.OrdinalIgnoreCase))
                 {

@@ -28,12 +28,11 @@ debugger; an out-of-process engine supplies diagnostics, completions, and hover.
   menus carried has a home: modules are added from a plus on each project row in the tree and
   removed from the module's own right-click menu, import and export are the sync dialog, and
   running, stepping, compiling and Design Mode are toolbar buttons.
-- **It installs from one executable.** `installer\build.ps1` produces `xlide-setup.exe`, 31.6 MB,
-  per user, no administrator rights, nothing required beforehand. It refuses to build without a
-  language engine or a built page. A pushed `vX.Y.Z` tag builds it in CI
-  (`.github\workflows\publish.yml`) from the analyzer commit in `.github\analyzer.json`, scans
-  it, signs its build provenance and creates the release; `tools\release.ps1` is gone.
-- **A release builds the engine from a PINNED analyzer.** The engine bundles the editor
+- **It installs from one .msi.** `installer\build.ps1` produces `xlide.msi` with WiX: per user,
+  no administrator rights, both add-ins for both Office widths. It is the editor only: the
+  language engine is not in it. A pushed `vX.Y.Z` tag builds it in CI
+  (`.github\workflows\publish.yml`), scans it, signs its build provenance and creates the release; `tools\release.ps1` is gone.
+- **(Before the .msi) a release built the engine from a PINNED analyzer.** The engine bundles the editor
   extension's analyzer from the neighbouring checkout, which is a working tree somebody is
   usually working in - and three releases were blocked or contaminated by that. `v0.17.0` was the
   third: the gate packaged an engine at 17:00 and two of the owner's in-progress files, saved at

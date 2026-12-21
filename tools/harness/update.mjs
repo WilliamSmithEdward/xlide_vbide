@@ -58,11 +58,11 @@ const installerDigest = createHash("sha256").update(installerBytes).digest("hex"
 const before = await api.update();
 const installed = before.installed;
 check("the route answers the installed version", /^\d+\.\d+\.\d+$/.test(installed), installed);
-check("a shipped build reads GitHub", before.feed === "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest", before.feed);
+check("a shipped build reads GitHub", before.feed === "https://api.github.com/repos/gabey9/xlide/releases/latest", before.feed);
 check("the state starts idle or settled", ["idle", "upToDate", "available", "skipped", "failed"].includes(before.phase), before.phase);
 
 /** One release's JSON, in the shape GitHub's releases API answers, pointed at this server. */
-const release = (origin, { tag = "v99.0.0", digest = `sha256:${installerDigest}`, asset = "xlide-setup.exe", size = installerBytes.length } = {}) => ({
+const release = (origin, { tag = "v99.0.0", digest = `sha256:${installerDigest}`, asset = "xlide.msi", size = installerBytes.length } = {}) => ({
   html_url: `${origin}/release/${tag}`,
   tag_name: tag,
   name: tag,
@@ -72,7 +72,7 @@ const release = (origin, { tag = "v99.0.0", digest = `sha256:${installerDigest}`
   body: "A release of the harness's own.\r\n\r\n- Proves the updater end to end.\r\n- Installs nothing.",
   assets: [
     { name: "security-report.md", size: 12, digest: "sha256:" + "0".repeat(64), browser_download_url: `${origin}/security-report.md` },
-    { name: asset, size, digest, content_type: "application/x-msdos-program", browser_download_url: `${origin}/xlide-setup.exe` },
+    { name: asset, size, digest, content_type: "application/x-msi", browser_download_url: `${origin}/xlide.msi` },
   ],
 });
 
@@ -91,8 +91,8 @@ const server = createServer((request, response) => {
     case "/badhash": return json(release(origin, { digest: "sha256:" + "f".repeat(64) }));
     case "/noasset": return json(release(origin, { asset: "xlide-setup.zip" }));
     case "/short": return json(release(origin, { size: installerBytes.length + 1000 }));
-    case "/xlide-setup.exe":
-      response.writeHead(200, { "content-type": "application/x-msdos-program", "content-length": installerBytes.length });
+    case "/xlide.msi":
+      response.writeHead(200, { "content-type": "application/x-msi", "content-length": installerBytes.length });
       return response.end(installerBytes);
     default:
       response.writeHead(404);
@@ -103,8 +103,8 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 origin = `http://127.0.0.1:${server.address().port}`;
 
 const preferenceRoot = process.env.XLIDE_TEST_PREFERENCES_ROOT ?? process.env.LOCALAPPDATA;
-const uiStateFile = join(preferenceRoot, "xlide_vbide", "ui-state.json");
-const updatesFolder = join(preferenceRoot, "xlide_vbide", "updates");
+const uiStateFile = join(preferenceRoot, "xlide", "ui-state.json");
+const updatesFolder = join(preferenceRoot, "xlide", "updates");
 
 // READ, NOT ASKED ABOUT FIRST. The file is the product's, written whenever a pane moves, so
 // "is it there?" followed by a write is a window in which it can change between the two - which
@@ -173,7 +173,7 @@ try {
   if (state.path && existsSync(state.path)) {
     const onDisk = readFileSync(state.path);
     check("the file on disk is the bytes served", createHash("sha256").update(onDisk).digest("hex") === installerDigest, String(onDisk.length));
-    check("it is named for the version", /xlide-setup-99\.0\.0\.exe$/.test(state.path), state.path);
+    check("it is named for the version", /xlide-99\.0\.0\.msi$/.test(state.path), state.path);
     check("it lives beside the logs", state.path.toLowerCase().startsWith(updatesFolder.toLowerCase()), updatesFolder);
   }
   check("no partial download is left", !readdirSync(updatesFolder).some((name) => name.endsWith(".partial")), readdirSync(updatesFolder).join(", "));
@@ -228,7 +228,7 @@ try {
   await api.update({ action: "reset" });
   await api.update({ feed: `${origin}/noasset`, action: "check" });
   state = await settle(["checking"]);
-  check("a release without xlide-setup.exe is refused", state.phase === "failed" && /no xlide-setup\.exe/.test(state.failure ?? ""), `${state.phase} ${state.failure ?? ""}`);
+  check("a release without xlide.msi is refused", state.phase === "failed" && /no xlide\.msi/.test(state.failure ?? ""), `${state.phase} ${state.failure ?? ""}`);
   await api.act("update", { button: "close" });
 
   // ---- a feed off the loopback is refused before anything is asked ----
@@ -297,7 +297,7 @@ try {
   }
 
   for (const name of existsSync(updatesFolder) ? readdirSync(updatesFolder) : []) {
-    if (/^xlide-setup-99\.0\.0\.exe/.test(name)) {
+    if (/^xlide-99\.0\.0\.msi/.test(name)) {
       try { rmSync(join(updatesFolder, name)); } catch { /* left for the next run to replace */ }
     }
   }

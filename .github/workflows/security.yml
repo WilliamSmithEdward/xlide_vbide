@@ -56,7 +56,7 @@ jobs:
           queries: security-extended
       - name: Build C# with source generators for extraction
         if: matrix.language == 'csharp'
-        run: dotnet build xlide_vbide.slnx --configuration Release --no-incremental -p:UseSharedCompilation=false -p:EnableWindowsTargeting=true
+        run: dotnet build xlide.slnx --configuration Release --no-incremental -p:UseSharedCompilation=false -p:EnableWindowsTargeting=true
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           output: security-results/codeql-${{ matrix.language }}
@@ -139,13 +139,13 @@ jobs:
         with:
           global-json-file: global.json
       - name: Restore NuGet packages
-        run: dotnet restore xlide_vbide.slnx -p:EnableWindowsTargeting=true
+        run: dotnet restore xlide.slnx -p:EnableWindowsTargeting=true
       # The list command exits 0 even when it finds a vulnerable package, so
       # its JSON is read instead: a package listed under any project fails.
       - name: Audit the NuGet packages
         shell: bash
         run: |
-          dotnet list xlide_vbide.slnx package --vulnerable --include-transitive --format json > nuget-audit.json
+          dotnet list xlide.slnx package --vulnerable --include-transitive --format json > nuget-audit.json
           node -e '
             const audit = JSON.parse(require("node:fs").readFileSync("nuget-audit.json", "utf8"));
             if (!audit.projects?.length) throw new Error("No projects were audited");

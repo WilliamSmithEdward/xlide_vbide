@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 
 $progId = 'Xlide.VbeAddIn'
 $clsid = '{588903F2-4CDE-4607-828A-6870A1F3FDC1}'
-$shim = 'F:\GitHub\xlide\xlide_vbide\artifacts\publish\Xlide.Vbe.Shim\release_win-x64\Xlide.Vbe.Shim.dll'
+$shim = 'D:\programming\xlide\artifacts\publish\Xlide.Vbe.Shim\release_win-x64\Xlide.Vbe.Shim.dll'
 
 $overlay = 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\REGISTRY\MACHINE'
 if (-not (Test-Path "$overlay\SOFTWARE\Microsoft\VBA")) {

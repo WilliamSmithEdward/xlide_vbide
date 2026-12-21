@@ -1,0 +1,17 @@
+<Solution>
+  <Project Path="Setup/Setup.vdproj" Type="Installer">
+    <Build />
+  </Project>
+  <Project Path="src/Xlide.App/Xlide.App.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="src/Xlide.Vbe.Core/Xlide.Vbe.Core.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="src/Xlide.Vbe.Shim/Xlide.Vbe.Shim.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="tools/Xlide.Vbe.Register/Xlide.Vbe.Register.csproj">
+    <Platform Project="x64" />
+  </Project>
+</Solution>

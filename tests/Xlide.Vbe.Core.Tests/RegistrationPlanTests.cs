@@ -37,10 +37,28 @@ public class RegistrationPlanTests
     [Fact]
     public void LoadBehaviourRequestsLoadAtStartup()
     {
-        var entry = Plan().Single(e => e.Name == "LoadBehavior");
+        // Both add-ins: the VBE's, and Excel's ribbon button.
+        var entries = Plan().Where(e => e.Name == "LoadBehavior").ToList();
 
-        Assert.True(entry.IsDword);
-        Assert.Equal("3", entry.Value);
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, entry =>
+        {
+            Assert.True(entry.IsDword);
+            Assert.Equal("3", entry.Value);
+        });
+    }
+
+    [Fact]
+    public void ExcelLoadsTheRibbonButtonFromItsOwnAddInKey()
+    {
+        var plan = Plan();
+
+        Assert.Contains(plan, e => e.Path == @"Software\Microsoft\Office\Excel\Addins\Xlide.ExcelAddIn" && e.Name == "FriendlyName");
+        var progId = plan.Single(e => e.Path == $@"Software\Classes\{ProductIdentity.ExcelAddInProgId}\CLSID");
+        Assert.Equal($"{{{ProductIdentity.ExcelAddInClsid}}}", progId.Value);
+        var server = plan.Single(e => e.Path == $@"Software\Classes\CLSID\{{{ProductIdentity.ExcelAddInClsid}}}\InprocServer32" && e.Name is null);
+        Assert.Equal(ShimPath, server.Value);
+        Assert.NotEqual(ProductIdentity.AddInClsid, ProductIdentity.ExcelAddInClsid);
     }
 
     [Fact]
@@ -78,7 +96,8 @@ public class RegistrationPlanTests
         Assert.All(Plan(), e =>
             Assert.True(
                 e.Path.StartsWith(@"Software\Classes", StringComparison.Ordinal) ||
-                e.Path.StartsWith(@"Software\Microsoft\VBA", StringComparison.Ordinal),
+                e.Path.StartsWith(@"Software\Microsoft\VBA", StringComparison.Ordinal) ||
+                e.Path.StartsWith(@"Software\Microsoft\Office\Excel\Addins", StringComparison.Ordinal),
                 $"unexpected registry location: {e.Path}"));
     }
 
@@ -120,8 +139,8 @@ public class RegistrationPlanTests
             .Join(x86, left => (left.Path, left.Name), right => (right.Path, right.Name), (left, right) => (left, right))
             .ToList();
 
-        // The ProgID, which is the one thing both widths read from the same key.
-        Assert.Equal(2, shared.Count);
+        // The two ProgIDs, and Excel's add-in entry: what both widths read from the same keys.
+        Assert.Equal(7, shared.Count);
         Assert.All(shared, pair => Assert.Equal(pair.left.Value, pair.right.Value));
     }
 

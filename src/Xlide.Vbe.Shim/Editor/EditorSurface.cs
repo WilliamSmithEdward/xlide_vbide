@@ -24,10 +24,25 @@ internal sealed partial class EditorSurface : IDisposable
     private readonly nint _host;
 
     private OverlayWindow? _overlay;
-    private WebView2Surface? _browser;
 
-    /// <summary>The page itself, for the xlide api's eval route.</summary>
-    internal WebView2Surface? Browser => _browser;
+    /// <summary>
+    /// Whatever shows the page: the browser in the editor's frame, or xlide.exe's window over
+    /// the pipe (<see cref="Standalone.RemotePage"/>). See docs/standalone-window.md.
+    /// </summary>
+    private IPageHost? _browser;
+
+    /// <summary>
+    /// The page's browser when it is in the editor's frame, for the xlide api's eval route and
+    /// for the Object Browser's environment. Null while the page is in xlide.exe's window: there
+    /// is no browser in this process to run script in then.
+    /// </summary>
+    internal WebView2Surface? Browser => _browser as WebView2Surface;
+
+    /// <summary>Whether the page may be shown in the editor's frame at all.</summary>
+    private bool _inFrame = true;
+
+    /// <summary>True while the page is in xlide.exe's own window rather than the editor's frame.</summary>
+    public bool IsRemote => _browser is Standalone.RemotePage;
 
     /// <summary>
     /// The overlay the page is drawn in - NOT <see cref="Host"/>, which is the document area
@@ -332,6 +347,12 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>Notifies the host whether any Power Query drafts have unapplied edits so Save flushes them first.</summary>
     public Action<bool>? PowerQueryDirtyStateChanged { get; set; }
+
+    /// <summary>The Names editor asking the host workbook to list, open, change, add or delete a defined name.</summary>
+    public Action<int, IReadOnlyDictionary<string, string>, string>? NamesRequested { get; set; }
+
+    /// <summary>Notifies the host whether any name tab holds a definition not yet applied, so Save applies it first.</summary>
+    public Action<bool>? NamesDirtyStateChanged { get; set; }
 
     /// <summary>The agent card asking about the api door, or asking it to move.</summary>
     public Action<int, IReadOnlyDictionary<string, string>>? ApiRequested { get; set; }
@@ -966,6 +987,35 @@ internal sealed partial class EditorSurface : IDisposable
         return true;
     }
 
+    /// <summary>Answers a Names editor request with the JSON the session built.</summary>
+    public void SendNamesResult(int requestId, string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        if (!_loaded)
+        {
+            return;
+        }
+
+        Post(JsonSerializer.Serialize(
+            new NamesResultMessage("namesResult", requestId, json),
+            EditorMessageContext.Default.NamesResultMessage));
+    }
+
+    /// <summary>Asks the page to apply every name definition it holds unapplied, then save the workbook.</summary>
+    public bool RequestNamesApplySave()
+    {
+        if (!_loaded)
+        {
+            return false;
+        }
+
+        Post(JsonSerializer.Serialize(
+            new NamesApplySaveMessage("namesApplySave"),
+            EditorMessageContext.Default.NamesApplySaveMessage));
+        return true;
+    }
+
     /// <summary>The api door's state, back to the card that asked.</summary>
     public void ShowApiResult(int requestId, string json)
     {
@@ -1037,7 +1087,15 @@ internal sealed partial class EditorSurface : IDisposable
     /// Creates the surface over the editor frame. Returns null when the editing bundle is not
     /// present, which is an ordinary state: the add-in works without it and shows the native pane.
     /// </summary>
-    public static EditorSurface? Create(nint host, PixelRect bounds)
+    /// <param name="host">The editor's frame.</param>
+    /// <param name="bounds">Where the overlay starts.</param>
+    /// <param name="inFrame">
+    /// False when the page is only ever shown in xlide.exe and the editor's frame is left as
+    /// Office made it: no browser is started here, and the overlay never shows. It is still made,
+    /// hidden, because it is the window this surface's timers and its queue onto the host thread
+    /// run on.
+    /// </param>
+    public static EditorSurface? Create(nint host, PixelRect bounds, bool inFrame = true)
     {
         var directory = ShimModule.SharedDirectory;
         if (directory is null)
@@ -1052,7 +1110,7 @@ internal sealed partial class EditorSurface : IDisposable
             return null;
         }
 
-        var surface = new EditorSurface(host);
+        var surface = new EditorSurface(host) { _inFrame = inFrame };
 
         surface._overlay = OverlayWindow.Create(host, bounds);
         if (surface._overlay is null)
@@ -1064,24 +1122,20 @@ internal sealed partial class EditorSurface : IDisposable
         surface._overlay.Elapsed = surface.FlushEdits;
         surface._overlay.Polled = () => surface.Polled?.Invoke();
         surface._overlay.SettleDue = () => surface.PlacementSettled?.Invoke();
+        surface._overlay.ElsewhereClicked = () => surface.RemoteRaiseRequested?.Invoke();
 
-        // Asked for the editing document, then left alone. Creating a browser is asynchronous in two
-        // stages, so mapping the content root and navigating from here would run before the browser
-        // exists and quietly do nothing. The surface performs both once it is ready.
-        surface._browser = WebView2Surface.Start(
-            surface._overlay.Handle,
-            surface._overlay.ClientBounds());
-
-        if (surface._browser is null)
+        if (inFrame && !surface.StartLocalBrowser())
         {
             surface._overlay.Dispose();
             return null;
         }
 
-        surface._browser.DebugName = "editor";
+        if (!inFrame)
+        {
+            // Nothing will come to the overlay: the page arrives only when xlide.exe connects.
+            surface._overlay.ShowElsewhere("xlide is open in its own window.");
+        }
 
-        surface._browser.MessageReceived = surface.OnMessage;
-        surface._browser.AcceleratorPressed = key => surface.KeyPressed?.Invoke(key) ?? false;
         surface._overlay.LoaderTicked = () => surface.LoadingPulse?.Invoke();
         surface._overlay.AnalysisDue = () =>
         {
@@ -1091,6 +1145,136 @@ internal sealed partial class EditorSurface : IDisposable
 
         Log.Info($"editor surface: created, serving from {root}");
         return surface;
+    }
+
+    /// <summary>
+    /// Starts the page in a browser inside the editor's frame: how xlide has always run, and
+    /// where the page comes back to when xlide.exe's window closes.
+    /// </summary>
+    private bool StartLocalBrowser()
+    {
+        if (_overlay is null)
+        {
+            return false;
+        }
+
+        // Asked for the editing document, then left alone. Creating a browser is asynchronous in two
+        // stages, so mapping the content root and navigating from here would run before the browser
+        // exists and quietly do nothing. The surface performs both once it is ready.
+        var browser = WebView2Surface.Start(_overlay.Handle, _overlay.ClientBounds());
+        if (browser is null)
+        {
+            return false;
+        }
+
+        browser.DebugName = "editor";
+        browser.MessageReceived = OnMessage;
+        browser.AcceleratorPressed = key => KeyPressed?.Invoke(key) ?? false;
+        _browser = browser;
+        return true;
+    }
+
+    /// <summary>
+    /// Raised on the host thread with a key xlide.exe claimed: (virtual key, shift, control).
+    /// The in-frame browser's keys arrive through <see cref="KeyPressed"/> instead, which reads
+    /// the modifiers from this thread's keyboard; xlide.exe's keyboard is its own, so it sends them.
+    /// </summary>
+    public Action<uint, bool, bool>? RemoteKeyPressed { get; set; }
+
+    /// <summary>Raised on the host thread when the developer clicks the editor's frame while the
+    /// page is in xlide.exe's window: they are looking for it.</summary>
+    public Action? RemoteRaiseRequested { get; set; }
+
+    /// <summary>
+    /// Moves the page into xlide.exe's window. The browser in the editor's frame closes, and the
+    /// frame shows a line saying where the editor went.
+    ///
+    /// To this surface it is a page reload, which it already survives: nothing is sent until
+    /// the new page says ready, and then every live document is re-opened and every held state
+    /// re-said (the session's Ready handler). Unwritten typing is written back first, so the
+    /// module holds it whichever page is showing it.
+    /// </summary>
+    public void AttachRemote(Standalone.RemotePage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (ReferenceEquals(_browser, page))
+        {
+            return;
+        }
+
+        FlushEdits();
+        ReleaseBrowser();
+
+        page.DebugName = "standalone";
+        page.MessageReceived = OnMessage;
+        page.KeyPressed = (key, shift, control) => RemoteKeyPressed?.Invoke(key, shift, control);
+        _browser = page;
+        ResetForNewPage();
+        _overlay?.ShowElsewhere($"xlide is open in its own window.");
+        Log.Info($"editor surface: the page moved to xlide.exe (process {page.ClientProcessId})");
+    }
+
+    /// <summary>
+    /// Brings the page back into the editor's frame after xlide.exe's window has gone. Does
+    /// nothing when <paramref name="page"/> is not the page this surface is showing.
+    /// </summary>
+    public void DetachRemote(Standalone.RemotePage page)
+    {
+        if (!ReferenceEquals(_browser, page))
+        {
+            return;
+        }
+
+        FlushEdits();
+        ReleaseBrowser();
+        ResetForNewPage();
+
+        if (!_inFrame)
+        {
+            // Nowhere to come back to: the page waits for xlide.exe to open again.
+            Log.Info("editor surface: xlide.exe closed; the page waits for it to open again");
+            return;
+        }
+
+        _overlay?.ShowLoader();
+
+        if (!StartLocalBrowser())
+        {
+            Log.Error("editor surface: the page could not come back into the editor's frame");
+            return;
+        }
+
+        Log.Info("editor surface: the page is back in the editor's frame");
+    }
+
+    /// <summary>
+    /// Lets go of whatever shows the page. A browser in the frame is closed; xlide.exe's page
+    /// is only unhooked, because the session owns it and may hand it to a rebuilt surface.
+    /// </summary>
+    private void ReleaseBrowser()
+    {
+        switch (_browser)
+        {
+            case Standalone.RemotePage remote:
+                remote.MessageReceived = null;
+                remote.KeyPressed = null;
+                break;
+            case { } local:
+                local.Dispose();
+                break;
+        }
+
+        _browser = null;
+    }
+
+    /// <summary>A new page has nothing yet: hold everything until it says ready.</summary>
+    private void ResetForNewPage()
+    {
+        _loaded = false;
+        _chromeSent = null;
+        _sentByKind.Clear();
+        _lastFindings = null;
+        _lastMarkers.Clear();
     }
 
     /// <summary>
@@ -1245,6 +1429,9 @@ internal sealed partial class EditorSurface : IDisposable
     /// and then fall silent.
     /// </summary>
     public void Focus() => _browser?.Focus();
+
+    /// <summary>Scales the page, wherever it is showing.</summary>
+    public void SetZoomFactor(double factor) => _browser?.SetZoomFactor(factor);
 
     /// <summary>
     /// Makes a module the active document, opening it live on the page if it is not already.
@@ -2575,10 +2762,12 @@ internal sealed partial class EditorSurface : IDisposable
                 case "uiStateChanged":
                     if (document.RootElement.TryGetProperty("key", out var stateKey)
                         && stateKey.ValueKind == JsonValueKind.String
-                        && stateKey.GetString() is "paneLayout" or "sourceControl" or "editorGroups" or "snippets"
+                        && stateKey.GetString() is "paneLayout" or "sourceControl" or "editorGroups" or "snippets" or "daxQueries" or "mdxQueries"
                         && document.RootElement.TryGetProperty("value", out var stateValue)
                         && stateValue.ValueKind == JsonValueKind.String
-                        && stateValue.GetString() is { Length: <= 65536 } jsonState)
+                        // Queries are text the developer writes, so they may run longer than a layout.
+                        && stateValue.GetString() is { } jsonState
+                        && jsonState.Length <= (stateKey.GetString() is "daxQueries" or "mdxQueries" ? 1 << 20 : 65536))
                     {
                         using var checkedState = JsonDocument.Parse(jsonState);
                         if (checkedState.RootElement.ValueKind == JsonValueKind.Object)
@@ -2613,6 +2802,7 @@ internal sealed partial class EditorSurface : IDisposable
                     _lastMarkers.Clear();
                     PowerQueryModalStateChanged?.Invoke(false);
                     PowerQueryDirtyStateChanged?.Invoke(false);
+                    NamesDirtyStateChanged?.Invoke(false);
                     Log.Info($"editor surface: ready{DescribeTimings(document.RootElement)}");
                     PageBuildStamp = document.RootElement.TryGetProperty("timings", out var readyTimings)
                         && readyTimings.ValueKind == JsonValueKind.Object
@@ -3373,7 +3563,7 @@ internal sealed partial class EditorSurface : IDisposable
                         // offsets sit inside other words. That is how a quick fix's
                         // `Option Explicit` came back as `Option Explicit()` with the procedure
                         // header it was inserted above eaten, on a developer's own module
-                        // (xlide_vbide#25 and #27, lessons.md 83). The page is ordered to post
+                        // (upstream #25 and #27, lessons.md 83). The page is ordered to post
                         // the change first; this refuses the answer if it ever does not.
                         var shadowLength = ActiveDoc?.Text?.Length ?? -1;
                         if (document.RootElement.TryGetProperty("fullLength", out var caseLengthElement)
@@ -3831,6 +4021,44 @@ internal sealed partial class EditorSurface : IDisposable
                         && pqDirtyEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     {
                         PowerQueryDirtyStateChanged?.Invoke(pqDirtyEl.GetBoolean());
+                    }
+
+                    break;
+
+                case "names":
+                    if (document.RootElement.TryGetProperty("id", out var namesId)
+                        && namesId.ValueKind == JsonValueKind.Number
+                        && namesId.TryGetInt32(out var namesRequestId))
+                    {
+                        var namesArguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var namesField in document.RootElement.EnumerateObject())
+                        {
+                            if (namesField.Name is "type" or "id" or "body")
+                            {
+                                continue;
+                            }
+
+                            if (namesField.Value.ValueKind == JsonValueKind.String
+                                && namesField.Value.GetString() is { Length: > 0 } namesArgument)
+                            {
+                                namesArguments[namesField.Name] = namesArgument;
+                            }
+                        }
+
+                        var namesBody = document.RootElement.TryGetProperty("body", out var namesBodyElement)
+                            && namesBodyElement.ValueKind == JsonValueKind.String
+                            ? namesBodyElement.GetString() ?? string.Empty
+                            : string.Empty;
+                        NamesRequested?.Invoke(namesRequestId, namesArguments, namesBody);
+                    }
+
+                    break;
+
+                case "namesDirtyState":
+                    if (document.RootElement.TryGetProperty("dirty", out var namesDirtyEl)
+                        && namesDirtyEl.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        NamesDirtyStateChanged?.Invoke(namesDirtyEl.GetBoolean());
                     }
 
                     break;
@@ -4360,8 +4588,7 @@ internal sealed partial class EditorSurface : IDisposable
 
     public void Dispose()
     {
-        _browser?.Dispose();
-        _browser = null;
+        ReleaseBrowser();
 
         _overlay?.Dispose();
         _overlay = null;
@@ -4371,6 +4598,7 @@ internal sealed partial class EditorSurface : IDisposable
         _loaded = false;
         PowerQueryModalStateChanged?.Invoke(false);
         PowerQueryDirtyStateChanged?.Invoke(false);
+        NamesDirtyStateChanged?.Invoke(false);
         _pending.Clear();
         _pendingOrder.Clear();
     }

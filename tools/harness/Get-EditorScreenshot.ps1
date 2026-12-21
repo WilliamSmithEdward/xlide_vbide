@@ -55,7 +55,7 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $here)
 if (-not $OutFile) { $OutFile = Join-Path $repoRoot 'artifacts\editor.png' }
 New-Item -ItemType Directory -Force -Path (Split-Path $OutFile) | Out-Null
 
-$logRoot = Join-Path $env:LOCALAPPDATA 'xlide_vbide\logs'
+$logRoot = Join-Path $env:LOCALAPPDATA 'xlide\logs'
 
 Add-Type -AssemblyName System.Drawing
 

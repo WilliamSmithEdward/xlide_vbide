@@ -296,7 +296,7 @@ public sealed record SetSettingsMessage(
     /// <summary>The editor's colours: "system", "light" or "dark".</summary>
     [property: JsonPropertyName("theme")] string Theme = "system",
     /// <summary>Whether the editor asks GitHub for the newest release when it opens.</summary>
-    [property: JsonPropertyName("updateCheckOnStart")] bool UpdateCheckOnStart = true,
+    [property: JsonPropertyName("updateCheckOnStart")] bool UpdateCheckOnStart = false,
     /// <summary>Whether lenses are drawn above procedures.</summary>
     [property: JsonPropertyName("codeLens")] bool CodeLens = true,
     /// <summary>Whether the code editors take Vim's modes and keys.</summary>
@@ -1156,6 +1156,16 @@ public sealed record PowerQueryStampMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("stamp")] int Stamp);
 
+/// <summary>Answers a Names editor request with the names route's JSON payload.</summary>
+public sealed record NamesResultMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("json")] string Json);
+
+/// <summary>Asks the page to apply every unapplied name definition to Excel, then save.</summary>
+public sealed record NamesApplySaveMessage(
+    [property: JsonPropertyName("type")] string Type);
+
 /// <summary>Asks an active Power Query code tab to apply its buffered formula to Excel, then save.</summary>
 public sealed record PowerQueryApplySaveMessage(
     [property: JsonPropertyName("type")] string Type,
@@ -1271,6 +1281,8 @@ public sealed record SetTagsMessage(
 [JsonSerializable(typeof(PowerQueryResultMessage))]
 [JsonSerializable(typeof(PowerQueryStampMessage))]
 [JsonSerializable(typeof(PowerQueryApplySaveMessage))]
+[JsonSerializable(typeof(NamesResultMessage))]
+[JsonSerializable(typeof(NamesApplySaveMessage))]
 [JsonSerializable(typeof(SurfaceCodeAction))]
 [JsonSerializable(typeof(CodeActionResultMessage))]
 [JsonSerializable(typeof(SurfaceRefactorVerdict))]

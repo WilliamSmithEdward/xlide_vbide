@@ -47,7 +47,7 @@ async function problemsFor(module, expected) {
 }
 
 const codes = (rows) => rows.map((one) => one.code).sort().join(",") || "(none)";
-const settingsFile = () => join(process.env.XLIDE_TEST_PREFERENCES_ROOT ?? process.env.LOCALAPPDATA, "xlide_vbide", "settings.json");
+const settingsFile = () => join(process.env.XLIDE_TEST_PREFERENCES_ROOT ?? process.env.LOCALAPPDATA, "xlide", "settings.json");
 const settingsText = () => {
   try { return readFileSync(settingsFile(), "utf8"); } catch { return ""; }
 };
@@ -150,7 +150,7 @@ try {
   // from the shadow the page's change messages rebuild. When the recase overtook the change
   // carrying the insertion, the host answered from the previous text and `Option Explicit` was
   // written as `Option Explicit()`, which does not compile - on the reporter's module the
-  // procedure header it sat above was eaten with it (xlide_vbide#25 and #27, lessons.md 83).
+  // procedure header it sat above was eaten with it (upstream #25 and #27, lessons.md 83).
   // The caret goes on the finding's line first, because the recase this raced is the one that
   // fires as the caret leaves a line.
   //

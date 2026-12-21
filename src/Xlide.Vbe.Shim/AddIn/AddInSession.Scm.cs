@@ -2562,6 +2562,7 @@ internal sealed partial class AddInSession
         _activeHistoryTab = _historyTabs[index];
         _activeDesignerTab = null;
         _activePqTab = null;
+        _activeNameTab = null;
         PublishModules();
     }
 
@@ -2586,6 +2587,7 @@ internal sealed partial class AddInSession
         _activeHistoryTab = _historyTabs[index];
         _activeDesignerTab = null;
         _activePqTab = null;
+        _activeNameTab = null;
         PublishModules();
     }
 

@@ -46,6 +46,12 @@ $classesPath = 'Software\Classes'
 $inprocPath = "$classesPath\CLSID\$clsid\InprocServer32"
 $addinPath = "Software\Microsoft\VBA\VBE\6.0\Addins64\$progId"
 
+# The Excel COM add-in: the same library as a second class, for the ribbon's xlide button.
+$excelProgId = 'Xlide.ExcelAddIn'
+$excelClsid = '{E9245E6C-8292-4F10-A6DD-3FADD2AAADE2}'
+$excelInprocPath = "$classesPath\CLSID\$excelClsid\InprocServer32"
+$excelAddinPath = "Software\Microsoft\Office\Excel\Addins\$excelProgId"
+
 function Get-ShimPath([string] $configuration) {
     Join-Path $repoRoot "artifacts\publish\Xlide.Vbe.Shim\$($configuration.ToLowerInvariant())_win-x64\Xlide.Vbe.Shim.dll"
 }
@@ -114,6 +120,17 @@ Set-Key $addinPath @{
     'CommandLineSafe'  = 0
 }
 
+Set-Key "$classesPath\$excelProgId" @{ '' = 'xlide' }
+Set-Key "$classesPath\$excelProgId\CLSID" @{ '' = $excelClsid }
+Set-Key "$classesPath\CLSID\$excelClsid" @{ '' = 'xlide' }
+Set-Key "$classesPath\CLSID\$excelClsid\ProgID" @{ '' = $excelProgId }
+Set-Key $excelInprocPath @{ '' = $Shim; 'ThreadingModel' = 'Apartment' }
+Set-Key $excelAddinPath @{
+    'Description'  = 'Opens xlide from the ribbon, without opening the Visual Basic Editor first.'
+    'FriendlyName' = 'xlide'
+    'LoadBehavior' = 3
+}
+
 # Read back rather than trust the writes. A virtualized hive accepts every write above and shows
 # nothing to Excel, and the whole point of this script is knowing which of those two happened.
 $checks = @(
@@ -122,6 +139,9 @@ $checks = @(
     @{ Path = "$classesPath\$progId\CLSID"; Name = ''; Expected = $clsid }
     @{ Path = $addinPath; Name = 'LoadBehavior'; Expected = 3 }
     @{ Path = $addinPath; Name = 'FriendlyName'; Expected = 'xlide' }
+    @{ Path = $excelInprocPath; Name = ''; Expected = $Shim }
+    @{ Path = "$classesPath\$excelProgId\CLSID"; Name = ''; Expected = $excelClsid }
+    @{ Path = $excelAddinPath; Name = 'LoadBehavior'; Expected = 3 }
 )
 
 $failed = @()

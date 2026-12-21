@@ -5,7 +5,7 @@
 // and XlideAssert is installed permanently - so a lowercase parameter here is a rename of the
 // user's code that nobody asked for (xlide_vscode#38). The four names that issue listed were
 // not the whole set: `Condition` and `MacroName` were re-casing projects too, found by
-// measuring rather than by reading (xlide_vbide#3).
+// measuring rather than by reading (upstream #3).
 //
 // So this measures, and it measures against the ANALYZER's own tables - the four host object
 // models and the VBA runtime - through the same oracle the sibling product's test uses. Any
@@ -111,7 +111,7 @@ for (const file of ['TestRunService.AssertModule.cs', 'TestRunService.cs']) {
 }
 
 // The wire protocol is spelled in string literals, and a re-casing that did not know the
-// difference would rename the JSON keys the page parses (xlide_vbide#3, item 3).
+// difference would rename the JSON keys the page parses (upstream #3, item 3).
 const runner = await vbaTextOf('TestRunService.cs');
 check('the result JSON keys stay lower case, whatever the identifiers do', () => {
     for (const key of ['outcome', 'number', 'source', 'message', 'output']) {

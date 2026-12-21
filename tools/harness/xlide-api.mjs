@@ -26,7 +26,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { loopbackUrl, localRoute } from './loopback-url.mjs';
 
-const DISCOVERY_DIRECTORY = join(process.env.LOCALAPPDATA ?? "", "xlide_vbide");
+const DISCOVERY_DIRECTORY = join(process.env.LOCALAPPDATA ?? "", "xlide");
 const run = promisify(execFile);
 
 /**
@@ -339,7 +339,7 @@ export async function open({ pid, project } = {}) {
       // until someone opens it from the agent card. A dev build opens it unless `api.enabled` in
       // the settings file says otherwise - which a previous session can have left behind.
       "no xlide instance is answering. Start Excel and open the editor; if it is open, the api"
-      + " door may be shut - check api.enabled in %LOCALAPPDATA%\\xlide_vbide\\settings.json,"
+      + " door may be shut - check api.enabled in %LOCALAPPDATA%\\xlide\\settings.json,"
       + " or turn it on from the toolbar's agent button"
       + describeDeath(await whyDidItDie()));
   }

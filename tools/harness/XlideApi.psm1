@@ -21,7 +21,7 @@ Set-StrictMode -Version Latest
     Every live xlide session, newest first. Never throws; none answers an empty list.
 
 .DESCRIPTION
-    Enumerates %LOCALAPPDATA%\xlide_vbide\xlide-api-*.json and proves each candidate alive by
+    Enumerates %LOCALAPPDATA%\xlide\xlide-api-*.json and proves each candidate alive by
     asking /state - a discovery file outlives a killed Excel, so answering is the only proof
     of life. Each answer carries:
 
@@ -35,7 +35,7 @@ function Find-XlideApi {
         [int] $ProcessId
     )
 
-    $directory = Join-Path $env:LOCALAPPDATA 'xlide_vbide'
+    $directory = Join-Path $env:LOCALAPPDATA 'xlide'
     if (-not (Test-Path $directory)) {
         return @()
     }

@@ -1672,7 +1672,7 @@ Test-DiscardProblems.ps1:33-36, Test-Churn.ps1:31-34, Get-Shot.ps1:44-47,
 Test-ObjectBrowser.ps1:183, Open-VbeIn.ps1:103, tools/page.ps1:70, tools/verify.ps1:352; contrast
 tools/harness/xlide-api.mjs:179-217 and :224, and tools/page.ps1:66-90
 
-**What.** Nine sites build the same `$env:LOCALAPPDATA\xlide_vbide\xlide-api-<pid>.json` path and the same
+**What.** Nine sites build the same `$env:LOCALAPPDATA\xlide\xlide-api-<pid>.json` path and the same
 base URL from port and token. Six take the pid from `Get-Process EXCEL | Select-Object -First 1`.
 None of the six proves the discovery file belongs to a live listener. The node client and page.ps1
 both already do it properly: enumerate the directory, prove each candidate with a /state call, and
@@ -6090,7 +6090,7 @@ _15 findings, from the `complexity-tooling` finder._
 
 - **Where:** `tools/harness/Test-DebugApi.ps1:20`
 - **Kind:** complexity / medium effort, claim observed, confidence verified, severity low
-- **Evidence:** `$discoveryPath = Join-Path $env:LOCALAPPDATA "xlide_vbide\xlide-api-$($excel.Id).json"` then `$api
+- **Evidence:** `$discoveryPath = Join-Path $env:LOCALAPPDATA "xlide\xlide-api-$($excel.Id).json"` then `$api
   = "http://127.0.0.1:$($d.port)/$($d.token)"`. The same two lines, with the same string literal,
   appear in Get-Shot.ps1:47, Open-VbeIn.ps1:103, Test-Churn.ps1:34, Test-DiscardProblems.ps1:36,
   Test-ObjectBrowser.ps1:183, Test-SplitWorkspace.ps1:23, tools/page.ps1:70 and tools/verify.ps1:352.
@@ -6112,7 +6112,7 @@ _15 findings, from the `complexity-tooling` finder._
   shapes - this is only how the base URL is found.
 - **Size:** 8 hand-rolled copies; 6 of them pick the wrong Excel when two are open
 - **Adversary:** grep for 'xlide-api-$' across tools/*.ps1 returns nine sites, all building the same
-  LOCALAPPDATA\xlide_vbide\xlide-api-<pid>.json path: Get-Shot.ps1:47, Open-VbeIn.ps1:103,
+  LOCALAPPDATA\xlide\xlide-api-<pid>.json path: Get-Shot.ps1:47, Open-VbeIn.ps1:103,
   Test-Churn.ps1:34, Test-DebugApi.ps1:20, Test-DiscardProblems.ps1:36, Test-ObjectBrowser.ps1:183,
   Test-SplitWorkspace.ps1:23, page.ps1:70, verify.ps1:352. Six take the pid from 'Get-Process EXCEL
   ... Select-Object -First 1' (Get-Shot:44, Test-Churn:31, Test-DebugApi:17, Test-DiscardProblems:33,
@@ -7444,7 +7444,7 @@ _10 findings, from the `perf-engine-gate` finder._
   VSTest. xunit v3 also emits a self-hosting executable, and it is on disk:
   artifacts/bin/Xlide.Vbe.Core.Tests/release/Xlide.Vbe.Core.Tests.exe, beside
   artifacts/bin/Xlide.Vbe.Core.Tests/release/testhost.exe (the VSTest host the current path launches).
-  Both exist for debug and release. The solution (xlide_vbide.slnx) contains exactly one test project,
+  Both exist for debug and release. The solution (xlide.slnx) contains exactly one test project,
   so `dotnet test $solution` resolves to that one assembly.
 - **Why:** dotnet test pays MSBuild evaluation of the solution, VSTest discovery and a testhost process launch
   before the first test runs. Running the assembly directly skips all three and reports the same
@@ -7470,7 +7470,7 @@ _10 findings, from the `perf-engine-gate` finder._
   Xlide.Vbe.Core.Tests.exe is already what runs today under dotnet test. That means the Smart App
   Control constraint on this machine, which blocks fresh unsigned Release test binaries and is why
   dev.ps1:140 runs -c Debug, is not a new risk introduced by running the exe directly. What the change
-  actually removes is MSBuild evaluation of xlide_vbide.slnx plus VSTest discovery plus testhost.exe,
+  actually removes is MSBuild evaluation of xlide.slnx plus VSTest discovery plus testhost.exe,
   not the test execution, so the ceiling is a few seconds inside a roughly twenty-second gate.
 
 ##### `gate-packages-untypechecked-engine` The gate packages and ships the engine executable without ever typechecking engine/src; esbuild strips types without reading them
@@ -8063,7 +8063,7 @@ yet.
 **The language engine and the checking loop.** READ IN FULL: engine/src/dispatcher.ts (all 1073 lines), engine/src/moduleContext.ts,
 engine/src/main.ts, engine/src/semantic.ts, src/Xlide.Vbe.Shim/Engine/ProjectReader.cs,
 tools/verify.ps1, tools/dev.ps1, .github/workflows/build.yml,
-tests/Xlide.Vbe.Core.Tests/Xlide.Vbe.Core.Tests.csproj, xlide_vbide.slnx, engine/package.json,
+tests/Xlide.Vbe.Core.Tests/Xlide.Vbe.Core.Tests.csproj, xlide.slnx, engine/package.json,
 engine/tsconfig.json.
 
 READ IN PART: src/Xlide.Vbe.Shim/Engine/AnalysisService.cs (lines 260-400, 786-1060, 1110-1200, plus

@@ -13,13 +13,20 @@
  */
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { EXCEL_FORMULA_LANGUAGE_ID } from "./names/formulaLanguage.js";
+import { PYTHON_LANGUAGE_ID } from "./python/pythonLanguage.js";
+import { SCRIPT_LANGUAGE_ID } from "./scripts/scriptLanguage.js";
 import { POWER_QUERY_LANGUAGE_ID } from "./powerquery/mLanguage.js";
+import { RIBBON_LANGUAGE_ID, RIBBON_URI_SCHEME } from "./ribbon/ribbonLanguage.js";
+import { DAX_LANGUAGE_ID, DAX_URI_SCHEME } from "./dax/daxLanguage.js";
+import { MDX_LANGUAGE_ID, MDX_URI_SCHEME } from "./mdx/mdxLanguage.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
 /** One open document's identity: the module, its project display name when known, and the
  * FACE when it is not the code pane - a form's designer tab is the same module worn a second
  * way, and the two are two tabs. `design` is the designer; `history:<short>` is the module's
- * text at a commit, read-only, one tab per commit opened; `pq` is a Power Query M code tab. */
+ * text at a commit, read-only, one tab per commit opened; `pq` is a Power Query M code tab;
+ * `name` is a defined name's definition (Excel's Name Manager), the module being its full name. */
 export interface DocumentId {
   module: string;
   project: string | null;
@@ -47,6 +54,86 @@ export function isPowerQueryFace(id: { face?: string | null | undefined }): bool
   return id.face === POWER_QUERY_FACE;
 }
 
+/** The face of a defined name's tab: its definition, as the Name Manager's "Refers to". */
+export const NAME_FACE = "name";
+
+/** Whether an id is a defined name's tab. */
+export function isNameFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === NAME_FACE;
+}
+
+/** The face of a Python in Excel cell's tab: the code inside its =PY(...) formula. */
+export const PYTHON_FACE = "py";
+
+/** Whether an id is a Python cell's tab. */
+export function isPythonFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === PYTHON_FACE;
+}
+
+/** The face of a workbook's custom UI part's tab: customUI14.xml or customUI.xml, the ribbon XML in its file. */
+export const RIBBON_FACE = "rbx";
+
+/** Whether an id is a ribbon XML part's tab. */
+export function isRibbonFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === RIBBON_FACE;
+}
+
+/** The face of a Data Model measure's tab ([Total Sales]) or a DAX query's (Query 1). */
+export const DAX_FACE = "dax";
+
+/** Whether an id is a measure's or a DAX query's tab. */
+export function isDaxFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === DAX_FACE;
+}
+
+/** The face of a PivotTable set's tab ([Top Two] @ Pivot!PT1) or an MDX query's (MDX Query 1). */
+export const MDX_FACE = "mdx";
+
+/** Whether an id is a PivotTable set's or an MDX query's tab. */
+export function isMdxFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === MDX_FACE;
+}
+
+/** The face of an Office Script's tab: the TypeScript in an .osts file in OneDrive. */
+export const SCRIPT_FACE = "osts";
+
+/** The project every Office Script tab is under: scripts belong to no workbook. */
+export const SCRIPTS_PROJECT = "Office Scripts";
+
+/** Whether an id is an Office Script's tab. */
+export function isScriptFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === SCRIPT_FACE;
+}
+
+/** The face of a code library item's tab: code kept in the local SQLite library. */
+export const LIBRARY_FACE = "lib";
+
+/** The project every library tab is under: the library belongs to no workbook. */
+export const LIBRARY_PROJECT = "Library";
+
+/** Whether an id is a library item's tab. */
+export function isLibraryFace(id: { face?: string | null | undefined }): boolean {
+  return id.face === LIBRARY_FACE;
+}
+
+/**
+ * Whether an id is an item that is not a module: a defined name, a Python cell or an Office
+ * Script. They share the host's item tabs, and what is typed stays a draft until it is applied.
+ */
+export function isItemFace(id: { face?: string | null | undefined }): boolean {
+  return isNameFace(id) || isPythonFace(id) || isRibbonFace(id) || isDaxFace(id) || isMdxFace(id) || isScriptFace(id) || isLibraryFace(id);
+}
+
+/**
+ * Whether an id is a text tab the PAGE owns: a model in an editor, like a module's, but whose
+ * text is not a VBA module and is applied to Excel by the page rather than written live by the
+ * host. Power Query M, defined names and Python cells. Asked wherever "has a text model" is the
+ * question; the narrower faces are asked where the question is about what the text is.
+ */
+export function isTextFace(id: { face?: string | null | undefined }): boolean {
+  return isPowerQueryFace(id) || isItemFace(id);
+}
+
 /** The face a past-version tab wears for a commit. */
 export function historyFaceOf(short: string): string {
   return `${HISTORY_FACE_PREFIX}${short}`;
@@ -68,7 +155,7 @@ export function historyShortOf(face: string | null | undefined): string {
  */
 export function knownFace(face: string | null | undefined): string | undefined {
   const id = { face };
-  return isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id) ? face ?? undefined : undefined;
+  return isDesignFace(id) || isHistoryFace(id) || isTextFace(id) ? face ?? undefined : undefined;
 }
 
 /** The identity two documents are the same by. Case-insensitive, the way the host compares. */
@@ -119,6 +206,58 @@ export const POWER_QUERY_URI_SCHEME = "xlide-pq";
 export function pqUriOf(queryName: string, project: string | null | undefined): monaco.Uri {
   return monaco.Uri.parse(
     `${POWER_QUERY_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(queryName)}`);
+}
+
+/** The scheme a defined name's model wears. */
+export const NAME_URI_SCHEME = "xlide-name";
+
+/** The model URI for a defined name's definition. */
+export function nameUriOf(fullName: string, project: string | null | undefined): monaco.Uri {
+  return monaco.Uri.parse(
+    `${NAME_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(fullName)}`);
+}
+
+/** The scheme a Python cell's model wears. */
+export const PYTHON_URI_SCHEME = "xlide-py";
+
+/** The model URI for a Python cell's code. */
+export function pythonUriOf(fullName: string, project: string | null | undefined): monaco.Uri {
+  return monaco.Uri.parse(
+    `${PYTHON_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(fullName)}`);
+}
+
+/** The model URI for a ribbon XML part: the workbook, then the part's name. */
+export function ribbonUriOf(fullName: string, project: string | null | undefined): monaco.Uri {
+  return monaco.Uri.parse(
+    `${RIBBON_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(fullName)}`);
+}
+
+/** A measure's or DAX query's model's address: per workbook, so two workbooks' [Total] are two models. */
+export function daxUriOf(fullName: string, project: string | null | undefined): monaco.Uri {
+  return monaco.Uri.parse(
+    `${DAX_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(fullName)}`);
+}
+
+/** A set's or MDX query's model's address, per workbook. */
+export function mdxUriOf(fullName: string, project: string | null | undefined): monaco.Uri {
+  return monaco.Uri.parse(
+    `${MDX_URI_SCHEME}://doc/${encodeURIComponent((project ?? "").toLowerCase())}/${encodeURIComponent(fullName)}`);
+}
+
+/** The scheme an Office Script's model wears. */
+export const SCRIPT_URI_SCHEME = "xlide-osts";
+
+/** The model URI for an Office Script's code. */
+export function scriptUriOf(fullName: string): monaco.Uri {
+  return monaco.Uri.parse(`${SCRIPT_URI_SCHEME}://doc/${encodeURIComponent(fullName)}`);
+}
+
+/** The scheme a library item's model wears. */
+export const LIBRARY_URI_SCHEME = "xlide-lib";
+
+/** The model URI for a library item's code. */
+export function libraryUriOf(fullName: string): monaco.Uri {
+  return monaco.Uri.parse(`${LIBRARY_URI_SCHEME}://doc/${encodeURIComponent(fullName)}`);
 }
 
 /**
@@ -198,6 +337,110 @@ export class DocumentStore {
 
     const model = monaco.editor.createModel(text, POWER_QUERY_LANGUAGE_ID, pqUriOf(queryName, project));
     const entry: Entry = { id: { module: queryName, project, face: POWER_QUERY_FACE }, model };
+    this.entries.set(key, entry);
+    this.onModelCreated?.(entry.id, model);
+    return model;
+  }
+
+  /**
+   * Opens or updates a defined name's model (face: "name", language: Excel formula). Stored under
+   * its own key and URI scheme, so a name called Module1 never meets the module.
+   */
+  openName(
+    fullName: string,
+    project: string | null,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    return this.openItem(NAME_FACE, EXCEL_FORMULA_LANGUAGE_ID, nameUriOf(fullName, project), fullName, project, text, adopt);
+  }
+
+  /** Opens or updates a Python cell's model (face: "py", language: Python). */
+  openPython(
+    fullName: string,
+    project: string | null,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    return this.openItem(PYTHON_FACE, PYTHON_LANGUAGE_ID, pythonUriOf(fullName, project), fullName, project, text, adopt);
+  }
+
+  /** Opens or updates a ribbon XML part's model (face: "rbx", language: XML). */
+  openRibbon(
+    fullName: string,
+    project: string | null,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    return this.openItem(RIBBON_FACE, RIBBON_LANGUAGE_ID, ribbonUriOf(fullName, project), fullName, project, text, adopt);
+  }
+
+  /** Opens or updates a measure's or DAX query's model (face: "dax", language: DAX). */
+  openDax(
+    fullName: string,
+    project: string | null,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    return this.openItem(DAX_FACE, DAX_LANGUAGE_ID, daxUriOf(fullName, project), fullName, project, text, adopt);
+  }
+
+  /** Opens or updates a PivotTable set's or MDX query's model (face: "mdx", language: MDX). */
+  openMdx(
+    fullName: string,
+    project: string | null,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    return this.openItem(MDX_FACE, MDX_LANGUAGE_ID, mdxUriOf(fullName, project), fullName, project, text, adopt);
+  }
+
+  /** Opens or updates an Office Script's model (face: "osts", language: TypeScript). */
+  openScript(
+    fullName: string,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    return this.openItem(SCRIPT_FACE, SCRIPT_LANGUAGE_ID, scriptUriOf(fullName), fullName, SCRIPTS_PROJECT, text, adopt);
+  }
+
+  /** Opens or updates a library item's model, in the language of the kind of code it holds. */
+  openLibrary(
+    fullName: string,
+    kind: string,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    const languageId = kind === "name" ? EXCEL_FORMULA_LANGUAGE_ID
+      : kind === "pq" ? POWER_QUERY_LANGUAGE_ID
+      : kind === "python" ? PYTHON_LANGUAGE_ID
+      : kind === "script" ? SCRIPT_LANGUAGE_ID
+      : VBA_LANGUAGE_ID;
+    return this.openItem(LIBRARY_FACE, languageId, libraryUriOf(fullName), fullName, LIBRARY_PROJECT, text, adopt);
+  }
+
+  private openItem(
+    face: string,
+    languageId: string,
+    uri: monaco.Uri,
+    fullName: string,
+    project: string | null,
+    text: string,
+    adopt?: (model: monaco.editor.ITextModel, text: string) => void,
+  ): monaco.editor.ITextModel {
+    const key = docKeyOf(fullName, project, face);
+    const existing = this.entries.get(key);
+    if (existing) {
+      existing.id.module = fullName;
+      existing.id.project = project;
+      if (adopt && existing.model.getValue() !== text) {
+        adopt(existing.model, text);
+      }
+      return existing.model;
+    }
+
+    const model = monaco.editor.createModel(text, languageId, uri);
+    const entry: Entry = { id: { module: fullName, project, face }, model };
     this.entries.set(key, entry);
     this.onModelCreated?.(entry.id, model);
     return model;

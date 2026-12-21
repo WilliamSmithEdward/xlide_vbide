@@ -298,7 +298,7 @@ internal sealed partial class AddInSession : IDisposable
                 ModuleSync.ExportModeFrom(inputs.Mode), folderLayout: inputs.FolderLayout));
 
         // A FORM'S DESIGN is this product's own row, and the SHARED planner cannot know about it:
-        // the markup belongs to xlide_vbide and the companion editor has never heard of it. So the
+        // the markup belongs to xlide and the companion editor has never heard of it. So the
         // rows are added to whichever plan came back, from the one implementation Core holds.
         if (shared is not null)
         {
@@ -1196,7 +1196,7 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void ScaleInterface()
     {
-        _editorSurface?.Browser?.SetZoomFactor(_settings.UiScale);
+        _editorSurface?.SetZoomFactor(_settings.UiScale);
         _browserPalette?.Browser?.SetZoomFactor(_settings.UiScale);
     }
 
@@ -1371,6 +1371,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         Log.Info("session starting");
         ReportEnvironment();
+        StartStandalonePipe();
         Log.Info("session started");
     }
 
@@ -1398,6 +1399,13 @@ internal sealed partial class AddInSession : IDisposable
         // on, so a rule turned off in an earlier session went on being reported until the
         // developer changed some override in this one. A file read is microseconds.
         _settings = LoadSettings();
+
+        // Fixed for the session: half a session spent drawn over the editor and half left out of
+        // it would leave the editor's own windows in whatever state the switch caught them.
+        _handsOff = _settings.LeavesVbeUntouched;
+        Log.Info(_handsOff
+            ? "session: the editor's own windows are left as Office made them; xlide shows in xlide.exe"
+            : "session: xlide draws over the editor's frame");
         StartAnalysis();
 
         ReportOpenProjects();
@@ -1421,6 +1429,9 @@ internal sealed partial class AddInSession : IDisposable
             : "xlide api: this build keeps the door shut unless told otherwise");
 
         OpenOrCloseApi(ApiWanted(_settings));
+
+        // The ribbon's xlide button, when its click is what brought the VBE up (XlideExcelAddIn).
+        TakeRibbonOpen();
     }
 
     /// <summary>
@@ -1505,7 +1516,7 @@ internal sealed partial class AddInSession : IDisposable
             return true;
         }
 
-        _editorSurface = EditorSurface.Create(host, default);
+        _editorSurface = EditorSurface.Create(host, default, inFrame: !_handsOff);
         if (_editorSurface is null)
         {
             return false;
@@ -1515,9 +1526,17 @@ internal sealed partial class AddInSession : IDisposable
         // before the native layout paints - instead of a posted event later. The event route
         // stays as the correcting pass.
         _framePreferences = new WindowPreferences(UserPreferences, "editorWindow");
-        _frameSubclass ??= FrameSubclass.Install(host, PlaceSurfaceFast, () => _framePreferences?.Capture(host));
+        if (!_handsOff)
+        {
+            _frameSubclass ??= FrameSubclass.Install(host, PlaceSurfaceFast, () => _framePreferences?.Capture(host));
+        }
 
         _editorSurface.KeyPressed = OnSurfaceKey;
+        _editorSurface.RemoteKeyPressed = (key, shift, control) => OnSurfaceKey(key, shift, control);
+        _editorSurface.RemoteRaiseRequested = RaiseStandaloneWindow;
+
+        // xlide.exe's window outlives a rebuilt surface: the new one takes the same page.
+        AttachStandalonePage(_editorSurface);
         // The page asked for a module that is gone: say so on the surface rather than leaving the
         // developer looking at the module they were already on, wondering whether the click landed.
         _editorSurface.ModuleRequested = (component, project, face) =>
@@ -1545,11 +1564,18 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
+            if (IsItemFace(face))
+            {
+                ActivateNameTab(component, project, face!);
+                return;
+            }
+
             // The developer asked for the CODE tab, which must take the active slot back even
             // when the native pane underneath was already this module and nothing else moves.
             _activeDesignerTab = null;
             _activeHistoryTab = null;
             _activePqTab = null;
+            _activeNameTab = null;
 
             /*
              * WITH THE EDITOR'S WINDOW CLOSED, THIS IS NOT THE DEVELOPER ASKING (#190).
@@ -1751,6 +1777,12 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
+            if (IsItemFace(face))
+            {
+                CloseNameTab(component, project, face!);
+                return;
+            }
+
             OnModuleCloseRequested(component, project, action);
         };
         _editorSurface.ComponentInsertRequested = InsertComponent;
@@ -1815,6 +1847,8 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.PowerQueryRequested = OnPowerQueryRequested;
         _editorSurface.PowerQueryModalStateChanged = open => _pqModalOpen = open;
         _editorSurface.PowerQueryDirtyStateChanged = dirty => _pqHasDirtyDrafts = dirty;
+        _editorSurface.NamesRequested = OnNamesRequested;
+        _editorSurface.NamesDirtyStateChanged = dirty => _namesHaveDirtyDrafts = dirty;
         _editorSurface.ApiRequested = OnApiRequested;
         _editorSurface.SemanticTokensRequested = OnSemanticTokensRequested;
         _editorSurface.LiveAnalysisDue = OnLiveAnalysisDue;
@@ -1862,7 +1896,12 @@ internal sealed partial class AddInSession : IDisposable
         _editorSurface.ThemeShown = OnPageThemeShown;
         _editorSurface.Ready = () =>
         {
-            _framePreferences?.Restore(host);
+            // The editor's window keeps the size and place the developer gave it in Office.
+            if (!_handsOff)
+            {
+                _framePreferences?.Restore(host);
+            }
+
             RefreshSurfacePlacement();
             _editorSurface?.ShowSettings(_settings);
             _editorSurface?.ShowUiState(LoadUiState(), preferShared: !_uiStatePresented);
@@ -1893,7 +1932,11 @@ internal sealed partial class AddInSession : IDisposable
             // updater's state re-said to a reloaded page, so a download in flight keeps its dialog.
             ScheduleUpdateCheck();
             ShowUpdate(open: false);
-            _hostChrome ??= HostChrome.Install(CodePaneTracker.MainWindow(), Interop.ShimModule.SharedDirectory);
+            if (!_handsOff)
+            {
+                _hostChrome ??= HostChrome.Install(CodePaneTracker.MainWindow(), Interop.ShimModule.SharedDirectory);
+            }
+
             PublishModules();
             PublishProjects();
             PublishFindingsToSurface();
@@ -1944,6 +1987,14 @@ internal sealed partial class AddInSession : IDisposable
         //
         // And what is about to be hidden is written down first, so a session that stops can
         // put the editor's own arrangement back (#191).
+        // Left out entirely when the editor is xlide.exe's: none of it is needed to drive the
+        // editor, only to cover it. What goes with it is the ghost palettes that feed the Locals
+        // and Watch panels (docs/standalone-window.md, what is not there yet).
+        if (_handsOff)
+        {
+            return true;
+        }
+
         RememberNativeLayout();
         HideReplacedWindows();
         HideNativeToolbars();
@@ -2089,6 +2140,7 @@ internal sealed partial class AddInSession : IDisposable
         PublishProjects();
         RefreshSurfacePlacement();
         UpdatePolling();
+        TakeRibbonOpen();
 
         Log.Info("editor surface: opened onto an editor with no panes");
     }
@@ -2168,7 +2220,7 @@ internal sealed partial class AddInSession : IDisposable
             // nobody was looking at, and clicking a Sub under a form in the tree did nothing
             // visible at all (the owner, 2026-08-18). The code face has to take the slot first,
             // which is exactly what a click on the code tab does.
-            var designerHoldsTheSlot = _activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null;
+            var designerHoldsTheSlot = _activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null || _activeNameTab is not null;
 
             var alreadyShowing =
                 !designerHoldsTheSlot
@@ -2192,6 +2244,7 @@ internal sealed partial class AddInSession : IDisposable
                 _activeDesignerTab = null;
                 _activeHistoryTab = null;
                 _activePqTab = null;
+                _activeNameTab = null;
 
                 // A navigation can target a module the surface has never shown. The Show
                 // above opens it in the object model, but from the empty workspace that
@@ -2487,6 +2540,16 @@ internal sealed partial class AddInSession : IDisposable
 
         var shift = (Win32.GetKeyState(Win32.VkShift) & Win32.KeyDownMask) != 0;
         var control = (Win32.GetKeyState(Win32.VkControl) & Win32.KeyDownMask) != 0;
+        return OnSurfaceKey(virtualKey, shift, control);
+    }
+
+    /// <summary>
+    /// A key the surface claimed, with its modifiers already read. The in-frame browser's keys
+    /// come through the overload above, which reads this thread's keyboard; xlide.exe's come
+    /// here directly, read from its own keyboard and already filtered for Alt there.
+    /// </summary>
+    private bool OnSurfaceKey(uint virtualKey, bool shift, bool control)
+    {
 
         // Keys the surface owns are claimed here, before the host is asked about them. F1 opens the
         // host's help, and a key that reaches the host is gone: the browser's hook is the only place
@@ -2508,6 +2571,15 @@ internal sealed partial class AddInSession : IDisposable
         // shown. With two workbooks open that belief drifts: the host held a null module and a
         // project belonging to the OTHER workbook while the page had TwinCaller active, so the key
         // was claimed and nothing closed at all (the developer, 2026-08-07).
+
+        // F5 in a measure's, a DAX or MDX query's or a set's tab runs it, which the page has, not a macro.
+        if (virtualKey == VirtualKey.F5 && !shift && !control && _activeNameTab is { Face: DaxFace or MdxFace } runTab)
+        {
+            var runCommand = runTab.Face == MdxFace ? "xlide.mdx.run" : "xlide.dax.run";
+            Log.Info($"key: F5 in a DAX or MDX tab -> surface {runCommand}");
+            _editorSurface?.RunEditorCommand(runCommand);
+            return true;
+        }
 
         var command = VbeCommands.ForKey(virtualKey, shift, control);
         if (command == 0)
@@ -2703,6 +2775,15 @@ internal sealed partial class AddInSession : IDisposable
         // calls back for the raw save ("saveOnly"). Ctrl+S is a HOST accelerator - the
         // page never sees the key at all, which is why a page-side binding alone read as
         // "CTRL+S still not working" from both halves (the owner, 2026-08-15).
+        // Ctrl+S with a defined name typed but not applied: the page holds the text, so it applies
+        // every such name to Excel and calls back for the raw save, as a designer tab does.
+        if (command == VbeCommands.Command.Save && !skipDesignerApply && _namesHaveDirtyDrafts
+            && _editorSurface?.RequestNamesApplySave() == true)
+        {
+            Log.Info("save: the Names and Python editors apply their drafts, then save");
+            return VbeCommands.CommandRun.Ok("the name tabs apply, then save");
+        }
+
         if (command == VbeCommands.Command.Save && !skipDesignerApply && _pqModalOpen
             && _editorSurface?.RequestPowerQueryApplySave(
                 _activePqTab?.QueryName ?? string.Empty,
@@ -2732,7 +2813,16 @@ internal sealed partial class AddInSession : IDisposable
         var saveProjectId = _shownProject;
         if (command == VbeCommands.Command.Save)
         {
-            if (_activePqTab is { } activePq)
+            if (_activeNameTab is { } activeNameSave && !IsDetachedFace(activeNameSave.Face))
+            {
+                saveProjectId = activeNameSave.ProjectId;
+                var nameDisp = DisplayFromProjectId(activeNameSave.ProjectId);
+                if (!string.IsNullOrWhiteSpace(nameDisp))
+                {
+                    ActivateProject(nameDisp);
+                }
+            }
+            else if (_activePqTab is { } activePq)
             {
                 saveProjectId = activePq.ProjectId;
                 var pqDisp = DisplayFromProjectId(activePq.ProjectId);
@@ -3124,12 +3214,14 @@ internal sealed partial class AddInSession : IDisposable
 
         var leavingNonCodeTab = _activeDesignerTab is not null
             || _activeHistoryTab is not null
-            || _activePqTab is not null;
+            || _activePqTab is not null
+            || _activeNameTab is not null;
         if (leavingNonCodeTab)
         {
             _activeDesignerTab = null;
             _activeHistoryTab = null;
             _activePqTab = null;
+            _activeNameTab = null;
         }
 
         if (leavingNonCodeTab
@@ -7363,12 +7455,13 @@ internal sealed partial class AddInSession : IDisposable
             }
 
             var leavingNonCodeTab = name is not null
-                && (_activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null);
+                && (_activeDesignerTab is not null || _activeHistoryTab is not null || _activePqTab is not null || _activeNameTab is not null);
             if (leavingNonCodeTab)
             {
                 _activeDesignerTab = null;
                 _activeHistoryTab = null;
                 _activePqTab = null;
+                _activeNameTab = null;
             }
 
             if (name is not null
@@ -7676,6 +7769,13 @@ internal sealed partial class AddInSession : IDisposable
         // frame VISIBLE, so an editor window that has gone away is not polled about a tree
         // nobody can see. The comparison is with what the tree last showed, not with the last
         // tick, so whatever changed while it was away is still a difference once it is back.
+        //
+        // XLIDE.EXE IS A WINDOW THE TREE CAN BE SEEN IN TOO. Opened from the ribbon, the editor's
+        // frame stays hidden and the page shows only in xlide.exe, so gating on the frame alone
+        // stopped the watch for the whole session: a workbook opened after xlide never appeared
+        // in its explorer (reported 2026-12-21). Only this cheap tier follows the standalone
+        // window; the empty-workspace and Immediate tiers work on the editor's own panes and
+        // stay with its frame.
         var interval = _resyncPanePolls > 0 || _pendingBreakpointRestores.Count > 0
             || _pendingUserBreakpointToggles.Count > 0 || _selectionToPutBack is not null
             || _breakpointTogglePostedThisTick || _deferredDebugCommand is not null
@@ -7684,7 +7784,7 @@ internal sealed partial class AddInSession : IDisposable
             : _pollsRemaining > 0 ? DebugPollMilliseconds
             : _watchingImmediate && _frameVisible ? ImmediatePollMilliseconds
             : _watchingEmpty && _frameVisible ? EmptyWorkspacePollMilliseconds
-            : _frameVisible ? WorkspaceWatchPollMilliseconds
+            : _frameVisible || StandalonePageConnected ? WorkspaceWatchPollMilliseconds
             : 0;
 
         _editorSurface?.Poll(interval);
@@ -7855,6 +7955,7 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private string? ComponentShape()
     {
+        SyncHostProjects();
         try
         {
             using var projects = _editor.GetObject("VBProjects");
@@ -7953,7 +8054,9 @@ internal sealed partial class AddInSession : IDisposable
          * So the idle tier asks its one question and leaves. The heartbeat is stamped first,
          * because the doctor reads it to mean "the host thread ran our periodic work".
          */
-        if (_resyncPanePolls == 0 && _pollsRemaining == 0 && !_watchingEmpty)
+        // An empty editor whose frame is hidden is watched only for xlide.exe (UpdatePolling),
+        // so it takes this light tier too: adopting a pane is for an editor somebody can see.
+        if (_resyncPanePolls == 0 && _pollsRemaining == 0 && !(_watchingEmpty && _frameVisible))
         {
             if (_watchingImmediate)
             {
@@ -8366,6 +8469,7 @@ internal sealed partial class AddInSession : IDisposable
             _activeDesignerTab = (cased, ownerId);
             _activeHistoryTab = null;
             _activePqTab = null;
+            _activeNameTab = null;
 
             // The native designer's click selects the form in the Properties window; the
             // designer tab does the same (queued 2026-08-13, when a probe showed the panel
@@ -12452,6 +12556,20 @@ internal sealed partial class AddInSession : IDisposable
             shown = $"{activePq.QueryName} [PQ]";
             projectId = activePq.ProjectId;
         }
+        else if (_activeNameTab is { } activeName)
+        {
+            shown = $"{activeName.FullName} {ItemTabSuffix(activeName.Face)}";
+            projectId = activeName.ProjectId;
+            if (IsDetachedFace(activeName.Face))
+            {
+                // A script or library item belongs to no workbook: the title says where it lives instead.
+                chrome.Mode = _titleMode;
+                chrome.Workbook = DetachedDisplay(activeName.Face);
+                chrome.Module = shown;
+                chrome.Apply();
+                return;
+            }
+        }
         else
         {
             shown = _editorSurface?.Module;
@@ -12544,6 +12662,14 @@ internal sealed partial class AddInSession : IDisposable
                 _activePqTab = null;
             }
 
+            // Name tabs go with their workbook the same way.
+            // Office Script and library tabs belong to no workbook, so no workbook closing takes them.
+            _nameTabs.RemoveAll(tab => !IsDetachedFace(tab.Face) && !_projectNames.ContainsKey(tab.ProjectId));
+            if (_activeNameTab is { } heldName && !_nameTabs.Contains(heldName))
+            {
+                _activeNameTab = null;
+            }
+
             // A NATIVE move takes the active slot back: the developer clicked a code pane, or
             // an activation landed one. Only a move TO A PANE counts - a transition to no
             // module at all is a pane closing or an empty workspace, and treating it as focus
@@ -12559,6 +12685,7 @@ internal sealed partial class AddInSession : IDisposable
                     _activeDesignerTab = null;
                     _activeHistoryTab = null;
                     _activePqTab = null;
+                    _activeNameTab = null;
                 }
             }
 
@@ -12572,7 +12699,7 @@ internal sealed partial class AddInSession : IDisposable
             // authority both ways: an empty open list with a module still shown IS the
             // empty workspace, and every close route passes through this publish. A standing
             // designer tab keeps the workspace: it is a tab, just not the host's.
-            if (modules.Count == 0 && _designerTabs.Count == 0 && _historyTabs.Count == 0 && _pqTabs.Count == 0 && hadDocuments)
+            if (modules.Count == 0 && _designerTabs.Count == 0 && _historyTabs.Count == 0 && _pqTabs.Count == 0 && _nameTabs.Count == 0 && hadDocuments)
             {
                 Log.Info("editor surface: the last module closed, showing the empty workspace");
                 _watchingEmpty = true;
@@ -12687,12 +12814,17 @@ internal sealed partial class AddInSession : IDisposable
                 .Select(tab => (Module: tab.QueryName, Project: DisplayFromProjectId(tab.ProjectId)))
                 .ToList();
 
-            string[] names = [.. modules.Select(m => m.Name), .. designerRows.Select(d => d.Module), .. historyRows.Select(h => h.Module), .. pqRows.Select(p => p.Module)];
-            string?[] projects = [.. modules.Select(m => m.Project), .. designerRows.Select(d => d.Project), .. historyRows.Select(h => h.Project), .. pqRows.Select(p => p.Project)];
-            bool[] dirty = [.. modules.Select(m => DirtyOf(m.Name, m.Project)), .. designerRows.Select(_ => false), .. historyRows.Select(_ => false), .. pqRows.Select(_ => false)];
-            string?[]? faces = designerRows.Count == 0 && historyRows.Count == 0 && pqRows.Count == 0
+            // Defined-name tabs: unapplied text lives in the page, which marks them dirty itself.
+            var nameRows = _nameTabs
+                .Select(tab => (Module: tab.FullName, Project: ItemTabDisplay(tab), tab.Face))
+                .ToList();
+
+            string[] names = [.. modules.Select(m => m.Name), .. designerRows.Select(d => d.Module), .. historyRows.Select(h => h.Module), .. pqRows.Select(p => p.Module), .. nameRows.Select(n => n.Module)];
+            string?[] projects = [.. modules.Select(m => m.Project), .. designerRows.Select(d => d.Project), .. historyRows.Select(h => h.Project), .. pqRows.Select(p => p.Project), .. nameRows.Select(n => n.Project)];
+            bool[] dirty = [.. modules.Select(m => DirtyOf(m.Name, m.Project)), .. designerRows.Select(_ => false), .. historyRows.Select(_ => false), .. pqRows.Select(_ => false), .. nameRows.Select(_ => false)];
+            string?[]? faces = designerRows.Count == 0 && historyRows.Count == 0 && pqRows.Count == 0 && nameRows.Count == 0
                 ? null
-                : [.. modules.Select(_ => (string?)null), .. designerRows.Select(_ => (string?)"design"), .. historyRows.Select(h => (string?)h.Face), .. pqRows.Select(_ => (string?)PowerQueryFace)];
+                : [.. modules.Select(_ => (string?)null), .. designerRows.Select(_ => (string?)"design"), .. historyRows.Select(h => (string?)h.Face), .. pqRows.Select(_ => (string?)PowerQueryFace), .. nameRows.Select(n => (string?)n.Face)];
 
             string? active;
             string? activeProject;
@@ -12714,6 +12846,12 @@ internal sealed partial class AddInSession : IDisposable
                 active = pq.QueryName;
                 activeProject = DisplayFromProjectId(pq.ProjectId);
                 activeFace = PowerQueryFace;
+            }
+            else if (_activeNameTab is { } nameTab)
+            {
+                active = nameTab.FullName;
+                activeProject = ItemTabDisplay(nameTab);
+                activeFace = nameTab.Face;
             }
             else
             {
@@ -13072,6 +13210,40 @@ internal sealed partial class AddInSession : IDisposable
                 ? Xlide.Vbe.Shim.Editor.FormDesignService.PropertyText(component, "Name")
                 : null;
 
+    /// <summary>
+    /// Asks the host for its VBE, which is what makes it hand the editor the projects of the
+    /// files opened since.
+    ///
+    /// A WORKBOOK OPENED WHILE THE EDITOR'S WINDOW IS HIDDEN STAYS OUT OF VBProjects. Excel adds
+    /// a new file's project to the editor lazily, when something asks it for Application.VBE; the
+    /// VBE object this session holds keeps counting the old projects until then. With the
+    /// editor's frame showing, the editor's own activity asks; opened from the ribbon, nothing
+    /// did, and a workbook opened after xlide never reached its Explorer (measured 2026-12-21: the
+    /// held VBE said 4 projects with 5 open, and asking Application.VBE made it 5 at once).
+    /// One property read, so the watch can afford it every tick.
+    /// </summary>
+    private void SyncHostProjects()
+    {
+        try
+        {
+            // Finding the host walks its windows, so a host that cannot be found is asked again
+            // only now and then, not on every tick.
+            if (_hostApp is null && Environment.TickCount64 >= _hostAppRetryAt)
+            {
+                _hostApp = HostApplication.Find();
+                _hostAppRetryAt = Environment.TickCount64 + 30_000;
+            }
+
+            using var vbe = _hostApp?.GetObject("VBE");
+        }
+        catch (Exception)
+        {
+            // A host that is busy or has no VBE property: the projects read stays as it was.
+        }
+    }
+
+    private long _hostAppRetryAt;
+
     /// <summary>The sheet captions the tree was last published with, to notice a renamed tab.</summary>
     private string? _publishedCaptions;
 
@@ -13082,6 +13254,13 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void OnSurfaceFocused()
     {
+        // Coming back is also when a workbook opened or closed meanwhile shows: the same question
+        // the workspace watch asks every second, asked now, so the tree does not wait for a tick.
+        if (!_stopped)
+        {
+            WatchOpenProjects();
+        }
+
         if (HostApp.Name != "excel" || _publishedCaptions is null)
         {
             return;
@@ -13698,6 +13877,11 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void HideReplacedWindows()
     {
+        if (_handsOff)
+        {
+            return;
+        }
+
         if (_windowsHidden)
         {
             return;
@@ -13932,6 +14116,11 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void HideNativeToolbars()
     {
+        if (_handsOff)
+        {
+            return;
+        }
+
         const int menuBarType = 1;
         const int popup = 5;
 
@@ -14050,7 +14239,10 @@ internal sealed partial class AddInSession : IDisposable
         _pageGround = light ? null : CompositorColour(ground);
         if (_frame != 0)
         {
-            DressTitleBar(_frame, light, _pageGround);
+            if (!_handsOff)
+            {
+                DressTitleBar(_frame, light, _pageGround);
+            }
             _hostChrome?.Apply();
         }
 
@@ -14152,6 +14344,11 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void HideImmediateWindow(DispatchObject window, bool resetBaseline = true)
     {
+        if (_handsOff)
+        {
+            return;
+        }
+
         window.SetBool("Visible", true);
 
         // The identification that survives timing: the object model names the window's
@@ -15023,6 +15220,7 @@ internal sealed partial class AddInSession : IDisposable
             _activeDesignerTab = null;
             _activeHistoryTab = null;
             _activePqTab = null;
+            _activeNameTab = null;
 
             if (_lastModulesKey == listBefore)
             {
@@ -15666,6 +15864,14 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        // Nothing is ever drawn over the editor's frame then. The overlay stays, hidden: it is
+        // the window the surface's timers and its queue onto this thread run on.
+        if (_handsOff)
+        {
+            _editorSurface.Follow(default, visible: false);
+            return;
+        }
+
         var covering = CanCoverChrome();
 
         // Before anything paints this cycle: on the synchronous WM_SIZE route this runs ahead
@@ -15711,6 +15917,11 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void SetNativeChromeBands(bool visible)
     {
+        if (_handsOff)
+        {
+            return;
+        }
+
         if (_frame == 0)
         {
             return;
@@ -15771,6 +15982,11 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void PoliceNativeToolWindows()
     {
+        if (_handsOff)
+        {
+            return;
+        }
+
         var story = Log.VerboseEnabled ? new System.Text.StringBuilder() : null;
 
         try
@@ -16031,6 +16247,9 @@ internal sealed partial class AddInSession : IDisposable
         // Before anything is torn down, and before the engine is stopped: whatever the developer
         // typed last must reach the module, or closing the host loses it.
         RunCleanup("flush edits", () => _editorSurface?.FlushEdits());
+
+        // After the flush, so the last typing in xlide.exe's window has reached the module.
+        RunCleanup("stop standalone window", StopStandalone);
 
         // Order matters. Hooks and subclasses come out first, then windows, then automation
         // references, so nothing can call back into a half-released session.

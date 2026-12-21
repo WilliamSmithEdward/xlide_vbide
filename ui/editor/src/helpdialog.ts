@@ -13,7 +13,7 @@ declare const __XLIDE_BUILD__: string;
 declare const __XLIDE_VERSION__: string;
 declare const __XLIDE_BUILD_NUMBER__: number;
 
-const REPOSITORY = "https://github.com/WilliamSmithEdward/xlide_vbide";
+const REPOSITORY = "https://github.com/gabey9/xlide";
 
 /**
  * Where the add-in is loaded from. Only the host knows, and it says so once the surface is ready,

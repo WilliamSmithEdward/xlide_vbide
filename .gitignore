@@ -16,7 +16,8 @@ sea-config.json
 
 # The installer's payload is staged from a fresh build immediately before packaging.
 # Committing it would put stale binaries in history and let a release ship them.
-installer/Xlide.Setup/payload/
+installer/obj/
+installer/bin/
 
 # Node
 node_modules/

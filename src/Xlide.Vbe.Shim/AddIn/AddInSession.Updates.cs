@@ -389,25 +389,6 @@ internal sealed partial class AddInSession
         return null;
     }
 
-    /// <summary>
-    /// The file the application is opened on again after the install: the project on screen,
-    /// when it is a file on disk. A project never saved has none, and the application then
-    /// opens empty.
-    /// </summary>
-    private string? FileToReopen()
-    {
-        try
-        {
-            return _shownProject is { Length: > 0 } shown && Path.IsPathFullyQualified(shown) && File.Exists(shown)
-                ? shown
-                : null;
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
     private void LaunchDownloadedInstaller(int round, Release release, string path)
     {
         if (round != _updateRound || _stopped)
@@ -415,13 +396,10 @@ internal sealed partial class AddInSession
             return;
         }
 
-        var reopen = Environment.ProcessPath;
-        var reopenFile = FileToReopen();
-
         Process installer;
         try
         {
-            installer = UpdateService.Launch(path, reopen, reopenFile);
+            installer = UpdateService.Launch(path);
         }
         catch (Exception ex) when (ex is UpdateException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
@@ -431,10 +409,9 @@ internal sealed partial class AddInSession
 
         _update.Phase = "launched";
         _update.Pid = installer.Id;
-        Log.Info($"update: started the installer as process {installer.Id}; it closes {HostDisplayName()}, installs, "
-                 + $"and opens {reopen ?? "nothing"} again" + (reopenFile is null ? string.Empty : $" on {reopenFile}"));
+        Log.Info($"update: started the installer as process {installer.Id}; it asks to close {HostDisplayName()}, then installs");
         ShowUpdate(open: true);
-        _editorSurface?.Hold($"Installing xlide {release.Version}. {HostDisplayName()} is about to close.");
+        _editorSurface?.Hold($"Installing xlide {release.Version}. Let the installer close {HostDisplayName()} when it asks.");
 
         var surface = _editorSurface;
         _ = Task.Run(async () =>
@@ -465,8 +442,9 @@ internal sealed partial class AddInSession
                 installer.Dispose();
             }
 
-            // The installer ending while this session still runs means it did NOT install: an
-            // install starts by closing the host, and this code is then never reached. So say so.
+            // The installer ending while this session still runs means it did not install now: an
+            // install closes the host first, and this code is then never reached. 1602 is the
+            // developer cancelling; 3010 is files left in use, replaced when Windows restarts.
             surface?.RunOnHostThread(() =>
             {
                 if (round != _updateRound || _stopped)
@@ -476,7 +454,9 @@ internal sealed partial class AddInSession
 
                 _update.Phase = "exited";
                 _update.ExitCode = code;
-                Log.Warn($"update: the installer ended with code {code} before {HostDisplayName()} closed, so nothing was installed");
+                Log.Warn(code == 3010
+                    ? $"update: installed with {HostDisplayName()} still open; it takes effect when Windows restarts"
+                    : $"update: the installer ended with code {code} before {HostDisplayName()} closed, so nothing was installed");
                 _editorSurface?.Hold(string.Empty);
                 ShowUpdate(open: true);
             });

@@ -22,7 +22,7 @@ public class SavedDesignTests
         var here = AppContext.BaseDirectory;
         for (var up = 0; up < 8 && here is not null; up++)
         {
-            if (File.Exists(Path.Combine(here, "xlide_vbide.slnx")))
+            if (File.Exists(Path.Combine(here, "xlide.slnx")))
             {
                 var fixture = Path.Combine(here, "artifacts", "fixtures", "FormFixture.xlsm");
                 return File.Exists(fixture) ? fixture : null;

@@ -439,7 +439,7 @@ internal static partial class TestRunService
     /// the parameters that were re-casing the developer's project, and against a folded compare
     /// it reads identical to revision 1 - the gate says installed and the fix never reaches a
     /// workbook that already has the module, silently (xlide_vscode's own port of this, filed
-    /// as xlide_vbide#3, 2026-08-20). So the REVISION STAMP is compared first and verbatim: a
+    /// as upstream #3, 2026-08-20). So the REVISION STAMP is compared first and verbatim: a
     /// comment VBA never rewrites, which both products spell the same way.
     /// </summary>
     internal static string SupportStateOf(string? held) =>

@@ -69,7 +69,7 @@ export function createReport(input, statuses, policy = malwarePolicy, context = 
     problems.push('ClamAV and YARA-X scanned different inventories');
   }
   if (kind === 'malware' && context.RELEASE_SCAN === 'true' && malware.some(scan =>
-    !scan.assets?.some(asset => asset.path === 'release/xlide-setup.exe'))) {
+    !scan.assets?.some(asset => asset.path === 'release/xlide.msi'))) {
     problems.push('Release scan did not include the installer');
   }
   for (const name of reportKinds[kind].jobs) {

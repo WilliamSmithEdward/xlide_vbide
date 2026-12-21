@@ -64,7 +64,7 @@ $vbe = $app.VBE
 Import-Module (Join-Path $PSScriptRoot 'XlideApi.psm1') -Force
 $excelId = (Get-XlideApi).Pid
 
-$log = Get-ChildItem "$env:LOCALAPPDATA\xlide_vbide\logs" -Filter "shim-*-$excelId.log" |
+$log = Get-ChildItem "$env:LOCALAPPDATA\xlide\logs" -Filter "shim-*-$excelId.log" |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 $components = $app.ActiveWorkbook.VBProject.VBComponents

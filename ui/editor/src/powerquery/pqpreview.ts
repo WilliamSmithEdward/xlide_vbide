@@ -25,6 +25,15 @@ export interface PqPreviewCallbacks {
   readonly onStepCleared?: () => void;
   readonly onCollapsedChange?: (collapsed: boolean) => void;
   readonly onToggleMaximize?: () => boolean;
+  /**
+   * Shows other rows than a query's preview - a DAX query's results: its own title and Run
+   * button, and no Power Query source modes or auto-preview.
+   */
+  readonly variant?: {
+    readonly title: string;
+    readonly runLabel: string;
+    readonly runTitle: string;
+  };
 }
 
 export interface ColumnProfileStats {
@@ -635,7 +644,7 @@ export class PqPreviewPane {
 
     const title = document.createElement("span");
     title.className = "pq-preview-title";
-    title.textContent = "Preview";
+    title.textContent = callbacks.variant?.title ?? "Preview";
 
     this.sourceBadge = document.createElement("span");
     this.sourceBadge.className = "pq-pill";
@@ -746,7 +755,8 @@ export class PqPreviewPane {
     this.rowsSelect = document.createElement("select");
     this.rowsSelect.className = "pq-preview-select";
     this.rowsSelect.setAttribute("aria-label", "Preview row limit");
-    for (const n of [50, 100, 500, 1000]) {
+    if (callbacks.variant) this.maxRows = 1000;
+    for (const n of callbacks.variant ? [100, 1000, 10000] : [50, 100, 500, 1000]) {
       const opt = document.createElement("option");
       opt.value = String(n);
       opt.textContent = `${n} rows`;
@@ -802,12 +812,16 @@ export class PqPreviewPane {
     this.runBtn = document.createElement("button");
     this.runBtn.type = "button";
     this.runBtn.className = "modal-button pq-preview-run";
-    this.runBtn.textContent = "Preview";
-    this.runBtn.title = "Run live data preview (Ctrl+Enter)";
+    this.runBtn.textContent = callbacks.variant?.runLabel ?? "Preview";
+    this.runBtn.title = callbacks.variant?.runTitle ?? "Run live data preview (Ctrl+Enter)";
     this.runBtn.addEventListener("click", () => {
       void this.triggerPreview();
     });
 
+    if (callbacks.variant) {
+      this.modeSelect.hidden = true;
+      this.autoPreviewBtn.hidden = true;
+    }
     right.append(filterWrap, this.modeSelect, this.rowsSelect, this.wrapBtn, this.autoPreviewBtn, this.exportBtn, this.runBtn);
 
     if (this.callbacks.onToggleMaximize) {
@@ -1052,7 +1066,7 @@ export class PqPreviewPane {
         this.busy = false;
         this.runBtn.disabled = false;
         this.exportBtn.disabled = false;
-        this.runBtn.textContent = "Preview";
+        this.runBtn.textContent = this.callbacks.variant?.runLabel ?? "Preview";
         this.bodyEl.removeAttribute("aria-busy");
       }
     }
@@ -1252,7 +1266,11 @@ export class PqPreviewPane {
     this.exportBtn.hidden = !(r.kind === "table" || r.kind === "record" || r.kind === "list");
     this.sourceBadge.hidden = false;
     this.sourceBadge.textContent =
-      r.source === "worksheet"
+      r.source === "dax"
+        ? "DAX"
+        : r.source === "mdx"
+        ? "MDX"
+        : r.source === "worksheet"
         ? "Loaded (Sheet)"
         : r.source === "dataModel"
           ? "Loaded (Model)"

@@ -40,7 +40,7 @@ const CANONICAL_LINE_IDLE_DELAY_MS = 200;
  * bridge's model listener, so a request posted inline overtakes the push describing the edit it
  * was computed against. The host then answers from the previous text, where the same offsets sit
  * inside other words - which is how a quick fix's `Option Explicit` came back as
- * `Option Explicit()`, with the procedure header it was inserted above eaten (xlide_vbide#25 and
+ * `Option Explicit()`, with the procedure header it was inserted above eaten (upstream #25 and
  * #27, lessons.md 83). A microtask runs after the whole dispatch, which is why the Enter pass
  * below is queued rather than called.
  */

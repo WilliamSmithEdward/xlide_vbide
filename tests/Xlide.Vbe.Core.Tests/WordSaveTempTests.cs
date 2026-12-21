@@ -13,7 +13,7 @@ public sealed class WordSaveTempTests
     [Theory]
     [InlineData("~WRL0001.tmp")]
     [InlineData("~WRL0003.tmp")]
-    [InlineData(@"F:\GitHub\xlide\xlide_vbide\artifacts\fixtures\~wrl0003.TMP")]
+    [InlineData(@"D:\programming\xlide\artifacts\fixtures\~wrl0003.TMP")]
     [InlineData("C:/Users/someone/Documents/~WRL1234.tmp")]
     [InlineData("~WRL7.tmp")]
     public void WordsSaveTempIsRecognisedWhereverItSits(string path)
@@ -23,7 +23,7 @@ public sealed class WordSaveTempTests
 
     [Theory]
     [InlineData("WordFixture.docm")]
-    [InlineData(@"F:\GitHub\xlide\xlide_vbide\artifacts\fixtures\WordFixture.docm")]
+    [InlineData(@"D:\programming\xlide\artifacts\fixtures\WordFixture.docm")]
     [InlineData("~$rdFixture.docm")]
     [InlineData("~WRL.tmp")]
     [InlineData("~WRLabcd.tmp")]

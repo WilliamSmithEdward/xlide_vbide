@@ -51,6 +51,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- xlide.exe, the editor in its own window, hosts the page with this library's browser code
+         and speaks its pipe protocol from the same source (docs/standalone-window.md). -->
+    <InternalsVisibleTo Include="xlide" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!--
       The package is referenced for one file: the native WebView2Loader.dll under
       runtimes\<rid>\native. Everything else in it is managed - the WinForms and WPF wrappers and
@@ -93,6 +99,38 @@
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!--
+    ONE PUBLISH GIVES THE INSTALLER BOTH WIDTHS.
+
+    Setup.vdproj packages artifacts\publish\Xlide.Vbe.Shim\release_win-x64 and release_win-x86, so a
+    Release publish for x64 (the solution's: dotnet publish xlide.slnx -c Release -r win-x64)
+    publishes the 32-bit library as well, for 32-bit Office. xlide.exe is put beside both by
+    Xlide.App's own publish. A Debug publish does only the width asked for; either default
+    yields to -p:XlidePublishX86=true or false.
+  -->
+  <!-- Decided in the target, not a property: a publish profile is imported after this file, so
+       its Configuration is known only when targets run. -->
+  <Target Name="PublishX86Shim" AfterTargets="Publish"
+          Condition="'$(RuntimeIdentifier)' == 'win-x64' and ('$(XlidePublishX86)' == 'true' or ('$(XlidePublishX86)' == '' and '$(Configuration)' == 'Release'))">
+    <Message Importance="high" Text="Xlide.Vbe.Shim: publishing the 32-bit library too (-p:XlidePublishX86=false skips it)" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x86;Platform=x86;SelfContained=true;XlidePublishX86=false" />
+  </Target>
+
+  <!--
+    xlide.exe with the add-in, for a publish of this project alone (FolderProfile.pubxml turns it
+    on). Off otherwise: the solution's publish publishes Xlide.App itself, and a second publish of
+    it from here would race the first. Xlide.App's own publish puts xlide.exe beside the add-in.
+  -->
+  <Target Name="PublishXlideApp" AfterTargets="Publish" Condition="'$(XlidePublishApp)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <Message Importance="high" Text="Xlide.Vbe.Shim: publishing xlide.exe too" />
+    <MSBuild Projects="..\Xlide.App\Xlide.App.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;Platform=x64;SelfContained=true"
+             RemoveProperties="PublishProfile;PublishDir;PublishUrl;DeployOnBuild;XlidePublishApp;XlidePublishX86" />
+  </Target>
 
   <Target Name="VerifyWebView2Loader" AfterTargets="Build">
     <Error Condition="!Exists('$(WebView2LoaderPath)')"

@@ -29,7 +29,7 @@ const api = await open();
 const { check, done } = comparingReporter();
 
 // The door as it stands, read from OUTSIDE the page: the discovery file is what a client finds.
-const folder = join(process.env.LOCALAPPDATA, "xlide_vbide");
+const folder = join(process.env.LOCALAPPDATA, "xlide");
 const discovered = readdirSync(folder)
   .filter((one) => one.startsWith("xlide-api-") && one.endsWith(".json"))
   .map((one) => JSON.parse(readFileSync(join(folder, one), "utf8")))

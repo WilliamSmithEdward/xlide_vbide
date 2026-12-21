@@ -236,7 +236,7 @@ function askFor(action: UpdateAction): void {
 const megabytes = (bytes: number): string => (bytes / 1048576).toFixed(1);
 
 function downloadLine(): string {
-  return `Downloading xlide-setup.exe: ${megabytes(state.received)} of ${megabytes(state.size)} MB.`;
+  return `Downloading xlide.msi: ${megabytes(state.received)} of ${megabytes(state.size)} MB.`;
 }
 
 function draw(
@@ -361,8 +361,8 @@ function draw(
     case "ready":
       title.textContent = `Install xlide ${state.version} now?`;
       line("The download is complete and verified.");
-      line(`Installing closes ${state.host} and every other open Office application, `
-        + `then opens ${state.host} again. Any unsaved work may be lost. Proceed?`);
+      line(`The installer asks to close ${state.host} and any other Office application using xlide. `
+        + `Save your work first. Proceed?`);
       developmentNote();
       button("Close and install", "proceed");
       button("Not now", "close", true);
@@ -370,8 +370,8 @@ function draw(
 
     case "launched":
       title.textContent = `Installing xlide ${state.version}`;
-      line(`The installer is open in its own window. It closes ${state.host}, installs, `
-        + `and opens ${state.host} again.`);
+      line(`The installer is open in its own window. Let it close ${state.host} when it asks, `
+        + `then open ${state.host} again once it has finished.`);
       developmentNote();
       button("Close", "close", true);
       break;

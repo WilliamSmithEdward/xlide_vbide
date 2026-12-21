@@ -10,7 +10,7 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public sealed class GitStatusTests
 {
-    /// <summary>xlide_vbide on main, 2026-09-08, with two untracked files in the tree.</summary>
+    /// <summary>xlide on main, 2026-09-08, with two untracked files in the tree.</summary>
     private const string OnMain =
         "# branch.oid 5bbbd77cafad268c3e2e1cc25f39859b4db2960c<NUL># branch.head main<NUL>"
         + "# branch.upstream origin/main<NUL># branch.ab +0 -0<NUL>? docs/source-control.md<NUL>"

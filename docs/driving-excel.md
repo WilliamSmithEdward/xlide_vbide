@@ -24,7 +24,7 @@ Also: [working-with-modals.md](working-with-modals.md) is the rules for opening 
 and [testing.md](testing.md) is the gate.
 
 **Handing the api to an agent** is one sentence: *read
-`%LOCALAPPDATA%\xlide_vbide\xlide-api-*.json`, GET the `agent` URL inside it, and follow
+`%LOCALAPPDATA%\xlide\xlide-api-*.json`, GET the `agent` URL inside it, and follow
 `next`.* The discovery file names the HOST (excel/word/powerpoint) so the agent knows which
 object model it is writing against, and the `agent` route teaches the rest - the route table
 as data, runnable recipes, the host object model (`model`), the analyzer's rules
@@ -216,7 +216,7 @@ reader of a project's file now goes through one resolver for ([lessons.md](lesso
 
 ### The door must be found
 
-Each session writes `%LOCALAPPDATA%\xlide_vbide\xlide-api-<pid>.json` with its port, token and
+Each session writes `%LOCALAPPDATA%\xlide\xlide-api-<pid>.json` with its port, token and
 DevTools port. The client reads them:
 
 ```js
@@ -1183,7 +1183,7 @@ Public Sub Workbook_Open()
 The machine-wide layer sits beside the inline one. `analysis()` lists every rule with the moves
 the analyzer permits and what stands on this machine;
 `analysis({ rule: "option-explicit-missing", severity: "off" })` turns a rule off for this user
-everywhere (persisted in `%LOCALAPPDATA%\xlide_vbide\settings.json`, `severity: "default"`
+everywhere (persisted in `%LOCALAPPDATA%\xlide\settings.json`, `severity: "default"`
 clears); `analysis({ module, line, code })` writes the inline directive from outside, exactly as
 the problems pane's right-click does. The UI's three entry points - the toolbar's Analyzer rules
 dialog, the problems row's menu, and the lightbulb's "Turn off '<code>' on this machine" - all
@@ -2233,7 +2233,7 @@ whole produced text). All pass.
 > survives, and Cyrillic, Greek, Hebrew, Arabic, Thai, CJK and emoji do not.
 >
 > This is why the companion product patches `PROJECTCODEPAGE` in its own tests - the code page is
-> a property of the VBA project. Nothing in xlide_vbide can widen it.
+> a property of the VBA project. Nothing in xlide can widen it.
 
 The probe reports which scripts survive on the machine it runs on rather than asserting a list,
 and fails only when text reaches COM and is then lost by **our** code.
@@ -2453,7 +2453,7 @@ deliberately: a picture is a property, so it goes through the property writes th
 the api's `set`, and the panel's `editProperty` for whichever control the panel is showing.
 
 ```bash
-node tools\harness\xlide-api.mjs designer EntryForm set name Badge property Picture value F:\GitHub\xlide\xlide_vbide\assets\images\extension_logo.png
+node tools\harness\xlide-api.mjs designer EntryForm set name Badge property Picture value D:\programming\xlide\assets\images\extension_logo.png
 node tools\harness\xlide-api.mjs designer EntryForm set name Badge property PictureSizeMode value 3
 node tools\harness\xlide-api.mjs designer EntryForm
 node tools\harness\xlide-api.mjs act designerCanvas module EntryForm
@@ -2828,7 +2828,7 @@ script calls that: stages `layout`, `window`, `dispatch`, `typelib`, `fonts`, `p
 Reading a report (kept in `artifacts\shim-load\<mode>-<width>.txt`): `ok` and `FAIL` are checks,
 `same` is a fact both widths must report alike, `note` is context, and the last line is always
 `end <n> failed`. A report that does not end that way is a process that died, and the line before
-is where. The shim's own log for the run is in `%LOCALAPPDATA%\xlide_vbide\logs`, one per process,
+is where. The shim's own log for the run is in `%LOCALAPPDATA%\xlide\logs`, one per process,
 and those count toward the twenty the shim keeps.
 
 Things met while building it:

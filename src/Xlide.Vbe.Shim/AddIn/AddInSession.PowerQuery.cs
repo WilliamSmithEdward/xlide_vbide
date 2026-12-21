@@ -77,6 +77,7 @@ internal sealed partial class AddInSession
         _activeDesignerTab = null;
         _activeHistoryTab = null;
         _activePqTab = _pqTabs[index];
+        _activeNameTab = null;
         if (publish)
         {
             PublishModules();

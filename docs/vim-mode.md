@@ -11,7 +11,7 @@ Open Settings (Tools > Options, or the wrench menu) and tick **Vim mode**. It ta
 once in every open code tab, and the status bar starts with `-- NORMAL --`. Untick it and the
 caret, and every key, go back to how they were.
 
-The setting is `editor.vimMode` in `%LOCALAPPDATA%\xlide_vbide\settings.json`.
+The setting is `editor.vimMode` in `%LOCALAPPDATA%\xlide\settings.json`.
 
 ## What works
 

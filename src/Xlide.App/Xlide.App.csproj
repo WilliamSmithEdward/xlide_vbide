@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Xlide.App</RootNamespace>
+    <AssemblyName>xlide</AssemblyName>
+    <Description>The xlide editor in its own window, connected to the add-in in a running Office session.</Description>
+
+    <!--
+      Compiled ahead of time, like the shim, and for a second reason as well: the browser code it
+      shares with the shim finds the editor page beside the native image that contains it
+      (ShimModule), and only a native image has such an address. A JIT build cannot find its page.
+    -->
+    <PublishAot>true</PublishAot>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <StackTraceSupport>true</StackTraceSupport>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+
+    <ApplicationIcon>$(MSBuildThisFileDirectory)..\..\assets\xlide.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <!--
+    The add-in starts xlide.exe from its own folder (InstallLayout.SharedDirectory), so a publish
+    puts it beside the shim's publish of each width too: that is the layout Setup.vdproj packages
+    and the one a development registration points at. The 32-bit folder gets it in Release, where
+    the shim's publish makes that folder (XlidePublishX86), or whenever the folder exists.
+  -->
+  <!-- After CopyNativeBinary, which itself runs after Publish: before it, the publish folder holds
+       the managed app host (174 KB), not the native xlide.exe. -->
+  <Target Name="PutXlideBesideTheShims" AfterTargets="CopyNativeBinary">
+    <PropertyGroup>
+      <ShimPublishRoot>$(ArtifactsPath)\publish\Xlide.Vbe.Shim\$(Configuration.ToLowerInvariant())_</ShimPublishRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <ShimPublishFolder Include="$(ShimPublishRoot)win-x64" />
+      <ShimPublishFolder Include="$(ShimPublishRoot)win-x86" Condition="'$(Configuration)' == 'Release' or Exists('$(ShimPublishRoot)win-x86')" />
+    </ItemGroup>
+    <Copy SourceFiles="$(PublishDir)xlide.exe" DestinationFolder="%(ShimPublishFolder.Identity)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="xlide.exe -> %(ShimPublishFolder.Identity)" />
+  </Target>
+
+  <ItemGroup>
+    <!-- The page, the browser loader and the icon arrive with this reference: the shim copies
+         them to its output, and a referencing project's output gets them too. -->
+    <ProjectReference Include="..\Xlide.Vbe.Shim\Xlide.Vbe.Shim.csproj" />
+  </ItemGroup>
+
+</Project>

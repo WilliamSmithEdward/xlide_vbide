@@ -14,7 +14,7 @@ namespace Xlide.Vbe.Shim.Diagnostics;
 /// about the running session and acts on it by name, so a caller can ask and act semantically
 /// instead of posting mouse messages at measured pixels (developer, 2026-08-05). The route
 /// shapes were product-grade from the first day on the stated bet that xlide_vscode and
-/// xlide_vbide would talk over this api one day, so routes are noun-shaped and stable and the
+/// xlide would talk over this api one day, so routes are noun-shaped and stable and the
 /// discovery file carries a schema number.
 ///
 /// THAT BET WAS CALLED IN (the owner, 2026-08-22): this shipped in the release build, as ONE
@@ -1334,7 +1334,7 @@ public sealed record DebugSettingsReply(
     /// <summary>The editor's colours: "system", "light" or "dark".</summary>
     [property: JsonPropertyName("theme")] string Theme = "system",
     /// <summary>Whether the editor asks GitHub for the newest release when it opens.</summary>
-    [property: JsonPropertyName("updateCheckOnStart")] bool UpdateCheckOnStart = true,
+    [property: JsonPropertyName("updateCheckOnStart")] bool UpdateCheckOnStart = false,
     /// <summary>Whether lenses are drawn above procedures.</summary>
     [property: JsonPropertyName("codeLens")] bool CodeLens = true,
     /// <summary>Whether the code editors take Vim's modes and keys.</summary>

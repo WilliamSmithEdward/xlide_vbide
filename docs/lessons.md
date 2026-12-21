@@ -1534,7 +1534,7 @@ doctor had a hint, and a soft one - the page had never reported a build stamp.
 WebView2 takes a lock on its user data folder, and there was one folder for the whole product:
 
 ```
-%LOCALAPPDATA%\xlide_vbide\webview2
+%LOCALAPPDATA%\xlide\webview2
 ```
 
 A second process pointed at the same folder does not fail loudly. Creating the environment simply
@@ -2446,7 +2446,7 @@ came back holding `Option Explicit()`, which does not compile. On the
 reporter's module the `Sub` header the line was inserted above was eaten with
 it, so every statement under it read as a statement outside a procedure and
 the pane filled with five errors nothing in the visible text explained
-(xlide_vbide#25 and #27, against 0.16.1).
+(upstream #25 and #27, against 0.16.1).
 
 Neither end was wrong. The analyzer's fix text is `Option Explicit` and an
 end-of-line, and the write path carried what it was given. The corruption

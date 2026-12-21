@@ -25,9 +25,10 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { closeContextMenu } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
-import { showContextMenu } from "./contextmenu.js";
-import { docKeyOf, historyShortOf, isDesignFace, isHistoryFace, isPowerQueryFace, knownFace, type DocumentId, type DocumentStore } from "./documents.js";
+import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import { docKeyOf, historyShortOf, isDaxFace, isMdxFace, isDesignFace, isHistoryFace, isLibraryFace, isNameFace, isPowerQueryFace, isPythonFace, isRibbonFace, isScriptFace, isTextFace, knownFace, type DocumentId, type DocumentStore } from "./documents.js";
 import type { PqCodeBar } from "./powerquery/pqbar.js";
+import type { DaxCodeBar } from "./dax/daxbar.js";
 import { groupHolding, prune, resizeAt, splitBeside, type TreeGroup, type TreeNode, type TreeSplit } from "./docktree.js";
 import { ALL_ZONES, DragCompass, EDGE_ZONES, STRIP_DRAG_REACH, zoneRect, type DropZone } from "./dragcompass.js";
 import { installSplitterDrag } from "./livedrag.js";
@@ -67,8 +68,25 @@ export interface WorkspaceHandlers {
   codeBar?(editor: monaco.editor.IStandaloneCodeEditor): CodeBar | null;
   /** The Power Query header bar shown above a `face: "pq"` tab; null for none. */
   pqBar?(editor: monaco.editor.IStandaloneCodeEditor): PqCodeBar | null;
+  /** The bar and results drawer shown with a measure's or DAX query's tab; null for none. */
+  daxBar?(editor: monaco.editor.IStandaloneCodeEditor): DaxCodeBar | null;
+  /** The same bar for a PivotTable set's or MDX query's tab. */
+  mdxBar?(editor: monaco.editor.IStandaloneCodeEditor): DaxCodeBar | null;
   /** Ensures a Monaco model exists for a Power Query tab when first displayed. */
   ensurePowerQueryModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  /** Ensures a Monaco model exists for a defined name's tab when first displayed. */
+  ensureNameModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  ensurePythonModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  ensureRibbonModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  ensureDaxModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  ensureMdxModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  ensureScriptModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  ensureLibraryModel?(id: DocumentId): monaco.editor.ITextModel | null;
+  /** "Save to Library..." on a tab: whether this tab's code can be kept, and keeping it. */
+  /** Items a kind of tab adds to its context menu (a ribbon part's Apply, Validate...). */
+  tabMenuItems?(id: DocumentId, x: number, y: number): ContextMenuItem[];
+  canSaveToLibrary?(id: DocumentId): boolean;
+  saveToLibrary?(id: DocumentId): void;
   /** Problem count badge for a Power Query tab. */
   powerQueryProblemCount?(id: DocumentId): number;
   /** Initial / current page-owned dirty state for non-code faces (e.g. Power Query drafts). */
@@ -89,6 +107,34 @@ function labelOf(id: DocumentId): string {
 
   if (isPowerQueryFace(id)) {
     return `${id.module} [PQ]`;
+  }
+
+  if (isNameFace(id)) {
+    return `${id.module} [Name]`;
+  }
+
+  if (isPythonFace(id)) {
+    return `${id.module} [Python]`;
+  }
+
+  if (isRibbonFace(id)) {
+    return `${id.module} [Ribbon XML]`;
+  }
+
+  if (isDaxFace(id)) {
+    return `${id.module} [DAX]`;
+  }
+
+  if (isMdxFace(id)) {
+    return `${id.module} [MDX]`;
+  }
+
+  if (isScriptFace(id)) {
+    return `${id.module} [Office Script]`;
+  }
+
+  if (isLibraryFace(id)) {
+    return `${id.module} [Library]`;
   }
 
   return id.module;
@@ -166,6 +212,8 @@ class EditorGroup {
   readonly codeBar: CodeBar | null;
   /** The Power Query header bar over the editor when showing a `face: "pq"` tab. */
   readonly pqBar: PqCodeBar | null;
+  readonly daxBar: DaxCodeBar | null;
+  readonly mdxBar: DaxCodeBar | null;
 
   tabs: Tab[] = [];
   /** A restored, unused split remains available for the next document opened in it. */
@@ -240,6 +288,18 @@ class EditorGroup {
       this.root.appendChild(this.pqBar.previewDrawer);
     }
 
+    this.daxBar = workspace.handlers.daxBar?.(this.editor) ?? null;
+    if (this.daxBar) {
+      this.root.insertBefore(this.daxBar.root, this.body);
+      this.root.appendChild(this.daxBar.previewDrawer);
+    }
+
+    this.mdxBar = workspace.handlers.mdxBar?.(this.editor) ?? null;
+    if (this.mdxBar) {
+      this.root.insertBefore(this.mdxBar.root, this.body);
+      this.root.appendChild(this.mdxBar.previewDrawer);
+    }
+
     // Focus anywhere inside the group makes it the active group; the editor's own focus is
     // the usual way in, the strip the other.
     this.editor.onDidFocusEditorWidget(() => this.workspace.groupFocused(this));
@@ -277,7 +337,7 @@ class EditorGroup {
         return;
       }
 
-      if (this.active && (!this.active.face || isPowerQueryFace(this.active)) && this.editor.getModel()) {
+      if (this.active && (!this.active.face || isTextFace(this.active)) && this.editor.getModel()) {
         this.viewStates.set(this.key(this.active), this.editor.saveViewState());
       }
 
@@ -292,7 +352,21 @@ class EditorGroup {
 
     const model = isPowerQueryFace(id)
       ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensurePowerQueryModel?.(id) ?? null)
-      : this.workspace.documents.get(id.module, id.project);
+      : isNameFace(id)
+        ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensureNameModel?.(id) ?? null)
+        : isPythonFace(id)
+          ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensurePythonModel?.(id) ?? null)
+        : isRibbonFace(id)
+          ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensureRibbonModel?.(id) ?? null)
+        : isDaxFace(id)
+          ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensureDaxModel?.(id) ?? null)
+        : isMdxFace(id)
+          ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensureMdxModel?.(id) ?? null)
+        : isScriptFace(id)
+          ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensureScriptModel?.(id) ?? null)
+        : isLibraryFace(id)
+          ? (this.workspace.documents.get(id.module, id.project, id.face) ?? this.workspace.handlers.ensureLibraryModel?.(id) ?? null)
+          : this.workspace.documents.get(id.module, id.project);
     if (!model) {
       return;
     }
@@ -307,7 +381,7 @@ class EditorGroup {
 
     if (outgoing) {
       const previous = this.active;
-      if (previous && (!previous.face || isPowerQueryFace(previous))) {
+      if (previous && (!previous.face || isTextFace(previous))) {
         this.viewStates.set(this.key(previous), this.editor.saveViewState());
       }
     }
@@ -388,6 +462,8 @@ class EditorGroup {
     this.pending = null;
     this.codeBar?.show(id);
     this.pqBar?.show(id);
+    this.daxBar?.show(id);
+    this.mdxBar?.show(id);
 
     const key = this.key(id);
     this.shownHere = [key, ...this.shownHere.filter((held) => held !== key)];
@@ -443,6 +519,8 @@ class EditorGroup {
     this.active = null;
     this.codeBar?.show(null);
     this.pqBar?.show(null);
+    this.daxBar?.show(null);
+    this.mdxBar?.show(null);
     this.pending = null;
     this.shownHere = [];
     this.viewStates.clear();
@@ -459,7 +537,7 @@ class EditorGroup {
     for (const id of [...remembered, ...survivors]) {
       // A designer or history tab can always show: its body is built on demand rather than
       // waiting on text the host has not published.
-      if (isDesignFace(id) || isHistoryFace(id) || isPowerQueryFace(id) || this.workspace.documents.get(id.module, id.project)) {
+      if (isDesignFace(id) || isHistoryFace(id) || isTextFace(id) || this.workspace.documents.get(id.module, id.project)) {
         this.show(id);
         if (this.active !== null) {
           return true;
@@ -489,7 +567,7 @@ class EditorGroup {
   /** Where a document's caret and scroll stand in this group: live when it is showing. */
   viewStateOf(id: DocumentId): monaco.editor.ICodeEditorViewState | null {
     const key = this.key(id);
-    if (id.face && !isPowerQueryFace(id)) {
+    if (id.face && !isTextFace(id)) {
       return null;
     }
 
@@ -527,12 +605,14 @@ class EditorGroup {
       this.active = null;
       this.codeBar?.show(null);
       this.pqBar?.show(null);
+      this.daxBar?.show(null);
+      this.mdxBar?.show(null);
       if (isDesignFace(id) || isHistoryFace(id)) {
         this.unmountDesigner();
       } else if (this.editor.getModel()) {
         this.editor.setModel(null);
       }
-    } else if (!id.face || isPowerQueryFace(id)) {
+    } else if (!id.face || isTextFace(id)) {
       const removedModel = this.workspace.documents.get(id.module, id.project, id.face);
       if (removedModel && this.editor.getModel() === removedModel) {
         this.editor.setModel(null);
@@ -557,8 +637,8 @@ class EditorGroup {
     const counts = this.workspace.openNameCounts;
     const pqCounts = this.workspace.openPqNameCounts;
     const isColliding = (id: DocumentId): boolean =>
-      isPowerQueryFace(id)
-        ? (pqCounts.get(id.module.toLowerCase()) ?? 0) > 1
+      isTextFace(id)
+        ? (pqCounts.get(`${id.face}\0${id.module.toLowerCase()}`) ?? 0) > 1
         : (counts.get(id.module.toLowerCase()) ?? 0) > 1;
     const renderKey = this.tabs
       .map((tab) => this.key(tab.id)
@@ -588,7 +668,7 @@ class EditorGroup {
       tab.type = "button";
       tab.className = "tab" + (isActive ? " active" : "") + (dirty ? " dirty" : "")
         + (isDesignFace(id) ? " design" : "") + (isHistoryFace(id) ? " history" : "")
-        + (isPowerQueryFace(id) ? " pq" : "");
+        + (isPowerQueryFace(id) ? " pq" : "") + (isNameFace(id) ? " name" : "") + (isPythonFace(id) ? " py" : "") + (isRibbonFace(id) ? " rbx" : "") + (isDaxFace(id) ? " dax" : "") + (isMdxFace(id) ? " mdx" : "") + (isScriptFace(id) ? " osts" : "") + (isLibraryFace(id) ? " lib" : "");
       tab.dataset.module = id.module;
       tab.dataset.project = id.project ?? "";
       if (id.face) {
@@ -629,6 +709,20 @@ class EditorGroup {
       unsaved.className = "tab-dirty codicon codicon-circle-filled";
       unsaved.title = isPowerQueryFace(id)
         ? "Unapplied Power Query edits"
+        : isNameFace(id)
+          ? "Definition not yet applied to Excel"
+        : isPythonFace(id)
+          ? "Python not yet applied to Excel"
+        : isRibbonFace(id)
+          ? "Ribbon XML not yet applied to the workbook"
+        : isDaxFace(id)
+          ? "Measure not yet applied to the Data Model"
+        : isMdxFace(id)
+          ? "Set not yet applied to its PivotTable"
+        : isScriptFace(id)
+          ? "Office Script not yet saved"
+        : isLibraryFace(id)
+          ? "Not yet saved to the library"
         : isDesignFace(id)
           ? "Unapplied form designer edits"
           : "Unsaved changes in this project";
@@ -655,6 +749,8 @@ class EditorGroup {
   dispose(): void {
     this.codeBar?.dispose();
     this.pqBar?.dispose();
+    this.daxBar?.dispose();
+    this.mdxBar?.dispose();
     this.scroller.dispose();
     this.unmountDesigner();
     this.editor.setModel(null);
@@ -808,7 +904,7 @@ export class Workspace {
   /** The editor currently showing a model, or null when no group has it up. */
   editorShowing(model: monaco.editor.ITextModel): monaco.editor.IStandaloneCodeEditor | null {
     for (const group of this.groups) {
-      if (group.active?.face && !isPowerQueryFace(group.active)) {
+      if (group.active?.face && !isTextFace(group.active)) {
         continue;
       }
       if (group.editor.getModel() === model) {
@@ -849,8 +945,8 @@ export class Workspace {
             module: id.module,
             project: id.project,
             ...(id.face ? { face: id.face } : {}),
-            label: ((isPowerQueryFace(id)
-              ? this.openPqNameCounts.get(id.module.toLowerCase())
+            label: ((isTextFace(id)
+              ? this.openPqNameCounts.get(`${id.face}\0${id.module.toLowerCase()}`)
               : this.openNameCounts.get(id.module.toLowerCase())) ?? 0) > 1 && id.project
               ? `${shown} (${id.project})`
               : shown,
@@ -876,8 +972,8 @@ export class Workspace {
     this.openNameCounts = new Map();
     this.openPqNameCounts = new Map();
     for (const id of open) {
-      if (isPowerQueryFace(id)) {
-        const lower = id.module.toLowerCase();
+      if (isTextFace(id)) {
+        const lower = `${id.face}\0${id.module.toLowerCase()}`;
         this.openPqNameCounts.set(lower, (this.openPqNameCounts.get(lower) ?? 0) + 1);
         continue;
       }
@@ -907,7 +1003,7 @@ export class Workspace {
           }
           if (!tab.id.face) {
             tab.dirty = dirty[index] ?? false;
-          } else if (isPowerQueryFace(tab.id) && this.handlers.isFaceDirty) {
+          } else if (isTextFace(tab.id) && this.handlers.isFaceDirty) {
             tab.dirty = this.handlers.isFaceDirty(tab.id);
           }
         }
@@ -1302,7 +1398,7 @@ export class Workspace {
 
     this.handlers.activate(id);
     this.announceActive();
-    if (!id.face || isPowerQueryFace(id)) {
+    if (!id.face || isTextFace(id)) {
       owner.editor.focus();
     }
   }
@@ -1600,7 +1696,7 @@ export class Workspace {
 
     this.handlers.activate(id);
     this.announceActive();
-    if (!id.face || isPowerQueryFace(id)) {
+    if (!id.face || isTextFace(id)) {
       target.editor.focus();
     }
     this.rememberGeometry();
@@ -2039,9 +2135,18 @@ export class Workspace {
           },
         },
         {
-          label: isPowerQueryFace(id) ? "Copy Query Name" : "Copy Module Name",
+          label: isPowerQueryFace(id) ? "Copy Query Name" : isNameFace(id) ? "Copy Name" : isPythonFace(id) ? "Copy Cell Address" : isRibbonFace(id) ? "Copy Part Name" : isDaxFace(id) || isMdxFace(id) ? "Copy Name" : isScriptFace(id) ? "Copy Script Name" : isLibraryFace(id) ? "Copy Item Name" : "Copy Module Name",
           run: () => { void navigator.clipboard?.writeText(id.module).catch(() => {}); },
         },
+        {
+          label: "Save to Library...",
+          enabled: this.handlers.canSaveToLibrary?.(id) ?? false,
+          run: () => this.handlers.saveToLibrary?.(id),
+        },
+        ...((): ContextMenuItem[] => {
+          const extra = this.handlers.tabMenuItems?.(id, event.clientX, event.clientY) ?? [];
+          return extra.length > 0 ? [{}, ...extra] : [];
+        })(),
         // Splitting is not offered here. It is a placement, and every other way of placing a tab
         // is direct: drag it where it should go, or press Ctrl+\. A menu entry that splits
         // somewhere the developer cannot see before choosing is a worse version of the gesture

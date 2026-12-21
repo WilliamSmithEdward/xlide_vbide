@@ -5,7 +5,7 @@ param([switch] $SkipPowerPoint)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $preferenceRoot = if ($env:XLIDE_TEST_PREFERENCES_ROOT) { $env:XLIDE_TEST_PREFERENCES_ROOT } else { $env:LOCALAPPDATA }
-$store = Join-Path $preferenceRoot 'xlide_vbide'
+$store = Join-Path $preferenceRoot 'xlide'
 $expected = Join-Path $repoRoot 'artifacts\issue76-expected.json'
 $owned = [Collections.Generic.Dictionary[int,datetime]]::new()
 if (Get-Process EXCEL,WINWORD,MSACCESS,POWERPNT -ErrorAction SilentlyContinue) {

@@ -1,4 +1,4 @@
-// Serves the code window's Object and Procedure lists (xlide_vbide#101): the objects a module can
+// Serves the code window's Object and Procedure lists (upstream #101): the objects a module can
 // handle events of, and each one's events with their parameters as a handler declares them.
 //
 // The native editor lists, besides (General): a document module's own object (Workbook,

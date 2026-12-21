@@ -20,7 +20,7 @@ namespace Xlide.Vbe.Shim.WebView;
 /// synchronisation here and none is wanted: an apartment-bound object protected by a lock hides
 /// the fact that a call from another thread was already wrong before the lock was reached.
 /// </summary>
-internal sealed class WebView2Surface : IDisposable
+internal sealed class WebView2Surface : IPageHost
 {
     private static bool _loaderLoaded;
 

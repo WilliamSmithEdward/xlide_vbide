@@ -35,6 +35,11 @@ internal sealed partial class AddInSession
     /// </summary>
     private void RememberNativeLayout()
     {
+        if (_handsOff)
+        {
+            return;
+        }
+
         if (_nativeLayout is not null)
         {
             return;

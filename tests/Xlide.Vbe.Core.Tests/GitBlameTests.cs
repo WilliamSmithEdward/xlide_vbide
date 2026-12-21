@@ -116,7 +116,7 @@ public sealed class GitBlameTests
 
         """;
 
-    /// <summary>xlide_vbide's global.json at HEAD, one root commit, a negative offset.</summary>
+    /// <summary>xlide's global.json at HEAD, one root commit, a negative offset.</summary>
     private const string GlobalJson = """
         1e5698150ce8dc7f4a524bf1066a1c3e648292bf 1 1 6
         author William Smith

@@ -123,7 +123,7 @@ if ($session.Id -gt 0) {
         Check "Excel is a $Width-bit process" ($excelWidth -eq $Width) "$(if ($excel) { $excel.Path }) is $excelWidth-bit"
 
         # What the shim wrote about itself from inside, which no outside reading can get wrong.
-        $logs = Join-Path $env:LOCALAPPDATA 'xlide_vbide\logs'
+        $logs = Join-Path $env:LOCALAPPDATA 'xlide\logs'
         $log = Get-ChildItem $logs -Filter "shim-*-$($session.Id).log" -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime | Select-Object -Last 1
         $opened = if ($log) { Get-Content $log.FullName -Encoding UTF8 -TotalCount 1 } else { '' }

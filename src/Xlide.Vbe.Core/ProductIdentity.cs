@@ -12,6 +12,19 @@ public static class ProductIdentity
     /// <summary>CLSID of the add-in coclass.</summary>
     public const string AddInClsid = "588903F2-4CDE-4607-828A-6870A1F3FDC1";
 
+    /// <summary>
+    /// ProgID of the Excel COM add-in: the same library, loaded by Excel at its own start rather
+    /// than by the VBE, which puts the xlide button on the ribbon. It is the key name under
+    /// Software\Microsoft\Office\Excel\Addins.
+    /// </summary>
+    public const string ExcelAddInProgId = "Xlide.ExcelAddIn";
+
+    /// <summary>CLSID of the Excel COM add-in coclass.</summary>
+    public const string ExcelAddInClsid = "E9245E6C-8292-4F10-A6DD-3FADD2AAADE2";
+
+    /// <summary>Description shown in Excel's COM Add-ins dialog.</summary>
+    public const string ExcelAddInDescription = "Opens xlide from the ribbon, without opening the Visual Basic Editor first.";
+
     /// <summary>Name shown in the VBE add-in manager.</summary>
     public const string FriendlyName = "xlide";
 
@@ -29,7 +42,7 @@ public static class ProductIdentity
     public const string ApiClsid = "B71F7E4E-C5A6-4FA4-9A6F-9A85B20778CE";
 
     /// <summary>Folder name used under LOCALAPPDATA for logs and state.</summary>
-    public const string DataFolderName = "xlide_vbide";
+    public const string DataFolderName = "xlide";
 
     /// <summary>File name of the native shim library.</summary>
     public const string ShimFileName = "Xlide.Vbe.Shim.dll";
@@ -46,8 +59,8 @@ public static class ProductIdentity
     /// names are the whole of what decides where a new build may come from. A unit test holds
     /// them to the RepositoryUrl in Directory.Build.props.
     /// </summary>
-    public const string RepositoryOwner = "WilliamSmithEdward";
+    public const string RepositoryOwner = "gabey9";
 
     /// <summary>The repository's name under <see cref="RepositoryOwner"/>.</summary>
-    public const string RepositoryName = "xlide_vbide";
+    public const string RepositoryName = "xlide";
 }

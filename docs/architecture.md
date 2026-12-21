@@ -1,4 +1,4 @@
-# xlide_vbide architecture
+# xlide architecture
 
 This document is the design contract for the project. Code that disagrees with it is either a
 bug or a reason to change this document in the same commit.
@@ -37,7 +37,7 @@ it, not a downgrade that avoids it. The one honest boundary is stated in section
 ```text
 EXCEL.EXE  (single STA, hosts the VBE)
   |
-  +-- xlide_vbide shim            native DLL, no runtime dependency, loaded by the VBE
+  +-- xlide shim            native DLL, no runtime dependency, loaded by the VBE
   |     +-- add-in entry point    IDTExtensibility2
   |     +-- window services       WinEvent hooks, subclassing, layout tracking
   |     +-- tool window host      minimal ActiveX control the VBE can site
@@ -226,27 +226,29 @@ Non-negotiable properties inherited from the analyzer's design:
 
 ## 9. Installation
 
-One executable, `xlide-setup.exe`, which carries the product inside it and is itself compiled ahead
-of time. A user who has nothing installed can run it.
+One Windows Installer package, `xlide.msi`, built with WiX by `installer\build.ps1` from
+`installer\Package.wxs`. It carries the add-in for both Office widths (the 32-bit one in `x86\`),
+xlide.exe and the editor page. It does not include the language engine: the installed editor runs
+without analysis, and the engine is only built from source for development.
 
-It installs under the user's own profile and writes only to the user's registry hive, so it never
-asks for administrator rights. That is not only a convenience: the editor resolves class
-registration through the user hive, so per-user is the correct scope rather than a reduced one.
+It installs per user to `%LOCALAPPDATA%\Programs\xlide` and writes only to the user's registry
+hive, so it never asks for administrator rights. That is not only a convenience: the editor
+resolves class registration through the user hive, so per-user is the correct scope rather than a
+reduced one. It registers both add-ins: the VBE's, and the Excel COM add-in for the ribbon button.
 
-The installer reuses the same registration description that the product and its tests use, so there
-is no second copy of the registry layout to drift. This is why the installer is written in the same
-language as the product rather than in a packaging tool: correctness by construction beats a test
-that compares two descriptions.
+The registration it writes (`installer\Registration.wxs`) is generated from the same description
+the product, the dev tools and their tests use (RegistrationPlan), and InstallerRegistrationTests
+holds the two to each other value for value, so the installed registration cannot drift from the
+one the dev loop proves.
 
-Uninstall is complete. It removes both class registrations, both program identifiers, the add-in
-entry, the entry in the installed programs list, the installed files, and the log and browser cache
-folders. Nothing of the user's is touched: their code lives in their workbooks and is never
-modified by installation or removal. The installer refuses to install or uninstall while the host
-is running, because overwriting a loaded library produces an installation that appears to succeed
-and silently does nothing until the next restart.
+Uninstall is Windows Installer's own, from Installed apps: it removes the files, the Start menu
+shortcut and every registry value the install wrote. Nothing of the user's is touched: their code
+lives in their workbooks, and the data folder (`%LOCALAPPDATA%\xlide`: settings, the code library,
+logs) is kept. Office holds the add-in's library open, so installing or removing while it runs
+brings up Windows Installer's files-in-use step, which offers to close it.
 
-Because this is not a managed package format, the product checks for updates itself and can apply
-one without the user hunting for a download.
+The product can check for a newer release itself (off by default) and, on a yes, downloads the
+release's `xlide.msi`, checks its length and SHA-256, and starts it with msiexec.
 
 ## 10. Testing
 

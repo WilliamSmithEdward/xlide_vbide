@@ -1,6 +1,6 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { isImmediateModel } from "./immediateentry.js";
-import { DocumentStore, HISTORY_URI_SCHEME, docKeyOf, isPowerQueryFace, knownFace, type DocumentId } from "./documents.js";
+import { DocumentStore, HISTORY_URI_SCHEME, docKeyOf, isDaxFace, isMdxFace, isItemFace, isPowerQueryFace, isLibraryFace, isPythonFace, isRibbonFace, isScriptFace, isTextFace, knownFace, type DocumentId } from "./documents.js";
 import { getModelMParse } from "./powerquery/mLanguage.js";
 import { PQ_MODAL_URI_SCHEME } from "./powerquery/pqmodal.js";
 import type { CodeTagItem } from "./codetags.js";
@@ -129,6 +129,8 @@ export type HostMessage =
   | { type: "powerQueryResult"; id: number; json: string }
   | { type: "powerQueryStamp"; stamp: number }
   | { type: "powerQueryApplySave"; queryName: string; project?: string | null }
+  | { type: "namesResult"; id: number; json: string }
+  | { type: "namesApplySave" }
   | { type: "setLanguageFacts"; types: string[]; procedures: string[] }
   | { type: "setTags"; tags: CodeTagItem[] }
   | ({ type: "setTests" } & SetTestsState)
@@ -674,6 +676,8 @@ export type ClientMessage =
   | ({ type: "powerQuery"; id: number; body: string } & Record<string, string | number>)
   | { type: "pqModalState"; open: boolean }
   | { type: "pqDirtyState"; dirty: boolean }
+  | ({ type: "names"; id: number; body: string } & Record<string, string | number>)
+  | { type: "namesDirtyState"; dirty: boolean }
   | ({ type: "api"; id: number } & Record<string, string | number>)
   | { type: "obLibraries"; id: number }
   | { type: "obTypes"; id: number; library: string }
@@ -945,6 +949,7 @@ export class EditorBridge {
   private readonly pendingChanges = new RequestTable<Record<string, unknown>>();
   private readonly pendingScm = new RequestTable<Record<string, unknown>>();
   private readonly pendingPowerQuery = new RequestTable<Record<string, unknown>>();
+  private readonly pendingNames = new RequestTable<Record<string, unknown>>();
   private readonly pendingApi = new RequestTable<Record<string, unknown>>();
   /** Echo suppression: true while a host edit is being written into the model. */
   private applyingHostEdit = false;
@@ -960,7 +965,7 @@ export class EditorBridge {
     // Content listeners ride the MODEL, not the editor: an edit is attributed to the document
     // it changed, whichever editor made it, which is what lets several models live at once.
     this.documents.onModelCreated = (id, model) => {
-      if (!isPowerQueryFace(id)) {
+      if (!isTextFace(id)) {
         const key = docKeyOf(id.module, id.project);
         this.revisions.set(key, 0);
         const cached = this.markersByDoc.get(key);
@@ -972,7 +977,7 @@ export class EditorBridge {
     };
 
     this.documents.onModelClosing = (id, model) => {
-      if (!isPowerQueryFace(id)) {
+      if (!isTextFace(id)) {
         const key = docKeyOf(id.module, id.project);
         this.revisions.delete(key);
         this.markersByDoc.delete(key);
@@ -1766,6 +1771,43 @@ export class EditorBridge {
     this.transport.post({ type: "pqDirtyState", dirty });
   }
 
+  /** Calls the host's Names service (Excel Workbook.Names): list, open, update, add, delete. */
+  requestNames(args: Record<string, string | number>, body = "", timeoutMs = 30000): Promise<Record<string, unknown>> {
+    const strings: Record<string, string> = {};
+    for (const [name, value] of Object.entries(args)) {
+      strings[name] = String(value);
+    }
+
+    return this.pendingNames.ask(
+      () => ({ ok: false, refusal: "Excel did not answer about its names in time. Try again." }),
+      timeoutMs,
+      (id) => this.transport.post({ type: "names", id, body, ...strings }));
+  }
+
+  /** Tells the host whether any name tab holds a definition not yet applied, so Save applies it first. */
+  notifyNamesDirtyState(dirty: boolean): void {
+    this.transport.post({ type: "namesDirtyState", dirty });
+  }
+
+  /** Called when the host's Ctrl+S asks the name tabs to apply their drafts before saving. */
+  namesApplySaveRequested: (() => void) | undefined;
+
+  /** Called when the developer edits a defined name's definition. */
+  onNameTextChanged: ((fullName: string, project: string | null, model: monaco.editor.ITextModel) => void) | undefined;
+
+  /** Called when the developer edits a Python cell's code. */
+  onPythonTextChanged: ((fullName: string, project: string | null, model: monaco.editor.ITextModel) => void) | undefined;
+  /** Called when the developer edits a workbook's ribbon XML part. */
+  onRibbonTextChanged: ((fullName: string, project: string | null, model: monaco.editor.ITextModel) => void) | undefined;
+  /** A measure's formula or a DAX query's text was typed into. */
+  onDaxTextChanged: ((fullName: string, project: string | null, model: monaco.editor.ITextModel) => void) | undefined;
+  /** A PivotTable set's formula or an MDX query's text was typed into. */
+  onMdxTextChanged: ((fullName: string, project: string | null, model: monaco.editor.ITextModel) => void) | undefined;
+  /** Called when the developer edits an Office Script's code. */
+  onScriptTextChanged: ((fullName: string, model: monaco.editor.ITextModel) => void) | undefined;
+  /** Called when the developer edits a library item's code. */
+  onLibraryTextChanged: ((fullName: string, model: monaco.editor.ITextModel) => void) | undefined;
+
   /** Called when the host bumped its Power Query mutation stamp. */
   powerQueryStamped: ((stamp: number) => void) | undefined;
 
@@ -2523,7 +2565,7 @@ export class EditorBridge {
             ...(face ? { face } : {}),
           };
         });
-        this.documents.closeMissing(open.filter((id) => !id.face || isPowerQueryFace(id)));
+        this.documents.closeMissing(open.filter((id) => !id.face || isTextFace(id)));
 
         const activeFace = knownFace(message.activeFace);
         this.hostActive = message.active
@@ -2848,6 +2890,20 @@ export class EditorBridge {
         this.pendingPowerQuery.settle(message.id, answer);
         return;
       }
+      case "namesResult": {
+        let answer: Record<string, unknown>;
+        try {
+          answer = JSON.parse(message.json) as Record<string, unknown>;
+        } catch {
+          answer = { ok: false, refusal: "the host's answer about names could not be read" };
+        }
+        this.pendingNames.settle(message.id, answer);
+        return;
+      }
+      case "namesApplySave": {
+        this.namesApplySaveRequested?.();
+        return;
+      }
       case "powerQueryStamp": {
         this.powerQueryStamped?.(message.stamp);
         return;
@@ -3144,7 +3200,7 @@ export class EditorBridge {
 
   /** The host-active document's model, which is what engine answers are computed against. */
   hostActiveModel(): monaco.editor.ITextModel | null {
-    return this.hostActive && !isPowerQueryFace(this.hostActive)
+    return this.hostActive && !isTextFace(this.hostActive)
       ? this.documents.get(this.hostActive.module, this.hostActive.project)
       : null;
   }
@@ -3366,6 +3422,30 @@ export class EditorBridge {
       return;
     }
 
+    // A defined name's text, or a Python cell's, is the page's until it is applied; nothing goes
+    // to the host per key.
+    if (isItemFace(id)) {
+      if (model === this.ed()?.getModel()) {
+        this.scheduleCaretRescan();
+      }
+      if (isPythonFace(id)) {
+        this.onPythonTextChanged?.(id.module, id.project, model);
+      } else if (isRibbonFace(id)) {
+        this.onRibbonTextChanged?.(id.module, id.project, model);
+      } else if (isDaxFace(id)) {
+        this.onDaxTextChanged?.(id.module, id.project, model);
+      } else if (isMdxFace(id)) {
+        this.onMdxTextChanged?.(id.module, id.project, model);
+      } else if (isScriptFace(id)) {
+        this.onScriptTextChanged?.(id.module, model);
+      } else if (isLibraryFace(id)) {
+        this.onLibraryTextChanged?.(id.module, model);
+      } else {
+        this.onNameTextChanged?.(id.module, id.project, model);
+      }
+      return;
+    }
+
     const key = docKeyOf(id.module, id.project);
     const revision = (this.revisions.get(key) ?? 0) + 1;
     const hostSeq = this.hostSeqs.get(key);
@@ -3489,6 +3569,16 @@ export class EditorBridge {
     }
     if (activeDoc?.face) {
       this.shell?.setCaret(null, null, 1, null);
+      // A defined name has no procedures, but its line and column are still worth showing.
+      const nameEditor = isItemFace(activeDoc) ? this.ed() : null;
+      const nameModel = nameEditor?.getModel() ?? null;
+      const namePosition = nameEditor?.getPosition() ?? null;
+      if (nameEditor && nameModel && namePosition) {
+        const selection = nameEditor.getSelection() ?? monaco.Selection.fromPositions(namePosition, namePosition);
+        const chars = selection.isEmpty() ? 0 : nameModel.getValueLengthInRange(selection);
+        const lines = selection.isEmpty() ? 0 : selection.endLineNumber - selection.startLineNumber + 1;
+        this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, chars, lines);
+      }
       return;
     }
 
@@ -3543,7 +3633,7 @@ export class EditorBridge {
     if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) {
       return;
     }
-    if (isPowerQueryFace(this.workspace?.activeDocument() ?? {})) {
+    if (isTextFace(this.workspace?.activeDocument() ?? {})) {
       return;
     }
     const line = event.target.position?.lineNumber;
@@ -3737,7 +3827,7 @@ export class EditorBridge {
       : undefined;
 
     // Power Query tabs do not support VBA breakpoints; never paint breakpoint hover glyphs.
-    if (isPowerQueryFace(this.workspace?.activeDocument() ?? {})) {
+    if (isTextFace(this.workspace?.activeDocument() ?? {})) {
       clearHover();
       return;
     }

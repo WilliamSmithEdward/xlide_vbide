@@ -15,17 +15,17 @@ public class ReleaseFeedTests
     /// <summary>The live answer's shape for v0.20.21, cut to the fields the parser reads plus noise.</summary>
     private static string Latest(
         string tag = "v0.20.21",
-        string assetName = "xlide-setup.exe",
+        string assetName = "xlide.msi",
         string digest = Digest,
-        string download = "https://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v0.20.21/xlide-setup.exe",
-        string page = "https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v0.20.21",
+        string download = "https://github.com/gabey9/xlide/releases/download/v0.20.21/xlide.msi",
+        string page = "https://github.com/gabey9/xlide/releases/tag/v0.20.21",
         long size = 33608192,
         bool prerelease = false,
         bool draft = false,
         string body = "Patch release for the Rename Symbol box (#128).\r\n\r\n- A name typed into Rename Symbol is readable.") =>
         $$"""
         {
-          "url": "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/270112",
+          "url": "https://api.github.com/repos/gabey9/xlide/releases/270112",
           "html_url": "{{page}}",
           "tag_name": "{{tag}}",
           "name": "{{tag}}",
@@ -35,9 +35,9 @@ public class ReleaseFeedTests
           "author": { "login": "WilliamSmithEdward" },
           "assets": [
             { "name": "malware-report.json", "size": 2233, "digest": "sha256:304cfe6c1b463d56a39183fbf7594ebf8e1730bbffcd638f6d62ed12da3d1930",
-              "browser_download_url": "https://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v0.20.21/malware-report.json" },
+              "browser_download_url": "https://github.com/gabey9/xlide/releases/download/v0.20.21/malware-report.json" },
             { "name": "{{assetName}}", "size": {{size}}, "digest": {{(digest is null ? "null" : $"\"{digest}\"")}},
-              "content_type": "application/x-msdos-program",
+              "content_type": "application/x-msi",
               "browser_download_url": "{{download}}" }
           ],
           "body": {{System.Text.Json.JsonSerializer.Serialize(body)}}
@@ -53,14 +53,14 @@ public class ReleaseFeedTests
         Assert.NotNull(release);
         Assert.Equal("0.20.21", release.Version);
         Assert.Equal("v0.20.21", release.Tag);
-        Assert.Equal("https://github.com/WilliamSmithEdward/xlide_vbide/releases/tag/v0.20.21", release.PageUrl.ToString());
+        Assert.Equal("https://github.com/gabey9/xlide/releases/tag/v0.20.21", release.PageUrl.ToString());
         Assert.Equal("2026-10-28T17:19:39Z", release.PublishedAt);
         Assert.Equal("Patch release for the Rename Symbol box (#128).\n\n- A name typed into Rename Symbol is readable.", release.Notes);
-        Assert.Equal("xlide-setup.exe", release.Installer.Name);
+        Assert.Equal("xlide.msi", release.Installer.Name);
         Assert.Equal(33608192, release.Installer.Size);
         Assert.Equal("9817edc6bc781c8ac66c4653879a0e44ee3d37e3aa97d9c855741f21bcc97e1e", release.Installer.Sha256);
         Assert.Equal(
-            "https://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v0.20.21/xlide-setup.exe",
+            "https://github.com/gabey9/xlide/releases/download/v0.20.21/xlide.msi",
             release.Installer.DownloadUrl.ToString());
     }
 
@@ -105,7 +105,7 @@ public class ReleaseFeedTests
     public void RefusesAReleaseWithoutTheInstaller()
     {
         Assert.Null(ReleaseFeed.Parse(Latest(assetName: "xlide-setup.zip"), UpdateSource.GitHub, out var refusal));
-        Assert.Equal("the release has no xlide-setup.exe", refusal);
+        Assert.Equal("the release has no xlide.msi", refusal);
     }
 
     [Theory]
@@ -128,11 +128,11 @@ public class ReleaseFeedTests
     }
 
     [Theory]
-    [InlineData("https://example.com/xlide-setup.exe")]
-    [InlineData("http://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v0.20.21/xlide-setup.exe")]
-    [InlineData("https://github.com/SomeoneElse/xlide_vbide/releases/download/v0.20.21/xlide-setup.exe")]
-    [InlineData("https://github.com/WilliamSmithEdward/xlide_vbide/raw/main/xlide-setup.exe")]
-    [InlineData("https://objects.githubusercontent.com/github-production-release-asset/xlide-setup.exe")]
+    [InlineData("https://example.com/xlide.msi")]
+    [InlineData("http://github.com/gabey9/xlide/releases/download/v0.20.21/xlide.msi")]
+    [InlineData("https://github.com/SomeoneElse/xlide/releases/download/v0.20.21/xlide.msi")]
+    [InlineData("https://github.com/gabey9/xlide/raw/main/xlide.msi")]
+    [InlineData("https://objects.githubusercontent.com/github-production-release-asset/xlide.msi")]
     [InlineData("not a url")]
     public void RefusesADownloadOffTheRepositorysOwnPath(string download)
     {
@@ -160,19 +160,19 @@ public class ReleaseFeedTests
     {
         var source = UpdateSource.Loopback(new Uri("http://127.0.0.1:43210/latest"));
         var local = Latest(
-            download: "http://127.0.0.1:43210/xlide-setup.exe",
+            download: "http://127.0.0.1:43210/xlide.msi",
             page: "http://127.0.0.1:43210/release");
 
         var release = ReleaseFeed.Parse(local, source, out var refusal);
         Assert.Null(refusal);
-        Assert.Equal("http://127.0.0.1:43210/xlide-setup.exe", release!.Installer.DownloadUrl.ToString());
+        Assert.Equal("http://127.0.0.1:43210/xlide.msi", release!.Installer.DownloadUrl.ToString());
 
         // The real GitHub address is refused by a loopback source, and the loopback one by GitHub's:
         // neither can be turned toward the other's origin.
         Assert.Null(ReleaseFeed.Parse(Latest(page: "http://127.0.0.1:43210/release"), source, out _));
         Assert.Null(ReleaseFeed.Parse(local, UpdateSource.GitHub, out _));
         Assert.Null(ReleaseFeed.Parse(
-            Latest(download: "http://127.0.0.1:9/xlide-setup.exe", page: "http://127.0.0.1:43210/release"), source, out _));
+            Latest(download: "http://127.0.0.1:9/xlide.msi", page: "http://127.0.0.1:43210/release"), source, out _));
     }
 
     [Theory]
@@ -189,10 +189,10 @@ public class ReleaseFeedTests
     public void TheGitHubSourceAsksTheRepositorysLatestRelease()
     {
         Assert.Equal(
-            "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest",
+            "https://api.github.com/repos/gabey9/xlide/releases/latest",
             UpdateSource.GitHub.FeedUrl.ToString());
-        Assert.Equal("https://github.com/WilliamSmithEdward/xlide_vbide/releases", ReleaseFeed.ReleasesPageUrl);
-        Assert.Equal("xlide-setup-0.20.22.exe", ReleaseFeed.DownloadFileName("0.20.22"));
+        Assert.Equal("https://github.com/gabey9/xlide/releases", ReleaseFeed.ReleasesPageUrl);
+        Assert.Equal("xlide-0.20.22.msi", ReleaseFeed.DownloadFileName("0.20.22"));
     }
 
     [Theory]
@@ -205,7 +205,7 @@ public class ReleaseFeedTests
     public void JudgesTheReleaseAgainstTheRunningBuild(string installed, string offered, string? skipped, UpdateVerdict expected)
     {
         var release = ReleaseFeed.Parse(
-            Latest(tag: "v" + offered, download: $"https://github.com/WilliamSmithEdward/xlide_vbide/releases/download/v{offered}/xlide-setup.exe"),
+            Latest(tag: "v" + offered, download: $"https://github.com/gabey9/xlide/releases/download/v{offered}/xlide.msi"),
             UpdateSource.GitHub, out _);
 
         Assert.Equal(expected, ReleaseFeed.Judge(release!, installed, skipped));

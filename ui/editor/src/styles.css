@@ -10143,6 +10143,465 @@ body.objbrowser-page #objbrowser-card {
   border-top-color: var(--vscode-charts-green, #4ec9b0);
 }
 
+/* =========================================================================
+ * Defined names (Excel's Name Manager) in the Explorer and their tabs
+ * ========================================================================= */
+
+.tree-name-root {
+  position: relative;
+}
+
+.tree-name-glyph {
+  flex: 0 0 auto;
+  color: var(--vscode-charts-blue, #4fc1ff);
+}
+
+.tree-name-root:hover .tree-pq-actions,
+.tree-name-root:focus-within .tree-pq-actions {
+  opacity: 1;
+}
+
+.tree-name-item {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tree-name-item .tree-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-name-item .tree-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-name-item.dirty .tree-item-name {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+/* A hidden name is real and editable, but the Name Manager does not list it: shown, quieter. */
+.tree-name-item.hidden-name .tree-item-name,
+.tree-name-item.hidden-name .tree-item-glyph {
+  opacity: 0.65;
+}
+
+/* A workbook whose names could not be read says why. An explanation, so it wraps. */
+.tree-name-refusal {
+  padding: 3px 8px 3px calc(24px + var(--tree-depth, 0) * 16px);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, #858585);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tab.name {
+  border-top: 2px solid transparent;
+}
+
+.tab.name.active {
+  border-top-color: var(--vscode-charts-blue, #4fc1ff);
+}
+
+/* Python in Excel cells: a folder per workbook, one row per cell in the order Excel runs them. */
+.tree-py-root {
+  position: relative;
+}
+
+.tree-py-glyph {
+  flex: 0 0 auto;
+  color: var(--vscode-charts-yellow, #e2c541);
+}
+
+.tree-py-root:hover .tree-pq-actions,
+.tree-py-root:focus-within .tree-pq-actions {
+  opacity: 1;
+}
+
+.tree-py-item {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tree-py-item .tree-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-py-item .tree-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* What the cell shows takes the room that is left, and gives it up first. */
+.tree-py-item .tree-py-shown {
+  flex: 1 1 0;
+  text-align: right;
+}
+
+.tree-py-item.dirty .tree-item-name {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.tree-py-item.failed .tree-item-glyph,
+.tree-py-item.failed .tree-py-shown {
+  color: var(--vscode-errorForeground, #f48771);
+}
+
+.tree-py-item.busy .tree-py-shown {
+  font-style: italic;
+}
+
+.tab.py {
+  border-top: 2px solid transparent;
+}
+
+.tab.py.active {
+  border-top-color: var(--vscode-charts-yellow, #e2c541);
+}
+
+/* Ribbon XML: a folder per workbook, a row per custom UI part, its pictures under it. */
+.tree-rbx-root {
+  position: relative;
+}
+
+.tree-rbx-glyph {
+  flex: 0 0 auto;
+  color: var(--vscode-charts-purple, #b180d7);
+}
+
+.tree-rbx-root:hover .tree-pq-actions,
+.tree-rbx-root:focus-within .tree-pq-actions {
+  opacity: 1;
+}
+
+.tree-rbx-root.dirty .tree-folder-name,
+.tree-rbx-item.dirty .tree-item-name,
+.tree-rbx-image.dirty .tree-item-name {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.tree-rbx-item,
+.tree-rbx-image {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tree-rbx-item .tree-item-name,
+.tree-rbx-image .tree-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-rbx-item .tree-kind,
+.tree-rbx-image .tree-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A picture's own pixels, at the size a glyph takes, so the row lines up with the others. */
+.tree-rbx-thumb {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.tab.rbx {
+  border-top: 2px solid transparent;
+}
+
+.tab.rbx.active {
+  border-top-color: var(--vscode-charts-purple, #b180d7);
+}
+
+/* DAX: a Data Model folder per workbook, its queries, then each table with its measures and columns. */
+.tree-dax-root {
+  position: relative;
+}
+
+.tree-dax-glyph {
+  flex: 0 0 auto;
+  color: var(--vscode-charts-orange, #d18616);
+}
+
+.tree-dax-table-glyph {
+  flex: 0 0 auto;
+  margin-right: 6px;
+  color: var(--vscode-symbolIcon-classForeground, #ee9d28);
+}
+
+.tree-dax-measure-glyph {
+  color: var(--vscode-symbolIcon-methodForeground, #b180d7);
+}
+
+.tree-dax-query-glyph {
+  color: var(--vscode-charts-orange, #d18616);
+}
+
+.tree-dax-column-glyph {
+  color: var(--vscode-symbolIcon-fieldForeground, #75beff);
+}
+
+.tree-dax-root:hover .tree-pq-actions,
+.tree-dax-root:focus-within .tree-pq-actions {
+  opacity: 1;
+}
+
+.tree-dax-root.dirty .tree-folder-name,
+.tree-dax-item.dirty .tree-item-name {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.tree-dax-item,
+.tree-dax-column,
+.tree-dax-table {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tree-dax-item .tree-item-name,
+.tree-dax-column .tree-item-name,
+.tree-dax-table .tree-folder-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-dax-column .tree-kind,
+.tree-dax-item .tree-kind,
+.tree-dax-table .tree-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab.dax {
+  border-top: 2px solid transparent;
+}
+
+.tab.dax.active {
+  border-top-color: var(--vscode-charts-orange, #d18616);
+}
+
+.dax-codebar-icon.dax-measure {
+  color: var(--vscode-symbolIcon-methodForeground, #b180d7);
+}
+
+.dax-codebar-icon.dax-query {
+  color: var(--vscode-charts-orange, #d18616);
+}
+
+.dax-codebar-meta[hidden] {
+  display: none;
+}
+
+/* MDX: a folder per workbook with a Data Model, its queries, then each PivotTable with its named sets. */
+.tree-mdx-root {
+  position: relative;
+}
+
+.tree-mdx-glyph {
+  flex: 0 0 auto;
+  color: var(--vscode-charts-blue, #3794ff);
+}
+
+.tree-mdx-pivot-glyph {
+  flex: 0 0 auto;
+  margin-right: 6px;
+  color: var(--vscode-symbolIcon-classForeground, #ee9d28);
+}
+
+.tree-mdx-set-glyph {
+  color: var(--vscode-symbolIcon-arrayForeground, #75beff);
+}
+
+.tree-mdx-query-glyph {
+  color: var(--vscode-charts-blue, #3794ff);
+}
+
+.tree-mdx-root:hover .tree-pq-actions,
+.tree-mdx-root:focus-within .tree-pq-actions {
+  opacity: 1;
+}
+
+.tree-mdx-root.dirty .tree-folder-name,
+.tree-mdx-item.dirty .tree-item-name {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.tree-mdx-item,
+.tree-mdx-pivot {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tree-mdx-item .tree-item-name,
+.tree-mdx-pivot .tree-folder-name,
+.tree-mdx-item .tree-kind,
+.tree-mdx-pivot .tree-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab.mdx {
+  border-top: 2px solid transparent;
+}
+
+.tab.mdx.active {
+  border-top-color: var(--vscode-charts-blue, #3794ff);
+}
+
+.mdx-codebar .dax-codebar-icon.dax-measure {
+  color: var(--vscode-symbolIcon-arrayForeground, #75beff);
+}
+
+.mdx-codebar .dax-codebar-icon.dax-query {
+  color: var(--vscode-charts-blue, #3794ff);
+}
+
+/* Office Scripts: one root below the workbooks (scripts are files in OneDrive), a row per script. */
+.tree-os-root {
+  position: relative;
+}
+
+.tree-os-root .tree-folder-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-os-glyph {
+  flex: 0 0 auto;
+  color: var(--vscode-charts-green, #89d185);
+}
+
+.tree-os-root:hover .tree-pq-actions,
+.tree-os-root:focus-within .tree-pq-actions {
+  opacity: 1;
+}
+
+.tree-os-item {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tree-os-item .tree-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The description takes the room that is left, and gives it up first. */
+.tree-os-item .tree-os-description {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+.tree-os-item.dirty .tree-item-name {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.tree-os-item.failed .tree-item-glyph {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.tab.osts {
+  border-top: 2px solid transparent;
+}
+
+.tab.osts.active {
+  border-top-color: var(--vscode-charts-green, #89d185);
+}
+
+/* The code library: one root at the bottom of the tree, a row per item with its kind. */
+.tree-lib-root {
+  position: relative;
+}
+
+.tree-lib-root .tree-folder-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-lib-glyph {
+  flex: 0 0 auto;
+  color: var(--vscode-charts-purple, #b180d7);
+}
+
+.tree-lib-item {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tree-lib-item .tree-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The kind takes the room that is left, and gives it up first. */
+.tree-lib-item .tree-lib-kind {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+.tree-lib-item.dirty .tree-item-name {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+
+.tab.lib {
+  border-top: 2px solid transparent;
+}
+
+.tab.lib.active {
+  border-top-color: var(--vscode-charts-purple, #b180d7);
+}
+
 /* Power Query Code View header bar (shown in place of VBA CodeBar) */
 .pq-codebar {
   container-type: inline-size;

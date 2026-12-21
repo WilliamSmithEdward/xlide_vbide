@@ -313,7 +313,7 @@ internal static class AgentGuide
             "GET settings", true, DoorPolicy.Open),
         new("update", "GET|POST",
             "action=check|install|skip|notes|cancel? feed=<http://127.0.0.1:port/...>?",
-            "The self-updater, one brain with the Check for updates dialog. Bare, the state: phase (idle, checking, upToDate, available, skipped, downloading, verified, launched, exited, failed), the installed version, the newest release once a check has answered (version, tag, notes, page, size), the download's progress and verified path, the started installer's pid and - if it ended before the Office host closed, which means it did not install - its exit code, and whether this is a development build. action=check asks the releases feed for the newest release and judges it against the running build; install downloads xlide-setup.exe, checks its length and SHA-256 against what the release published, and starts it, after which the installer waits for the Office host to close and installs; skip declines the offered version until a newer one exists; notes opens the release page in the browser; cancel stops a download. Every action answers the state at once; poll the bare GET for the outcome.",
+            "The self-updater, one brain with the Check for updates dialog. Bare, the state: phase (idle, checking, upToDate, available, skipped, downloading, verified, launched, exited, failed), the installed version, the newest release once a check has answered (version, tag, notes, page, size), the download's progress and verified path, the started installer's pid and - if it ended before the Office host closed, which means it did not install - its exit code, and whether this is a development build. action=check asks the releases feed for the newest release and judges it against the running build; install downloads xlide.msi, checks its length and SHA-256 against what the release published, and starts it with msiexec, whose files-in-use step asks to close the Office host before it installs; skip declines the offered version until a newer one exists; notes opens the release page in the browser; cancel stops a download. Every action answers the state at once; poll the bare GET for the outcome.",
             "GET update", true, DoorPolicy.Open,
             "feed= is a debug door for the harness: a loopback feed serving a release of its own, "
             + "which is how update.mjs drives the whole path without GitHub or a real installer; "
@@ -465,7 +465,7 @@ internal static class AgentGuide
         string baseUrl, string host, int pid, bool engineUp, string shimBuiltUtc)
     {
         return new DebugAgentReply(
-            Product: "xlide_vbide",
+            Product: "xlide",
             What: "A VBA IDE that lives inside the Office VBA editor: a modern editor surface, "
                 + "a language service (completions, hover, diagnostics, navigation), module sync, "
                 + "a debugger bridge, a UserForm designer, and (in Excel) a Power Query explorer, "

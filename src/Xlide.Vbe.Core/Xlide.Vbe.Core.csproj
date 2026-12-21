@@ -4,7 +4,15 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <IsAotCompatible>true</IsAotCompatible>
     <RootNamespace>Xlide.Vbe.Core</RootNamespace>
-    <Description>Host-independent logic for the xlide_vbide add-in. No COM, no Win32, no UI.</Description>
+    <Description>Host-independent logic for the xlide add-in. No COM, no Win32, no UI. The code library's SQLite is Windows' own winsqlite3.</Description>
+    <!-- LibraryImport (the code library's SQLite calls) generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!--
+      Platform-neutral whatever platform the solution names. It is compiled into the 64-bit and the
+      32-bit shim alike, and the artifacts layout gives it one folder for both (bin\Xlide.Vbe.Core\release):
+      built for x64 there, the 32-bit shim's publish refuses it (CS8012).
+    -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
   <ItemGroup>

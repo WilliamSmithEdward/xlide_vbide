@@ -43,8 +43,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$logRoot = Join-Path $env:LOCALAPPDATA 'xlide_vbide\logs'
-$ownedPidFile = Join-Path $env:LOCALAPPDATA 'xlide_vbide\harness-excel.pid'
+$logRoot = Join-Path $env:LOCALAPPDATA 'xlide\logs'
+$ownedPidFile = Join-Path $env:LOCALAPPDATA 'xlide\harness-excel.pid'
 $startedAt = Get-Date
 
 $phaseClock = [System.Diagnostics.Stopwatch]::StartNew()

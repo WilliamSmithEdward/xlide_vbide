@@ -20,7 +20,7 @@ import { loopbackUrl, localHttpUrl, localRoute } from './loopback-url.mjs';
  * live step, and otherwise the newest discovery file whose process is still alive.
  */
 function discoverDoors() {
-  const home = join(process.env.LOCALAPPDATA ?? "", "xlide_vbide");
+  const home = join(process.env.LOCALAPPDATA ?? "", "xlide");
   const aimed = Number(process.env.XLIDE_PID) || undefined;
   if (aimed !== undefined) {
     // AIMED, like the api client's own open(). With a second session live - a Word fixture

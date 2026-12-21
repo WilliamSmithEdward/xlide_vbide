@@ -21,7 +21,7 @@ import { loopbackUrl } from "./loopback-url.mjs";
 
 /** The DevTools port of the session the api client is aimed at. */
 export function devtoolsPort(api) {
-  const home = join(process.env.LOCALAPPDATA ?? "", "xlide_vbide");
+  const home = join(process.env.LOCALAPPDATA ?? "", "xlide");
   const pid = Number(process.env.XLIDE_PID) || api.pid;
   return JSON.parse(readFileSync(join(home, `xlide-api-${pid}.json`), "utf8")).devtoolsPort;
 }

@@ -21,7 +21,7 @@ public sealed class UserStateStoreTests : IDisposable
         using var document = JsonDocument.Parse(merged);
         Assert.True(document.RootElement.GetProperty("future.choice").GetBoolean());
         Assert.Equal(2, ProductSettings.Parse(merged).FormatIndentSize);
-        Assert.EndsWith(Path.Combine("xlide_vbide", "settings.json"), store.PathFor(UserStateStore.SettingsFile));
+        Assert.EndsWith(Path.Combine("xlide", "settings.json"), store.PathFor(UserStateStore.SettingsFile));
     }
 
     [Fact]

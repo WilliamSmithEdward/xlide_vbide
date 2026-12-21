@@ -95,7 +95,7 @@ const contrastOf = (one, other) => {
 
 const editor = await connect(await targetOf((row) => row.title === "xlide editor"));
 const pid = api.pid;
-const logDir = join(process.env.LOCALAPPDATA ?? "", "xlide_vbide", "logs");
+const logDir = join(process.env.LOCALAPPDATA ?? "", "xlide", "logs");
 const log = readdirSync(logDir).filter((name) => name.endsWith(`-${pid}.log`)).map((name) => join(logDir, name))
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 const titleBarAskedFor = () => {

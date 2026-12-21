@@ -157,7 +157,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   vimMode: false,
   editorZoom: DEFAULT_EDITOR_ZOOM,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
-  updateCheckOnStart: true,
+  updateCheckOnStart: false,
   minimap: true,
   ignoredProjects: [],
   outlineAutoExpand: true,
@@ -206,7 +206,7 @@ export function applySettings(next: IncomingSettings): void {
       Math.round(next.editorZoom ?? DEFAULT_EDITOR_ZOOM) || DEFAULT_EDITOR_ZOOM)),
     uiFontSize: Math.min(MAX_UI_FONT_SIZE, Math.max(MIN_UI_FONT_SIZE,
       Math.round(next.uiFontSize ?? DEFAULT_UI_FONT_SIZE) || DEFAULT_UI_FONT_SIZE)),
-    updateCheckOnStart: next.updateCheckOnStart !== false,
+    updateCheckOnStart: next.updateCheckOnStart === true,
     minimap: next.minimap !== false,
     ignoredProjects: Array.isArray(next.ignoredProjects)
       ? next.ignoredProjects

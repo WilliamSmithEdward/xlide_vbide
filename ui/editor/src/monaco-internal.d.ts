@@ -44,3 +44,25 @@ declare module "monaco-editor/editor/browser/editorExtensions.js" {
     getEditorActions(): { id: string; precondition: unknown }[];
   };
 }
+
+// Monaco's Python grammar, loaded by itself rather than with the whole language bundle: the
+// language configuration and the Monarch tokenizer it exports are all the Python editor uses.
+// Monaco's TypeScript grammar, for Office Scripts, loaded the same way.
+declare module "monaco-editor/languages/definitions/typescript/typescript.js" {
+  import type * as monaco from "monaco-editor";
+  export const conf: monaco.languages.LanguageConfiguration;
+  export const language: monaco.languages.IMonarchLanguage;
+}
+
+declare module "monaco-editor/languages/definitions/python/python.js" {
+  import type * as monaco from "monaco-editor";
+  export const conf: monaco.languages.LanguageConfiguration;
+  export const language: monaco.languages.IMonarchLanguage;
+}
+
+// Monaco's XML grammar, for the ribbon XML (custom UI) parts.
+declare module "monaco-editor/languages/definitions/xml/xml.js" {
+  import type * as monaco from "monaco-editor";
+  export const conf: monaco.languages.LanguageConfiguration;
+  export const language: monaco.languages.IMonarchLanguage;
+}

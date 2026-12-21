@@ -650,7 +650,7 @@ const fire = async () => {
  */
 const lastWords = (pid, lines = 22) => {
   try {
-    const folder = join(process.env.LOCALAPPDATA, "xlide_vbide", "logs");
+    const folder = join(process.env.LOCALAPPDATA, "xlide", "logs");
     const name = readdirSync(folder).filter((one) => one.endsWith(`-${pid}.log`)).pop();
     if (name === undefined) { return ["(no log for this pid)"]; }
     return readFileSync(join(folder, name), "utf8")

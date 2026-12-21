@@ -79,7 +79,24 @@ import { openReferencesDialog } from "./referencesdialog.js";
 import { isQuickOpenOpen, openQuickOpenDialog } from "./quickopen.js";
 import { pqQueryGlyphClass } from "./membericons.js";
 import { openExtractDialog } from "./extractdialog.js";
-import { DocumentStore, POWER_QUERY_FACE, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDesignFace, isHistoryFace, isPowerQueryFace, namesTheSameProject, type DocumentId } from "./documents.js";
+import { DocumentStore, NAME_FACE, POWER_QUERY_FACE, docKeyOf, docUriOf, historyShortOf, historyUriOf, isDaxFace, isMdxFace, isDesignFace, isHistoryFace, isItemFace, isLibraryFace, isNameFace, isPowerQueryFace, isPythonFace, isRibbonFace, isScriptFace, namesTheSameProject, type DocumentId } from "./documents.js";
+import { registerExcelFormulaLanguage, setFormulaNameSuggestions } from "./names/formulaLanguage.js";
+import { NameStore, type NamesListReply, type NamesMutationReply } from "./names/nameStore.js";
+import { confirmDeleteName } from "./names/nameDialogs.js";
+import { registerPythonLanguage } from "./python/pythonLanguage.js";
+import { PythonCells } from "./python/pythonCells.js";
+import { registerRibbonLanguage } from "./ribbon/ribbonLanguage.js";
+import { RibbonEditor } from "./ribbon/ribbonEditor.js";
+import { registerDaxLanguage, setDaxFormatIndent } from "./dax/daxLanguage.js";
+import { DaxEditor } from "./dax/daxEditor.js";
+import { DAX_BAR_FACE, DaxCodeBar, type CodeBarFace } from "./dax/daxbar.js";
+import { registerMdxLanguage, setMdxFormatIndent } from "./mdx/mdxLanguage.js";
+import { MdxEditor } from "./mdx/mdxEditor.js";
+import { isSetTab, setNameOf } from "./mdx/mdxStore.js";
+import { registerScriptLanguage } from "./scripts/scriptLanguage.js";
+import { OfficeScripts } from "./scripts/officeScripts.js";
+import { CodeLibrary } from "./library/codeLibrary.js";
+import type { LibraryKind } from "./library/libraryStore.js";
 import { openModal } from "./modal.js";
 import type { ExplorerProcedure } from "./explorer.js";
 import {
@@ -644,6 +661,14 @@ function boot(): void {
 
   registerVba();
   registerPowerQueryLanguage();
+  registerExcelFormulaLanguage();
+  registerPythonLanguage();
+  registerRibbonLanguage();
+  registerDaxLanguage();
+  setDaxFormatIndent(() => Math.max(1, currentSettings().formatIndentSize));
+  registerMdxLanguage();
+  setMdxFormatIndent(() => Math.max(1, currentSettings().formatIndentSize));
+  registerScriptLanguage();
   withdrawBlockCommentActions();
   defineThemes();
 
@@ -1747,6 +1772,228 @@ function boot(): void {
     shell?.notify(`Discarded unapplied changes in '${queryName}'.`);
   };
 
+  /*
+   * DEFINED NAMES. The workbooks' names come from the host (Workbook.Names); a name's tab holds
+   * its definition, and what is typed there stays a draft until it is applied: Ctrl+S, or Save
+   * when the tab closes. Excel then checks it, and a refusal comes back in Excel's own words.
+   */
+  const nameStore = new NameStore();
+  let nameRefreshSeq = 0;
+  let suppressNameEcho = false;
+  let lastReportedNamesDirty = false;
+
+  // PYTHON IN EXCEL CELLS share the names' tabs, channel and Ctrl+S (python/pythonCells.ts).
+  const pythonCells = new PythonCells({
+    bridge,
+    documents,
+    shell: () => shell,
+    workspace: () => workspace,
+    replaceText: (model, text) => applyTextMinimal(model, text),
+    prompt: (title, label, initial, confirm, submit) => openQuickPqPrompt(title, label, initial, confirm, submit),
+    reportDirty: () => reportNamesDirty(),
+    saveToLibrary: (name, code, source) => codeLibrary.saveToLibrary("python", name, code, "", source),
+  });
+
+  // RIBBON XML (the custom UI parts in a workbook's file) shares them too (ribbon/ribbonEditor.ts).
+  const ribbonEditor = new RibbonEditor({
+    bridge,
+    documents,
+    shell: () => shell,
+    workspace: () => workspace,
+    replaceText: (model, text) => applyTextMinimal(model, text),
+    prompt: (title, label, initial, confirm, submit) => openQuickPqPrompt(title, label, initial, confirm, submit),
+    reportDirty: () => reportNamesDirty(),
+  });
+
+  // DAX (the Data Model's measures, and queries run against it) shares them too (dax/daxEditor.ts).
+  const daxEditor = new DaxEditor({
+    bridge,
+    documents,
+    shell: () => shell,
+    workspace: () => workspace,
+    replaceText: (model, text) => applyTextMinimal(model, text),
+    prompt: (title, label, initial, confirm, submit) => openQuickPqPrompt(title, label, initial, confirm, submit),
+    reportDirty: () => reportNamesDirty(),
+    formatIndent: () => Math.max(1, currentSettings().formatIndentSize),
+  });
+
+  // MDX (queries against the model's cube, and the named sets of its PivotTables) too (mdx/mdxEditor.ts).
+  const mdxEditor = new MdxEditor({
+    bridge,
+    documents,
+    shell: () => shell,
+    workspace: () => workspace,
+    replaceText: (model, text) => applyTextMinimal(model, text),
+    prompt: (title, label, initial, confirm, submit) => openQuickPqPrompt(title, label, initial, confirm, submit),
+    reportDirty: () => reportNamesDirty(),
+    formatIndent: () => Math.max(1, currentSettings().formatIndentSize),
+  });
+  const mdxBarFace: CodeBarFace = {
+    face: "mdx",
+    language: "MDX",
+    languageId: "mdx",
+    actionId: "xlide.mdx.run",
+    isItem: isSetTab,
+    itemTitle: (fullName) => setNameOf(fullName),
+    evaluateTitle: "Query the set's members as typed, before applying it (F5)",
+    applyTitle: "Apply the set to its PivotTable (Ctrl+S)",
+    discardTitle: "Discard what was typed and show the PivotTable's set again",
+    itemIcon: "codicon-symbol-array",
+  };
+
+  // OFFICE SCRIPTS share them too, though they are files in OneDrive (scripts/officeScripts.ts).
+  const officeScripts = new OfficeScripts({
+    bridge,
+    documents,
+    shell: () => shell,
+    workspace: () => workspace,
+    replaceText: (model, text) => applyTextMinimal(model, text),
+    prompt: (title, label, initial, confirm, submit) => openQuickPqPrompt(title, label, initial, confirm, submit),
+    reportDirty: () => reportNamesDirty(),
+    saveToLibrary: (name, body, description, source) => codeLibrary.saveToLibrary("script", name, body, description, source),
+  });
+
+  // THE CODE LIBRARY (library/codeLibrary.ts): code kept in a local SQLite database. Putting an item
+  // to use goes through the editors that already make each kind of thing.
+  const codeLibrary: CodeLibrary = new CodeLibrary({
+    bridge,
+    documents,
+    shell: () => shell,
+    workspace: () => workspace,
+    replaceText: (model, text) => applyTextMinimal(model, text),
+    prompt: (title, label, initial, confirm, submit) => openQuickPqPrompt(title, label, initial, confirm, submit),
+    reportDirty: () => reportNamesDirty(),
+    inserters: {
+      workbooks: () => nameStore.getWorkbooks().map((wb) => wb.display),
+      vbaProjects: () => (shell?.currentProjects() ?? []).filter((p) => !p.locked).map((p) => p.name),
+      insertName: async (project, name, refersTo, comment) => {
+        const reply = applyNamesReply(
+          await bridge.requestNames({ action: "add", project }, JSON.stringify({ name, refersTo, ...(comment ? { comment } : {}) })),
+          `Defined '${name}' in ${project}`);
+        if (!reply?.ok) void refreshNamesList();
+      },
+      insertQuery: async (project, name, formula, description) => {
+        const added = uniquePqName(project, name);
+        const reply = await pqCreateQuery(project, added, formula, description);
+        shell?.notify(reply.ok ? `Added the query '${added}' to ${project}.` : (reply.refusal ?? "The query was not added."));
+        if (reply.ok) openPowerQueryCodeTab(project, added);
+      },
+      insertPython: (project, code) => { void pythonCells.newCell(project, code); },
+      insertScript: (name, body) => officeScripts.newScript(name, body),
+    },
+  });
+
+  /** One flag for the host: any name, Python cell, ribbon part, Office Script or library item holding text not yet applied. */
+  const reportNamesDirty = (): void => {
+    const dirty = nameStore.anyDirty() || pythonCells.store.anyDirty() || ribbonEditor.store.anyDirty() || daxEditor.store.anyDirty() || mdxEditor.store.anyDirty()
+      || officeScripts.store.anyDirty() || codeLibrary.store.anyDirty();
+    if (dirty !== lastReportedNamesDirty) {
+      lastReportedNamesDirty = dirty;
+      bridge.notifyNamesDirtyState(dirty);
+    }
+  };
+
+  /** Puts Excel's text into an open name model, as Excel's own change rather than a typed one. */
+  const adoptNameText = (model: monaco.editor.ITextModel, text: string): void => {
+    if (model.getValue() === text) return;
+    suppressNameEcho = true;
+    try {
+      applyTextMinimal(model, text);
+    } finally {
+      suppressNameEcho = false;
+    }
+  };
+
+  /** Open tabs with nothing typed follow Excel: a name changed in the Name Manager shows here. */
+  const syncCleanNameModels = (): void => {
+    for (const wb of nameStore.getWorkbooks()) {
+      for (const one of wb.names) {
+        const model = documents.get(one.fullName, wb.display, NAME_FACE);
+        if (model && !nameStore.isDirty(wb.display, one.fullName)) {
+          adoptNameText(model, one.refersTo);
+        }
+      }
+    }
+  };
+
+  const refreshNamesList = async (): Promise<void> => {
+    const seq = ++nameRefreshSeq;
+    const raw = await bridge.requestNames({ action: "list" });
+    if (seq !== nameRefreshSeq) return;
+    const reply = raw as unknown as NamesListReply;
+    if (reply && reply.ok && Array.isArray(reply.workbooks)) {
+      nameStore.setSnapshot(reply);
+      syncCleanNameModels();
+    }
+  };
+
+  const ensureNameModel = (id: DocumentId): monaco.editor.ITextModel | null => {
+    if (!isNameFace(id)) return null;
+    const project = nameStore.canonicalProject(id.project ?? "");
+    const model = documents.openName(id.module, project || id.project, nameStore.getEffective(project, id.module));
+    workspace?.setFaceDirty(id, nameStore.isDirty(project, id.module));
+    return model;
+  };
+
+  const openNameTab = (project: string, fullName: string): void => {
+    const canon = nameStore.canonicalProject(project);
+    void bridge.requestNames({ action: "open", project: canon, name: fullName }).then((raw) => {
+      const reply = raw as unknown as NamesMutationReply;
+      if (reply && reply.ok === false && reply.refusal) {
+        shell?.notify(reply.refusal);
+        void refreshNamesList();
+      }
+    });
+  };
+
+  /** Sends one name's draft to Excel. True when Excel took it (or there was nothing to send). */
+  const applyNameDraft = async (project: string, fullName: string): Promise<boolean> => {
+    const canon = nameStore.canonicalProject(project);
+    const model = documents.get(fullName, canon, NAME_FACE);
+    const sent = model && !model.isDisposed() ? model.getValue() : nameStore.getEffective(canon, fullName);
+    const raw = await bridge.requestNames(
+      { action: "update", project: canon, name: fullName },
+      JSON.stringify({ refersTo: sent }),
+    );
+    const reply = raw as unknown as NamesMutationReply;
+    if (reply?.workbook) {
+      nameStore.replaceWorkbook(reply.workbook);
+    }
+    if (!reply?.ok) {
+      shell?.notify(reply?.refusal ?? `Excel did not take '${fullName}'.`);
+      return false;
+    }
+
+    const id: DocumentId = { module: fullName, project: canon, face: NAME_FACE };
+    const typedSince = model !== null && !model.isDisposed() && model.getValue() !== sent;
+    if (typedSince && model) {
+      nameStore.setDraft(canon, fullName, model.getValue());
+    } else {
+      nameStore.clearDraft(canon, fullName);
+      // Excel may have tidied what it took (function names in capitals); the tab shows Excel's text.
+      const saved = nameStore.findName(canon, fullName)?.refersTo;
+      if (model && saved !== undefined) {
+        adoptNameText(model, saved);
+      }
+    }
+    workspace?.setFaceDirty(id, nameStore.isDirty(canon, fullName));
+    reportNamesDirty();
+    shell?.notify(reply.detail ?? `Applied '${fullName}'.`);
+    return true;
+  };
+
+  const discardNameDraft = (project: string, fullName: string): void => {
+    const canon = nameStore.canonicalProject(project);
+    nameStore.clearDraft(canon, fullName);
+    const model = documents.get(fullName, canon, NAME_FACE);
+    const saved = nameStore.findName(canon, fullName)?.refersTo;
+    if (model && saved !== undefined) {
+      adoptNameText(model, saved);
+    }
+    workspace?.setFaceDirty({ module: fullName, project: canon, face: NAME_FACE }, false);
+    reportNamesDirty();
+  };
+
   const ensurePowerQueryModel = (id: DocumentId): monaco.editor.ITextModel | null => {
     if (!isPowerQueryFace(id)) return null;
     const project = pqStore.canonicalProject(id.project ?? pqStore.getSnapshot().workbooks[0]?.display ?? "");
@@ -2008,7 +2255,57 @@ function boot(): void {
       onStatus: (text) => shell?.notify(text),
       previewQuery: pqPreviewQuery,
     }),
+    daxBar: (editor) => new DaxCodeBar(editor, {
+      run: (project, text, maxRows) => daxEditor.runQuery(project, text, maxRows),
+      itemQuery: (project, fullName, text) => daxEditor.measureQuery(project, fullName, text),
+      itemInfo: (project, fullName) => {
+        const info = daxEditor.measureInfo(project, fullName);
+        return info
+          ? { meta: [info.table ? `on ${info.table}` : "", info.format ?? "", info.isNew ? "new, not in Excel yet" : info.dirty ? "not applied" : ""].filter(Boolean).join(" · "), dirty: info.dirty }
+          : null;
+      },
+      apply: (project) => daxEditor.applyWorkbook(project),
+      discard: (project, fullName) => daxEditor.discardDraft(project, fullName),
+      format: (project, fullName) => daxEditor.formatItem(project, fullName),
+      newQuery: (project) => daxEditor.newQuery(project),
+      onStatus: (text) => shell?.notify(text),
+      onChanged: (listener) => daxEditor.store.onChanged(listener),
+    }, DAX_BAR_FACE),
+    mdxBar: (editor) => new DaxCodeBar(editor, {
+      run: (project, text, maxRows) => mdxEditor.runQuery(project, text, maxRows),
+      itemQuery: (project, fullName, text) => mdxEditor.itemQuery(project, fullName, text),
+      itemInfo: (project, fullName) => mdxEditor.itemInfo(project, fullName),
+      apply: (project) => mdxEditor.applyWorkbook(project),
+      discard: (project, fullName) => mdxEditor.discardDraft(project, fullName),
+      format: (project, fullName) => mdxEditor.formatItem(project, fullName),
+      newQuery: (project) => mdxEditor.newQuery(project),
+      onStatus: (text) => shell?.notify(text),
+      onChanged: (listener) => mdxEditor.store.onChanged(listener),
+    }, mdxBarFace),
     ensurePowerQueryModel,
+    ensureNameModel,
+    ensurePythonModel: (id) => pythonCells.ensureModel(id),
+    ensureRibbonModel: (id) => ribbonEditor.ensureModel(id),
+    ensureDaxModel: (id) => daxEditor.ensureModel(id),
+    ensureMdxModel: (id) => mdxEditor.ensureModel(id),
+    tabMenuItems: (id, x, y) => isRibbonFace(id) && id.project ? ribbonEditor.tabMenuItems(id.project, id.module, x, y)
+      : isDaxFace(id) && id.project ? daxEditor.tabMenuItems(id.project, id.module, x, y)
+      : isMdxFace(id) && id.project ? mdxEditor.tabMenuItems(id.project, id.module) : [],
+    ensureScriptModel: (id) => officeScripts.ensureModel(id),
+    ensureLibraryModel: (id) => codeLibrary.ensureModel(id),
+    canSaveToLibrary: (id) => !isLibraryFace(id) && !isDesignFace(id) && !isHistoryFace(id) && !isRibbonFace(id) && !isDaxFace(id) && !isMdxFace(id)
+      && (documents.get(id.module, id.project, id.face) ?? null) !== null,
+    saveToLibrary: (id) => {
+      const model = documents.get(id.module, id.project, id.face);
+      if (!model) return;
+      const kind: LibraryKind = isPowerQueryFace(id) ? "pq" : isNameFace(id) ? "name" : isPythonFace(id) ? "python" : isScriptFace(id) ? "script" : "vba";
+      const name = isNameFace(id) ? (nameStore.findName(id.project, id.module)?.name ?? id.module) : id.module;
+      const description = isNameFace(id) ? (nameStore.findName(id.project, id.module)?.comment ?? "")
+        : isPowerQueryFace(id) ? (pqStore.findQuery(id.project, id.module)?.query.description ?? "")
+        : isScriptFace(id) ? (officeScripts.store.findScript(id.module)?.description ?? "")
+        : "";
+      codeLibrary.saveToLibrary(kind, name, model.getValue(), description, id.project ?? "");
+    },
     powerQueryProblemCount: (id) => {
       if (!id.project) return 0;
       return pqStore.getDiagnostics(id.project, id.module).length;
@@ -2016,6 +2313,27 @@ function boot(): void {
     isFaceDirty: (id) => {
       if (isPowerQueryFace(id) && id.project) {
         return pqStore.isDirty(id.project, id.module);
+      }
+      if (isNameFace(id) && id.project) {
+        return nameStore.isDirty(id.project, id.module);
+      }
+      if (isPythonFace(id)) {
+        return pythonCells.isDirty(id);
+      }
+      if (isRibbonFace(id)) {
+        return ribbonEditor.isDirty(id);
+      }
+      if (isDaxFace(id)) {
+        return daxEditor.isDirty(id);
+      }
+      if (isMdxFace(id)) {
+        return mdxEditor.isDirty(id);
+      }
+      if (isScriptFace(id)) {
+        return officeScripts.isDirty(id);
+      }
+      if (isLibraryFace(id)) {
+        return codeLibrary.isDirty(id);
       }
       if (isDesignFace(id)) {
         return designerViews.get(docKeyOf(id.module, id.project, id.face))?.isDirty() ?? false;
@@ -2025,6 +2343,27 @@ function boot(): void {
     canReopenTab: (id) => {
       if (isPowerQueryFace(id)) {
         return pqStore.findQuery(id.project, id.module) !== undefined;
+      }
+      if (isNameFace(id)) {
+        return nameStore.findName(id.project, id.module) !== undefined;
+      }
+      if (isPythonFace(id)) {
+        return pythonCells.canReopen(id);
+      }
+      if (isRibbonFace(id)) {
+        return ribbonEditor.canReopen(id);
+      }
+      if (isDaxFace(id)) {
+        return daxEditor.canReopen(id);
+      }
+      if (isMdxFace(id)) {
+        return mdxEditor.canReopen(id);
+      }
+      if (isScriptFace(id)) {
+        return officeScripts.canReopen(id);
+      }
+      if (isLibraryFace(id)) {
+        return codeLibrary.canReopen(id);
       }
       const projects = shell?.currentProjects() ?? [];
       if (projects.length === 0) return true;
@@ -2071,6 +2410,183 @@ function boot(): void {
           }, id.face);
           return;
         }
+      }
+
+      // A name with a definition typed but not applied gets the same question unsaved text gets.
+      if (isNameFace(id) && id.project && nameStore.isDirty(id.project, id.module)) {
+        const project = id.project;
+        if (action === "save") {
+          void applyNameDraft(project, id.module).then((ok) => {
+            if (ok) bridge.closeModule(id.module, project, "discard", id.face);
+          });
+          return;
+        }
+        if (action === "discard") {
+          discardNameDraft(project, id.module);
+          bridge.closeModule(id.module, project, "discard", id.face);
+          return;
+        }
+        shell?.confirmClose(id.module, project, async (chosen) => {
+          if (chosen === "save") {
+            if (!(await applyNameDraft(project, id.module))) return;
+          } else {
+            discardNameDraft(project, id.module);
+          }
+          bridge.closeModule(id.module, project, "discard", id.face);
+        }, id.face);
+        return;
+      }
+
+      // A library item with code typed but not saved: the same question, and Save keeps it.
+      if (isLibraryFace(id) && codeLibrary.isDirty(id)) {
+        const project = id.project ?? undefined;
+        if (action === "save") {
+          void codeLibrary.applyDraft(id.module).then((ok) => {
+            if (ok) bridge.closeModule(id.module, project, "discard", id.face);
+          });
+          return;
+        }
+        if (action === "discard") {
+          codeLibrary.discardDraft(id.module);
+          bridge.closeModule(id.module, project, "discard", id.face);
+          return;
+        }
+        shell?.confirmClose(id.module, project ?? "Library", async (chosen) => {
+          if (chosen === "save") {
+            if (!(await codeLibrary.applyDraft(id.module))) return;
+          } else {
+            codeLibrary.discardDraft(id.module);
+          }
+          bridge.closeModule(id.module, project, "discard", id.face);
+        }, id.face);
+        return;
+      }
+
+      // An Office Script with code typed but not saved: the same question, and Save writes the file.
+      if (isScriptFace(id) && officeScripts.isDirty(id)) {
+        const project = id.project ?? undefined;
+        if (action === "save") {
+          void officeScripts.applyDraft(id.module).then((ok) => {
+            if (ok) bridge.closeModule(id.module, project, "discard", id.face);
+          });
+          return;
+        }
+        if (action === "discard") {
+          officeScripts.discardDraft(id.module);
+          bridge.closeModule(id.module, project, "discard", id.face);
+          return;
+        }
+        shell?.confirmClose(id.module, project ?? "Office Scripts", async (chosen) => {
+          if (chosen === "save") {
+            if (!(await officeScripts.applyDraft(id.module))) return;
+          } else {
+            officeScripts.discardDraft(id.module);
+          }
+          bridge.closeModule(id.module, project, "discard", id.face);
+        }, id.face);
+        return;
+      }
+
+      // A measure with a formula typed but not applied: the same question, and Save applies the
+      // workbook's measures.
+      if (isDaxFace(id) && id.project && daxEditor.isDirty(id)) {
+        const project = id.project;
+        if (action === "save") {
+          void daxEditor.applyWorkbook(project).then((ok) => {
+            if (ok) bridge.closeModule(id.module, project, "discard", id.face);
+          });
+          return;
+        }
+        if (action === "discard") {
+          daxEditor.discardDraft(project, id.module);
+          bridge.closeModule(id.module, project, "discard", id.face);
+          return;
+        }
+        shell?.confirmClose(id.module, project, async (chosen) => {
+          if (chosen === "save") {
+            if (!(await daxEditor.applyWorkbook(project))) return;
+          } else {
+            daxEditor.discardDraft(project, id.module);
+          }
+          bridge.closeModule(id.module, project, "discard", id.face);
+        }, id.face);
+        return;
+      }
+
+      // A set with a formula typed but not applied: the same, and Save applies the workbook's sets.
+      if (isMdxFace(id) && id.project && mdxEditor.isDirty(id)) {
+        const project = id.project;
+        if (action === "save") {
+          void mdxEditor.applyWorkbook(project).then((ok) => {
+            if (ok) bridge.closeModule(id.module, project, "discard", id.face);
+          });
+          return;
+        }
+        if (action === "discard") {
+          mdxEditor.discardDraft(project, id.module);
+          bridge.closeModule(id.module, project, "discard", id.face);
+          return;
+        }
+        shell?.confirmClose(id.module, project, async (chosen) => {
+          if (chosen === "save") {
+            if (!(await mdxEditor.applyWorkbook(project))) return;
+          } else {
+            mdxEditor.discardDraft(project, id.module);
+          }
+          bridge.closeModule(id.module, project, "discard", id.face);
+        }, id.face);
+        return;
+      }
+
+      // A ribbon part with XML typed but not applied: the same question, and Save applies the
+      // workbook's whole ribbon, which closes and reopens it (after its own question).
+      if (isRibbonFace(id) && id.project && ribbonEditor.isDirty(id)) {
+        const project = id.project;
+        if (action === "save") {
+          void ribbonEditor.applyWorkbook(project).then((ok) => {
+            if (ok) bridge.closeModule(id.module, project, "discard", id.face);
+          });
+          return;
+        }
+        if (action === "discard") {
+          ribbonEditor.discardDraft(project, id.module);
+          bridge.closeModule(id.module, project, "discard", id.face);
+          return;
+        }
+        shell?.confirmClose(id.module, project, async (chosen) => {
+          if (chosen === "save") {
+            if (!(await ribbonEditor.applyWorkbook(project))) return;
+          } else {
+            ribbonEditor.discardDraft(project, id.module);
+          }
+          bridge.closeModule(id.module, project, "discard", id.face);
+        }, id.face);
+        return;
+      }
+
+      // A Python cell with code typed but not applied: the same question, and Save makes Excel run it.
+      if (isPythonFace(id) && id.project && pythonCells.isDirty(id)) {
+        const project = id.project;
+        if (action === "save") {
+          void pythonCells.applyDraft(project, id.module).then((ok) => {
+            if (ok) bridge.closeModule(id.module, project, "discard", id.face);
+          });
+          return;
+        }
+        if (action === "discard") {
+          pythonCells.discardDraft(project, id.module);
+          bridge.closeModule(id.module, project, "discard", id.face);
+          return;
+        }
+        shell?.confirmClose(id.module, project, async (chosen) => {
+          if (chosen === "save") {
+            if (!(await pythonCells.applyDraft(project, id.module))) return;
+          } else {
+            pythonCells.discardDraft(project, id.module);
+          }
+          bridge.closeModule(id.module, project, "discard", id.face);
+        }, id.face);
+        return;
       }
 
       if (isPowerQueryFace(id) && id.project) {
@@ -3088,7 +3604,7 @@ function boot(): void {
         await onSubmit(input.value);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        shell?.notify(`Power Query action failed: ${message}`);
+        shell?.notify(`${title} failed: ${message}`);
       }
     };
     ok.addEventListener("click", () => { void submit(); });
@@ -3278,6 +3794,10 @@ function boot(): void {
           },
         },
         {
+          label: "Save to Library...",
+          run: () => codeLibrary.saveToLibrary("pq", queryName, pqStore.getEffectiveFormula(project, queryName), found?.query.description ?? "", project),
+        },
+        {
           label: "Find All References",
           run: () => {
             const wb = pqStore.findWorkbook(project);
@@ -3315,6 +3835,207 @@ function boot(): void {
       ]);
     },
   });
+
+  // DEFINED NAMES in the Explorer: open, make, rename, comment, delete. Every change goes to Excel
+  // and the workbook's names come back with the answer, so the tree is never a step behind.
+  const applyNamesReply = (raw: Record<string, unknown>, fallback: string): NamesMutationReply => {
+    const reply = raw as unknown as NamesMutationReply;
+    if (reply?.workbook) {
+      nameStore.replaceWorkbook(reply.workbook);
+    }
+    shell?.notify(reply?.ok ? (reply.detail ?? fallback) : (reply?.refusal ?? `${fallback} failed.`));
+    return reply;
+  };
+
+  const uniqueName = (project: string, base: string): string => {
+    const taken = new Set((nameStore.findWorkbook(project)?.names ?? []).map((one) => one.fullName.toLowerCase()));
+    if (!taken.has(base.toLowerCase())) return base;
+    const stem = base.replace(/\d+$/, "");
+    let n = 1;
+    while (taken.has(`${stem}${n}`.toLowerCase())) n++;
+    return `${stem}${n}`;
+  };
+
+  const promptNewName = (project: string, lambda: boolean): void => {
+    const suggested = uniqueName(project, lambda ? "MyFunction1" : "Name1");
+    openQuickPqPrompt(
+      lambda ? "New LAMBDA Function" : "New Name",
+      "Name (Sheet1!Name for a name that belongs to one sheet)",
+      suggested,
+      "Define",
+      async (raw) => {
+        const asked = raw.trim();
+        if (!asked) return;
+        const refersTo = lambda ? "=LAMBDA(x,\n    x\n)" : "=0";
+        const reply = applyNamesReply(
+          await bridge.requestNames({ action: "add", project }, JSON.stringify({ name: asked, refersTo })),
+          `Defined '${asked}'`);
+        if (!reply?.ok) void refreshNamesList();
+      },
+    );
+  };
+
+  const renameName = (project: string, fullName: string): void => {
+    const found = nameStore.findName(project, fullName);
+    openQuickPqPrompt("Rename Name", "New name", found?.name ?? fullName, "Rename", async (raw) => {
+      const asked = raw.trim();
+      if (!asked || asked === (found?.name ?? fullName)) return;
+      const reply = applyNamesReply(
+        await bridge.requestNames({ action: "update", project, name: fullName }, JSON.stringify({ newName: asked })),
+        `Renamed '${fullName}'`);
+      if (reply?.ok && reply.newName) {
+        nameStore.renameDraft(project, fullName, reply.newName);
+        reportNamesDirty();
+      }
+    });
+  };
+
+  const editNameComment = (project: string, fullName: string): void => {
+    const found = nameStore.findName(project, fullName);
+    openQuickPqPrompt("Name Comment", `Comment on ${fullName}`, found?.comment ?? "", "Apply", async (raw) => {
+      applyNamesReply(
+        await bridge.requestNames({ action: "update", project, name: fullName }, JSON.stringify({ comment: raw })),
+        `Commented '${fullName}'`);
+    });
+  };
+
+  const deleteName = (project: string, fullName: string): void => {
+    void confirmDeleteName(fullName, project).then(async (confirmed) => {
+      if (!confirmed) return;
+      nameStore.clearDraft(project, fullName);
+      reportNamesDirty();
+      applyNamesReply(await bridge.requestNames({ action: "delete", project, name: fullName }), `Deleted '${fullName}'`);
+    });
+  };
+
+  shell.setNameStore(nameStore, {
+    openName: (project, fullName) => openNameTab(project, fullName),
+    newName: (project) => promptNewName(project, false),
+    nameContext: (project, fullName, x, y) => {
+      const found = nameStore.findName(project, fullName);
+      const dirty = nameStore.isDirty(project, fullName);
+      showContextMenu(x, y, [
+        { label: "Open", run: () => openNameTab(project, fullName) },
+        { label: "Apply to Excel", enabled: dirty, run: () => { void applyNameDraft(project, fullName); } },
+        { label: "Discard Changes", enabled: dirty, run: () => discardNameDraft(project, fullName) },
+        {},
+        { label: "Rename...", run: () => renameName(project, fullName) },
+        { label: "Edit Comment...", run: () => editNameComment(project, fullName) },
+        {},
+        { label: "Copy Name", run: () => { void navigator.clipboard?.writeText(found?.name ?? fullName).catch(() => {}); } },
+        { label: "Copy Definition", run: () => { void navigator.clipboard?.writeText(found?.refersTo ?? "").catch(() => {}); } },
+        { label: "Save to Library...", enabled: !!found, run: () => codeLibrary.saveToLibrary("name", found?.name ?? fullName, nameStore.getEffective(project, fullName), found?.comment ?? "", project) },
+        {},
+        { label: "Delete...", run: () => deleteName(project, fullName) },
+      ]);
+    },
+    sectionContext: (project, x, y) => {
+      showContextMenu(x, y, [
+        { label: "New Name...", run: () => promptNewName(project, false) },
+        { label: "New LAMBDA Function...", run: () => promptNewName(project, true) },
+        {},
+        { label: "Reload Names from Excel", run: () => { void refreshNamesList().then(() => shell?.notify("Reloaded the names from Excel.")); } },
+      ]);
+    },
+  });
+
+  shell.setPythonStore(pythonCells.store, pythonCells.explorerHandlers());
+  bridge.onPythonTextChanged = (fullName, project, model) => pythonCells.onTextChanged(fullName, project, model);
+  shell.setRibbonStore(ribbonEditor.store, ribbonEditor.explorerHandlers());
+  bridge.onRibbonTextChanged = (fullName, project, model) => ribbonEditor.onTextChanged(fullName, project, model);
+  shell.setDaxStore(daxEditor.store, daxEditor.explorerHandlers());
+  bridge.onDaxTextChanged = (fullName, project, model) => daxEditor.onTextChanged(fullName, project, model);
+  shell.setMdxStore(mdxEditor.store, mdxEditor.explorerHandlers());
+  bridge.onMdxTextChanged = (fullName, project, model) => mdxEditor.onTextChanged(fullName, project, model);
+  shell.setScriptStore(officeScripts.store, officeScripts.explorerHandlers());
+  bridge.onScriptTextChanged = (fullName, model) => officeScripts.onTextChanged(fullName, model);
+  shell.setLibraryStore(codeLibrary.store, codeLibrary.explorerHandlers());
+  bridge.onLibraryTextChanged = (fullName, model) => codeLibrary.onTextChanged(fullName, model);
+
+  bridge.onNameTextChanged = (fullName, project, model) => {
+    if (suppressNameEcho) return;
+    const canon = nameStore.canonicalProject(project ?? "");
+    if (!canon) return;
+    const dirty = nameStore.setDraft(canon, fullName, model.getValue());
+    workspace.setFaceDirty({ module: fullName, project: canon, face: NAME_FACE }, dirty);
+    reportNamesDirty();
+  };
+
+  // Ctrl+S with definitions typed: each goes to Excel, then the workbook saves. A definition Excel
+  // refuses stops the save, so nobody is told "saved" over an edit that is still only in the tab.
+  bridge.namesApplySaveRequested = () => {
+    void (async () => {
+      let saveProject: string | undefined;
+      for (const pending of nameStore.dirtyNames()) {
+        if (!(await applyNameDraft(pending.project, pending.fullName))) {
+          return;
+        }
+        saveProject ??= pending.project;
+      }
+      const python = await pythonCells.applyAll();
+      if (!python.ok) {
+        return;
+      }
+      saveProject ??= python.project;
+      if (!(await officeScripts.applyAll())) {
+        return;
+      }
+      if (!(await codeLibrary.applyAll())) {
+        return;
+      }
+      // Measures go into the Data Model, which the workbook's save then keeps.
+      const daxProject = daxEditor.store.dirtyWorkbooks()[0];
+      if (!(await daxEditor.applyAll())) {
+        return;
+      }
+      saveProject ??= daxProject;
+      // Sets go into their PivotTables, which the workbook's save then keeps.
+      const mdxProject = mdxEditor.store.dirtyWorkbooks()[0];
+      if (!(await mdxEditor.applyAll())) {
+        return;
+      }
+      saveProject ??= mdxProject;
+      // Last: applying a ribbon saves its workbook (with the names and cells just applied),
+      // closes it and opens it again.
+      if (!(await ribbonEditor.applyAll())) {
+        return;
+      }
+      const active = workspace?.activeDocument();
+      // Scripts are files and the library a database, saved already, and a ribbon's workbook
+      // was saved by its apply: the workbook saves only for what belongs to one.
+      const detached = active !== undefined && active !== null && (isScriptFace(active) || isLibraryFace(active) || isRibbonFace(active));
+      if (detached && !saveProject) {
+        return;
+      }
+      const project = active && isItemFace(active) && !detached && active.project ? active.project : saveProject;
+      bridge.runCommand({ id: "saveOnly", target: "host", icon: "", label: "Save", ...(project ? { project } : {}) });
+    })();
+  };
+
+  // Completion inside a definition offers the same workbook's other names.
+  setFormulaNameSuggestions((model) => {
+    const id = documents.idOf(model);
+    const wb = id ? nameStore.findWorkbook(id.project) : undefined;
+    if (!wb) return [];
+    return wb.names
+      .filter((one) => one.fullName !== id?.module)
+      .map((one) => ({
+        name: one.name,
+        detail: one.scope ? `${one.kind}, ${one.scope} only` : one.kind,
+        documentation: one.comment ? `${one.refersTo}\n\n${one.comment}` : one.refersTo,
+      }));
+  });
+
+  // Names changed in Excel's own Name Manager show up when this window comes back into focus.
+  let lastNamesFocusRefresh = 0;
+  window.addEventListener("focus", () => {
+    if (!nameStore.isSupported()) return;
+    const now = Date.now();
+    if (now - lastNamesFocusRefresh < 2500) return;
+    lastNamesFocusRefresh = now;
+    setTimeout(() => { void refreshNamesList(); void pythonCells.refresh(); void ribbonEditor.refresh(); void daxEditor.refresh(); void mdxEditor.refresh(); void officeScripts.refresh(); void codeLibrary.refresh(); }, 250);
+  });
+  let lastNamesProjectsKey: string | null = null;
 
   let outlineSeq = 0;
   let outlineRefreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -3394,6 +4115,16 @@ function boot(): void {
     ) {
       lastPqProjectsKey = pqProjectsKey;
       void refreshPowerQueryList();
+    }
+    if (pqProjectsKey !== lastNamesProjectsKey) {
+      lastNamesProjectsKey = pqProjectsKey;
+      void refreshNamesList();
+      void pythonCells.refresh();
+      void ribbonEditor.refresh();
+      void daxEditor.refresh();
+      void mdxEditor.refresh();
+      void officeScripts.refresh();
+      void codeLibrary.refresh();
     }
     // Before the pane draws: the marks of a file that closed, or of a module removed or renamed.
     const moduleExists = (projectKey: string, module: string): boolean => {

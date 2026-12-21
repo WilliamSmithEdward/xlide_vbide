@@ -9,10 +9,10 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public sealed class GitRemotesTests
 {
-    /// <summary>xlide_vbide: origin, fetched and pushed over https.</summary>
+    /// <summary>xlide: origin, fetched and pushed over https.</summary>
     private const string Origin =
-        "origin<TAB>https://github.com/WilliamSmithEdward/xlide_vbide.git (fetch)\n"
-        + "origin<TAB>https://github.com/WilliamSmithEdward/xlide_vbide.git (push)\n";
+        "origin<TAB>https://github.com/gabey9/xlide.git (fetch)\n"
+        + "origin<TAB>https://github.com/gabey9/xlide.git (push)\n";
 
     /// <summary>A fork: origin and upstream, git listing them by name.</summary>
     private const string Fork =
@@ -36,7 +36,7 @@ public sealed class GitRemotesTests
         var remote = Assert.Single(GitRemotes.Parse(Captured(Origin)));
 
         Assert.Equal("origin", remote.Name);
-        Assert.Equal("https://github.com/WilliamSmithEdward/xlide_vbide.git", remote.Url);
+        Assert.Equal("https://github.com/gabey9/xlide.git", remote.Url);
     }
 
     [Fact]

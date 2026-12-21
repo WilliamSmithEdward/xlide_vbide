@@ -11,7 +11,19 @@
 
 import { closeColourPicker, colourPickerState, onColourPickerClosed, openColourPicker } from "./colourpicker.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
-import { ComponentKind, Explorer, problemCountKey, type ExplorerPowerQueryHandlers, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
+import { ComponentKind, Explorer, problemCountKey, type ExplorerNameHandlers, type ExplorerPowerQueryHandlers, type ExplorerPythonHandlers, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
+import type { NameStore } from "./names/nameStore.js";
+import type { PythonStore } from "./python/pythonStore.js";
+import type { RibbonStore } from "./ribbon/ribbonStore.js";
+import type { ExplorerRibbonHandlers } from "./ribbon/ribbonEditor.js";
+import type { DaxStore } from "./dax/daxStore.js";
+import type { ExplorerDaxHandlers } from "./dax/daxEditor.js";
+import type { MdxStore } from "./mdx/mdxStore.js";
+import type { ExplorerMdxHandlers } from "./mdx/mdxEditor.js";
+import type { ScriptStore } from "./scripts/scriptStore.js";
+import type { ExplorerScriptHandlers } from "./scripts/officeScripts.js";
+import type { LibraryStore } from "./library/libraryStore.js";
+import type { ExplorerLibraryHandlers } from "./library/codeLibrary.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import { ImmediateEntry } from "./immediateentry.js";
 import { Menubar, type MenuItem } from "./menubar.js";
@@ -1163,13 +1175,46 @@ export class Shell {
   setActiveModule(active: string | null, activeProject: string | null, face: string | null = null): void {
     const nextFace = face ?? null;
     const isPq = nextFace === "pq";
-    this.statusModule.textContent = active ? (isPq ? `${active} [PQ]` : active) : "";
+    const isName = nextFace === "name";
+    const isPython = nextFace === "py";
+    const isScript = nextFace === "osts";
+    const isLibrary = nextFace === "lib";
+    const isRibbon = nextFace === "rbx";
+    const isDax = nextFace === "dax";
+    const isMdx = nextFace === "mdx";
+    this.statusModule.textContent = active
+      ? (isPq ? `${active} [PQ]` : isName ? `${active} [Name]` : isPython ? `${active} [Python]` : isRibbon ? `${active} [Ribbon XML]` : isDax ? `${active} [DAX]` : isMdx ? `${active} [MDX]` : isScript ? `${active} [Office Script]` : isLibrary ? `${active} [Library]` : active)
+      : "";
+    this.explorer.setActiveScript(isScript ? active : null);
+    this.explorer.setActiveLibrary(isLibrary ? active : null);
+    this.explorer.setActiveRibbon(isRibbon ? activeProject : null, isRibbon ? active : null);
+    this.explorer.setActiveDax(isDax ? activeProject : null, isDax ? active : null);
+    this.explorer.setActiveMdx(isMdx ? activeProject : null, isMdx ? active : null);
     this.statusModule.hidden = !this.statusModule.textContent;
     if (isPq) {
       this.explorer.setActive(null);
+      this.explorer.setActiveName(null, null);
+      this.explorer.setActivePython(null, null);
       this.explorer.setActivePowerQuery(activeProject, active);
+    } else if (isName) {
+      this.explorer.setActive(null);
+      this.explorer.setActivePowerQuery(null, null);
+      this.explorer.setActivePython(null, null);
+      this.explorer.setActiveName(activeProject, active);
+    } else if (isScript || isLibrary || isRibbon || isDax || isMdx) {
+      this.explorer.setActive(null);
+      this.explorer.setActivePowerQuery(null, null);
+      this.explorer.setActiveName(null, null);
+      this.explorer.setActivePython(null, null);
+    } else if (isPython) {
+      this.explorer.setActive(null);
+      this.explorer.setActivePowerQuery(null, null);
+      this.explorer.setActiveName(null, null);
+      this.explorer.setActivePython(activeProject, active);
     } else {
       this.explorer.setActivePowerQuery(null, null);
+      this.explorer.setActiveName(null, null);
+      this.explorer.setActivePython(null, null);
       this.explorer.setActive(active, activeProject ?? undefined);
     }
 
@@ -2532,8 +2577,22 @@ export class Shell {
       ? `${asked.name} [Design]`
       : asked.face === "pq"
         ? `${asked.name} [PQ]`
-        : asked.name;
-    title.textContent = asked.face === "pq"
+        : asked.face === "name"
+          ? `${asked.name} [Name]`
+          : asked.face === "py"
+            ? `${asked.name} [Python]`
+            : asked.face === "rbx"
+              ? `${asked.name} [Ribbon XML]`
+            : asked.face === "dax"
+              ? `${asked.name} [DAX]`
+            : asked.face === "mdx"
+              ? `${asked.name} [MDX]`
+            : asked.face === "osts"
+              ? `${asked.name} [Office Script]`
+              : asked.face === "lib"
+                ? `${asked.name} [Library]`
+                : asked.name;
+    title.textContent = asked.face === "pq" || asked.face === "name" || asked.face === "py" || asked.face === "rbx" || asked.face === "dax" || asked.face === "mdx"
       ? `Do you want to apply the changes you made to ${shownName}?`
       : `Do you want to save the changes you made to ${shownName}?`;
 
@@ -2542,7 +2601,21 @@ export class Shell {
     detail.className = "modal-detail";
     detail.textContent = asked.face === "pq"
       ? "Your unapplied Power Query edits will be lost if you don't save them."
-      : "Your changes will be lost if you don't save them.";
+      : asked.face === "name"
+        ? "The definition you typed has not been applied to Excel yet. Save applies it; Don't Save drops it."
+        : asked.face === "py"
+          ? "The Python you typed has not been applied to the cell yet. Save applies it, and Excel runs it; Don't Save drops it."
+        : asked.face === "rbx"
+          ? "The ribbon XML you typed has not been written into the workbook yet. Save applies it, which saves, closes and reopens the workbook; Don't Save drops it."
+        : asked.face === "dax"
+          ? "The formula you typed has not been applied to the Data Model yet. Save applies it; Don't Save drops it."
+        : asked.face === "mdx"
+          ? "The set you typed has not been applied to its PivotTable yet. Save applies it; Don't Save drops it."
+        : asked.face === "osts"
+          ? "The script you typed has not been saved to its file in OneDrive yet. Save writes it; Don't Save drops it."
+        : asked.face === "lib"
+          ? "What you typed has not been saved to the library yet. Save keeps it, and the text it replaces as a version; Don't Save drops it."
+          : "Your changes will be lost if you don't save them.";
 
     const buttons = document.createElement("div");
     buttons.id = "close-confirm-buttons";
@@ -2665,6 +2738,38 @@ export class Shell {
   }
 
   /** Attaches the Power Query store to the Explorer tree (Excel host). */
+  setNameStore(store: NameStore, handlers: ExplorerNameHandlers): void {
+    this.explorer.setNameStore(store, handlers);
+  }
+
+  /** Attaches the code library store to the Explorer tree. */
+  setLibraryStore(store: LibraryStore, handlers: ExplorerLibraryHandlers): void {
+    this.explorer.setLibraryStore(store, handlers);
+  }
+
+  /** Attaches the Office Scripts store to the Explorer tree (Excel host). */
+  setScriptStore(store: ScriptStore, handlers: ExplorerScriptHandlers): void {
+    this.explorer.setScriptStore(store, handlers);
+  }
+
+  /** Attaches the Python cells store to the Explorer tree (Excel host). */
+  setPythonStore(store: PythonStore, handlers: ExplorerPythonHandlers): void {
+    this.explorer.setPythonStore(store, handlers);
+  }
+
+  /** Attaches the workbooks' ribbon XML to the Explorer tree (Excel host). */
+  setRibbonStore(store: RibbonStore, handlers: ExplorerRibbonHandlers): void {
+    this.explorer.setRibbonStore(store, handlers);
+  }
+
+  setDaxStore(store: DaxStore, handlers: ExplorerDaxHandlers): void {
+    this.explorer.setDaxStore(store, handlers);
+  }
+
+  setMdxStore(store: MdxStore, handlers: ExplorerMdxHandlers): void {
+    this.explorer.setMdxStore(store, handlers);
+  }
+
   setPowerQueryStore(store: PowerQueryStore, handlers: ExplorerPowerQueryHandlers): void {
     this.explorer.setPowerQueryStore(store, handlers);
   }

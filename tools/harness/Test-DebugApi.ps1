@@ -692,13 +692,13 @@ Check 'layout reset puts a rearranged workspace back' {
 # --- The agent front door, the knowledge routes, and the inside door ---
 
 Check 'discovery advertises product, host, and a ready agent URL' {
-    $disc = Get-Content (Join-Path $env:LOCALAPPDATA "xlide_vbide\xlide-api-$($d.pid).json") -Raw | ConvertFrom-Json
-    $disc.product -eq 'xlide_vbide' -and $disc.host.Length -gt 0 -and $disc.agent -match '/agent$'
+    $disc = Get-Content (Join-Path $env:LOCALAPPDATA "xlide\xlide-api-$($d.pid).json") -Raw | ConvertFrom-Json
+    $disc.product -eq 'xlide' -and $disc.host.Length -gt 0 -and $disc.agent -match '/agent$'
 }
 
 Check 'agent introduces the product and names the host' {
     $a = Invoke-RestMethod "$api/agent" -TimeoutSec 8
-    $a.product -eq 'xlide_vbide' -and $a.host.Length -gt 0 -and $a.pid -eq $d.pid -and $a.startHere.Count -ge 3
+    $a.product -eq 'xlide' -and $a.host.Length -gt 0 -and $a.pid -eq $d.pid -and $a.startHere.Count -ge 3
 }
 
 Check 'every breadcrumb the agent hands out resolves' {
@@ -786,7 +786,7 @@ Check 'sessions through the door lists this session among the fleet' {
 
 Check 'Guide answers the front door from inside' {
     $door = [Runtime.InteropServices.Marshal]::GetActiveObject('Xlide.Api')
-    ($door.Guide() | ConvertFrom-Json).product -eq 'xlide_vbide'
+    ($door.Guide() | ConvertFrom-Json).product -eq 'xlide'
 }
 
 Check 'the inside door serves the full surface: a module lifecycle' {

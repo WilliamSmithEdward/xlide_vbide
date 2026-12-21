@@ -30,7 +30,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $preferenceRoot = if ($env:XLIDE_TEST_PREFERENCES_ROOT) { $env:XLIDE_TEST_PREFERENCES_ROOT } else { $env:LOCALAPPDATA }
-$dataFolder = Join-Path $preferenceRoot 'xlide_vbide'
+$dataFolder = Join-Path $preferenceRoot 'xlide'
 $settingsPath = Join-Path $dataFolder 'settings.json'
 
 $passed = 0

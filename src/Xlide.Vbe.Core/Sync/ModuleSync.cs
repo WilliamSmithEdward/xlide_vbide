@@ -1428,7 +1428,7 @@ public static class ModuleSync
      *
      * Sync has two planners - the companion editor's, shared through the engine, and this one -
      * and the shared one is the default because both products write into the same folders. It has
-     * no idea a form's design can be a file, and it should not: the markup is xlide_vbide's own.
+     * no idea a form's design can be a file, and it should not: the markup is xlide's own.
      * So the rows are built here and added to whichever plan came back, which keeps one
      * implementation for both paths rather than a copy that agrees today.
      */

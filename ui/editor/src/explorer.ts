@@ -39,6 +39,66 @@ import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, 
 import { memberGlyphElement, pqQueryGlyphClass, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
 import { loadTargetBadge, loadTargetLabel, type PowerQueryGroup, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
+import type { DefinedName, NameStore } from "./names/nameStore.js";
+import type { PythonCell, PythonStore } from "./python/pythonStore.js";
+import type { RibbonStore } from "./ribbon/ribbonStore.js";
+import type { ExplorerRibbonHandlers } from "./ribbon/ribbonEditor.js";
+import type { DaxStore } from "./dax/daxStore.js";
+import type { ExplorerDaxHandlers } from "./dax/daxEditor.js";
+import type { MdxStore } from "./mdx/mdxStore.js";
+import type { ExplorerMdxHandlers } from "./mdx/mdxEditor.js";
+import { isPythonBusy, isPythonError } from "./python/pythonShown.js";
+import type { OfficeScript, ScriptLocation, ScriptStore } from "./scripts/scriptStore.js";
+import type { ExplorerScriptHandlers } from "./scripts/officeScripts.js";
+import type { LibraryItem, LibraryStore } from "./library/libraryStore.js";
+import type { ExplorerLibraryHandlers } from "./library/codeLibrary.js";
+
+export interface ExplorerNameHandlers {
+  openName(project: string, fullName: string): void;
+  newName(project: string): void;
+  nameContext(project: string, fullName: string, x: number, y: number): void;
+  sectionContext(project: string, x: number, y: number): void;
+}
+
+/** How a library row names its kind; kept here so the Explorer imports nothing at run time from the library. */
+function libraryKindText(kind: string): string {
+  switch (kind) {
+    case "vba": return "VBA";
+    case "name": return "Name";
+    case "pq": return "Power Query";
+    case "python": return "Python";
+    case "script": return "Office Script";
+    default: return kind;
+  }
+}
+
+export interface ExplorerPythonHandlers {
+  openCell(project: string, fullName: string): void;
+  newCell(project: string): void;
+  cellContext(project: string, fullName: string, x: number, y: number): void;
+  sectionContext(project: string, x: number, y: number): void;
+}
+
+/** The glyph a defined name wears, by what its definition holds. */
+const NAME_GLYPHS: Record<DefinedName["kind"], { icon: string; label: string }> = {
+  lambda: { icon: "codicon-symbol-method", label: "LAMBDA function" },
+  range: { icon: "codicon-symbol-field", label: "Range" },
+  constant: { icon: "codicon-symbol-constant", label: "Constant" },
+  formula: { icon: "codicon-symbol-variable", label: "Formula" },
+  broken: { icon: "codicon-warning", label: "Broken reference (#REF!)" },
+};
+
+/** A picture's size, as a person reads it. */
+function formatBytes(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** 1st, 2nd, 3rd, 4th... for where a Python cell runs. */
+function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${suffix}`;
+}
 
 export interface ExplorerPowerQueryHandlers {
   openCode(project: string, queryName: string, line?: number): void;
@@ -214,6 +274,52 @@ export class Explorer {
   private renderDeferred = false;
   private clearPointerGuard: (() => void) | null = null;
   private unsubPqStore: (() => void) | null = null;
+  private unsubNameStore: (() => void) | null = null;
+  private pythonStore: PythonStore | null = null;
+  private pythonHandlers: ExplorerPythonHandlers | null = null;
+  private unsubPythonStore: (() => void) | null = null;
+  /** Workbooks whose Python folder is open. Shut until opened, as the Names folder is. */
+  private readonly expandedPythonSections = new Set<string>();
+  private activePython: { project: string; fullName: string } | null = null;
+  private ribbonStore: RibbonStore | null = null;
+  private ribbonHandlers: ExplorerRibbonHandlers | null = null;
+  private unsubRibbonStore: (() => void) | null = null;
+  /** Workbooks whose Ribbon folder is open. Shut until opened, as the Python folder is. */
+  private readonly expandedRibbonSections = new Set<string>();
+  private activeRibbon: { project: string; part: string } | null = null;
+  private daxStore: DaxStore | null = null;
+  private daxHandlers: ExplorerDaxHandlers | null = null;
+  private unsubDaxStore: (() => void) | null = null;
+  /** Workbooks whose Data Model folder is open, and the tables open in them (project\0table). */
+  private readonly expandedDaxSections = new Set<string>();
+  private readonly expandedDaxTables = new Set<string>();
+  private activeDax: { project: string; item: string } | null = null;
+  private mdxStore: MdxStore | null = null;
+  private mdxHandlers: ExplorerMdxHandlers | null = null;
+  private unsubMdxStore: (() => void) | null = null;
+  private readonly expandedMdxSections = new Set<string>();
+  /** PivotTables shut by hand: they are open by default, having few sets each. */
+  private readonly collapsedMdxPivots = new Set<string>();
+  private activeMdx: { project: string; item: string } | null = null;
+  private scriptStore: ScriptStore | null = null;
+  private scriptHandlers: ExplorerScriptHandlers | null = null;
+  private unsubScriptStore: (() => void) | null = null;
+  /** Whether the Office Scripts root is open. Shut until opened. */
+  private scriptsExpanded = false;
+  /** Office Scripts folders folded shut, by path; a folder is open until it is folded. */
+  private readonly collapsedScriptLocations = new Set<string>();
+  private activeScript: string | null = null;
+  private libraryStore: LibraryStore | null = null;
+  private libraryHandlers: ExplorerLibraryHandlers | null = null;
+  private unsubLibraryStore: (() => void) | null = null;
+  /** Whether the Library root is open. Shut until opened. */
+  private libraryExpanded = false;
+  private activeLibrary: string | null = null;
+  private nameStore: NameStore | null = null;
+  private nameHandlers: ExplorerNameHandlers | null = null;
+  /** Workbooks whose Names folder is open: shut by default, since a workbook may hold hundreds. */
+  private readonly expandedNameSections = new Set<string>();
+  private activeName: { project: string; fullName: string } | null = null;
 
   private projects: ExplorerProject[] = [];
   private active: string | null = null;
@@ -508,7 +614,7 @@ export class Explorer {
       }
 
       const target = event.target as HTMLElement;
-      if (target.closest("[data-toggle], [data-add-project], [data-pq-root], [data-pq-group], [data-pq-toggle], [data-pq-modal], [data-pq-add]")) {
+      if (target.closest("[data-toggle], [data-add-project], [data-pq-root], [data-pq-group], [data-pq-toggle], [data-pq-modal], [data-pq-add], [data-name-root], [data-name-add], [data-name-full], [data-py-root], [data-py-add], [data-py-cell], [data-os-root], [data-os-add], [data-os-script], [data-lib-root], [data-lib-item]")) {
         return;
       }
 
@@ -593,6 +699,170 @@ export class Explorer {
         // opened it however it was opened - including from the keyboard, where there is no pointer
         // and a click reports 0,0.
         this.handlers.projectAdd(add.dataset.addProject, Math.round(box.left), Math.round(box.bottom));
+        return;
+      }
+
+      // The code library: an item, the root.
+      const libRow = (event.target as HTMLElement).closest("[data-lib-item]") as HTMLElement | null;
+      if (libRow?.dataset.libItem) {
+        this.activeLibrary = libRow.dataset.libItem;
+        this.render();
+        this.libraryHandlers?.openItem(libRow.dataset.libItem);
+        return;
+      }
+      if ((event.target as HTMLElement).closest("[data-lib-root]")) {
+        this.libraryExpanded = !this.libraryExpanded;
+        this.render();
+        return;
+      }
+
+      // Office Scripts: the add button, a script, the root.
+      const osAdd = (event.target as HTMLElement).closest("[data-os-add]") as HTMLElement | null;
+      if (osAdd) {
+        this.scriptHandlers?.newScript();
+        return;
+      }
+      const osRow = (event.target as HTMLElement).closest("[data-os-script]") as HTMLElement | null;
+      if (osRow?.dataset.osScript) {
+        this.activeScript = osRow.dataset.osScript;
+        this.render();
+        this.scriptHandlers?.openScript(osRow.dataset.osScript);
+        return;
+      }
+      const osLocation = (event.target as HTMLElement).closest("[data-os-location]") as HTMLElement | null;
+      if (osLocation?.dataset.osLocation) {
+        this.toggleScriptLocation(osLocation.dataset.osLocation);
+        return;
+      }
+      if ((event.target as HTMLElement).closest("[data-os-root]")) {
+        this.scriptsExpanded = !this.scriptsExpanded;
+        this.render();
+        return;
+      }
+
+      // The Data Model: the new-query button, a measure or query, a table, the folder.
+      const daxAdd = (event.target as HTMLElement).closest("[data-dax-add]") as HTMLElement | null;
+      if (daxAdd?.dataset.daxAdd) {
+        this.daxHandlers?.newQuery(daxAdd.dataset.daxAdd);
+        return;
+      }
+      const daxItem = (event.target as HTMLElement).closest("[data-dax-item]") as HTMLElement | null;
+      if (daxItem?.dataset.daxItem && daxItem.dataset.daxProject) {
+        this.activeDax = { project: daxItem.dataset.daxProject, item: daxItem.dataset.daxItem };
+        this.render();
+        this.daxHandlers?.openItem(daxItem.dataset.daxProject, daxItem.dataset.daxItem);
+        return;
+      }
+      if ((event.target as HTMLElement).closest("[data-dax-column]")) {
+        return;
+      }
+      const daxTable = (event.target as HTMLElement).closest("[data-dax-table]") as HTMLElement | null;
+      if (daxTable?.dataset.daxTable && daxTable.dataset.daxProject) {
+        this.toggleDaxTable(daxTable.dataset.daxProject, daxTable.dataset.daxTable);
+        return;
+      }
+      const daxRoot = (event.target as HTMLElement).closest("[data-dax-root]") as HTMLElement | null;
+      if (daxRoot?.dataset.daxRoot) {
+        const key = daxRoot.dataset.daxRoot.toLowerCase();
+        if (this.expandedDaxSections.has(key)) this.expandedDaxSections.delete(key);
+        else this.expandedDaxSections.add(key);
+        this.render();
+        return;
+      }
+
+      // MDX: the new-query button, a set or query, a PivotTable, the folder.
+      const mdxAdd = (event.target as HTMLElement).closest("[data-mdx-add]") as HTMLElement | null;
+      if (mdxAdd?.dataset.mdxAdd) {
+        this.mdxHandlers?.newQuery(mdxAdd.dataset.mdxAdd);
+        return;
+      }
+      const mdxItem = (event.target as HTMLElement).closest("[data-mdx-item]") as HTMLElement | null;
+      if (mdxItem?.dataset.mdxItem && mdxItem.dataset.mdxProject) {
+        this.activeMdx = { project: mdxItem.dataset.mdxProject, item: mdxItem.dataset.mdxItem };
+        this.render();
+        this.mdxHandlers?.openItem(mdxItem.dataset.mdxProject, mdxItem.dataset.mdxItem);
+        return;
+      }
+      const mdxPivot = (event.target as HTMLElement).closest("[data-mdx-pivot]") as HTMLElement | null;
+      if (mdxPivot?.dataset.mdxPivot && mdxPivot.dataset.mdxProject) {
+        this.toggleMdxRow(mdxPivot);
+        return;
+      }
+      const mdxRoot = (event.target as HTMLElement).closest("[data-mdx-root]") as HTMLElement | null;
+      if (mdxRoot?.dataset.mdxRoot) {
+        this.toggleMdxRow(mdxRoot);
+        return;
+      }
+
+      // Ribbon XML: the add button, a picture, a part, the folder.
+      const rbxAdd = (event.target as HTMLElement).closest("[data-rbx-add]") as HTMLElement | null;
+      if (rbxAdd?.dataset.rbxAdd) {
+        const box = rbxAdd.getBoundingClientRect();
+        this.ribbonHandlers?.addPart(rbxAdd.dataset.rbxAdd, box.left, box.bottom);
+        return;
+      }
+      const rbxImage = (event.target as HTMLElement).closest("[data-rbx-image]") as HTMLElement | null;
+      if (rbxImage?.dataset.rbxImage && rbxImage.dataset.rbxProject && rbxImage.dataset.rbxPart) {
+        this.ribbonHandlers?.imageContext(rbxImage.dataset.rbxProject, rbxImage.dataset.rbxPart, rbxImage.dataset.rbxImage, event.clientX, event.clientY);
+        return;
+      }
+      const rbxRow = (event.target as HTMLElement).closest("[data-rbx-part]") as HTMLElement | null;
+      if (rbxRow?.dataset.rbxPart && rbxRow.dataset.rbxProject) {
+        this.activeRibbon = { project: rbxRow.dataset.rbxProject, part: rbxRow.dataset.rbxPart };
+        this.render();
+        this.ribbonHandlers?.openPart(rbxRow.dataset.rbxProject, rbxRow.dataset.rbxPart);
+        return;
+      }
+      const rbxRoot = (event.target as HTMLElement).closest("[data-rbx-root]") as HTMLElement | null;
+      if (rbxRoot?.dataset.rbxRoot) {
+        const key = rbxRoot.dataset.rbxRoot.toLowerCase();
+        if (this.expandedRibbonSections.has(key)) this.expandedRibbonSections.delete(key);
+        else this.expandedRibbonSections.add(key);
+        this.render();
+        return;
+      }
+
+      // Python cells: the add button, a cell, the folder.
+      const pyAdd = (event.target as HTMLElement).closest("[data-py-add]") as HTMLElement | null;
+      if (pyAdd?.dataset.pyAdd) {
+        this.pythonHandlers?.newCell(pyAdd.dataset.pyAdd);
+        return;
+      }
+      const pyRow = (event.target as HTMLElement).closest("[data-py-cell]") as HTMLElement | null;
+      if (pyRow?.dataset.pyCell && pyRow.dataset.pyProject) {
+        this.activePython = { project: pyRow.dataset.pyProject, fullName: pyRow.dataset.pyCell };
+        this.render();
+        this.pythonHandlers?.openCell(pyRow.dataset.pyProject, pyRow.dataset.pyCell);
+        return;
+      }
+      const pyRoot = (event.target as HTMLElement).closest("[data-py-root]") as HTMLElement | null;
+      if (pyRoot?.dataset.pyRoot) {
+        const key = pyRoot.dataset.pyRoot.toLowerCase();
+        if (this.expandedPythonSections.has(key)) this.expandedPythonSections.delete(key);
+        else this.expandedPythonSections.add(key);
+        this.render();
+        return;
+      }
+
+      // Defined names: the add button, a name, the folder.
+      const nameAdd = (event.target as HTMLElement).closest("[data-name-add]") as HTMLElement | null;
+      if (nameAdd?.dataset.nameAdd) {
+        this.nameHandlers?.newName(nameAdd.dataset.nameAdd);
+        return;
+      }
+      const nameRow = (event.target as HTMLElement).closest("[data-name-full]") as HTMLElement | null;
+      if (nameRow?.dataset.nameFull && nameRow.dataset.nameProject) {
+        this.activeName = { project: nameRow.dataset.nameProject, fullName: nameRow.dataset.nameFull };
+        this.render();
+        this.nameHandlers?.openName(nameRow.dataset.nameProject, nameRow.dataset.nameFull);
+        return;
+      }
+      const nameRoot = (event.target as HTMLElement).closest("[data-name-root]") as HTMLElement | null;
+      if (nameRoot?.dataset.nameRoot) {
+        const key = nameRoot.dataset.nameRoot.toLowerCase();
+        if (this.expandedNameSections.has(key)) this.expandedNameSections.delete(key);
+        else this.expandedNameSections.add(key);
+        this.render();
         return;
       }
 
@@ -746,6 +1016,85 @@ export class Explorer {
           }
           return;
         }
+        if (row.classList.contains("tree-lib-root")) {
+          event.preventDefault();
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.libraryExpanded = true;
+            this.render(true);
+            this.root.querySelector<HTMLElement>("[data-lib-root]")?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            items[items.indexOf(row) + 1]?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-os-root")) {
+          event.preventDefault();
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.scriptsExpanded = true;
+            this.render(true);
+            this.root.querySelector<HTMLElement>("[data-os-root]")?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            items[items.indexOf(row) + 1]?.focus();
+          }
+          return;
+        }
+        if ((row.classList.contains("tree-dax-root") || row.classList.contains("tree-dax-table")) && row.getAttribute("aria-expanded") !== "true") {
+          event.preventDefault();
+          this.toggleDaxRow(row);
+          return;
+        }
+        if ((row.classList.contains("tree-mdx-root") || row.classList.contains("tree-mdx-pivot")) && row.getAttribute("aria-expanded") !== "true") {
+          event.preventDefault();
+          this.toggleMdxRow(row);
+          return;
+        }
+        if (row.classList.contains("tree-rbx-root") && row.dataset.rbxRoot) {
+          event.preventDefault();
+          const proj = row.dataset.rbxRoot;
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.expandedRibbonSections.add(proj.toLowerCase());
+            this.render(true);
+            this.root.querySelector<HTMLElement>(`[data-rbx-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            items[items.indexOf(row) + 1]?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-py-root") && row.dataset.pyRoot) {
+          event.preventDefault();
+          const proj = row.dataset.pyRoot;
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.expandedPythonSections.add(proj.toLowerCase());
+            this.render(true);
+            this.root.querySelector<HTMLElement>(`[data-py-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const next = items[items.indexOf(row) + 1];
+            if (next && Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))) {
+              next.focus();
+            }
+          }
+          return;
+        }
+        if (row.classList.contains("tree-name-root") && row.dataset.nameRoot) {
+          event.preventDefault();
+          const proj = row.dataset.nameRoot;
+          if (row.getAttribute("aria-expanded") !== "true") {
+            this.expandedNameSections.add(proj.toLowerCase());
+            this.render(true);
+            this.root.querySelector<HTMLElement>(`[data-name-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            const items = [...this.root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+            const next = items[items.indexOf(row) + 1];
+            if (next && Number(next.getAttribute("aria-level")) > Number(row.getAttribute("aria-level"))) {
+              next.focus();
+            }
+          }
+          return;
+        }
         if (row.classList.contains("tree-pq-root") && row.dataset.pqRoot) {
           event.preventDefault();
           const proj = row.dataset.pqRoot;
@@ -844,6 +1193,85 @@ export class Explorer {
             this.render();
             this.root.querySelector<HTMLElement>(`[data-project="${CSS.escape(project)}"]`)?.focus();
           }
+          return;
+        }
+        if (row.classList.contains("tree-lib-root")) {
+          event.preventDefault();
+          if (row.getAttribute("aria-expanded") === "true") {
+            this.libraryExpanded = false;
+            this.render(true);
+            this.root.querySelector<HTMLElement>("[data-lib-root]")?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-lib-item")) {
+          event.preventDefault();
+          this.root.querySelector<HTMLElement>("[data-lib-root]")?.focus();
+          return;
+        }
+        if (row.classList.contains("tree-os-root")) {
+          event.preventDefault();
+          if (row.getAttribute("aria-expanded") === "true") {
+            this.scriptsExpanded = false;
+            this.render(true);
+            this.root.querySelector<HTMLElement>("[data-os-root]")?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-os-item")) {
+          event.preventDefault();
+          this.root.querySelector<HTMLElement>("[data-os-root]")?.focus();
+          return;
+        }
+        if ((row.classList.contains("tree-dax-root") || row.classList.contains("tree-dax-table")) && row.getAttribute("aria-expanded") === "true") {
+          event.preventDefault();
+          this.toggleDaxRow(row);
+          return;
+        }
+        if ((row.classList.contains("tree-mdx-root") || row.classList.contains("tree-mdx-pivot")) && row.getAttribute("aria-expanded") === "true") {
+          event.preventDefault();
+          this.toggleMdxRow(row);
+          return;
+        }
+        if (row.classList.contains("tree-rbx-root") && row.dataset.rbxRoot) {
+          event.preventDefault();
+          if (row.getAttribute("aria-expanded") === "true") {
+            const proj = row.dataset.rbxRoot;
+            this.expandedRibbonSections.delete(proj.toLowerCase());
+            this.render(true);
+            this.root.querySelector<HTMLElement>(`[data-rbx-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            this.previousAncestorTreeItem(row)?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-py-root") && row.dataset.pyRoot) {
+          event.preventDefault();
+          if (row.getAttribute("aria-expanded") === "true") {
+            const proj = row.dataset.pyRoot;
+            this.expandedPythonSections.delete(proj.toLowerCase());
+            this.render(true);
+            this.root.querySelector<HTMLElement>(`[data-py-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            this.previousAncestorTreeItem(row)?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-name-root") && row.dataset.nameRoot) {
+          event.preventDefault();
+          if (row.getAttribute("aria-expanded") === "true") {
+            const proj = row.dataset.nameRoot;
+            this.expandedNameSections.delete(proj.toLowerCase());
+            this.render(true);
+            this.root.querySelector<HTMLElement>(`[data-name-root="${CSS.escape(proj)}"]`)?.focus();
+          } else {
+            this.previousAncestorTreeItem(row)?.focus();
+          }
+          return;
+        }
+        if (row.classList.contains("tree-name-item")) {
+          event.preventDefault();
+          this.previousAncestorTreeItem(row)?.focus();
           return;
         }
         if (row.classList.contains("tree-pq-root") && row.dataset.pqRoot) {
@@ -953,7 +1381,130 @@ export class Explorer {
         return;
       }
 
-      if ((event.target as HTMLElement).closest("[data-add-project], [data-pq-modal], [data-pq-add]")) {
+      if ((event.target as HTMLElement).closest("[data-add-project], [data-pq-modal], [data-pq-add], [data-name-add], [data-py-add], [data-os-add]")) {
+        return;
+      }
+
+      if (row.classList.contains("tree-dax-root") || row.classList.contains("tree-dax-table")) {
+        event.preventDefault();
+        this.toggleDaxRow(row);
+        return;
+      }
+
+      if (row.classList.contains("tree-dax-item") && row.dataset.daxItem && row.dataset.daxProject) {
+        event.preventDefault();
+        this.daxHandlers?.openItem(row.dataset.daxProject, row.dataset.daxItem);
+        return;
+      }
+
+      if (row.classList.contains("tree-mdx-root") || row.classList.contains("tree-mdx-pivot")) {
+        event.preventDefault();
+        this.toggleMdxRow(row);
+        return;
+      }
+
+      if (row.classList.contains("tree-mdx-item") && row.dataset.mdxItem && row.dataset.mdxProject) {
+        event.preventDefault();
+        this.mdxHandlers?.openItem(row.dataset.mdxProject, row.dataset.mdxItem);
+        return;
+      }
+
+      if (row.classList.contains("tree-dax-column") && row.dataset.daxColumn && row.dataset.daxTable && row.dataset.daxProject) {
+        event.preventDefault();
+        const box = row.getBoundingClientRect();
+        this.daxHandlers?.columnContext(row.dataset.daxProject, row.dataset.daxTable, row.dataset.daxColumn, box.left + 24, box.bottom);
+        return;
+      }
+
+      if (row.classList.contains("tree-rbx-root") && row.dataset.rbxRoot) {
+        event.preventDefault();
+        const proj = row.dataset.rbxRoot;
+        const key = proj.toLowerCase();
+        if (this.expandedRibbonSections.has(key)) this.expandedRibbonSections.delete(key);
+        else this.expandedRibbonSections.add(key);
+        this.render();
+        this.root.querySelector<HTMLElement>(`[data-rbx-root="${CSS.escape(proj)}"]`)?.focus();
+        return;
+      }
+
+      if (row.classList.contains("tree-rbx-item") && row.dataset.rbxPart && row.dataset.rbxProject) {
+        event.preventDefault();
+        this.ribbonHandlers?.openPart(row.dataset.rbxProject, row.dataset.rbxPart);
+        return;
+      }
+
+      if (row.classList.contains("tree-rbx-image") && row.dataset.rbxImage && row.dataset.rbxPart && row.dataset.rbxProject) {
+        event.preventDefault();
+        const box = row.getBoundingClientRect();
+        this.ribbonHandlers?.imageContext(row.dataset.rbxProject, row.dataset.rbxPart, row.dataset.rbxImage, box.left + 24, box.bottom);
+        return;
+      }
+
+      if (row.classList.contains("tree-py-root") && row.dataset.pyRoot) {
+        event.preventDefault();
+        const proj = row.dataset.pyRoot;
+        const key = proj.toLowerCase();
+        if (this.expandedPythonSections.has(key)) this.expandedPythonSections.delete(key);
+        else this.expandedPythonSections.add(key);
+        this.render();
+        this.root.querySelector<HTMLElement>(`[data-py-root="${CSS.escape(proj)}"]`)?.focus();
+        return;
+      }
+
+      if (row.classList.contains("tree-py-item") && row.dataset.pyCell && row.dataset.pyProject) {
+        event.preventDefault();
+        this.pythonHandlers?.openCell(row.dataset.pyProject, row.dataset.pyCell);
+        return;
+      }
+
+      if (row.classList.contains("tree-lib-root")) {
+        event.preventDefault();
+        this.libraryExpanded = !this.libraryExpanded;
+        this.render();
+        this.root.querySelector<HTMLElement>("[data-lib-root]")?.focus();
+        return;
+      }
+
+      if (row.classList.contains("tree-lib-item") && row.dataset.libItem) {
+        event.preventDefault();
+        this.libraryHandlers?.openItem(row.dataset.libItem);
+        return;
+      }
+
+      if (row.classList.contains("tree-os-root")) {
+        event.preventDefault();
+        this.scriptsExpanded = !this.scriptsExpanded;
+        this.render();
+        this.root.querySelector<HTMLElement>("[data-os-root]")?.focus();
+        return;
+      }
+
+      if (row.classList.contains("tree-os-item") && row.dataset.osScript) {
+        event.preventDefault();
+        this.scriptHandlers?.openScript(row.dataset.osScript);
+        return;
+      }
+
+      if (row.classList.contains("tree-os-location") && row.dataset.osLocation) {
+        event.preventDefault();
+        this.toggleScriptLocation(row.dataset.osLocation);
+        return;
+      }
+
+      if (row.classList.contains("tree-name-root") && row.dataset.nameRoot) {
+        event.preventDefault();
+        const proj = row.dataset.nameRoot;
+        const key = proj.toLowerCase();
+        if (this.expandedNameSections.has(key)) this.expandedNameSections.delete(key);
+        else this.expandedNameSections.add(key);
+        this.render();
+        this.root.querySelector<HTMLElement>(`[data-name-root="${CSS.escape(proj)}"]`)?.focus();
+        return;
+      }
+
+      if (row.classList.contains("tree-name-item") && row.dataset.nameFull && row.dataset.nameProject) {
+        event.preventDefault();
+        this.nameHandlers?.openName(row.dataset.nameProject, row.dataset.nameFull);
         return;
       }
 
@@ -1027,6 +1578,126 @@ export class Explorer {
     });
 
     this.root.addEventListener("contextmenu", (event) => {
+      const libItem = (event.target as HTMLElement).closest("[data-lib-item]") as HTMLElement | null;
+      if (libItem?.dataset.libItem) {
+        event.preventDefault();
+        this.libraryHandlers?.itemContext(libItem.dataset.libItem, event.clientX, event.clientY);
+        return;
+      }
+      if ((event.target as HTMLElement).closest("[data-lib-root]")) {
+        event.preventDefault();
+        this.libraryHandlers?.sectionContext(event.clientX, event.clientY);
+        return;
+      }
+      const osItem = (event.target as HTMLElement).closest("[data-os-script]") as HTMLElement | null;
+      if (osItem?.dataset.osScript) {
+        event.preventDefault();
+        this.scriptHandlers?.scriptContext(osItem.dataset.osScript, event.clientX, event.clientY);
+        return;
+      }
+      const osLocationItem = (event.target as HTMLElement).closest("[data-os-location]") as HTMLElement | null;
+      if (osLocationItem?.dataset.osLocation) {
+        event.preventDefault();
+        this.scriptHandlers?.locationContext(osLocationItem.dataset.osLocation, event.clientX, event.clientY);
+        return;
+      }
+      if ((event.target as HTMLElement).closest("[data-os-root]")) {
+        event.preventDefault();
+        this.scriptHandlers?.sectionContext(event.clientX, event.clientY);
+        return;
+      }
+      const mdxItemRow = (event.target as HTMLElement).closest("[data-mdx-item]") as HTMLElement | null;
+      if (mdxItemRow?.dataset.mdxItem && mdxItemRow.dataset.mdxProject) {
+        event.preventDefault();
+        if (mdxItemRow.classList.contains("tree-mdx-set")) {
+          this.mdxHandlers?.setContext(mdxItemRow.dataset.mdxProject, mdxItemRow.dataset.mdxItem, event.clientX, event.clientY);
+        } else {
+          this.mdxHandlers?.queryContext(mdxItemRow.dataset.mdxProject, mdxItemRow.dataset.mdxItem, event.clientX, event.clientY);
+        }
+        return;
+      }
+      const mdxPivotRow = (event.target as HTMLElement).closest("[data-mdx-pivot]") as HTMLElement | null;
+      if (mdxPivotRow?.dataset.mdxPivot && mdxPivotRow.dataset.mdxSheet && mdxPivotRow.dataset.mdxProject) {
+        event.preventDefault();
+        this.mdxHandlers?.pivotContext(mdxPivotRow.dataset.mdxProject, mdxPivotRow.dataset.mdxSheet, mdxPivotRow.dataset.mdxPivot, event.clientX, event.clientY);
+        return;
+      }
+      const mdxRootRow = (event.target as HTMLElement).closest("[data-mdx-root]") as HTMLElement | null;
+      if (mdxRootRow?.dataset.mdxRoot) {
+        event.preventDefault();
+        this.mdxHandlers?.sectionContext(mdxRootRow.dataset.mdxRoot, event.clientX, event.clientY);
+        return;
+      }
+      const daxColumnItem = (event.target as HTMLElement).closest("[data-dax-column]") as HTMLElement | null;
+      if (daxColumnItem?.dataset.daxColumn && daxColumnItem.dataset.daxTable && daxColumnItem.dataset.daxProject) {
+        event.preventDefault();
+        this.daxHandlers?.columnContext(daxColumnItem.dataset.daxProject, daxColumnItem.dataset.daxTable, daxColumnItem.dataset.daxColumn, event.clientX, event.clientY);
+        return;
+      }
+      const daxItemRow = (event.target as HTMLElement).closest("[data-dax-item]") as HTMLElement | null;
+      if (daxItemRow?.dataset.daxItem && daxItemRow.dataset.daxProject) {
+        event.preventDefault();
+        if (daxItemRow.classList.contains("tree-dax-measure")) {
+          this.daxHandlers?.measureContext(daxItemRow.dataset.daxProject, daxItemRow.dataset.daxItem, event.clientX, event.clientY);
+        } else {
+          this.daxHandlers?.queryContext(daxItemRow.dataset.daxProject, daxItemRow.dataset.daxItem, event.clientX, event.clientY);
+        }
+        return;
+      }
+      const daxTableRow = (event.target as HTMLElement).closest("[data-dax-table]") as HTMLElement | null;
+      if (daxTableRow?.dataset.daxTable && daxTableRow.dataset.daxProject) {
+        event.preventDefault();
+        this.daxHandlers?.tableContext(daxTableRow.dataset.daxProject, daxTableRow.dataset.daxTable, event.clientX, event.clientY);
+        return;
+      }
+      const daxRootRow = (event.target as HTMLElement).closest("[data-dax-root]") as HTMLElement | null;
+      if (daxRootRow?.dataset.daxRoot) {
+        event.preventDefault();
+        this.daxHandlers?.sectionContext(daxRootRow.dataset.daxRoot, event.clientX, event.clientY);
+        return;
+      }
+      const rbxImageItem = (event.target as HTMLElement).closest("[data-rbx-image]") as HTMLElement | null;
+      if (rbxImageItem?.dataset.rbxImage && rbxImageItem.dataset.rbxProject && rbxImageItem.dataset.rbxPart) {
+        event.preventDefault();
+        this.ribbonHandlers?.imageContext(rbxImageItem.dataset.rbxProject, rbxImageItem.dataset.rbxPart, rbxImageItem.dataset.rbxImage, event.clientX, event.clientY);
+        return;
+      }
+      const rbxItem = (event.target as HTMLElement).closest("[data-rbx-part]") as HTMLElement | null;
+      if (rbxItem?.dataset.rbxPart && rbxItem.dataset.rbxProject) {
+        event.preventDefault();
+        this.ribbonHandlers?.partContext(rbxItem.dataset.rbxProject, rbxItem.dataset.rbxPart, event.clientX, event.clientY);
+        return;
+      }
+      const rbxRootItem = (event.target as HTMLElement).closest("[data-rbx-root]") as HTMLElement | null;
+      if (rbxRootItem?.dataset.rbxRoot) {
+        event.preventDefault();
+        this.ribbonHandlers?.sectionContext(rbxRootItem.dataset.rbxRoot, event.clientX, event.clientY);
+        return;
+      }
+      const pyItem = (event.target as HTMLElement).closest("[data-py-cell]") as HTMLElement | null;
+      if (pyItem?.dataset.pyCell && pyItem.dataset.pyProject) {
+        event.preventDefault();
+        this.pythonHandlers?.cellContext(pyItem.dataset.pyProject, pyItem.dataset.pyCell, event.clientX, event.clientY);
+        return;
+      }
+      const pyRootItem = (event.target as HTMLElement).closest("[data-py-root]") as HTMLElement | null;
+      if (pyRootItem?.dataset.pyRoot) {
+        event.preventDefault();
+        this.pythonHandlers?.sectionContext(pyRootItem.dataset.pyRoot, event.clientX, event.clientY);
+        return;
+      }
+      const nameItem = (event.target as HTMLElement).closest("[data-name-full]") as HTMLElement | null;
+      if (nameItem?.dataset.nameFull && nameItem.dataset.nameProject) {
+        event.preventDefault();
+        this.nameHandlers?.nameContext(nameItem.dataset.nameProject, nameItem.dataset.nameFull, event.clientX, event.clientY);
+        return;
+      }
+      const nameRootItem = (event.target as HTMLElement).closest("[data-name-root]") as HTMLElement | null;
+      if (nameRootItem?.dataset.nameRoot) {
+        event.preventDefault();
+        this.nameHandlers?.sectionContext(nameRootItem.dataset.nameRoot, event.clientX, event.clientY);
+        return;
+      }
       const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
       if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
         event.preventDefault();
@@ -1850,7 +2521,14 @@ export class Explorer {
               || loadTargetLabel(q.connection).toLowerCase().includes(needle)
               || loadTargetBadge(q.connection).toLowerCase().includes(needle))
           : [];
-        if (matching.length === 0 && matchingPq.length === 0) {
+        const namesWb = this.nameStore?.isSupported() ? this.nameStore.findWorkbook(project.name) : undefined;
+        const matchingNames = namesWb ? namesWb.names.filter((one) => this.nameMatches(one, needle)) : [];
+        const pythonWb = this.pythonStore?.isSupported() ? this.pythonStore.findWorkbook(project.name) : undefined;
+        const matchingPython = pythonWb ? pythonWb.cells.filter((one) => this.pythonMatches(one, needle)) : [];
+        const matchingRibbon = this.ribbonMatches(project.name, needle);
+        const matchingDax = this.daxMatches(project.name, needle);
+        const matchingMdx = this.mdxMatches(project.name, needle);
+        if (matching.length === 0 && matchingPq.length === 0 && matchingNames.length === 0 && matchingPython.length === 0 && !matchingRibbon && !matchingDax && !matchingMdx) {
           continue;
         }
         matchedAny = true;
@@ -1860,6 +2538,21 @@ export class Explorer {
         }
         if (matchingPq.length > 0) {
           this.renderPowerQuerySection(project.name, needle);
+        }
+        if (matchingNames.length > 0) {
+          this.renderNamesSection(project.name, needle);
+        }
+        if (matchingPython.length > 0) {
+          this.renderPythonSection(project.name, needle);
+        }
+        if (matchingRibbon) {
+          this.renderRibbonSection(project.name, needle);
+        }
+        if (matchingDax) {
+          this.renderDaxSection(project.name, needle);
+        }
+        if (matchingMdx) {
+          this.renderMdxSection(project.name, needle);
         }
         continue;
       }
@@ -1874,6 +2567,11 @@ export class Explorer {
       if (view === "folders") {
         this.renderFolder(this.folderTreeOf(project), project.name, 0, !this.hasExplicitFolders(project));
         this.renderPowerQuerySection(project.name, "");
+        this.renderNamesSection(project.name, "");
+        this.renderPythonSection(project.name, "");
+        this.renderRibbonSection(project.name, "");
+        this.renderDaxSection(project.name, "");
+        this.renderMdxSection(project.name, "");
         continue;
       }
 
@@ -1881,6 +2579,18 @@ export class Explorer {
         this.renderModule(component, project.name, 0);
       }
       this.renderPowerQuerySection(project.name, "");
+      this.renderNamesSection(project.name, "");
+      this.renderPythonSection(project.name, "");
+      this.renderRibbonSection(project.name, "");
+      this.renderDaxSection(project.name, "");
+      this.renderMdxSection(project.name, "");
+    }
+
+    if (this.renderScriptsSection(needle)) {
+      matchedAny = true;
+    }
+    if (this.renderLibrarySection(needle)) {
+      matchedAny = true;
     }
 
     if (needle.length > 0 && !matchedAny) {
@@ -2253,6 +2963,1357 @@ export class Explorer {
 
     button.append(glyph, nameEl, metaEl);
     return button;
+  }
+
+  /** Attaches the defined-names store and its handlers (Excel host). */
+  setNameStore(store: NameStore, handlers: ExplorerNameHandlers): void {
+    this.unsubNameStore?.();
+    this.nameStore = store;
+    this.nameHandlers = handlers;
+    this.unsubNameStore = store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Marks the name whose tab is active, opening its workbook's Names folder to show it. */
+  setActiveName(project: string | null, fullName: string | null): void {
+    const next = project && fullName ? { project, fullName } : null;
+    if (this.activeName?.project === next?.project && this.activeName?.fullName === next?.fullName) {
+      return;
+    }
+    this.activeName = next;
+    if (next) {
+      this.expandedNameSections.add(next.project.toLowerCase());
+    }
+    this.render();
+  }
+
+  private nameMatches(one: DefinedName, needle: string): boolean {
+    return one.fullName.toLowerCase().includes(needle)
+      || one.comment.toLowerCase().includes(needle)
+      || one.refersTo.toLowerCase().includes(needle);
+  }
+
+  /** A workbook's defined names: a folder, then one row per name, the way the Name Manager lists them. */
+  private renderNamesSection(project: string, needle: string): void {
+    if (!this.nameStore?.isSupported()) {
+      return;
+    }
+    const wb = this.nameStore.findWorkbook(project);
+    if (!wb) {
+      return;
+    }
+
+    const names = needle.length > 0 ? wb.names.filter((one) => this.nameMatches(one, needle)) : wb.names;
+    const isOpen = needle.length > 0 || this.expandedNameSections.has(project.toLowerCase());
+
+    const row = document.createElement("div");
+    row.className = "tree-folder tree-name-root";
+    row.dataset.nameRoot = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
+    row.setAttribute("aria-expanded", String(isOpen));
+    row.title = `Defined names (${wb.names.length} in ${project})`;
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-symbol-namespace tree-name-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = "Names";
+
+    const count = document.createElement("span");
+    count.className = "tree-kind";
+    count.textContent = String(wb.names.length);
+
+    const actions = document.createElement("span");
+    actions.className = "tree-pq-actions";
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "tree-pq-action-btn codicon codicon-add";
+    addBtn.dataset.nameAdd = project;
+    addBtn.title = "New Name";
+    addBtn.setAttribute("aria-label", `New defined name in ${project}`);
+    actions.append(addBtn);
+
+    row.append(chevron, glyph, label, count, actions);
+    this.rows.appendChild(row);
+
+    if (!isOpen) {
+      return;
+    }
+
+    if (wb.refusal) {
+      // A refusal is an explanation, so it wraps.
+      const refused = document.createElement("div");
+      refused.className = "tree-name-refusal";
+      indent(refused, 1);
+      refused.textContent = wb.refusal;
+      this.rows.appendChild(refused);
+    }
+
+    if (names.length === 0 && !wb.refusal) {
+      const empty = document.createElement("div");
+      empty.className = "tree-pq-empty";
+      indent(empty, 1);
+      empty.textContent = "No names yet (click + to define one)";
+      this.rows.appendChild(empty);
+      return;
+    }
+
+    const ordered = currentSettings().explorerSort === "kind"
+      ? [...names].sort((a, b) => a.kind.localeCompare(b.kind) || a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" }))
+      : names;
+    for (const one of ordered) {
+      this.renderNameRow(project, one);
+    }
+  }
+
+  private renderNameRow(project: string, one: DefinedName): void {
+    const store = this.nameStore!;
+    const isActive = this.activeName !== null
+      && this.activeName.project.toLowerCase() === project.toLowerCase()
+      && this.activeName.fullName.toLowerCase() === one.fullName.toLowerCase();
+    const isDirty = store.isDirty(project, one.fullName);
+
+    const row = document.createElement("div");
+    row.className = "tree-item tree-name-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "")
+      + (one.visible ? "" : " hidden-name");
+    row.dataset.nameFull = one.fullName;
+    row.dataset.nameProject = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "3");
+    indent(row, 1);
+
+    const spacer = document.createElement("span");
+    spacer.className = "tree-twisty empty";
+    spacer.setAttribute("aria-hidden", "true");
+
+    const glyph = NAME_GLYPHS[one.kind] ?? NAME_GLYPHS.formula;
+    const icon = document.createElement("span");
+    icon.className = `codicon ${glyph.icon} tree-item-glyph`;
+    icon.setAttribute("aria-hidden", "true");
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    nameEl.textContent = isDirty ? `${one.name} *` : one.name;
+
+    row.append(spacer, icon, nameEl);
+    if (one.scope) {
+      const scope = document.createElement("span");
+      scope.className = "tree-kind";
+      scope.textContent = one.scope;
+      row.appendChild(scope);
+    }
+    if (!one.visible) {
+      const hidden = document.createElement("span");
+      hidden.className = "tree-kind";
+      hidden.textContent = "hidden";
+      row.appendChild(hidden);
+    }
+
+    // The hover says what the row cannot: what kind it is, where it applies, and what it says.
+    const definition = one.refersTo.length > 300 ? `${one.refersTo.slice(0, 300)}...` : one.refersTo;
+    row.title = [
+      `${one.fullName} (${glyph.label}${one.scope ? `, ${one.scope} only` : ""}${one.visible ? "" : ", hidden"})`,
+      definition,
+      one.comment,
+    ].filter((line) => line.length > 0).join("\n");
+    this.rows.appendChild(row);
+  }
+
+  /** Attaches the code library store and its handlers (every host). */
+  setLibraryStore(store: LibraryStore, handlers: ExplorerLibraryHandlers): void {
+    this.unsubLibraryStore?.();
+    this.libraryStore = store;
+    this.libraryHandlers = handlers;
+    this.unsubLibraryStore = store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Marks the library item whose tab is active, opening the root to show it. */
+  setActiveLibrary(fullName: string | null): void {
+    if (this.activeLibrary === fullName) return;
+    this.activeLibrary = fullName;
+    if (fullName) this.libraryExpanded = true;
+    this.render();
+  }
+
+  private libraryMatches(one: LibraryItem, needle: string): boolean {
+    return one.name.toLowerCase().includes(needle)
+      || one.description.toLowerCase().includes(needle)
+      || one.source.toLowerCase().includes(needle)
+      || one.content.toLowerCase().includes(needle);
+  }
+
+  /** The code library: a root of its own at the bottom, one row per item, by kind then name. */
+  private renderLibrarySection(needle: string): boolean {
+    if (!this.libraryStore?.isSupported()) return false;
+    const folder = this.libraryStore.folder();
+    if (!folder) return false;
+
+    const items = needle.length > 0 ? folder.items.filter((one) => this.libraryMatches(one, needle)) : folder.items;
+    if (needle.length > 0 && items.length === 0) return false;
+    const isOpen = needle.length > 0 || this.libraryExpanded;
+
+    const row = document.createElement("div");
+    row.className = "tree-project tree-lib-root";
+    row.dataset.libRoot = "1";
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "1");
+    row.setAttribute("aria-expanded", String(isOpen));
+    row.title = folder.path ? `Code library (${folder.items.length}): ${folder.path}` : "Code library";
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-database tree-lib-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = "Library";
+
+    const count = document.createElement("span");
+    count.className = "tree-kind";
+    count.textContent = String(folder.items.length);
+
+    row.append(chevron, glyph, label, count);
+    this.rows.appendChild(row);
+    if (!isOpen) return true;
+
+    if (folder.refusal) {
+      const refused = document.createElement("div");
+      refused.className = "tree-name-refusal";
+      indent(refused, 1);
+      refused.textContent = folder.refusal;
+      this.rows.appendChild(refused);
+      return true;
+    }
+
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "tree-name-refusal";
+      indent(empty, 1);
+      empty.textContent = "Nothing in the library yet. Right-click a tab, a name, a Python cell or an Office Script and choose Save to Library.";
+      this.rows.appendChild(empty);
+      return true;
+    }
+
+    for (const one of items) {
+      this.renderLibraryRow(one);
+    }
+    return true;
+  }
+
+  private renderLibraryRow(one: LibraryItem): void {
+    const store = this.libraryStore!;
+    const isActive = this.activeLibrary !== null && this.activeLibrary.toLowerCase() === one.fullName.toLowerCase();
+    const folder = store.folder();
+    const isDirty = folder ? store.isDirty(folder.display, one.fullName) : false;
+
+    const row = document.createElement("div");
+    row.className = "tree-item tree-lib-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "");
+    row.dataset.libItem = one.fullName;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
+    indent(row, 1);
+
+    const spacer = document.createElement("span");
+    spacer.className = "tree-twisty empty";
+    spacer.setAttribute("aria-hidden", "true");
+
+    const icon = document.createElement("span");
+    const glyph = one.kind === "name" ? "codicon-symbol-constant"
+      : one.kind === "pq" ? "codicon-table"
+      : one.kind === "python" ? "codicon-symbol-event"
+      : one.kind === "script" ? "codicon-file-code"
+      : "codicon-symbol-module";
+    icon.className = `codicon tree-item-glyph ${glyph}`;
+    icon.setAttribute("aria-hidden", "true");
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    nameEl.textContent = isDirty ? `${one.name} *` : one.name;
+
+    const kind = document.createElement("span");
+    kind.className = "tree-kind tree-lib-kind";
+    kind.textContent = libraryKindText(one.kind);
+
+    row.append(spacer, icon, nameEl, kind);
+
+    const modified = one.modified ? new Date(one.modified) : null;
+    row.title = [
+      `${one.name} (${libraryKindText(one.kind)}, in the library)`,
+      one.source ? `Saved from ${one.source}` : "",
+      modified && !Number.isNaN(modified.getTime()) ? `Changed ${modified.toLocaleString()}` : "",
+      one.versions > 0 ? `${one.versions} earlier version${one.versions === 1 ? "" : "s"} kept` : "",
+      one.description,
+    ].filter((line) => line.length > 0).join("\n");
+    this.rows.appendChild(row);
+  }
+
+  /** Attaches the Office Scripts store and its handlers (Excel host). */
+  setScriptStore(store: ScriptStore, handlers: ExplorerScriptHandlers): void {
+    this.unsubScriptStore?.();
+    this.scriptStore = store;
+    this.scriptHandlers = handlers;
+    this.unsubScriptStore = store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Marks the Office Script whose tab is active, opening the root to show it. */
+  setActiveScript(fullName: string | null): void {
+    if (this.activeScript === fullName) return;
+    this.activeScript = fullName;
+    if (fullName) this.scriptsExpanded = true;
+    this.render();
+  }
+
+  private scriptMatches(one: OfficeScript, needle: string): boolean {
+    return one.fullName.toLowerCase().includes(needle)
+      || one.description.toLowerCase().includes(needle)
+      || one.body.toLowerCase().includes(needle);
+  }
+
+  /**
+   * The Office Scripts in OneDrive: a root of its own below the workbooks, since a script belongs
+   * to none of them. Returns whether it drew anything (a search may leave nothing to draw).
+   */
+  private renderScriptsSection(needle: string): boolean {
+    if (!this.scriptStore?.isSupported()) return false;
+    const folder = this.scriptStore.folder();
+    if (!folder) return false;
+
+    const scripts = needle.length > 0 ? folder.scripts.filter((one) => this.scriptMatches(one, needle)) : folder.scripts;
+    if (needle.length > 0 && scripts.length === 0) return false;
+    const isOpen = needle.length > 0 || this.scriptsExpanded;
+
+    const row = document.createElement("div");
+    row.className = "tree-project tree-os-root";
+    row.dataset.osRoot = "1";
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "1");
+    row.setAttribute("aria-expanded", String(isOpen));
+    const locations = folder.locations ?? [];
+    row.title = locations.length > 1
+      ? [`Office Scripts (${folder.scripts.length}), from:`, ...locations.map((one) => `${one.label}: ${one.path}`)].join("\n")
+      : folder.folder
+        ? `Office Scripts (${folder.scripts.length}): ${folder.folder}`
+        : "Office Scripts";
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-cloud tree-os-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = "Office Scripts";
+
+    const count = document.createElement("span");
+    count.className = "tree-kind";
+    count.textContent = String(folder.scripts.length);
+
+    const actions = document.createElement("span");
+    actions.className = "tree-pq-actions";
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "tree-pq-action-btn codicon codicon-add";
+    addBtn.dataset.osAdd = "1";
+    addBtn.title = "New Office Script";
+    addBtn.setAttribute("aria-label", "New Office Script");
+    actions.append(addBtn);
+
+    row.append(chevron, glyph, label, count, actions);
+    this.rows.appendChild(row);
+    if (!isOpen) return true;
+
+    if (folder.refusal) {
+      const refused = document.createElement("div");
+      refused.className = "tree-name-refusal";
+      indent(refused, 1);
+      refused.textContent = folder.refusal;
+      this.rows.appendChild(refused);
+      return true;
+    }
+
+    // More than one folder: each is a group of its own, its scripts by their own names.
+    if (locations.length > 1) {
+      for (const location of locations) {
+        const inLocation = scripts.filter((one) => one.location === location.label);
+        if (needle.length > 0 && inLocation.length === 0) continue;
+        const locationOpen = needle.length > 0 || !this.collapsedScriptLocations.has(location.path);
+        this.renderScriptLocationRow(location, inLocation.length, locationOpen);
+        if (!locationOpen) continue;
+        if (inLocation.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "tree-name-refusal";
+          indent(empty, 2);
+          empty.textContent = !location.exists
+            ? (location.added
+              ? `This folder is not there any more (${location.path}). Right-click it to remove it.`
+              : "No Office Scripts folder in this OneDrive yet. Right-click it for New Office Script Here..., or make one in Excel's Automate tab.")
+            : "No .osts files in this folder.";
+          this.rows.appendChild(empty);
+          continue;
+        }
+        for (const one of inLocation) {
+          this.renderScriptRow(one, 2);
+        }
+      }
+      return true;
+    }
+
+    if (scripts.length === 0) {
+      // An explanation, so it wraps.
+      const empty = document.createElement("div");
+      empty.className = "tree-name-refusal";
+      indent(empty, 1);
+      empty.textContent = folder.folderExists
+        ? "No Office Scripts yet (click + to write one)."
+        : `No Office Scripts folder in OneDrive yet. Click + to make the first script there (${folder.folder}), or make one in Excel's Automate tab and let OneDrive sync it.`;
+      this.rows.appendChild(empty);
+      return true;
+    }
+
+    for (const one of scripts) {
+      this.renderScriptRow(one);
+    }
+    return true;
+  }
+
+  private toggleScriptLocation(path: string): void {
+    if (!this.collapsedScriptLocations.delete(path)) this.collapsedScriptLocations.add(path);
+    this.render();
+    this.root.querySelector<HTMLElement>(`[data-os-location="${CSS.escape(path)}"]`)?.focus();
+  }
+
+  /** One folder's group row under Office Scripts: a OneDrive's own, or one the developer added. */
+  private renderScriptLocationRow(location: ScriptLocation, count: number, isOpen: boolean): void {
+    const row = document.createElement("div");
+    row.className = "tree-item tree-os-location" + (location.exists ? "" : " failed");
+    row.dataset.osLocation = location.path;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
+    row.setAttribute("aria-expanded", String(isOpen));
+    indent(row, 1);
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+
+    const glyph = document.createElement("span");
+    glyph.className = "codicon tree-item-glyph " + (location.added ? "codicon-folder" : "codicon-cloud");
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tree-item-name";
+    label.textContent = location.label;
+
+    const kind = document.createElement("span");
+    kind.className = "tree-kind";
+    kind.textContent = String(count);
+
+    row.append(chevron, glyph, label, kind);
+    row.title = [
+      location.path,
+      location.added
+        ? "A folder you added: Excel only runs scripts that are in OneDrive or SharePoint."
+        : "This OneDrive's Office Scripts folder, where Excel keeps scripts.",
+      location.exists ? "" : "The folder is not there.",
+    ].filter((line) => line.length > 0).join("\n");
+    this.rows.appendChild(row);
+  }
+
+  private renderScriptRow(one: OfficeScript, level = 1): void {
+    const store = this.scriptStore!;
+    const isActive = this.activeScript !== null && this.activeScript.toLowerCase() === one.fullName.toLowerCase();
+    const folder = store.folder();
+    const isDirty = folder ? store.isDirty(folder.display, one.fullName) : false;
+    const broken = !!one.refusal;
+
+    const row = document.createElement("div");
+    row.className = "tree-item tree-os-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "") + (broken ? " failed" : "");
+    row.dataset.osScript = one.fullName;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", String(level + 1));
+    indent(row, level);
+
+    const spacer = document.createElement("span");
+    spacer.className = "tree-twisty empty";
+    spacer.setAttribute("aria-hidden", "true");
+
+    const icon = document.createElement("span");
+    icon.className = "codicon tree-item-glyph " + (broken ? "codicon-warning" : "codicon-file-code");
+    icon.setAttribute("aria-hidden", "true");
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    // Under its folder's row, a script needs only its own name.
+    const shown = level > 1 ? one.name : one.fullName;
+    nameEl.textContent = isDirty ? `${shown} *` : shown;
+
+    row.append(spacer, icon, nameEl);
+    if (one.description) {
+      const described = document.createElement("span");
+      described.className = "tree-kind tree-os-description";
+      described.textContent = one.description;
+      row.appendChild(described);
+    }
+
+    const modified = one.modified ? new Date(one.modified) : null;
+    row.title = [
+      `${one.name} (Office Script, ${one.location})`,
+      modified && !Number.isNaN(modified.getTime()) ? `Changed ${modified.toLocaleString()}` : "",
+      one.refusal ?? one.description,
+    ].filter((line) => line.length > 0).join("\n");
+    this.rows.appendChild(row);
+  }
+
+  /** Attaches the workbooks' Data Models, the DAX queries and their handlers (Excel host). */
+  setDaxStore(store: DaxStore, handlers: ExplorerDaxHandlers): void {
+    this.unsubDaxStore?.();
+    this.daxStore = store;
+    this.daxHandlers = handlers;
+    this.unsubDaxStore = store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Marks the measure or query whose tab is active, opening the folders that show it. */
+  setActiveDax(project: string | null, item: string | null): void {
+    const next = project && item ? { project, item } : null;
+    if (this.activeDax?.project === next?.project && this.activeDax?.item === next?.item) {
+      return;
+    }
+    this.activeDax = next;
+    if (next) {
+      this.expandedDaxSections.add(next.project.toLowerCase());
+      const measure = this.daxStore?.findMeasure(next.project, next.item) ?? null;
+      const table = measure?.table ?? this.daxStore?.newMeasureOf(next.project, next.item)?.table;
+      if (table) this.expandedDaxTables.add(`${next.project.toLowerCase()}\0${table.toLowerCase()}`);
+    }
+    this.render();
+  }
+
+  private toggleDaxTable(project: string, table: string): void {
+    const key = `${project.toLowerCase()}\0${table.toLowerCase()}`;
+    if (this.expandedDaxTables.has(key)) this.expandedDaxTables.delete(key);
+    else this.expandedDaxTables.add(key);
+    this.render();
+  }
+
+  /** Opens or shuts a Data Model folder or table row from the keyboard, keeping the focus on it. */
+  private toggleDaxRow(row: HTMLElement): void {
+    if (row.dataset.daxRoot) {
+      const proj = row.dataset.daxRoot;
+      const key = proj.toLowerCase();
+      if (this.expandedDaxSections.has(key)) this.expandedDaxSections.delete(key);
+      else this.expandedDaxSections.add(key);
+      this.render(true);
+      this.root.querySelector<HTMLElement>(`[data-dax-root="${CSS.escape(proj)}"]`)?.focus();
+    } else if (row.dataset.daxTable && row.dataset.daxProject) {
+      const proj = row.dataset.daxProject;
+      const table = row.dataset.daxTable;
+      this.toggleDaxTable(proj, table);
+      this.root.querySelector<HTMLElement>(`[data-dax-table="${CSS.escape(table)}"][data-dax-project="${CSS.escape(proj)}"]`)?.focus();
+    }
+  }
+
+  /** Whether the search finds anything in a workbook's model: a table, column or measure, a query. */
+  private daxMatches(project: string, needle: string): boolean {
+    const store = this.daxStore;
+    if (!store?.isSupported()) return false;
+    const wb = store.findWorkbook(project);
+    if (!wb) return false;
+    return wb.tables.some((t) => t.name.toLowerCase().includes(needle) || t.columns.some((c) => c.name.toLowerCase().includes(needle)))
+      || wb.measures.some((m) => m.name.toLowerCase().includes(needle) || store.getEffective(project, m.fullName).toLowerCase().includes(needle))
+      || store.queriesOf(project).some((q) => q.toLowerCase().includes(needle) || (store.queryText(project, q) ?? "").toLowerCase().includes(needle));
+  }
+
+  /** A workbook's Data Model: a folder, its queries, then each table with its measures and columns. */
+  private renderDaxSection(project: string, needle: string): void {
+    const store = this.daxStore;
+    if (!store?.isSupported()) return;
+    const wb = store.findWorkbook(project);
+    if (!wb) return;
+    const queries = store.queriesOf(project);
+    // A workbook with no model and no queries shows nothing: most workbooks have no Data Model.
+    if (!wb.hasModel && queries.length === 0 && !wb.refusal) return;
+
+    const isOpen = needle.length > 0 || this.expandedDaxSections.has(project.toLowerCase());
+    const dirty = store.dirtyMeasures(project).length > 0;
+    const row = document.createElement("div");
+    row.className = "tree-folder tree-dax-root" + (dirty ? " dirty" : "");
+    row.dataset.daxRoot = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
+    row.setAttribute("aria-expanded", String(isOpen));
+    const relationships = wb.relationships.map((one) => `${one.fromTable}[${one.fromColumn}] -> ${one.toTable}[${one.toColumn}]${one.active ? "" : " (inactive)"}`);
+    row.title = wb.hasModel
+      ? `Data Model: ${wb.tables.length} table${wb.tables.length === 1 ? "" : "s"}, ${wb.measures.length} measure${wb.measures.length === 1 ? "" : "s"}`
+        + (relationships.length > 0 ? `\nRelationships:\n${relationships.join("\n")}` : "")
+        + (dirty ? "\nMeasures not applied yet: Ctrl+S applies them." : "")
+      : "Data Model: empty. Add a table to it (Power Pivot > Add to Data Model, or load a query to the Data Model).";
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-database tree-dax-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = dirty ? "Data Model *" : "Data Model";
+    const count = document.createElement("span");
+    count.className = "tree-kind";
+    count.textContent = wb.hasModel ? `${wb.tables.length} / ${wb.measures.length}` : "empty";
+    row.append(chevron, glyph, label, count);
+
+    const actions = document.createElement("span");
+    actions.className = "tree-pq-actions";
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "tree-pq-action-btn codicon codicon-add";
+    addBtn.dataset.daxAdd = project;
+    addBtn.title = "New DAX Query";
+    addBtn.setAttribute("aria-label", `New DAX query on ${project}`);
+    actions.append(addBtn);
+    row.appendChild(actions);
+    this.rows.appendChild(row);
+
+    if (!isOpen) return;
+
+    if (wb.refusal) {
+      const refused = document.createElement("div");
+      refused.className = "tree-name-refusal";
+      indent(refused, 1);
+      refused.textContent = wb.refusal;
+      this.rows.appendChild(refused);
+    }
+
+    for (const name of queries) {
+      if (needle && !name.toLowerCase().includes(needle) && !(store.queryText(project, name) ?? "").toLowerCase().includes(needle)) continue;
+      this.rows.appendChild(this.daxItemRow(project, name, name, "query", 1, false, false, "DAX query: F5 in its tab runs it"));
+    }
+
+    if (!wb.hasModel) {
+      const empty = document.createElement("div");
+      empty.className = "tree-pq-empty";
+      indent(empty, 1);
+      empty.textContent = "The Data Model is empty";
+      this.rows.appendChild(empty);
+      return;
+    }
+
+    for (const table of wb.tables) {
+      const measures = store.measuresOn(project, table.name);
+      const tableHit = !needle || table.name.toLowerCase().includes(needle);
+      const columnHits = needle ? table.columns.filter((c) => c.name.toLowerCase().includes(needle)) : table.columns;
+      const measureHits = needle
+        ? measures.filter((m) => m.name.toLowerCase().includes(needle) || store.getEffective(project, m.fullName).toLowerCase().includes(needle))
+        : measures;
+      if (needle && !tableHit && columnHits.length === 0 && measureHits.length === 0) continue;
+
+      const tableKey = `${project.toLowerCase()}\0${table.name.toLowerCase()}`;
+      const tableOpen = needle.length > 0 || this.expandedDaxTables.has(tableKey);
+      const tableRow = document.createElement("div");
+      tableRow.className = "tree-folder tree-dax-table";
+      tableRow.dataset.daxTable = table.name;
+      tableRow.dataset.daxProject = project;
+      tableRow.tabIndex = 0;
+      tableRow.setAttribute("role", "treeitem");
+      tableRow.setAttribute("aria-level", "3");
+      tableRow.setAttribute("aria-expanded", String(tableOpen));
+      indent(tableRow, 1);
+      const related = wb.relationships.filter((one) => one.fromTable.toLowerCase() === table.name.toLowerCase() || one.toTable.toLowerCase() === table.name.toLowerCase())
+        .map((one) => `${one.fromTable}[${one.fromColumn}] -> ${one.toTable}[${one.toColumn}]${one.active ? "" : " (inactive)"}`);
+      tableRow.title = `'${table.name}': ${typeof table.rows === "number" ? `${table.rows.toLocaleString()} rows, ` : ""}${table.columns.length} columns, ${measures.length} measures`
+        + (related.length > 0 ? `\n${related.join("\n")}` : "");
+      const tableChevron = document.createElement("span");
+      tableChevron.className = `codicon codicon-chevron-${tableOpen ? "down" : "right"} tree-twisty`;
+      tableChevron.setAttribute("aria-hidden", "true");
+      const tableGlyph = document.createElement("span");
+      tableGlyph.className = "codicon codicon-table tree-dax-table-glyph";
+      tableGlyph.setAttribute("aria-hidden", "true");
+      const tableName = document.createElement("span");
+      tableName.className = "tree-folder-name";
+      tableName.textContent = table.name;
+      const tableCount = document.createElement("span");
+      tableCount.className = "tree-kind";
+      tableCount.textContent = typeof table.rows === "number" ? table.rows.toLocaleString() : "";
+      tableRow.append(tableChevron, tableGlyph, tableName, tableCount);
+      this.rows.appendChild(tableRow);
+      if (!tableOpen) continue;
+
+      for (const measure of measureHits) {
+        const saved = store.findMeasure(project, measure.fullName);
+        this.rows.appendChild(this.daxItemRow(project, measure.fullName, measure.name, "measure", 2, store.isDirty(project, measure.fullName), measure.isNew,
+          `[${measure.name}]${saved?.format ? ` (${saved.format})` : ""}\n${store.getEffective(project, measure.fullName)}${saved?.description ? `\n\n${saved.description}` : ""}`));
+      }
+      for (const column of columnHits) {
+        const columnRow = document.createElement("div");
+        columnRow.className = "tree-item tree-dax-column";
+        columnRow.dataset.daxColumn = column.name;
+        columnRow.dataset.daxTable = table.name;
+        columnRow.dataset.daxProject = project;
+        columnRow.tabIndex = 0;
+        columnRow.setAttribute("role", "treeitem");
+        columnRow.setAttribute("aria-level", "4");
+        indent(columnRow, 2);
+        columnRow.title = `'${table.name}'[${column.name}]: ${column.dataType}`;
+        const spacer = document.createElement("span");
+        spacer.className = "tree-twisty empty";
+        spacer.setAttribute("aria-hidden", "true");
+        const icon = document.createElement("span");
+        icon.className = "codicon tree-item-glyph codicon-symbol-field tree-dax-column-glyph";
+        icon.setAttribute("aria-hidden", "true");
+        const nameEl = document.createElement("span");
+        nameEl.className = "tree-item-name";
+        nameEl.textContent = column.name;
+        const type = document.createElement("span");
+        type.className = "tree-kind";
+        type.textContent = column.dataType;
+        columnRow.append(spacer, icon, nameEl, type);
+        this.rows.appendChild(columnRow);
+      }
+    }
+  }
+
+  /** A measure's or query's row: clicking opens its tab. */
+  private daxItemRow(project: string, item: string, shown: string, kind: "measure" | "query", depth: number, dirty: boolean, isNew: boolean, title: string): HTMLElement {
+    const isActive = this.activeDax !== null
+      && this.activeDax.project.toLowerCase() === project.toLowerCase()
+      && this.activeDax.item.toLowerCase() === item.toLowerCase();
+    const row = document.createElement("div");
+    row.className = `tree-item tree-dax-item tree-dax-${kind}` + (isActive ? " active" : "") + (dirty ? " dirty" : "");
+    row.dataset.daxItem = item;
+    row.dataset.daxProject = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", String(depth + 2));
+    indent(row, depth);
+    row.title = title + (isNew ? "\nNew: not in Excel until applied (Ctrl+S)." : dirty ? "\nChanged: not applied to Excel yet (Ctrl+S)." : "");
+    const spacer = document.createElement("span");
+    spacer.className = "tree-twisty empty";
+    spacer.setAttribute("aria-hidden", "true");
+    const icon = document.createElement("span");
+    icon.className = `codicon tree-item-glyph ${kind === "measure" ? "codicon-symbol-method tree-dax-measure-glyph" : "codicon-symbol-event tree-dax-query-glyph"}`;
+    icon.setAttribute("aria-hidden", "true");
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    nameEl.textContent = dirty ? `${shown} *` : shown;
+    row.append(spacer, icon, nameEl);
+    if (isNew) {
+      const badge = document.createElement("span");
+      badge.className = "tree-kind";
+      badge.textContent = "new";
+      row.appendChild(badge);
+    }
+    return row;
+  }
+
+  /** Attaches the workbooks' Data Model PivotTables, their sets, the MDX queries and their handlers (Excel host). */
+  setMdxStore(store: MdxStore, handlers: ExplorerMdxHandlers): void {
+    this.unsubMdxStore?.();
+    this.mdxStore = store;
+    this.mdxHandlers = handlers;
+    this.unsubMdxStore = store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Marks the set or query whose tab is active, opening the folders that show it. */
+  setActiveMdx(project: string | null, item: string | null): void {
+    const next = project && item ? { project, item } : null;
+    if (this.activeMdx?.project === next?.project && this.activeMdx?.item === next?.item) {
+      return;
+    }
+    this.activeMdx = next;
+    if (next) {
+      this.expandedMdxSections.add(next.project.toLowerCase());
+      const at = next.item.lastIndexOf(" @ ");
+      if (at > 0) this.collapsedMdxPivots.delete(`${next.project.toLowerCase()}\0${next.item.slice(at + 3).toLowerCase()}`);
+    }
+    this.render();
+  }
+
+  /** Opens or shuts the MDX folder or a PivotTable row, keeping the focus on it. */
+  private toggleMdxRow(row: HTMLElement): void {
+    if (row.dataset.mdxRoot) {
+      const proj = row.dataset.mdxRoot;
+      const key = proj.toLowerCase();
+      if (this.expandedMdxSections.has(key)) this.expandedMdxSections.delete(key);
+      else this.expandedMdxSections.add(key);
+      this.render(true);
+      this.root.querySelector<HTMLElement>(`[data-mdx-root="${CSS.escape(proj)}"]`)?.focus();
+    } else if (row.dataset.mdxPivot && row.dataset.mdxSheet && row.dataset.mdxProject) {
+      const proj = row.dataset.mdxProject;
+      const place = `${row.dataset.mdxSheet}!${row.dataset.mdxPivot}`;
+      const key = `${proj.toLowerCase()}\0${place.toLowerCase()}`;
+      if (this.collapsedMdxPivots.has(key)) this.collapsedMdxPivots.delete(key);
+      else this.collapsedMdxPivots.add(key);
+      this.render(true);
+      this.root.querySelector<HTMLElement>(`[data-mdx-place="${CSS.escape(place)}"][data-mdx-project="${CSS.escape(proj)}"]`)?.focus();
+    }
+  }
+
+  private mdxMatches(project: string, needle: string): boolean {
+    const store = this.mdxStore;
+    if (!store?.isSupported()) return false;
+    const wb = store.findWorkbook(project);
+    if (!wb) return false;
+    return wb.pivots.some((p) => p.name.toLowerCase().includes(needle))
+      || wb.sets.some((one) => one.name.toLowerCase().includes(needle) || store.getEffective(project, one.fullName).toLowerCase().includes(needle))
+      || store.queriesOf(project).some((q) => q.toLowerCase().includes(needle) || (store.queryText(project, q) ?? "").toLowerCase().includes(needle));
+  }
+
+  /** A workbook's MDX: a folder, its queries, then each PivotTable on the Data Model with its named sets. */
+  private renderMdxSection(project: string, needle: string): void {
+    const store = this.mdxStore;
+    if (!store?.isSupported()) return;
+    const wb = store.findWorkbook(project);
+    if (!wb) return;
+    const queries = store.queriesOf(project);
+    // Only a workbook with a Data Model (or MDX queries kept from one) shows the folder.
+    if (!wb.hasModel && queries.length === 0) return;
+
+    const isOpen = needle.length > 0 || this.expandedMdxSections.has(project.toLowerCase());
+    const dirty = store.dirtySets(project).length > 0;
+    const row = document.createElement("div");
+    row.className = "tree-folder tree-mdx-root" + (dirty ? " dirty" : "");
+    row.dataset.mdxRoot = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
+    row.setAttribute("aria-expanded", String(isOpen));
+    row.title = `MDX on the Data Model's cube [Model]: ${queries.length} quer${queries.length === 1 ? "y" : "ies"}, ${wb.pivots.length} PivotTable${wb.pivots.length === 1 ? "" : "s"}, ${wb.sets.length} named set${wb.sets.length === 1 ? "" : "s"}`
+      + (dirty ? "\nSets not applied yet: Ctrl+S applies them." : "");
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-symbol-namespace tree-mdx-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = dirty ? "MDX *" : "MDX";
+    const count = document.createElement("span");
+    count.className = "tree-kind";
+    count.textContent = wb.sets.length > 0 ? `${wb.sets.length} set${wb.sets.length === 1 ? "" : "s"}` : "";
+    row.append(chevron, glyph, label, count);
+
+    const actions = document.createElement("span");
+    actions.className = "tree-pq-actions";
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "tree-pq-action-btn codicon codicon-add";
+    addBtn.dataset.mdxAdd = project;
+    addBtn.title = "New MDX Query";
+    addBtn.setAttribute("aria-label", `New MDX query on ${project}`);
+    actions.append(addBtn);
+    row.appendChild(actions);
+    this.rows.appendChild(row);
+
+    if (!isOpen) return;
+
+    if (wb.refusal) {
+      const refused = document.createElement("div");
+      refused.className = "tree-name-refusal";
+      indent(refused, 1);
+      refused.textContent = wb.refusal;
+      this.rows.appendChild(refused);
+    }
+
+    for (const name of queries) {
+      if (needle && !name.toLowerCase().includes(needle) && !(store.queryText(project, name) ?? "").toLowerCase().includes(needle)) continue;
+      this.rows.appendChild(this.mdxItemRow(project, name, name, "query", 1, false, false, "MDX query: F5 in its tab runs it"));
+    }
+
+    for (const pivot of wb.pivots) {
+      const sets = store.setsOn(project, pivot.sheet, pivot.name);
+      const pivotHit = !needle || pivot.name.toLowerCase().includes(needle);
+      const setHits = needle
+        ? sets.filter((one) => one.name.toLowerCase().includes(needle) || store.getEffective(project, one.fullName).toLowerCase().includes(needle))
+        : sets;
+      if (needle && !pivotHit && setHits.length === 0) continue;
+
+      const place = `${pivot.sheet}!${pivot.name}`;
+      const pivotOpen = needle.length > 0 || !this.collapsedMdxPivots.has(`${project.toLowerCase()}\0${place.toLowerCase()}`);
+      const pivotRow = document.createElement("div");
+      pivotRow.className = "tree-folder tree-mdx-pivot";
+      pivotRow.dataset.mdxPivot = pivot.name;
+      pivotRow.dataset.mdxSheet = pivot.sheet;
+      pivotRow.dataset.mdxPlace = place;
+      pivotRow.dataset.mdxProject = project;
+      pivotRow.tabIndex = 0;
+      pivotRow.setAttribute("role", "treeitem");
+      pivotRow.setAttribute("aria-level", "3");
+      pivotRow.setAttribute("aria-expanded", String(pivotOpen));
+      indent(pivotRow, 1);
+      pivotRow.title = `PivotTable ${pivot.name} on ${pivot.sheet}, on the Data Model: ${sets.length} named set${sets.length === 1 ? "" : "s"}`
+        + "\nRight-click for a new set, or to open the MDX it runs.";
+      const pivotChevron = document.createElement("span");
+      pivotChevron.className = `codicon codicon-chevron-${pivotOpen ? "down" : "right"} tree-twisty`;
+      pivotChevron.setAttribute("aria-hidden", "true");
+      const pivotGlyph = document.createElement("span");
+      pivotGlyph.className = "codicon codicon-table tree-mdx-pivot-glyph";
+      pivotGlyph.setAttribute("aria-hidden", "true");
+      const pivotName = document.createElement("span");
+      pivotName.className = "tree-folder-name";
+      pivotName.textContent = pivot.name;
+      const pivotSheet = document.createElement("span");
+      pivotSheet.className = "tree-kind";
+      pivotSheet.textContent = pivot.sheet;
+      pivotRow.append(pivotChevron, pivotGlyph, pivotName, pivotSheet);
+      this.rows.appendChild(pivotRow);
+      if (!pivotOpen) continue;
+
+      if (sets.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "tree-pq-empty";
+        indent(empty, 2);
+        empty.textContent = "No named sets";
+        this.rows.appendChild(empty);
+      }
+      for (const set of setHits) {
+        const saved = store.findSet(project, set.fullName);
+        this.rows.appendChild(this.mdxItemRow(project, set.fullName, set.name, "set", 2, store.isDirty(project, set.fullName), set.isNew,
+          `${set.name} (named set of ${pivot.name}${saved ? `, ${saved.dynamic ? "dynamic" : "static"}${saved.placed ? ", on the PivotTable" : ""}` : ""})\n${store.getEffective(project, set.fullName)}`));
+      }
+    }
+
+    if (!wb.hasModel) {
+      const empty = document.createElement("div");
+      empty.className = "tree-pq-empty";
+      indent(empty, 1);
+      empty.textContent = "The Data Model is empty";
+      this.rows.appendChild(empty);
+    } else if (wb.pivots.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "tree-pq-empty";
+      indent(empty, 1);
+      empty.textContent = "No PivotTables on the Data Model";
+      empty.title = "Named sets belong to a PivotTable on the Data Model (Insert > PivotTable > From Data Model).";
+      this.rows.appendChild(empty);
+    }
+  }
+
+  private mdxItemRow(project: string, item: string, shown: string, kind: "set" | "query", depth: number, dirty: boolean, isNew: boolean, title: string): HTMLElement {
+    const isActive = this.activeMdx !== null
+      && this.activeMdx.project.toLowerCase() === project.toLowerCase()
+      && this.activeMdx.item.toLowerCase() === item.toLowerCase();
+    const row = document.createElement("div");
+    row.className = `tree-item tree-mdx-item tree-mdx-${kind}` + (isActive ? " active" : "") + (dirty ? " dirty" : "");
+    row.dataset.mdxItem = item;
+    row.dataset.mdxProject = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", String(depth + 2));
+    indent(row, depth);
+    row.title = title + (isNew ? "\nNew: not in Excel until applied (Ctrl+S)." : dirty ? "\nChanged: not applied to Excel yet (Ctrl+S)." : "");
+    const spacer = document.createElement("span");
+    spacer.className = "tree-twisty empty";
+    spacer.setAttribute("aria-hidden", "true");
+    const icon = document.createElement("span");
+    icon.className = `codicon tree-item-glyph ${kind === "set" ? "codicon-symbol-array tree-mdx-set-glyph" : "codicon-symbol-event tree-mdx-query-glyph"}`;
+    icon.setAttribute("aria-hidden", "true");
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    nameEl.textContent = dirty ? `${shown} *` : shown;
+    row.append(spacer, icon, nameEl);
+    if (isNew) {
+      const badge = document.createElement("span");
+      badge.className = "tree-kind";
+      badge.textContent = "new";
+      row.appendChild(badge);
+    }
+    return row;
+  }
+
+  /** Attaches the workbooks' ribbon XML and its handlers (Excel host). */
+  setRibbonStore(store: RibbonStore, handlers: ExplorerRibbonHandlers): void {
+    this.unsubRibbonStore?.();
+    this.ribbonStore = store;
+    this.ribbonHandlers = handlers;
+    this.unsubRibbonStore = store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Marks the part whose tab is active, opening its workbook's Ribbon folder to show it. */
+  setActiveRibbon(project: string | null, part: string | null): void {
+    const next = project && part ? { project, part } : null;
+    if (this.activeRibbon?.project === next?.project && this.activeRibbon?.part === next?.part) {
+      return;
+    }
+    this.activeRibbon = next;
+    if (next) {
+      this.expandedRibbonSections.add(next.project.toLowerCase());
+    }
+    this.render();
+  }
+
+  /** Whether the search finds anything in a workbook's ribbon: a part's name or XML, a picture's name. */
+  private ribbonMatches(project: string, needle: string): boolean {
+    const store = this.ribbonStore;
+    if (!store?.isSupported() || !store.findWorkbook(project)) return false;
+    return store.partsOf(project).some((part) =>
+      part.toLowerCase().includes(needle)
+      || store.getEffective(project, part).toLowerCase().includes(needle)
+      || store.imagesOf(project, part).some((one) => one.id.toLowerCase().includes(needle)));
+  }
+
+  /** A workbook's custom UI: a folder, a row per part, and the part's pictures under it. */
+  private renderRibbonSection(project: string, needle: string): void {
+    const store = this.ribbonStore;
+    if (!store?.isSupported()) {
+      return;
+    }
+    const wb = store.findWorkbook(project);
+    if (!wb) {
+      return;
+    }
+
+    const parts = store.partsOf(project);
+    const isOpen = needle.length > 0 || this.expandedRibbonSections.has(project.toLowerCase());
+    const dirty = store.isWorkbookDirty(project);
+
+    const row = document.createElement("div");
+    row.className = "tree-folder tree-rbx-root" + (dirty ? " dirty" : "");
+    row.dataset.rbxRoot = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
+    row.setAttribute("aria-expanded", String(isOpen));
+    row.title = wb.note
+      ? `Ribbon XML: ${wb.note}`
+      : `Ribbon XML (the custom UI kept in ${wb.path ?? project})${dirty ? "\nChanges not applied yet: Ctrl+S applies them, which saves, closes and reopens the workbook." : ""}`;
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-layout-panel tree-rbx-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = dirty ? "Ribbon *" : "Ribbon";
+
+    const count = document.createElement("span");
+    count.className = "tree-kind";
+    count.textContent = String(parts.length);
+
+    row.append(chevron, glyph, label, count);
+    if (!wb.note) {
+      const actions = document.createElement("span");
+      actions.className = "tree-pq-actions";
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "tree-pq-action-btn codicon codicon-add";
+      addBtn.dataset.rbxAdd = project;
+      addBtn.title = "Add a Custom UI Part";
+      addBtn.setAttribute("aria-label", `Add a custom UI part to ${project}`);
+      actions.append(addBtn);
+      row.appendChild(actions);
+    }
+    this.rows.appendChild(row);
+
+    if (!isOpen) {
+      return;
+    }
+
+    const message = wb.refusal ?? wb.note;
+    if (message) {
+      // An explanation, so it wraps.
+      const refused = document.createElement("div");
+      refused.className = "tree-name-refusal";
+      indent(refused, 1);
+      refused.textContent = message;
+      this.rows.appendChild(refused);
+    }
+
+    if (parts.length === 0 && !message) {
+      const empty = document.createElement("div");
+      empty.className = "tree-pq-empty";
+      indent(empty, 1);
+      empty.textContent = "No custom ribbon yet (click + to add one)";
+      this.rows.appendChild(empty);
+      return;
+    }
+
+    for (const part of parts) {
+      this.renderRibbonPart(project, part, needle);
+    }
+  }
+
+  private renderRibbonPart(project: string, part: string, needle: string): void {
+    const store = this.ribbonStore!;
+    const isActive = this.activeRibbon !== null
+      && this.activeRibbon.project.toLowerCase() === project.toLowerCase()
+      && this.activeRibbon.part.toLowerCase() === part.toLowerCase();
+    const isNew = store.isNewPart(project, part);
+    const isDirty = store.isDirty(project, part);
+    const is2007 = part.toLowerCase() === "customui.xml";
+    const images = store.imagesOf(project, part);
+
+    const row = document.createElement("div");
+    row.className = "tree-item tree-rbx-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "");
+    row.dataset.rbxPart = part;
+    row.dataset.rbxProject = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "3");
+    indent(row, 1);
+
+    const spacer = document.createElement("span");
+    spacer.className = "tree-twisty empty";
+    spacer.setAttribute("aria-hidden", "true");
+
+    const icon = document.createElement("span");
+    icon.className = "codicon tree-item-glyph codicon-file-code";
+    icon.setAttribute("aria-hidden", "true");
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    nameEl.textContent = isDirty ? `${part} *` : part;
+
+    const badge = document.createElement("span");
+    badge.className = "tree-kind tree-rbx-badge";
+    badge.textContent = isNew ? `${is2007 ? "2007" : "2010+"}, new` : (is2007 ? "2007" : "2010+");
+
+    row.append(spacer, icon, nameEl, badge);
+    row.title = `${part}: the ribbon for ${is2007 ? "Office 2007 (later versions read it only when there is no customUI14.xml)" : "Office 2010 and later"}`
+      + (images.length > 0 ? `, ${images.length} picture${images.length === 1 ? "" : "s"}` : "")
+      + (isNew ? "\nNot in the file yet: apply the ribbon (Ctrl+S) to write it." : "");
+    this.rows.appendChild(row);
+
+    for (const image of images) {
+      if (needle.length > 0 && !image.id.toLowerCase().includes(needle) && !part.toLowerCase().includes(needle)
+        && !store.getEffective(project, part).toLowerCase().includes(needle)) {
+        continue;
+      }
+      const imageRow = document.createElement("div");
+      imageRow.className = "tree-item tree-rbx-image" + (image.state !== "saved" ? " dirty" : "");
+      imageRow.dataset.rbxImage = image.id;
+      imageRow.dataset.rbxPart = part;
+      imageRow.dataset.rbxProject = project;
+      imageRow.tabIndex = 0;
+      imageRow.setAttribute("role", "treeitem");
+      imageRow.setAttribute("aria-level", "4");
+      indent(imageRow, 2);
+
+      const imageSpacer = document.createElement("span");
+      imageSpacer.className = "tree-twisty empty";
+      imageSpacer.setAttribute("aria-hidden", "true");
+      imageRow.appendChild(imageSpacer);
+
+      if (image.dataUrl) {
+        const thumb = document.createElement("img");
+        thumb.className = "tree-rbx-thumb";
+        thumb.src = image.dataUrl;
+        thumb.alt = "";
+        imageRow.appendChild(thumb);
+      } else {
+        const glyphEl = document.createElement("span");
+        glyphEl.className = "codicon tree-item-glyph codicon-file-media";
+        glyphEl.setAttribute("aria-hidden", "true");
+        imageRow.appendChild(glyphEl);
+      }
+
+      const imageName = document.createElement("span");
+      imageName.className = "tree-item-name";
+      imageName.textContent = image.state !== "saved" ? `${image.id} *` : image.id;
+      imageRow.appendChild(imageName);
+
+      const size = document.createElement("span");
+      size.className = "tree-kind";
+      size.textContent = image.state === "added" ? "new" : image.state === "renamed" ? `was ${image.savedId}` : formatBytes(image.size);
+      imageRow.appendChild(size);
+
+      imageRow.title = `image="${image.id}" (${formatBytes(image.size)})`
+        + (image.state === "added" ? "\nAdded; written when the ribbon is applied." : "")
+        + (image.state === "renamed" ? `\nRenamed from "${image.savedId}"; written when the ribbon is applied.` : "");
+      this.rows.appendChild(imageRow);
+    }
+  }
+
+  /** Attaches the Python cells store and its handlers (Excel host). */
+  setPythonStore(store: PythonStore, handlers: ExplorerPythonHandlers): void {
+    this.unsubPythonStore?.();
+    this.pythonStore = store;
+    this.pythonHandlers = handlers;
+    this.unsubPythonStore = store.onChanged(() => this.render());
+    this.render();
+  }
+
+  /** Marks the Python cell whose tab is active, opening its workbook's Python folder to show it. */
+  setActivePython(project: string | null, fullName: string | null): void {
+    const next = project && fullName ? { project, fullName } : null;
+    if (this.activePython?.project === next?.project && this.activePython?.fullName === next?.fullName) {
+      return;
+    }
+    this.activePython = next;
+    if (next) {
+      this.expandedPythonSections.add(next.project.toLowerCase());
+    }
+    this.render();
+  }
+
+  private pythonMatches(one: PythonCell, needle: string): boolean {
+    return one.fullName.toLowerCase().includes(needle)
+      || one.code.toLowerCase().includes(needle)
+      || (one.shown ?? "").toLowerCase().includes(needle);
+  }
+
+  /** A workbook's Python cells: a folder, then one row per cell in the order Excel runs them. */
+  private renderPythonSection(project: string, needle: string): void {
+    if (!this.pythonStore?.isSupported()) {
+      return;
+    }
+    const wb = this.pythonStore.findWorkbook(project);
+    if (!wb) {
+      return;
+    }
+
+    const cells = needle.length > 0 ? wb.cells.filter((one) => this.pythonMatches(one, needle)) : wb.cells;
+    const isOpen = needle.length > 0 || this.expandedPythonSections.has(project.toLowerCase());
+
+    const row = document.createElement("div");
+    row.className = "tree-folder tree-py-root";
+    row.dataset.pyRoot = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "2");
+    row.setAttribute("aria-expanded", String(isOpen));
+    row.title = `Python in Excel cells (${wb.cells.length} in ${project}, in the order Excel runs them)`;
+
+    const chevron = document.createElement("span");
+    chevron.className = `codicon codicon-chevron-${isOpen ? "down" : "right"} tree-twisty`;
+    chevron.setAttribute("aria-hidden", "true");
+
+    const glyph = document.createElement("span");
+    glyph.className = "codicon codicon-code tree-py-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = "Python";
+
+    const count = document.createElement("span");
+    count.className = "tree-kind";
+    count.textContent = String(wb.cells.length);
+
+    const actions = document.createElement("span");
+    actions.className = "tree-pq-actions";
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "tree-pq-action-btn codicon codicon-add";
+    addBtn.dataset.pyAdd = project;
+    addBtn.title = "New Python Cell";
+    addBtn.setAttribute("aria-label", `New Python cell in ${project}`);
+    actions.append(addBtn);
+
+    row.append(chevron, glyph, label, count, actions);
+    this.rows.appendChild(row);
+
+    if (!isOpen) {
+      return;
+    }
+
+    if (wb.refusal) {
+      // A refusal is an explanation, so it wraps.
+      const refused = document.createElement("div");
+      refused.className = "tree-name-refusal";
+      indent(refused, 1);
+      refused.textContent = wb.refusal;
+      this.rows.appendChild(refused);
+    }
+
+    if (cells.length === 0 && !wb.refusal) {
+      const empty = document.createElement("div");
+      empty.className = "tree-pq-empty";
+      indent(empty, 1);
+      empty.textContent = "No Python cells yet (click + to write one)";
+      this.rows.appendChild(empty);
+      return;
+    }
+
+    for (const one of cells) {
+      this.renderPythonRow(project, one);
+    }
+  }
+
+  private renderPythonRow(project: string, one: PythonCell): void {
+    const store = this.pythonStore!;
+    const isActive = this.activePython !== null
+      && this.activePython.project.toLowerCase() === project.toLowerCase()
+      && this.activePython.fullName.toLowerCase() === one.fullName.toLowerCase();
+    const isDirty = store.isDirty(project, one.fullName);
+    const busy = isPythonBusy(one.shown);
+    const failed = isPythonError(one.shown);
+
+    const row = document.createElement("div");
+    row.className = "tree-item tree-py-item" + (isActive ? " active" : "") + (isDirty ? " dirty" : "")
+      + (busy ? " busy" : "") + (failed ? " failed" : "");
+    row.dataset.pyCell = one.fullName;
+    row.dataset.pyProject = project;
+    row.tabIndex = 0;
+    row.setAttribute("role", "treeitem");
+    row.setAttribute("aria-level", "3");
+    indent(row, 1);
+
+    const spacer = document.createElement("span");
+    spacer.className = "tree-twisty empty";
+    spacer.setAttribute("aria-hidden", "true");
+
+    const icon = document.createElement("span");
+    icon.className = "codicon tree-item-glyph "
+      + (busy ? "codicon-sync codicon-modifier-spin" : failed ? "codicon-error" : "codicon-symbol-event");
+    icon.setAttribute("aria-hidden", "true");
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "tree-item-name";
+    nameEl.textContent = isDirty ? `${one.address} *` : one.address;
+
+    const sheet = document.createElement("span");
+    sheet.className = "tree-kind";
+    sheet.textContent = one.sheet;
+
+    row.append(spacer, icon, nameEl, sheet);
+    if (one.shown) {
+      const shown = document.createElement("span");
+      shown.className = "tree-kind tree-py-shown";
+      shown.textContent = one.shown;
+      row.appendChild(shown);
+    }
+
+    // The hover says what the row cannot: where it runs in the order, what it returns, its code.
+    const code = one.code.length > 300 ? `${one.code.slice(0, 300)}...` : one.code;
+    row.title = [
+      `${one.fullName} (Python, runs ${ordinal(one.order)}, returns ${one.output === 0 ? "Excel values" : "a Python object"})`,
+      one.shown ? `Shows: ${one.shown}` : "",
+      code,
+    ].filter((line) => line.length > 0).join("\n");
+    this.rows.appendChild(row);
   }
 
   /** Attaches the Power Query workbook store and action handlers (Excel host). */

@@ -403,7 +403,7 @@ Step 'generated VBA module casing' {
     # `.Value` to `.value`, every `Err.Number` to `Err.number` - permanently, because
     # XlideAssert stays in the workbook. It happened (xlide_vscode#38), and the four names in
     # that report were not the whole set: two more were found only by measuring
-    # (xlide_vbide#3).
+    # (upstream #3).
     #
     # So it is measured, against the analyzer's own tables - the four host object models and
     # the VBA runtime, the same oracle the sibling product's test uses. A gate step because
@@ -465,7 +465,7 @@ Step 'xlide api is documented and driven' {
 # bare `dotnet build` / `dotnet test`, which pick the solution out of the CURRENT directory - so
 # the gate passed from the repo root and failed with MSB1003 from anywhere else (2026-08-07). A
 # check whose answer depends on where you are standing is not a check.
-$solution = Join-Path $repoRoot 'xlide_vbide.slnx'
+$solution = Join-Path $repoRoot 'xlide.slnx'
 
 Step 'solution build (Release)' {
     dotnet build $solution -c Release --nologo -v q 2>&1 | Out-Host
@@ -653,7 +653,7 @@ if ($Live) {
     # process list, which an automation Excel of somebody else's may head. A door file older than
     # the process it names is one a dead instance left behind a reused pid.
     function Find-DoorExcel {
-        $doors = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'xlide_vbide') -Filter 'xlide-api-*.json' -ErrorAction SilentlyContinue |
+        $doors = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'xlide') -Filter 'xlide-api-*.json' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending
         foreach ($door in $doors) {
             if ($door.BaseName -notmatch 'xlide-api-(\d+)$') { continue }

@@ -1,6 +1,6 @@
 // The folder a Source Control button offers, shortened from the middle - tested by calling it.
 //
-// The owner's screenshot (2026-09-10) showed "Use f:\github\xlide\xlide_vbide\artifacts\fixtures\
+// The owner's screenshot (2026-09-10) showed "Use f:\github\xlide\artifacts\fixtures\
 // scmfixture" stretching the button across the pane. The drive and the folder's own name are what
 // a developer reads, so these pin that the middle gives way, on folder boundaries, and that a
 // path that already fits is left exactly as it was.
@@ -33,7 +33,7 @@ function check(name, fn) {
   checks.push({ name, fn });
 }
 
-const SCREENSHOT = "f:\\github\\xlide\\xlide_vbide\\artifacts\\fixtures\\scmfixture";
+const SCREENSHOT = "f:\\github\\xlide\\artifacts\\fixtures\\scmfixture";
 
 check("the screenshot's path keeps its drive and first folder, and its last two", () => {
   assert.equal(shortenPath(SCREENSHOT), "f:\\github\\...\\fixtures\\scmfixture");

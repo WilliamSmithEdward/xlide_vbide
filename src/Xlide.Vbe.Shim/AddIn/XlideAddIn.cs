@@ -47,6 +47,9 @@ internal sealed partial class XlideAddIn : IDTExtensibility2, IDispatch, IDispos
     /// </summary>
     internal static XlideAddIn? Current { get; private set; }
 
+    /// <summary>The live session, for the Excel add-in's ribbon button (XlideExcelAddIn).</summary>
+    internal AddInSession? Session => _session;
+
     /// <summary>
     /// Releases the session if the host never called OnDisconnection. COM controls this object's
     /// lifetime, so the normal path is OnDisconnection and this is the safety net.

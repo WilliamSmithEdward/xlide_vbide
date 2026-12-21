@@ -93,6 +93,47 @@ internal sealed unsafe class OverlayWindow : IDisposable
         Win32.InvalidateRect(_handle, null, false);
     }
 
+    /// <summary>
+    /// The line painted while the page is in xlide.exe's own window, or null while the page is
+    /// here. Painted in place of everything else: there is no browser in this window then.
+    /// </summary>
+    private string? _elsewhere;
+
+    /// <summary>Raised on the host thread when the developer clicks this window while the page
+    /// is elsewhere.</summary>
+    public Action? ElsewhereClicked { get; set; }
+
+    /// <summary>
+    /// Paints <paramref name="text"/> where the editor was, with a second line saying a click
+    /// brings the window forward. The loader stops: nothing is coming into this window.
+    /// </summary>
+    public void ShowElsewhere(string text)
+    {
+        _elsewhere = text;
+        _loading = false;
+        if (_handle != 0)
+        {
+            Win32.KillTimer(_handle, LoaderTimerId);
+            Win32.InvalidateRect(_handle, null, false);
+        }
+    }
+
+    /// <summary>
+    /// Puts the loader back up, for a page coming back into this window. The browser retires it
+    /// again when its page says ready, exactly as on the first start.
+    /// </summary>
+    public void ShowLoader()
+    {
+        _elsewhere = null;
+        _loading = true;
+        _loaderPhase = 0;
+        if (_handle != 0)
+        {
+            Win32.SetTimer(_handle, LoaderTimerId, LoaderTickMilliseconds, 0);
+            Win32.InvalidateRect(_handle, null, false);
+        }
+    }
+
     public nint Handle => _handle;
 
     /// <summary>Client area, in the coordinates the browser surface expects.</summary>
@@ -644,9 +685,27 @@ internal sealed unsafe class OverlayWindow : IDisposable
                     return 0;
                 }
 
+                case WmLeftButtonUp:
+                {
+                    var overlay = FromHandle(window);
+                    if (overlay?._elsewhere is not null)
+                    {
+                        overlay.ElsewhereClicked?.Invoke();
+                        return 0;
+                    }
+
+                    break;
+                }
+
                 case Win32.WmPaint:
                 {
                     var overlay = FromHandle(window);
+                    if (overlay?._elsewhere is { } elsewhere)
+                    {
+                        PaintElsewhere(window, elsewhere);
+                        return 0;
+                    }
+
                     if (overlay is not null && overlay._loading)
                     {
                         overlay.PaintLoader(window);
@@ -704,6 +763,79 @@ internal sealed unsafe class OverlayWindow : IDisposable
 
         return Win32.DefWindowProc(window, message, wParam, lParam);
     }
+
+    private const uint WmLeftButtonUp = 0x0202;
+
+    /// <summary>
+    /// The frame while the page is in xlide.exe: the editor's dark ground, the wordmark, and
+    /// two lines saying where the editor went and how to reach it. Plain GDI, like the loader.
+    /// </summary>
+    private static void PaintElsewhere(nint window, string text)
+    {
+        PaintStruct paint;
+        var dc = Win32.BeginPaint(window, &paint);
+        if (dc == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            Rect client;
+            if (!Win32.GetClientRect(window, &client))
+            {
+                return;
+            }
+
+            var background = Win32.CreateSolidBrush(LoaderBackground);
+            if (background != 0)
+            {
+                _ = Win32.FillRect(dc, &client, background);
+                Win32.DeleteObject(background);
+            }
+
+            _ = Win32.SetBkMode(dc, Win32.BackgroundTransparent);
+            var centerY = (client.Top + client.Bottom) / 2;
+
+            DrawLine(dc, client, client.Top, centerY - 24, "xlide", -30, Win32.FontWeightSemibold, LoaderForeground);
+            DrawLine(dc, client, centerY - 16, centerY + 12, text, -15, 400, LoaderForeground);
+            DrawLine(dc, client, centerY + 12, centerY + 40,
+                "Click here to bring it forward. Close it to have the editor back here.", -13, 400, 0x00909090);
+        }
+        finally
+        {
+            Win32.EndPaint(window, &paint);
+        }
+    }
+
+    private static void DrawLine(nint dc, Rect client, int top, int bottom, string text, int height, int weight, uint colour)
+    {
+        var font = Win32.CreateFont(
+            height, 0, 0, 0,
+            weight,
+            0, 0, 0,
+            Win32.FontDefaultCharset,
+            0, 0,
+            Win32.FontClearTypeQuality,
+            0,
+            "Segoe UI");
+        if (font == 0)
+        {
+            return;
+        }
+
+        var previous = Win32.SelectObject(dc, font);
+        _ = Win32.SetTextColor(dc, colour);
+        var rect = client;
+        rect.Top = top;
+        rect.Bottom = bottom;
+        Win32.DrawText(dc, text, -1, &rect,
+            Win32.DtCenter | Win32.DtVCenter | Win32.DtSingleLine | Win32.DtNoPrefix | DtEndEllipsis);
+        Win32.SelectObject(dc, previous);
+        Win32.DeleteObject(font);
+    }
+
+    private const uint DtEndEllipsis = 0x00008000;
 
     private static OverlayWindow? FromHandle(nint window)
     {
@@ -866,6 +998,7 @@ internal sealed unsafe class OverlayWindow : IDisposable
         Elapsed = null;
         Polled = null;
         LoaderTicked = null;
+        ElsewhereClicked = null;
 
         if (handle != 0 && Win32.IsWindow(handle))
         {

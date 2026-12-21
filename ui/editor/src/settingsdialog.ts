@@ -146,7 +146,8 @@ const OPTIONS = [
     label: "Check for updates when the editor opens",
     description:
       "Asks GitHub for the newest release once per Office session and offers it when it is newer "
-      + "than this build. When off, Check for updates under Settings on the toolbar still checks.",
+      + "than this build. Off by default: this build's repository (gabey9/xlide) "
+      + "publishes no releases yet. Check for updates under Settings on the toolbar still checks.",
   },
   // There is no "indent with tabs" here, and there cannot be a working one: VBA's code store
   // will not hold a tab, and expands any it is handed. Indentation is this many spaces, and
