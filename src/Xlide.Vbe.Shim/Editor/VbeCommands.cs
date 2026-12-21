@@ -55,10 +55,8 @@ internal static class VbeCommands
         public const int AddWatch = 1820;
         public const int EditWatch = 940;
         public const int CallStack = 620;
-        public const int CommentBlock = 192;
         public const int Save = 3;
         public const int ObjectBrowser = 473;
-        public const int UncommentBlock = 2552;
         public const int Undo = 128;
         public const int Redo = 129;
         public const int Find = 141;

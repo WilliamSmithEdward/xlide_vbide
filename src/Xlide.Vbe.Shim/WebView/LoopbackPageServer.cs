@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -152,33 +153,41 @@ internal sealed class LoopbackPageServer : IDisposable
     private static (string Method, string Target)? ReadRequest(NetworkStream stream)
     {
         // Requests here are a line and a few headers; 16KB is generous and bounds a bad actor.
-        var buffer = new byte[16384];
-        var held = 0;
-
-        while (held < buffer.Length)
+        const int maxRequestBytes = 16384;
+        var buffer = ArrayPool<byte>.Shared.Rent(maxRequestBytes);
+        try
         {
-            var read = stream.Read(buffer, held, buffer.Length - held);
-            if (read <= 0)
+            var held = 0;
+
+            while (held < maxRequestBytes)
+            {
+                var read = stream.Read(buffer, held, maxRequestBytes - held);
+                if (read <= 0)
+                {
+                    return null;
+                }
+
+                held += read;
+                if (held >= 4 && buffer.AsSpan(0, held).IndexOf("\r\n\r\n"u8) >= 0)
+                {
+                    break;
+                }
+            }
+
+            var text = Encoding.ASCII.GetString(buffer, 0, held);
+            var lineEnd = text.IndexOf("\r\n", StringComparison.Ordinal);
+            if (lineEnd < 0)
             {
                 return null;
             }
 
-            held += read;
-            if (held >= 4 && buffer.AsSpan(0, held).IndexOf("\r\n\r\n"u8) >= 0)
-            {
-                break;
-            }
+            var parts = text[..lineEnd].Split(' ');
+            return parts.Length == 3 ? (parts[0], parts[1]) : null;
         }
-
-        var text = Encoding.ASCII.GetString(buffer, 0, held);
-        var lineEnd = text.IndexOf("\r\n", StringComparison.Ordinal);
-        if (lineEnd < 0)
+        finally
         {
-            return null;
+            ArrayPool<byte>.Shared.Return(buffer);
         }
-
-        var parts = text[..lineEnd].Split(' ');
-        return parts.Length == 3 ? (parts[0], parts[1]) : null;
     }
 
     /// <summary>The file a target names, or null: wrong token, a dodged root, or nothing there.</summary>

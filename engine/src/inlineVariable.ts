@@ -24,7 +24,16 @@
 
 import { parseModule, type BodyNode, type ExprNode, type ProcedureNode, type VariableGroupNode } from '../../../xlide_vscode/src/analyzer';
 import { definitionsFor, lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
-import { applyOffsetEdits, blankStringsAndComments, hasSiblingStatementOnLine, precededByMemberOp } from './refactorUtils';
+import {
+    applyOffsetEdits,
+    blankStringsAndComments,
+    extractAssignedRhs,
+    flattenBody,
+    hasSiblingStatementOnLine,
+    identifierAt,
+    labelsInCode,
+    precededByMemberOp,
+} from './refactorUtils';
 import type { InlineVariableResult, LocationPayload } from './protocol';
 
 /** Zero-arg VBA runtime functions whose value can change across reads or trigger side effects. */
@@ -77,7 +86,7 @@ export function inlineVariableFor(
     let group: VariableGroupNode | undefined;
     let declared: { name: string; line: number; column: number; anchor: number; anchorEnd: number } | undefined;
 
-    for (const node of flatten(procedure.body)) {
+    for (const node of flattenBody(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
         }
@@ -177,31 +186,12 @@ export function inlineVariableFor(
 
     /* ---- the initialiser ---------------------------------------------------------------------- */
 
-    const assignedLine = assignment.line;
-    const lineStart = starts[assignedLine - 1] as number;
-    const lineEnd = assignedLine < starts.length ? (starts[assignedLine] as number) : source.length;
-    const text = source.slice(lineStart, lineEnd);
-
-    const equals = text.indexOf('=');
-    if (equals < 0) {
-        return refuse(`'${declared.name}' is not assigned with '=' on its own line, which is the only shape this can read.`);
+    const extracted = extractAssignedRhs(source, starts, assignment.line, declared.name);
+    if (extracted.refused) {
+        return refuse(extracted.refused);
     }
-
-    // `Set x = ...` and `x = ...` both, and nothing else on the line: a colon-joined statement or
-    // a continuation would put more than one thing in what is read as the value.
-    const before = text.slice(0, equals);
-    if (!new RegExp(`^\\s*(?:Set\\s+)?${escaped(declared.name)}\\s*$`, 'iu').test(before)) {
-        return refuse(`The line assigning '${declared.name}' does more than assign it, so what it stands for cannot be read from it.`);
-    }
-
-    const value = text.slice(equals + 1).replace(/\r|\n/g, '').trim();
-    if (value.endsWith('_')) {
-        return refuse(`'${declared.name}' is assigned over more than one line. Put the value on one line first.`);
-    }
-
-    if (value.length === 0) {
-        return refuse(`'${declared.name}' is assigned nothing this can read.`);
-    }
+    const { lineStart, lineEnd } = extracted;
+    const value = extracted.text as string;
 
     if (!ATOMIC.test(value)) {
         return refuse(`'${declared.name}' stands for '${value}', which is not a literal or a plain name. Inlining it would need brackets, and in VBA brackets around an argument pass it by value instead of by reference - so this one has to be done by hand.`);
@@ -263,8 +253,8 @@ export function inlineVariableFor(
     // mutations after the read).
     const isKeywordLiteral = /^(?:true|false|nothing|empty|null)$/i.test(value);
     if (!isKeywordLiteral && /^[\p{L}_]/u.test(value)) {
-        const rhsOffsetInLine = text.indexOf(value, equals + 1);
-        if (rhsOffsetInLine >= 0) {
+        const rhsAbsStart = extracted.valueOffset;
+        if (rhsAbsStart !== undefined) {
             const segments = value.split('.');
             const lastSeg = (segments[segments.length - 1] as string).toLowerCase();
             const isImpureRuntime = (segments.length === 1 && IMPURE_RUNTIME_FUNCTIONS.has(lastSeg))
@@ -273,7 +263,6 @@ export function inlineVariableFor(
                 return refuse(`'${value}' is a function call whose value can change or have side effects across reads, so it cannot be inlined.`);
             }
 
-            const rhsAbsStart = lineStart + rhsOffsetInLine;
             const leafAbsStart = rhsAbsStart + value.length - (segments[segments.length - 1] as string).length;
             if (resolvesToCallable(symbols, moduleName, source, segments, rhsAbsStart, leafAbsStart)) {
                 return refuse(`'${value}' resolves to a Function or Property Get call, so inlining it could repeat side effects or change evaluation count.`);
@@ -380,45 +369,6 @@ export function inlineVariableFor(
     };
 }
 
-/** The identifier covering an offset, with its span. */
-function identifierAt(source: string, offset: number): { name: string; start: number; end: number } | null {
-    const isPart = (at: number): boolean =>
-        at >= 0 && at < source.length && /[\p{L}\p{M}\p{N}_]/u.test(source[at] as string);
-
-    if (!isPart(offset) && !isPart(offset - 1)) {
-        return null;
-    }
-
-    let start = offset;
-    while (isPart(start - 1)) {
-        start -= 1;
-    }
-
-    let end = offset;
-    while (isPart(end)) {
-        end += 1;
-    }
-
-    const word = source.slice(start, end);
-    return /^[\p{L}_]/u.test(word) ? { name: word, start, end } : null;
-}
-
-function labelsInCode(blankedCode: string): Set<string> {
-    const labels = new Set<string>();
-    for (const line of blankedCode.split(/\r\n|\r|\n/)) {
-        const named = /^[ \t]*([\p{L}_][\p{L}\p{M}\p{N}_]*):(?!=)/u.exec(line);
-        if (named) {
-            labels.add((named[1] as string).toLowerCase());
-            continue;
-        }
-        const numeric = /^[ \t]*(\d+)(?::(?!=)|[ \t]+|$)/u.exec(line);
-        if (numeric) {
-            labels.add(numeric[1] as string);
-        }
-    }
-    return labels;
-}
-
 function isCallableKind(kind: string): boolean {
     return kind === 'function' || kind === 'propertyGet' || kind === 'declare' || kind === 'sub';
 }
@@ -462,22 +412,6 @@ function resolvesToCallable(
 /** A name as a regular expression, so a name with no special characters still matches literally. */
 function escaped(name: string): string {
     return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** Every node in a procedure body, blocks and their contents alike. */
-function flatten(body: readonly BodyNode[]): BodyNode[] {
-    const out: BodyNode[] = [];
-    const visit = (nodes: readonly BodyNode[]): void => {
-        for (const node of nodes) {
-            out.push(node);
-            const nested = (node as { body?: readonly BodyNode[] }).body;
-            if (nested) {
-                visit(nested);
-            }
-        }
-    };
-    visit(body);
-    return out;
 }
 
 interface ControlScope {

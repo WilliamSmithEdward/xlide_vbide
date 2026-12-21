@@ -8,6 +8,8 @@
  * same in both: `$1` to `$99`, `$&`, `$$`, `\n` and `\t`.
  */
 
+import { lexM } from "./powerquery/mLexer.js";
+
 /** Whether the text is a pattern the search can run, with the flags the search runs it under. */
 export function isValidPattern(pattern: string): boolean {
   try {
@@ -80,26 +82,33 @@ export function expandReplacement(
   groups: readonly string[],
   regex: boolean,
   preserveCase = false,
+  namedGroups?: Readonly<Record<string, string | undefined>>,
 ): string {
   const text = replacement.replace(/\r\n?/g, "\n");
   const expanded = !regex
     ? text
-    : text.replace(/\$(\$|&|\d{1,2})|\\([nt\\])/g, (whole, dollar: string | undefined, escaped: string | undefined) => {
-      if (escaped !== undefined) {
-        return escaped === "n" ? "\n" : escaped === "t" ? "\t" : "\\";
-      }
-      if (dollar === "$") { return "$"; }
-      if (dollar === "&") { return groups[0] ?? ""; }
+    : text.replace(
+      /\$(\$|&|\d{1,2}|<([^>\r\n]+)>)|\\([nt\\])/g,
+      (whole, dollar: string | undefined, groupName: string | undefined, escaped: string | undefined) => {
+        if (escaped !== undefined) {
+          return escaped === "n" ? "\n" : escaped === "t" ? "\t" : "\\";
+        }
+        if (groupName !== undefined) {
+          return namedGroups !== undefined ? (namedGroups[groupName] ?? "") : whole;
+        }
+        if (dollar === "$") { return "$"; }
+        if (dollar === "&") { return groups[0] ?? ""; }
 
-      // Two digits when that group exists, else the first digit and the second kept as text:
-      // `$10` with nine groups is group 1 followed by a zero, as JavaScript's own replace reads it.
-      const digits = dollar ?? "";
-      const both = Number(digits);
-      if (both >= 1 && both < groups.length) { return groups[both] ?? ""; }
-      const first = Number(digits[0]);
-      if (digits.length === 2 && first >= 1 && first < groups.length) { return (groups[first] ?? "") + digits[1]; }
-      return whole;
-    });
+        // Two digits when that group exists, else the first digit and the second kept as text:
+        // `$10` with nine groups is group 1 followed by a zero, as JavaScript's own replace reads it.
+        const digits = dollar ?? "";
+        const both = Number(digits);
+        if (both >= 1 && both < groups.length) { return groups[both] ?? ""; }
+        const first = Number(digits[0]);
+        if (digits.length === 2 && first >= 1 && first < groups.length) { return (groups[first] ?? "") + digits[1]; }
+        return whole;
+      },
+    );
 
   return preserveCase ? preserveCaseReplacement(groups[0] ?? "", expanded) : expanded;
 }
@@ -226,77 +235,11 @@ function buildVbaNonCodeSpans(text: string): NonCodeSpan[] {
 
 function buildPowerQueryNonCodeSpans(text: string): NonCodeSpan[] {
   const spans: NonCodeSpan[] = [];
-  const len = text.length;
-  let i = 0;
-
-  while (i < len) {
-    const ch = text.charCodeAt(i);
-    const next = text.charCodeAt(i + 1);
-
-    // Line comment //...
-    if (ch === 47 && next === 47) {
-      const start = i;
-      i += 2;
-      while (i < len && text.charCodeAt(i) !== 10 && text.charCodeAt(i) !== 13) {
-        i++;
-      }
-      spans.push({ start, end: i });
-      continue;
+  for (const token of lexM(text).allTokens) {
+    if (token.kind === "string" || token.kind === "comment") {
+      spans.push({ start: token.start, end: token.end });
     }
-
-    // Block comment /* ... */
-    if (ch === 47 && next === 42) {
-      const start = i;
-      i += 2;
-      while (i < len && !(text.charCodeAt(i) === 42 && text.charCodeAt(i + 1) === 47)) {
-        i++;
-      }
-      if (i < len) {
-        i += 2;
-      }
-      spans.push({ start, end: i });
-      continue;
-    }
-
-    // Quoted identifier #"..." is code, not a string literal: advance past it without recording a non-code span.
-    if (ch === 35 && next === 34) {
-      i += 2;
-      while (i < len) {
-        if (text.charCodeAt(i) === 34) {
-          if (text.charCodeAt(i + 1) === 34) {
-            i += 2;
-            continue;
-          }
-          i++;
-          break;
-        }
-        i++;
-      }
-      continue;
-    }
-
-    // String literal "..."
-    if (ch === 34) {
-      const start = i;
-      i++;
-      while (i < len) {
-        if (text.charCodeAt(i) === 34) {
-          if (text.charCodeAt(i + 1) === 34) {
-            i += 2;
-            continue;
-          }
-          i++;
-          break;
-        }
-        i++;
-      }
-      spans.push({ start, end: i });
-      continue;
-    }
-
-    i++;
   }
-
   return spans;
 }
 

@@ -40,10 +40,10 @@ import {
   type NonCodeSpan,
 } from "./searchreplace.js";
 
-export type SearchScope = "selection" | "procedure" | "module" | "project" | "all";
+type SearchScope = "selection" | "procedure" | "module" | "project" | "all";
 
 /** One search hit as the widget draws it; structurally what the host sends. */
-export interface SearchMatch {
+interface SearchMatch {
   project?: string | null;
   module: string;
   line: number;
@@ -52,7 +52,7 @@ export interface SearchMatch {
   preview: string;
 }
 
-export interface SearchWidgetHandlers {
+interface SearchWidgetHandlers {
   /** Ask the host's engine to search the scope. Returns the request id. */
   search(
     query: string,
@@ -75,6 +75,19 @@ export interface SearchWidgetHandlers {
   ): number;
   /** Jump to a result row's line. */
   navigate(module: string, line: number, column: number, selectLine: boolean, project?: string): void;
+  /** Optional display name of the active module/query for local Find All copy actions. */
+  activeModuleName?: () => string;
+}
+
+interface RenderedMatchItem {
+  readonly module: string;
+  readonly project?: string | null | undefined;
+  readonly line: number;
+  readonly column: number;
+  readonly length: number;
+  readonly preview: string;
+  readonly replacementText: string | null;
+  readonly onActivate: () => void;
 }
 
 interface ResolvedProcedureScope {
@@ -200,6 +213,9 @@ export class SearchWidget {
   /** Version-keyed caches for large modules. */
   private cachedProcedures: CachedProcedures | null = null;
   private cachedNonCode: CachedNonCodeSpans | null = null;
+  /** Tracks last `(editor, model)` scanned by local tab/editor transitions to avoid double re-finds. */
+  private lastLocalEditor: monaco.editor.IStandaloneCodeEditor | null = null;
+  private lastLocalModel: monaco.editor.ITextModel | null = null;
 
   /** Session search and replace input histories (Alt+Up / Alt+Down). */
   private static readonly MAX_HISTORY = 30;
@@ -385,12 +401,22 @@ export class SearchWidget {
     this.lastNavigatedRange = null;
     this.procedureAnchorPosition = null;
     if (this.isOpen && this.isLocalScope()) {
-      this.procedureAnchorPosition = this.editor.getPosition();
-      this.clearAllDecorations();
+      const currentEditor = this.editor;
+      const currentModel = currentEditor.getModel();
+      if (currentEditor === this.lastLocalEditor && currentModel === this.lastLocalModel) {
+        return;
+      }
+      this.procedureAnchorPosition = currentEditor.getPosition();
+      this.clearAllDecorations(true);
       if (this.scope() === "selection") {
         this.captureSelectionScopeFromEditor(true);
       }
+      this.lastLocalEditor = currentEditor;
+      this.lastLocalModel = currentModel;
       this.findInLocalScope(false);
+    } else {
+      this.lastLocalEditor = null;
+      this.lastLocalModel = null;
     }
   }
 
@@ -459,27 +485,54 @@ export class SearchWidget {
       return;
     }
 
-    // Group matches by (project, module) so headers show match counts and collapse/expand cleanly.
-    const grouped: { key: string; label: string; items: SearchMatch[] }[] = [];
-    const byKey = new Map<string, { key: string; label: string; items: SearchMatch[] }>();
-    for (const match of matches) {
-      const key = `${(match.project ?? "").toLowerCase()}|${match.module.toLowerCase()}`;
+    const previewReplace = !this.replaceRow.hidden;
+    const singleLineMatcher = previewReplace ? this.buildPreviewMatcher() : null;
+    const items: RenderedMatchItem[] = matches.map((match) => ({
+      module: match.module,
+      project: match.project,
+      line: match.line,
+      column: match.column,
+      length: match.length,
+      preview: match.preview,
+      replacementText: previewReplace
+        ? this.previewReplacementForMatch(match.preview, match.column, match.length, singleLineMatcher)
+        : null,
+      onActivate: () => {
+        this.handlers.navigate(match.module, match.line, match.column, true, match.project ?? undefined);
+      },
+    }));
+
+    const summaryText =
+      `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}`
+      + (truncated ? " (narrow the query for the rest)" : "");
+    this.appendGroupedMatchResults(fragment, items, summaryText);
+    this.results.replaceChildren(fragment);
+  }
+
+  private appendGroupedMatchResults(
+    fragment: DocumentFragment,
+    items: readonly RenderedMatchItem[],
+    summaryText: string,
+    copyAllLines?: () => string,
+  ): void {
+    const grouped: { key: string; label: string; items: RenderedMatchItem[] }[] = [];
+    const byKey = new Map<string, { key: string; label: string; items: RenderedMatchItem[] }>();
+    for (const item of items) {
+      const key = `${(item.project ?? "").toLowerCase()}|${item.module.toLowerCase()}`;
       let bucket = byKey.get(key);
       if (!bucket) {
         bucket = {
           key,
-          label: match.project ? `${match.module} - ${match.project}` : match.module,
+          label: item.project ? `${item.module} - ${item.project}` : item.module,
           items: [],
         };
         byKey.set(key, bucket);
         grouped.push(bucket);
       }
-      bucket.items.push(match);
+      bucket.items.push(item);
     }
 
-    const summaryBar = this.note(
-      `${matches.length}${truncated ? "+" : ""} match${matches.length === 1 ? "" : "es"}`
-      + (truncated ? " (narrow the query for the rest)" : ""));
+    const summaryBar = this.note(summaryText);
     let toggleAllBtn: HTMLButtonElement | null = null;
     const syncToggleAll = (): void => {
       if (!toggleAllBtn) {
@@ -516,9 +569,6 @@ export class SearchWidget {
     }
     fragment.appendChild(summaryBar);
 
-    const previewReplace = !this.replaceRow.hidden;
-    const singleLineMatcher = this.buildPreviewMatcher();
-
     for (const bucket of grouped) {
       const header = document.createElement("button");
       header.type = "button";
@@ -549,49 +599,44 @@ export class SearchWidget {
       });
       fragment.appendChild(header);
 
-      for (const match of bucket.items) {
+      for (const item of bucket.items) {
         const row = document.createElement("button");
         row.type = "button";
         row.className = "search-row";
         row.dataset.group = groupKey;
-        row.dataset.copyLine = match.preview.trim();
-        row.dataset.copyLocation = `${match.module}:${match.line}`;
+        row.dataset.copyLine = item.preview.trim();
+        row.dataset.copyLocation = `${item.module}:${item.line}`;
         row.setAttribute("role", "listitem");
 
         const where = document.createElement("span");
         where.className = "search-line";
-        where.textContent = String(match.line);
+        where.textContent = String(item.line);
         row.appendChild(where);
 
         const preview = document.createElement("span");
         preview.className = "search-preview";
-        const hitSlice = this.extractHitSlice(match.preview, match.column, match.length);
-        const repText = previewReplace
-          ? this.previewReplacementForText(hitSlice, singleLineMatcher)
-          : null;
-        this.renderPreviewLine(preview, match.preview, match.column, match.length, repText);
+        this.renderPreviewLine(preview, item.preview, item.column, item.length, item.replacementText);
         row.appendChild(preview);
 
-        const target = match;
-        row.addEventListener("click", () => {
-          this.handlers.navigate(target.module, target.line, target.column, true, target.project ?? undefined);
-        });
+        row.addEventListener("click", item.onActivate);
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
           showContextMenu(event.clientX, event.clientY, [
             {
               label: "Copy Line",
-              run: () => { void navigator.clipboard?.writeText(target.preview.trim()).catch(() => {}); },
+              run: () => { void navigator.clipboard?.writeText(item.preview.trim()).catch(() => {}); },
             },
             {
               label: "Copy Module:Line",
-              run: () => { void navigator.clipboard?.writeText(`${target.module}:${target.line}`).catch(() => {}); },
+              run: () => { void navigator.clipboard?.writeText(`${item.module}:${item.line}`).catch(() => {}); },
             },
             {},
             {
               label: "Copy All Matches",
               run: () => {
-                const all = matches.map((m) => `${m.module} (${m.line}): ${m.preview.trim()}`).join("\n");
+                const all = copyAllLines
+                  ? copyAllLines()
+                  : items.map((m) => `${m.module} (${m.line}): ${m.preview.trim()}`).join("\n");
                 void navigator.clipboard?.writeText(all).catch(() => {});
               },
             },
@@ -601,8 +646,6 @@ export class SearchWidget {
         fragment.appendChild(row);
       }
     }
-
-    this.results.replaceChildren(fragment);
   }
 
   /** The most lines a box grows to before it scrolls. */
@@ -1134,11 +1177,16 @@ export class SearchWidget {
         }, 150);
       }),
       editor.onDidChangeModel(() => {
-        if (editor === this.editor && !this.root.hidden && this.isLocalScope()) {
+        if (editor === this.editor && this.isOpen && !this.root.hidden && this.isLocalScope()) {
           this.cancelPendingModuleWork();
           this.lastNavigatedRange = null;
           this.procedureAnchorPosition = editor.getPosition();
-          this.selectionTrackers.clear();
+          this.clearAllDecorations(true);
+          if (this.scope() === "selection") {
+            this.captureSelectionScopeFromEditor(true);
+          }
+          this.lastLocalEditor = editor;
+          this.lastLocalModel = editor.getModel();
           this.findInLocalScope(false);
         }
       }),
@@ -1172,6 +1220,10 @@ export class SearchWidget {
     );
 
     const onDispose = editor.onDidDispose(() => {
+      if (this.lastLocalEditor === editor) {
+        this.lastLocalEditor = null;
+        this.lastLocalModel = null;
+      }
       this.openKeys.delete(editor);
       this.decorationsBy.get(editor)?.clear();
       this.decorationsBy.delete(editor);
@@ -1347,6 +1399,10 @@ export class SearchWidget {
    */
   setCovered(covered: boolean): void {
     this.covered = covered;
+    if (covered) {
+      this.lastLocalEditor = null;
+      this.lastLocalModel = null;
+    }
     this.root.hidden = covered || !this.isOpen;
   }
 
@@ -1412,6 +1468,8 @@ export class SearchWidget {
     if (!wasOpen || scopeSwitched) {
       this.scopeChanged();
     } else if (this.isLocalScope()) {
+      this.lastLocalEditor = this.editor;
+      this.lastLocalModel = model;
       this.findInLocalScope(false);
     } else if (queryChanged) {
       this.runScoped(false);
@@ -1451,6 +1509,8 @@ export class SearchWidget {
     this.askedScope = null;
     this.lastScopedPayload = null;
     this.lastNavigatedRange = null;
+    this.lastLocalEditor = null;
+    this.lastLocalModel = null;
     this.activeScopeLabel = null;
     this.emptySelectionScope = false;
     this.scopeBar.hidden = true;
@@ -1494,8 +1554,12 @@ export class SearchWidget {
       this.moduleResultsOpen = false;
       this.results.hidden = true;
       this.results.replaceChildren();
+      this.lastLocalEditor = this.editor;
+      this.lastLocalModel = this.editor.getModel();
       this.findInLocalScope(false);
     } else {
+      this.lastLocalEditor = null;
+      this.lastLocalModel = null;
       this.decorations.clear();
       this.currentDecorations.clear();
       this.scopeDecorations.clear();
@@ -1553,7 +1617,9 @@ export class SearchWidget {
   private note(text: string): HTMLElement {
     const note = document.createElement("div");
     note.className = "search-note";
-    note.textContent = text;
+    const span = document.createElement("span");
+    span.textContent = text;
+    note.appendChild(span);
     return note;
   }
 
@@ -1934,20 +2000,35 @@ export class SearchWidget {
       return null;
     }
     try {
-      return new RegExp(this.findInput.value, matchCase ? "u" : "iu");
+      return new RegExp(this.findInput.value, matchCase ? "gmu" : "gimu");
     } catch {
       return null;
     }
   }
 
-  private previewReplacementForText(matchedText: string, regexMatcher: RegExp | null): string {
+  private previewReplacementForMatch(
+    rawLine: string,
+    col1Based: number,
+    length: number,
+    regexMatcher: RegExp | null,
+  ): string {
     const { regex, preserveCase } = this.options();
+    const hitSlice = this.extractHitSlice(rawLine, col1Based, length);
     if (!regex) {
-      return expandReplacement(this.replaceInput.value, [matchedText], false, preserveCase);
+      return expandReplacement(this.replaceInput.value, [hitSlice], false, preserveCase);
     }
-    const captured = regexMatcher?.exec(matchedText);
-    const groups = captured ? [...captured].map((g) => g ?? "") : [matchedText];
-    return expandReplacement(this.replaceInput.value, groups, true, preserveCase);
+    const startOffset = Math.max(0, col1Based - 1);
+    let groups: string[] = [hitSlice];
+    let namedGroups: Readonly<Record<string, string | undefined>> | undefined;
+    if (regexMatcher) {
+      regexMatcher.lastIndex = startOffset;
+      const execResult = regexMatcher.exec(rawLine);
+      if (execResult && execResult.index === startOffset) {
+        groups = [...execResult].map((g) => g ?? "");
+        namedGroups = execResult.groups;
+      }
+    }
+    return expandReplacement(this.replaceInput.value, groups, true, preserveCase, namedGroups);
   }
 
   private renderPreviewLine(
@@ -2000,6 +2081,16 @@ export class SearchWidget {
     }
   }
 
+  private activeModuleLabel(model: monaco.editor.ITextModel | null): string {
+    const explicit = this.handlers.activeModuleName?.().trim();
+    if (explicit) {
+      return explicit;
+    }
+    const rawSeg = decodeURIComponent(model?.uri.path.split("/").pop() ?? "");
+    const cleaned = rawSeg.replace(/\.(?:vba|pq|bas|cls|frm)$/i, "").trim();
+    return cleaned || uiT("ui.vbide.search.scopeModule");
+  }
+
   /**
    * The local-scope match table: every match as a clickable line-and-preview row under the
    * inputs, refreshed by every re-find and replace-box edit while open.
@@ -2035,51 +2126,53 @@ export class SearchWidget {
 
     const fragment = document.createDocumentFragment();
     const shown = Math.min(this.matches.length, 500);
-    fragment.appendChild(this.note(
+    const summaryText =
       `${this.matches.length} match${this.matches.length === 1 ? "" : "es"}`
-      + (shown < this.matches.length ? ` (showing the first ${shown})` : "")));
+      + (shown < this.matches.length ? ` (showing the first ${shown})` : "");
 
     const model = this.editor.getModel();
+    const moduleName = this.activeModuleLabel(model);
     const previewReplace = !this.replaceRow.hidden;
+    const namedMatcher = previewReplace && this.options().regex && this.findInput.value.includes("(?<")
+      ? this.buildPreviewMatcher()
+      : null;
+
+    const items: RenderedMatchItem[] = [];
     for (let i = 0; i < shown; i++) {
       const match = this.matches[i];
       if (!match) {
         continue;
       }
       const range = match.range;
-
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "search-row";
-      row.setAttribute("role", "listitem");
-
-      const where = document.createElement("span");
-      where.className = "search-line";
-      where.textContent = String(range.startLineNumber);
-      row.appendChild(where);
-
-      const preview = document.createElement("span");
-      preview.className = "search-preview";
       const line = model?.getLineContent(range.startLineNumber) ?? "";
-      row.dataset.copyLine = line.trim();
       const sameLineEndCol = range.endLineNumber === range.startLineNumber
         ? range.endColumn
         : line.length + 1;
       const hitLen = Math.max(0, sameLineEndCol - range.startColumn);
-      const repText = previewReplace ? this.replacementFor(match) : null;
-      this.renderPreviewLine(preview, line, range.startColumn, hitLen, repText);
-      row.appendChild(preview);
-
       const index = i;
-      row.addEventListener("click", () => {
-        if (this.isLocalScope() && index < this.matches.length) {
-          this.current = index;
-          this.step(0);
-        }
+      items.push({
+        module: moduleName,
+        line: range.startLineNumber,
+        column: range.startColumn,
+        length: hitLen,
+        preview: line,
+        replacementText: previewReplace ? this.replacementFor(match, namedMatcher) : null,
+        onActivate: () => {
+          if (this.isLocalScope() && index < this.matches.length) {
+            this.current = index;
+            this.step(0);
+          }
+        },
       });
-
-      fragment.appendChild(row);
     }
+
+    this.appendGroupedMatchResults(fragment, items, summaryText, () => {
+      const m = this.editor.getModel();
+      const mod = this.activeModuleLabel(m);
+      return this.matches
+        .map((hit) => `${mod} (${hit.range.startLineNumber}): ${(m?.getLineContent(hit.range.startLineNumber) ?? "").trim()}`)
+        .join("\n");
+    });
 
     this.results.replaceChildren(fragment);
     if (scrollTop !== 0) {
@@ -2290,6 +2383,7 @@ export class SearchWidget {
     if (!range) {
       return;
     }
+    const wasZeroLength = range.isEmpty();
     const start = range.getStartPosition();
     const replacement = this.replacementFor(this.matches[this.current]);
     const end = positionAfterReplacement(start.lineNumber, start.column, replacement);
@@ -2316,7 +2410,21 @@ export class SearchWidget {
     this.vouchForPattern();
     this.findInLocalScope(false);
     if (this.matches.length > 0) {
-      this.current = this.nearestMatch(afterEnd);
+      let anchor = afterEnd;
+      if (wasZeroLength) {
+        const model = this.editor.getModel();
+        if (model) {
+          const maxLine = model.getLineCount();
+          if (afterEnd.lineNumber <= maxLine && afterEnd.column < model.getLineMaxColumn(afterEnd.lineNumber)) {
+            anchor = new monaco.Position(afterEnd.lineNumber, afterEnd.column + 1);
+          } else if (afterEnd.lineNumber < maxLine) {
+            anchor = new monaco.Position(afterEnd.lineNumber + 1, 1);
+          } else {
+            anchor = new monaco.Position(1, 1);
+          }
+        }
+      }
+      this.current = this.nearestMatch(anchor);
       this.step(0);
     }
   }
@@ -2349,13 +2457,16 @@ export class SearchWidget {
     // One executeEdits, so the whole replace is one undo step and flows the same
     // didChange path as typing; the host and engine learn of it the ordinary way.
     const count = this.matches.length;
+    const namedMatcher = this.options().regex && this.findInput.value.includes("(?<")
+      ? this.buildPreviewMatcher()
+      : null;
     this.applyingSearchSelection = true;
     let applied = false;
     try {
       this.editor.pushUndoStop();
       applied = this.editor.executeEdits(
         "xlide-search",
-        this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match) })),
+        this.matches.map((match) => ({ range: match.range, text: this.replacementFor(match, namedMatcher) })),
       );
       this.editor.pushUndoStop();
     } finally {
@@ -2376,11 +2487,27 @@ export class SearchWidget {
    * same with `$1`, `$&`, `$$`, `\n` and `\t` worked out from what this match captured, plus
    * optional Preserve Case adaptation.
    */
-  private replacementFor(match: monaco.editor.FindMatch | undefined): string {
+  private replacementFor(match: monaco.editor.FindMatch | undefined, prebuiltMatcher?: RegExp | null): string {
     const { regex, preserveCase } = this.options();
     const model = this.editor.getModel();
     const groups = match?.matches
       ?? (match && model ? [model.getValueInRange(match.range, monaco.editor.EndOfLinePreference.LF)] : []);
-    return expandReplacement(this.replaceInput.value, groups, regex, preserveCase);
+    let namedGroups: Readonly<Record<string, string | undefined>> | undefined;
+    if (regex && match && model && this.findInput.value.includes("(?<")) {
+      const matcher = prebuiltMatcher ?? this.buildPreviewMatcher();
+      if (matcher) {
+        const startLine = match.range.startLineNumber;
+        const endLine = match.range.endLineNumber;
+        const windowRange = new monaco.Range(startLine, 1, endLine, model.getLineMaxColumn(endLine));
+        const windowText = model.getValueInRange(windowRange, monaco.editor.EndOfLinePreference.LF);
+        const startOffset = Math.max(0, match.range.startColumn - 1);
+        matcher.lastIndex = startOffset;
+        const execResult = matcher.exec(windowText);
+        if (execResult && execResult.index === startOffset) {
+          namedGroups = execResult.groups;
+        }
+      }
+    }
+    return expandReplacement(this.replaceInput.value, groups, regex, preserveCase, namedGroups);
   }
 }

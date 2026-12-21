@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Xlide.Vbe.Core.Vba;
 
 namespace Xlide.Vbe.Core.Editor;
 
@@ -14,13 +15,23 @@ namespace Xlide.Vbe.Core.Editor;
 /// The declaration is the VBE's too: <c>Private Sub Object_Event(params)</c>, one blank line,
 /// <c>End Sub</c>.
 /// </summary>
-public static class EventHandlers
+public static partial class EventHandlers
 {
     /// <summary>The line (0-based) of a handler's declaration in any spelling, or -1 when absent.</summary>
     public static int Find(string source, string objectName, string eventName)
     {
-        var declaration = Declaration($"{Regex.Escape(objectName)}_{Regex.Escape(eventName)}");
-        return Array.FindIndex(Lines(source), line => declaration.IsMatch(line));
+        var target = $"{objectName}_{eventName}";
+        var lines = Lines(source);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (SubDeclaration().Match(lines[i]) is { Success: true } match
+                && string.Equals(match.Groups["name"].Value, target, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -34,28 +45,38 @@ public static class EventHandlers
     {
         var name = $"{objectName}_{eventName}";
         var stub = new[] { $"Private Sub {name}({parameters})", string.Empty, "End Sub" };
+        var eol = source.Contains("\r\n", StringComparison.Ordinal) || !source.Contains('\n')
+            ? "\r\n"
+            : "\n";
         var lines = Lines(source);
-        var anySub = Declaration(@"(\w+)");
         var next = Array.FindIndex(lines, line =>
-            anySub.Match(line) is { Success: true } match
-            && handlers.Contains(match.Groups[1].Value)
-            && string.Compare(match.Groups[1].Value, name, StringComparison.InvariantCultureIgnoreCase) > 0);
+            SubDeclaration().Match(line) is { Success: true } match
+            && match.Groups["name"].Value is var existing
+            && handlers.Contains(existing)
+            && string.Compare(existing, name, StringComparison.InvariantCultureIgnoreCase) > 0);
 
         if (next < 0)
         {
-            var bare = source.TrimEnd('\r', '\n');
-            if (bare.Length == 0)
+            var trimmedCount = lines.Length;
+            while (trimmedCount > 0 && lines[trimmedCount - 1].Length == 0)
             {
-                return (string.Join("\r\n", stub) + "\r\n", 1);
+                trimmedCount--;
             }
-            return ($"{bare}\r\n\r\n{string.Join("\r\n", stub)}\r\n", Lines(bare).Length + 2);
+
+            if (trimmedCount == 0)
+            {
+                return (string.Join(eol, stub) + eol, 1);
+            }
+
+            var prefix = string.Join(eol, lines.Take(trimmedCount));
+            return ($"{prefix}{eol}{eol}{string.Join(eol, stub)}{eol}", trimmedCount + 2);
         }
 
         // Up over the handler's leading comments and the blank lines among them, stopping before
         // module-level annotations (such as '@Folder or '@ModuleDescription) which must remain in
         // the declarations section above the first procedure.
         var at = next;
-        while (at > 0 && (lines[at - 1].Trim().Length == 0 || (IsComment(lines[at - 1]) && !IsModuleAnnotation(lines[at - 1]))))
+        while (at > 0 && (lines[at - 1].Trim().Length == 0 || (DeclarationSyntax.IsCommentLine(lines[at - 1]) && !IsModuleAnnotation(lines[at - 1]))))
         {
             at--;
         }
@@ -65,26 +86,21 @@ public static class EventHandlers
         }
 
         var placed = lines.Take(at).Concat(stub).Append(string.Empty).Concat(lines.Skip(at));
-        return (string.Join("\r\n", placed), at + 1);
+        return (string.Join(eol, placed), at + 1);
     }
 
-    private static readonly Regex ModuleAnnotation = new(
+    [GeneratedRegex(
         @"^\s*'\s*@(?:Folder|PredeclaredId|Exposed|ModuleDescription|TestModule|IgnoreModule)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ModuleAnnotation();
 
-    private static bool IsModuleAnnotation(string line) => ModuleAnnotation.IsMatch(line);
+    [GeneratedRegex(
+        @"^\s*(?:(?:Public|Private|Friend)\s+(?:Static\s+)?|Static\s+(?:(?:Public|Private|Friend)\s+)?)?Sub\s+(?<name>\w+)\s*\(",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SubDeclaration();
 
-    private static Regex Declaration(string name) => new(
-        $@"^\s*(?:(?:Public|Private|Friend)\s+(?:Static\s+)?|Static\s+(?:(?:Public|Private|Friend)\s+)?)?Sub\s+{name}\s*\(",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static bool IsModuleAnnotation(string line) => ModuleAnnotation().IsMatch(line);
 
-    private static string[] Lines(string source) => source.Replace("\r\n", "\n").Split('\n');
-
-    private static bool IsComment(string line)
-    {
-        var trimmed = line.TrimStart();
-        return trimmed.StartsWith('\'')
-            || (trimmed.StartsWith("Rem", StringComparison.OrdinalIgnoreCase)
-                && (trimmed.Length == 3 || char.IsWhiteSpace(trimmed[3])));
-    }
+    private static string[] Lines(string source) =>
+        source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
 }

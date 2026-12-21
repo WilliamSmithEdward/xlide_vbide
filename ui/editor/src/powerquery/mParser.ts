@@ -52,9 +52,7 @@ export interface MIdentifierRef {
   readonly token: MToken;
   readonly scopeId: number;
   readonly isCallTarget: boolean;
-  /** When set, this unqualified ref sits inside that binding's own RHS (M requires `@` for self-recursion). */
-  readonly excludeBindingStart?: number;
-  /** Full set of enclosing binding start offsets whose RHS contains this ref (handles nested `let` blocks). */
+  /** Full set of enclosing binding start offsets whose RHS contains this ref (M requires `@` for self-recursion). */
   readonly excludeBindingStarts?: ReadonlySet<number>;
   readonly isRecursiveSelf?: boolean;
 }
@@ -1480,11 +1478,6 @@ export function parseMDocument(source: string): MDocumentAnalysis {
         const isCall = nextTok !== undefined && nextTok.kind === "punct" && nextTok.value === "(";
         const isRecursiveSelf = prevTok?.kind === "operator" && prevTok.value === "@";
 
-        let lastExcluded: number | undefined;
-        if (!isRecursiveSelf && excludeSelfStarts && excludeSelfStarts.size > 0) {
-          for (const s of excludeSelfStarts) lastExcluded = s;
-        }
-
         identifierRefs.push({
           token: tok,
           scopeId: parentScopeId,
@@ -1492,7 +1485,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
           ...(isRecursiveSelf
             ? { isRecursiveSelf: true }
             : excludeSelfStarts && excludeSelfStarts.size > 0
-              ? { excludeBindingStarts: excludeSelfStarts, ...(lastExcluded !== undefined ? { excludeBindingStart: lastExcluded } : {}) }
+              ? { excludeBindingStarts: excludeSelfStarts }
               : {}),
         });
 
@@ -1686,7 +1679,7 @@ export function parseMDocument(source: string): MDocumentAnalysis {
   for (const ref of identifierRefs) {
     const name = ref.token.value;
     if (M_KEYWORD_SET.has(name) || catalog.byName.has(name)) continue;
-    if (resolveBindingInScope(scopes, ref.scopeId, name, ref.excludeBindingStarts ?? ref.excludeBindingStart)) continue;
+    if (resolveBindingInScope(scopes, ref.scopeId, name, ref.excludeBindingStarts)) continue;
     externalRefs.add(name);
   }
 
@@ -1746,26 +1739,6 @@ export function resolveBindingInScope(
   return null;
 }
 
-export function resolveBindingCaseInsensitive(
-  scopes: readonly MScope[],
-  scopeId: number,
-  name: string,
-  excludeBinding?: number | ReadonlySet<number>,
-): MBinding | null {
-  const lower = name.toLowerCase();
-  let curId: number | null = scopeId;
-  while (curId !== null) {
-    const scope: MScope | undefined = scopes[curId];
-    if (!scope) break;
-    const hit = scope.bindingsByLowerName.get(lower);
-    if (hit && !isBindingExcluded(hit.token.start, excludeBinding)) {
-      return hit;
-    }
-    curId = scope.parentId;
-  }
-  return null;
-}
-
 export function findInnermostScopeAtOffset(
   scopes: readonly MScope[],
   offset: number,
@@ -1779,6 +1752,102 @@ export function findInnermostScopeAtOffset(
     }
   }
   return best;
+}
+
+function findIdentifierRefAtOffset(
+  refs: readonly MIdentifierRef[],
+  offset: number,
+): MIdentifierRef | undefined {
+  let lo = 0;
+  let hi = refs.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const ref = refs[mid]!;
+    if (offset < ref.token.start) {
+      hi = mid - 1;
+    } else if (offset > ref.token.end) {
+      lo = mid + 1;
+    } else {
+      return ref;
+    }
+  }
+  return undefined;
+}
+
+function findIdentifierTokenAtOffset(
+  tokens: readonly MToken[],
+  offset: number,
+): MToken | undefined {
+  let lo = 0;
+  let hi = tokens.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const tok = tokens[mid]!;
+    if (offset < tok.start) {
+      hi = mid - 1;
+    } else if (offset > tok.end) {
+      lo = mid + 1;
+    } else {
+      if (tok.kind === "identifier" || tok.kind === "quotedIdentifier") {
+        return tok;
+      }
+      const left = mid > 0 ? tokens[mid - 1] : undefined;
+      if (left && offset === left.end && (left.kind === "identifier" || left.kind === "quotedIdentifier")) {
+        return left;
+      }
+      const right = mid + 1 < tokens.length ? tokens[mid + 1] : undefined;
+      if (right && offset === right.start && (right.kind === "identifier" || right.kind === "quotedIdentifier")) {
+        return right;
+      }
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Resolves the local `MBinding` referenced or declared at 0-based UTF-16 `offset`
+ * via binary search over `analysis.identifierRefs` + `findInnermostScopeAtOffset` + `resolveBindingInScope`.
+ */
+export function resolveIdentifierAtOffset(
+  analysis: MDocumentAnalysis,
+  offset: number,
+  logicalName?: string,
+): MBinding | null {
+  const refAtPos = findIdentifierRefAtOffset(analysis.identifierRefs, offset);
+  if (refAtPos && (logicalName === undefined || refAtPos.token.value === logicalName)) {
+    return resolveBindingInScope(
+      analysis.scopes,
+      refAtPos.scopeId,
+      refAtPos.token.value,
+      refAtPos.excludeBindingStarts,
+    );
+  }
+  const name = logicalName ?? findIdentifierTokenAtOffset(analysis.tokens, offset)?.value;
+  if (!name) return null;
+  const scope = findInnermostScopeAtOffset(analysis.scopes, offset);
+  return resolveBindingInScope(analysis.scopes, scope.id, name);
+}
+
+/** Collects all in-scope references to `binding` across `analysis.identifierRefs`. */
+export function collectLocalBindingReferences(
+  analysis: MDocumentAnalysis,
+  binding: MBinding,
+): MIdentifierRef[] {
+  const out: MIdentifierRef[] = [];
+  for (const ref of analysis.identifierRefs) {
+    if (ref.token.value !== binding.name) continue;
+    const resolved = resolveBindingInScope(
+      analysis.scopes,
+      ref.scopeId,
+      binding.name,
+      ref.excludeBindingStarts,
+    );
+    if (resolved?.token.start === binding.token.start) {
+      out.push(ref);
+    }
+  }
+  return out;
 }
 
 export function collectVisibleBindings(

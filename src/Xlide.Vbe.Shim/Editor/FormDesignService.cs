@@ -379,15 +379,7 @@ internal static partial class FormDesignService
 
     internal static void KeepDesignerDown(DispatchObject component)
     {
-        var putting = "?";
-        try
-        {
-            putting = component.GetString("Name") ?? "?";
-        }
-        catch
-        {
-            // A component that will not name itself still gets put down; it just goes unnamed.
-        }
+        var putting = TryText(component, "Name") ?? "?";
 
         if (StandingForRun is { Length: > 0 } standing
             && string.Equals(putting, standing, StringComparison.OrdinalIgnoreCase))
@@ -399,8 +391,14 @@ internal static partial class FormDesignService
         // NAMED, because "who put that window down" is the question every race here has raised and
         // the trace could never answer: the hide arrives as a window event with no class and no
         // owner, and a designer torn down mid-run looks exactly like one the editor closed itself.
-        Log.Verbose($"designer: putting {putting} down"
-            + (StandingForRun is { Length: > 0 } held ? $" (holding {held} up)" : string.Empty));
+        if (StandingForRun is { Length: > 0 } held)
+        {
+            Log.Verbose($"designer: putting {putting} down (holding {held} up)");
+        }
+        else
+        {
+            Log.Verbose($"designer: putting {putting} down");
+        }
 
         try
         {
@@ -937,17 +935,7 @@ internal static partial class FormDesignService
         WalkContext context)
     {
         using var tabs = strip.GetDispId("Tabs") != DispId.Unknown ? strip.GetObject("Tabs") : null;
-        if (tabs is null)
-        {
-            return;
-        }
-
-        var count = 0;
-        try
-        {
-            count = tabs.GetInt32("Count");
-        }
-        catch
+        if (tabs is null || TryInt(tabs, "Count") is not { } count)
         {
             // A strip whose tabs will not answer keeps the bare line it had.
             return;
@@ -1031,17 +1019,7 @@ internal static partial class FormDesignService
     /// </summary>
     internal static IEnumerable<DispatchObject> ItemsOf(DispatchObject collection)
     {
-        int count;
-        try
-        {
-            count = collection.GetInt32("Count");
-        }
-        catch
-        {
-            yield break;
-        }
-
-        if (count <= 0)
+        if (TryInt(collection, "Count") is not (> 0 and int count))
         {
             yield break;
         }
@@ -1121,7 +1099,7 @@ internal static partial class FormDesignService
         {
             using var properties = component.GetObject("Properties");
             using var row = properties?.CallObject("Item", name);
-            return row?.GetDouble("Value");
+            return row is null ? null : TryNumber(row, "Value");
         }
         catch
         {
@@ -1135,7 +1113,7 @@ internal static partial class FormDesignService
         {
             using var properties = component.GetObject("Properties");
             using var row = properties?.CallObject("Item", name);
-            return row?.GetString("Value");
+            return row is null ? null : TryText(row, "Value");
         }
         catch
         {
@@ -1149,7 +1127,7 @@ internal static partial class FormDesignService
         {
             using var properties = component.GetObject("Properties");
             using var row = properties?.CallObject("Item", name);
-            return row?.GetInt32("Value");
+            return row is null ? null : TryInt(row, "Value");
         }
         catch
         {
@@ -2227,12 +2205,7 @@ internal static partial class FormDesignService
     /// number, but a walk is the honest way to answer "is there one".</summary>
     private static DispatchObject? TabNamed(DispatchObject tabs, string name)
     {
-        var count = 0;
-        try
-        {
-            count = tabs.GetInt32("Count");
-        }
-        catch
+        if (TryInt(tabs, "Count") is not { } count)
         {
             return null;
         }

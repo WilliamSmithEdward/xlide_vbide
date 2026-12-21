@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "クエリはまだありません (+ をクリックして作成)",
   "ui.vbide.explorer.openDesigner": "デザイナーを開く",
   "ui.vbide.explorer.exportFile": "ファイルのエクスポート...",
-  "ui.vbide.explorer.exportTextFile": "テキスト (.txt) としてエクスポート...",
   "ui.vbide.explorer.copyModuleName": "モジュール名をコピー",
   "ui.vbide.explorer.removeComponent": "解放...",
   "ui.vbide.outline.sortTitle": "アウトライン シンボルを並べ替え",

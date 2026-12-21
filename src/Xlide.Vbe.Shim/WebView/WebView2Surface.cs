@@ -81,20 +81,19 @@ internal sealed class WebView2Surface : IDisposable
 
         var surface = new WebView2Surface(parentWindow, bounds);
         surface._entryQuery = entryQuery;
-        if (environmentSource is not null)
+        if (environmentSource is { _disposed: false, _environment: { } sharedEnvironment })
         {
-            if (environmentSource._disposed || environmentSource._environment is null)
-            {
-                Log.Error("webview: the companion's environment is not ready");
-                return null;
-            }
-
             // Office can set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS after our first surface
             // starts. Creating another environment then fails with ERROR_INVALID_STATE.
             // Borrow takes an independent COM reference, released with this surface.
             Log.Info("webview: reusing the editor environment for a companion surface");
-            surface.OnEnvironmentCreated(0, environmentSource._environment.Pointer);
+            surface.OnEnvironmentCreated(0, sharedEnvironment.Pointer);
             return surface;
+        }
+
+        if (environmentSource is not null)
+        {
+            Log.Warn("webview: the companion's environment is not ready; creating an environment directly");
         }
 
         return surface.BeginEnvironment() ? surface : null;
@@ -1244,9 +1243,6 @@ internal sealed class WebView2Surface : IDisposable
 internal static class KeyEventKind
 {
     public const int KeyDown = 0;
-    public const int KeyUp = 1;
-    public const int SystemKeyDown = 2;
-    public const int SystemKeyUp = 3;
 }
 
 /// <summary>

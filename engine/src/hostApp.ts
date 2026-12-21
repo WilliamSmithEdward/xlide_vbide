@@ -43,7 +43,7 @@ export function hostApp(): string {
  * exactly this shape: nothing to thread in Excel, the host's own model elsewhere, and the
  * empty model (every lookup misses, nothing asserted) in a host the registry does not know.
  */
-export function currentHostModelOverride(): HostObjectModel | undefined {
+function currentHostModelOverride(): HostObjectModel | undefined {
     return hostObjectModelForToken(current);
 }
 

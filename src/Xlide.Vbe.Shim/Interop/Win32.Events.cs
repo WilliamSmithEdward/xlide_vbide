@@ -131,9 +131,11 @@ internal static unsafe partial class Win32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DestroyIcon(nint icon);
 
-    /// <summary>SM_CXICON / SM_CXSMICON: the sizes the shell wants for a window's two icons.</summary>
+    /// <summary>SM_CXICON / SM_CYICON / SM_CXSMICON / SM_CYSMICON: the sizes the shell wants for a window's two icons.</summary>
     public const int SmCxIcon = 11;
+    public const int SmCyIcon = 12;
     public const int SmCxSmIcon = 49;
+    public const int SmCySmIcon = 50;
 
     [LibraryImport("user32.dll")]
     public static partial int GetSystemMetrics(int index);
@@ -162,15 +164,6 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool EnumChildWindows(nint parent, nint callback, nint parameter);
-
-    /// <summary>GW_HWNDNEXT. Steps to the next window at the same level in z order.</summary>
-    public const uint GwHwndNext = 2;
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    public static partial nint GetTopWindow(nint parent);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
-    public static partial nint GetWindow(nint window, uint command);
 
     /// <summary>HWND_TOP. Places a window above its siblings.</summary>
     public const nint HwndTop = 0;

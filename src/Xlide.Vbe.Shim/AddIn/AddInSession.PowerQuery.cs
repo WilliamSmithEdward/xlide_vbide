@@ -882,13 +882,48 @@ internal sealed partial class AddInSession
 
         if (includeAnalysis)
         {
-            var queryNamesJson = JsonSerializer.Serialize(
-                wb.Queries.Select(q => q.Name).ToArray(),
-                PowerQueryJsonContext.Default.StringArray);
+            var upstreamDiagnosticsRawJson = "[]";
+            var upstreamCyclesRawJson = "[]";
+            if (_analysis?.Engine is { } pqEngine)
+            {
+                try
+                {
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                    var enginePayload = BuildSingleQueryAnalyzePayload(query.Formula);
+                    var upstream = pqEngine.PowerQueryAnalyzeRawJsonAsync(enginePayload, deadline.Token)
+                        .GetAwaiter()
+                        .GetResult();
+                    if (upstream is { ValueKind: JsonValueKind.Object } upstreamObj)
+                    {
+                        if (upstreamObj.TryGetProperty("diagnostics", out var diagProp)
+                            && diagProp.ValueKind == JsonValueKind.Array)
+                        {
+                            upstreamDiagnosticsRawJson = diagProp.GetRawText();
+                        }
+
+                        if (upstreamObj.TryGetProperty("cycles", out var cyclesProp)
+                            && cyclesProp.ValueKind == JsonValueKind.Array)
+                        {
+                            upstreamCyclesRawJson = cyclesProp.GetRawText();
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Verbose($"powerquery get upstream analysis skipped for '{query.Name}': {ex.Message}");
+                }
+            }
+
             var inputsJson = JsonSerializer.Serialize(
                 wb.Queries.Select(q => new PowerQueryFormulaInput(q.Name, q.Formula)).ToArray(),
                 PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
-            var script = $"window.xlidePowerQuery ? {{ analysis: window.xlidePowerQuery.analyze({JsonString(query.Formula)}, {queryNamesJson}, {JsonString(query.Name)}), lineage: window.xlidePowerQuery.lineage({inputsJson}, {JsonString(query.Name)}) }} : null";
+            var script =
+                "window.xlidePowerQuery ? (function() { "
+                + $"var lin = window.xlidePowerQuery.lineage({inputsJson}, {JsonString(query.Name)}); "
+                + $"var upCycles = {upstreamCyclesRawJson}; "
+                + "var cyc = Array.isArray(upCycles) && upCycles.length > 0 ? upCycles : (lin && Array.isArray(lin.cycles) ? lin.cycles : []); "
+                + $"return {{ analysis: window.xlidePowerQuery.analyzeFromUpstream({JsonString(query.Formula)}, {upstreamDiagnosticsRawJson}, cyc, {JsonString(query.Name)}), lineage: lin }}; "
+                + "})() : null";
             var (answered, _, pageJson, err) = RunPageScript(script, null, 8000);
             if (answered && err is null && !string.IsNullOrWhiteSpace(pageJson) && pageJson != "null")
             {
@@ -946,6 +981,7 @@ internal sealed partial class AddInSession
         string? rawObjectBody = null;
         var hasBody = !string.IsNullOrWhiteSpace(body);
 
+        PowerQueryFormulaInput[]? workbookQueries = null;
         if (hasBody)
         {
             var trimmedBody = body.Trim();
@@ -966,21 +1002,18 @@ internal sealed partial class AddInSession
                     // Fall through to strict parser below for a clear syntax refusal.
                 }
             }
+        }
 
-            if (rawObjectBody is null)
+        if (rawObjectBody is null)
+        {
+            var (payload, payloadErr) = ParseWritePayloadStrict(args, body);
+            if (payloadErr is not null)
             {
-                var (parsedBody, bodyErr) = ParseWriteBodyStrict(body);
-                if (bodyErr is not null)
-                {
-                    return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, bodyErr, null);
-                }
-
-                formula = parsedBody is null ? body : parsedBody.Formula;
-                if (string.IsNullOrWhiteSpace(trimmedName))
-                {
-                    trimmedName = parsedBody?.Name?.Trim();
-                }
+                return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, payloadErr, null);
             }
+
+            trimmedName = payload.Name?.Trim();
+            formula = payload.Formula;
         }
 
         if (rawObjectBody is null && formula is null && !string.IsNullOrWhiteSpace(trimmedName))
@@ -991,7 +1024,8 @@ internal sealed partial class AddInSession
             }
 
             var fetched = FetchLightweightFormulasOnPool(projectArg, trimmedName);
-            var found = fetched.Value?.Queries.FirstOrDefault(q =>
+            workbookQueries = fetched.Value?.Queries;
+            var found = workbookQueries?.FirstOrDefault(q =>
                 string.Equals(q.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
             if (found is null)
             {
@@ -1008,6 +1042,7 @@ internal sealed partial class AddInSession
             }
 
             formula = found.Formula;
+            trimmedName = found.Name;
         }
 
         if (rawObjectBody is null && string.IsNullOrWhiteSpace(formula))
@@ -1020,10 +1055,23 @@ internal sealed partial class AddInSession
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             var result = rawObjectBody is not null
                 ? pqEngine.PowerQueryAnalyzeRawJsonAsync(rawObjectBody, deadline.Token).GetAwaiter().GetResult()
-                : pqEngine.PowerQueryAnalyzeAsync(formula, deadline.Token).GetAwaiter().GetResult();
+                : pqEngine.PowerQueryAnalyzeAsync(formula!, deadline.Token).GetAwaiter().GetResult();
             if (result is not { } json)
             {
                 return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, "The engine did not answer the Power Query analysis request.", null);
+            }
+
+            if (rawObjectBody is null
+                && !string.IsNullOrWhiteSpace(trimmedName)
+                && workbookQueries is { Length: > 0 } wbQueries
+                && (wbQueries.Length > 1 || formula!.Contains(trimmedName, StringComparison.OrdinalIgnoreCase))
+                && json.ValueKind == JsonValueKind.Object)
+            {
+                var mergedWithCycles = TryMergeWorkbookCyclesIntoAnalysis(json, formula!, trimmedName, wbQueries);
+                if (mergedWithCycles is not null)
+                {
+                    return mergedWithCycles;
+                }
             }
 
             var raw = json.GetRawText();
@@ -1034,6 +1082,173 @@ internal sealed partial class AddInSession
         {
             Log.Error($"powerquery {actionName} failed: {ex.Message}");
             return SerializeMutation(false, actionName, projectArg, trimmedName, null, 0, null, ex.Message, null);
+        }
+    }
+
+    private static string BuildSingleQueryAnalyzePayload(string formula)
+    {
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>(formula.Length + 32);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("formula", formula);
+            writer.WriteEndObject();
+        }
+
+        return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private string? TryMergeWorkbookCyclesIntoAnalysis(
+        JsonElement upstreamJson,
+        string formula,
+        string queryName,
+        PowerQueryFormulaInput[] wbQueries)
+    {
+        if (upstreamJson.TryGetProperty("cycles", out var existingCycles)
+            && existingCycles.ValueKind == JsonValueKind.Array
+            && existingCycles.GetArrayLength() > 0)
+        {
+            return null;
+        }
+
+        var upstreamDiagnosticsRaw = upstreamJson.TryGetProperty("diagnostics", out var diagProp)
+            && diagProp.ValueKind == JsonValueKind.Array
+            ? diagProp.GetRawText()
+            : "[]";
+
+        var inputsJson = JsonSerializer.Serialize(wbQueries, PowerQueryJsonContext.Default.PowerQueryFormulaInputArray);
+        var script =
+            "window.xlidePowerQuery ? (function() { "
+            + $"var lin = window.xlidePowerQuery.lineage({inputsJson}, {JsonString(queryName)}); "
+            + "var cyc = lin && Array.isArray(lin.cycles) ? lin.cycles : []; "
+            + "if (cyc.length === 0) return null; "
+            + $"var merged = window.xlidePowerQuery.analyzeFromUpstream({JsonString(formula)}, {upstreamDiagnosticsRaw}, cyc, {JsonString(queryName)}); "
+            + "return { cycles: cyc, merged: merged }; "
+            + "})() : null";
+
+        var (answered, _, pageJson, err) = RunPageScript(script, null, 8000);
+        if (!answered || err is not null || string.IsNullOrWhiteSpace(pageJson) || pageJson == "null")
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(pageJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("cycles", out var cycEl)
+                || cycEl.ValueKind != JsonValueKind.Array
+                || cycEl.GetArrayLength() == 0)
+            {
+                return null;
+            }
+
+            var hasMerged = root.TryGetProperty("merged", out var mergedEl) && mergedEl.ValueKind == JsonValueKind.Object;
+            var buffer = new System.Buffers.ArrayBufferWriter<byte>(pageJson.Length + 256);
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteBoolean("ok", true);
+
+                var wroteCycles = false;
+                var wroteDiagnostics = false;
+                var wroteErrors = false;
+                var wroteWarnings = false;
+                var wroteInfos = false;
+
+                foreach (var prop in upstreamJson.EnumerateObject())
+                {
+                    if (string.Equals(prop.Name, "ok", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(prop.Name, "cycles", StringComparison.Ordinal))
+                    {
+                        writer.WritePropertyName("cycles");
+                        cycEl.WriteTo(writer);
+                        wroteCycles = true;
+                        continue;
+                    }
+
+                    if (hasMerged && string.Equals(prop.Name, "diagnostics", StringComparison.Ordinal)
+                        && mergedEl.TryGetProperty("diagnostics", out var mergedDiags))
+                    {
+                        writer.WritePropertyName("diagnostics");
+                        mergedDiags.WriteTo(writer);
+                        wroteDiagnostics = true;
+                        continue;
+                    }
+
+                    if (hasMerged && string.Equals(prop.Name, "errorCount", StringComparison.Ordinal)
+                        && mergedEl.TryGetProperty("errorCount", out var mergedErrs))
+                    {
+                        writer.WritePropertyName("errorCount");
+                        mergedErrs.WriteTo(writer);
+                        wroteErrors = true;
+                        continue;
+                    }
+
+                    if (hasMerged && string.Equals(prop.Name, "warningCount", StringComparison.Ordinal)
+                        && mergedEl.TryGetProperty("warningCount", out var mergedWarns))
+                    {
+                        writer.WritePropertyName("warningCount");
+                        mergedWarns.WriteTo(writer);
+                        wroteWarnings = true;
+                        continue;
+                    }
+
+                    if (hasMerged && string.Equals(prop.Name, "infoCount", StringComparison.Ordinal)
+                        && mergedEl.TryGetProperty("infoCount", out var mergedInfos))
+                    {
+                        writer.WritePropertyName("infoCount");
+                        mergedInfos.WriteTo(writer);
+                        wroteInfos = true;
+                        continue;
+                    }
+
+                    prop.WriteTo(writer);
+                }
+
+                if (!wroteCycles)
+                {
+                    writer.WritePropertyName("cycles");
+                    cycEl.WriteTo(writer);
+                }
+
+                if (hasMerged && !wroteDiagnostics && mergedEl.TryGetProperty("diagnostics", out var extraDiags))
+                {
+                    writer.WritePropertyName("diagnostics");
+                    extraDiags.WriteTo(writer);
+                }
+
+                if (hasMerged && !wroteErrors && mergedEl.TryGetProperty("errorCount", out var extraErrs))
+                {
+                    writer.WritePropertyName("errorCount");
+                    extraErrs.WriteTo(writer);
+                }
+
+                if (hasMerged && !wroteWarnings && mergedEl.TryGetProperty("warningCount", out var extraWarns))
+                {
+                    writer.WritePropertyName("warningCount");
+                    extraWarns.WriteTo(writer);
+                }
+
+                if (hasMerged && !wroteInfos && mergedEl.TryGetProperty("infoCount", out var extraInfos))
+                {
+                    writer.WritePropertyName("infoCount");
+                    extraInfos.WriteTo(writer);
+                }
+
+                writer.WriteEndObject();
+            }
+
+            return System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -1048,23 +1263,14 @@ internal sealed partial class AddInSession
         args.TryGetValue("name", out var nameArg);
         var trimmedName = nameArg?.Trim();
 
-        string? formula = null;
-        var resolvedName = trimmedName;
-        if (!string.IsNullOrWhiteSpace(body))
+        var (payload, parseError) = ParseWritePayloadStrict(args, body);
+        if (parseError is not null)
         {
-            var (parsedBody, parseError) = ParseWriteBodyStrict(body);
-            if (parseError is not null)
-            {
-                return SerializeMutation(false, "outline", projectArg, trimmedName, null, 0, null, parseError, null);
-            }
-
-            if (string.IsNullOrWhiteSpace(resolvedName))
-            {
-                resolvedName = parsedBody?.Name?.Trim();
-            }
-
-            formula = parsedBody is null ? body : parsedBody.Formula;
+            return SerializeMutation(false, "outline", projectArg, trimmedName, null, 0, null, parseError, null);
         }
+
+        var resolvedName = payload.Name?.Trim();
+        var formula = payload.Formula;
 
         if (formula is null)
         {
@@ -1144,25 +1350,15 @@ internal sealed partial class AddInSession
         var trimmedName = nameArg?.Trim();
         var apply = ParseOptionalBool(args, "apply") == true;
 
-        string? formula = null;
         string? resolvedProject = projectArg?.Trim();
-        string? resolvedName = trimmedName;
-
-        if (!string.IsNullOrWhiteSpace(body))
+        var (payload, parseError) = ParseWritePayloadStrict(args, body);
+        if (parseError is not null)
         {
-            var (parsedBody, parseError) = ParseWriteBodyStrict(body);
-            if (parseError is not null)
-            {
-                return SerializeMutation(false, "format", projectArg, trimmedName, null, 0, null, parseError, null);
-            }
-
-            if (string.IsNullOrWhiteSpace(resolvedName))
-            {
-                resolvedName = parsedBody?.Name?.Trim();
-            }
-
-            formula = parsedBody is null ? body : parsedBody.Formula;
+            return SerializeMutation(false, "format", projectArg, trimmedName, null, 0, null, parseError, null);
         }
+
+        var resolvedName = payload.Name?.Trim();
+        var formula = payload.Formula;
 
         if (formula is null)
         {
@@ -1451,7 +1647,7 @@ internal sealed partial class AddInSession
         return done.Task.Result;
     }
 
-    private string NonExcelPowerQueryReply(Dictionary<string, string> args)
+    private string NonExcelPowerQueryReply(IReadOnlyDictionary<string, string> args)
     {
         args.TryGetValue("action", out var actionRaw);
         var action = string.IsNullOrWhiteSpace(actionRaw) ? "list" : actionRaw.Trim();
@@ -1500,38 +1696,15 @@ internal sealed partial class AddInSession
         needsPublish = false;
         try
         {
+            if (!string.Equals(HostApp.Name, "excel", StringComparison.OrdinalIgnoreCase))
+            {
+                return NonExcelPowerQueryReply(args);
+            }
+
             args.TryGetValue("action", out var actionRaw);
             var action = string.IsNullOrWhiteSpace(actionRaw) ? "list" : actionRaw.Trim();
             args.TryGetValue("project", out var projectArg);
             args.TryGetValue("name", out var nameArg);
-
-            var host = HostApp.Name;
-            if (!string.Equals(host, "excel", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.Equals(action, "list", StringComparison.OrdinalIgnoreCase))
-                {
-                    return JsonSerializer.Serialize(
-                        new PowerQueryListReply(
-                            true,
-                            false,
-                            host,
-                            Volatile.Read(ref _pqStamp),
-                            [],
-                            $"Power Query is only available in Excel (current host: {host})."),
-                        PowerQueryJsonContext.Default.PowerQueryListReply);
-                }
-
-                return SerializeMutation(
-                    false,
-                    action,
-                    projectArg,
-                    nameArg,
-                    null,
-                    0,
-                    null,
-                    $"Power Query is only available in Excel (current host: {host}).",
-                    null);
-            }
 
             var lowerAction = action.ToLowerInvariant();
             if ((_pqLivePreviewInFlight || _pqBlockingOpInFlight)
@@ -2596,7 +2769,7 @@ internal sealed partial class AddInSession
             }
 
             var mashup = ReadDataMashupMetadata(book);
-            var connectionMap = ReadPowerQueryConnections(book);
+            var connectionMap = ReadPowerQueryConnections(book, rawQueries.Count);
 
             // Only touch Workbook.Model (which can cold-start Analysis Services) when a Mashup connection is actually in the model.
             Dictionary<string, int>? modelCounts = null;
@@ -2717,9 +2890,14 @@ internal sealed partial class AddInSession
         return DataMashupMetadata.MashupSnapshot.Empty;
     }
 
-    private static Dictionary<string, PowerQueryConnectionReply> ReadPowerQueryConnections(DispatchObject book)
+    private static Dictionary<string, PowerQueryConnectionReply> ReadPowerQueryConnections(DispatchObject book, int rawQueryCount)
     {
         var map = new Dictionary<string, PowerQueryConnectionReply>(StringComparer.OrdinalIgnoreCase);
+        if (rawQueryCount <= 0)
+        {
+            return map;
+        }
+
         var connNameToQuery = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -2804,7 +2982,10 @@ internal sealed partial class AddInSession
                 }
             }
 
-            MergeWorksheetListObjectRanges(book, map, connNameToQuery);
+            if (count > 0)
+            {
+                MergeWorksheetListObjectRanges(book, map, connNameToQuery);
+            }
         }
         catch (Exception ex)
         {
@@ -3226,38 +3407,9 @@ internal sealed partial class AddInSession
         return counts;
     }
 
-    private static DispatchObject? FindQueryByName(DispatchObject queries, string name)
-    {
-        var count = queries.GetInt32("Count");
-        for (var i = 1; i <= count; i++)
-        {
-            var item = queries.GetItem(i);
-            if (item is null)
-            {
-                continue;
-            }
-
-            var transferred = false;
-            try
-            {
-                var itemName = item.GetString("Name");
-                if (string.Equals(itemName, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    transferred = true;
-                    return item;
-                }
-            }
-            finally
-            {
-                if (!transferred)
-                {
-                    item.Dispose();
-                }
-            }
-        }
-
-        return null;
-    }
+    private static DispatchObject? FindQueryByName(DispatchObject queries, string name) =>
+        queries.FirstItemMatching(
+            item => string.Equals(item.GetString("Name"), name, StringComparison.OrdinalIgnoreCase));
 
     private static List<DispatchObject> FindAllMatchingConnections(DispatchObject book, string queryName)
     {
@@ -3345,44 +3497,20 @@ internal sealed partial class AddInSession
         return false;
     }
 
-    private static DispatchObject? FindExistingModelConnection(DispatchObject connections, string queryName)
-    {
-        var count = connections.GetInt32("Count");
-        for (var i = 1; i <= count; i++)
+    private static DispatchObject? FindExistingModelConnection(DispatchObject connections, string queryName) =>
+        connections.FirstItemMatching(conn =>
         {
-            var conn = connections.GetItem(i);
-            if (conn is null)
+            var connName = conn.GetString("Name") ?? string.Empty;
+            var matched = TryExtractQueryNameFromConnection(conn, connName, out _, out _, readDetails: false);
+            if (!string.Equals(matched, queryName, StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                return false;
             }
 
-            var transferred = false;
-            try
-            {
-                var connName = conn.GetString("Name") ?? string.Empty;
-                var matched = TryExtractQueryNameFromConnection(conn, connName, out _, out _, readDetails: false);
-                if (string.Equals(matched, queryName, StringComparison.OrdinalIgnoreCase))
-                {
-                    var inModel = false;
-                    try { _ = conn.TryGetBool("InModel", out inModel); } catch { }
-                    if (inModel)
-                    {
-                        transferred = true;
-                        return conn;
-                    }
-                }
-            }
-            finally
-            {
-                if (!transferred)
-                {
-                    conn.Dispose();
-                }
-            }
-        }
-
-        return null;
-    }
+            var inModel = false;
+            try { _ = conn.TryGetBool("InModel", out inModel); } catch { }
+            return inModel;
+        });
 
     private static void TryDeleteMatchingConnections(
         DispatchObject book,
@@ -3675,6 +3803,110 @@ internal sealed partial class AddInSession
             var requestedCell = string.IsNullOrWhiteSpace(payload.Cell) ? "A1" : payload.Cell.Trim();
             var requestedTable = payload.TableName?.Trim();
 
+            // When no explicit destination worksheet is requested, reuse an existing query-backed
+            // ListObject for this query in place rather than adding duplicate worksheets and tables.
+            string? existingSheetName = null;
+            string? existingCell = null;
+            using var existingListObj = string.IsNullOrWhiteSpace(requestedSheet)
+                ? TryFindExistingQueryListObject(book, canonicalName, out existingSheetName, out existingCell)
+                : null;
+            if (existingListObj is not null)
+            {
+                var reusedSheetName = existingSheetName!;
+                var reusedCell = existingCell!;
+                DispatchObject? reusedWorksheetConn = null;
+                DispatchObject? reusedAddedModel = null;
+                var reusedCommitted = false;
+                _pqBlockingOpInFlight = true;
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(requestedTable)
+                        && !string.Equals(existingListObj.GetString("Name"), requestedTable, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existingListObj.SetString("Name", requestedTable);
+                    }
+
+                    using var qt = existingListObj.GetObject("QueryTable");
+                    if (qt is not null)
+                    {
+                        try { reusedWorksheetConn = qt.GetObject("WorkbookConnection"); } catch { }
+                        qt.SetInt32("CommandType", 2); // xlCmdSql
+                        qt.SetString("CommandText", cmdSql);
+                        qt.SetBool("BackgroundQuery", false);
+                        qt.Invoke("Refresh", false);
+                        if (reusedWorksheetConn is null)
+                        {
+                            try { reusedWorksheetConn = qt.GetObject("WorkbookConnection"); } catch { }
+                        }
+                    }
+
+                    if (normalizedTarget == "worksheetAndModel")
+                    {
+                        using var connections = book.GetObject("Connections");
+                        if (connections is not null)
+                        {
+                            using var existingModel = FindExistingModelConnection(connections, canonicalName);
+                            if (existingModel is not null)
+                            {
+                                RefreshConnectionSynchronously(existingModel);
+                            }
+                            else
+                            {
+                                var modelConnName = HasConnectionNamed(connections, $"Query - {canonicalName} (Model)")
+                                    ? BuildUniqueConnectionName(canonicalName)
+                                    : $"Query - {canonicalName} (Model)";
+                                reusedAddedModel = connections.CallAddModelConnection(
+                                    modelConnName,
+                                    $"Data Model connection to the '{canonicalName}' query in the workbook.",
+                                    connStr,
+                                    cmdSql,
+                                    2,
+                                    true,
+                                    false);
+                                if (reusedAddedModel is not null)
+                                {
+                                    RefreshConnectionSynchronously(reusedAddedModel);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var keepConnName = reusedWorksheetConn?.GetString("Name");
+                        TryDeleteMatchingConnections(book, canonicalName, excludeConnectionName: keepConnName, onlyInModel: true);
+                    }
+
+                    reusedCommitted = true;
+                }
+                finally
+                {
+                    _pqBlockingOpInFlight = false;
+                    if (!reusedCommitted && reusedAddedModel is not null)
+                    {
+                        try { reusedAddedModel.Invoke("Delete"); } catch { }
+                    }
+
+                    reusedAddedModel?.Dispose();
+                    reusedWorksheetConn?.Dispose();
+                }
+
+                var reusedStamp = AdvancePowerQueryStamp();
+                var reusedSnap = GatherPowerQuerySnapshot(null);
+                BroadcastPowerQueryStamp(reusedStamp);
+                return SerializeMutation(
+                    true,
+                    "load",
+                    display,
+                    canonicalName,
+                    null,
+                    0,
+                    normalizedTarget == "worksheetAndModel"
+                        ? $"Loaded '{canonicalName}' to worksheet '{reusedSheetName}' at {reusedCell} and the Data Model."
+                        : $"Loaded '{canonicalName}' to worksheet '{reusedSheetName}' at {reusedCell}.",
+                    null,
+                    reusedSnap);
+            }
+
             using var sheet = FindOrCreateWorksheet(book, requestedSheet, out var sheetName, out var createdSheet, out var sheetError);
             if (sheet is null)
             {
@@ -3899,33 +4131,22 @@ internal sealed partial class AddInSession
 
         if (!string.IsNullOrWhiteSpace(requestedSheet))
         {
-            var count = sheets.GetInt32("Count");
-            for (var i = 1; i <= count; i++)
+            string? matchedName = null;
+            var existing = sheets.FirstItemMatching(candidate =>
             {
-                var candidate = sheets.GetItem(i);
-                if (candidate is null)
+                var name = candidate.GetString("Name") ?? string.Empty;
+                if (!string.Equals(name, requestedSheet, StringComparison.OrdinalIgnoreCase))
                 {
-                    continue;
+                    return false;
                 }
 
-                var transferred = false;
-                try
-                {
-                    var name = candidate.GetString("Name") ?? string.Empty;
-                    if (string.Equals(name, requestedSheet, StringComparison.OrdinalIgnoreCase))
-                    {
-                        sheetName = name;
-                        transferred = true;
-                        return candidate;
-                    }
-                }
-                finally
-                {
-                    if (!transferred)
-                    {
-                        candidate.Dispose();
-                    }
-                }
+                matchedName = name;
+                return true;
+            });
+            if (existing is not null)
+            {
+                sheetName = matchedName ?? requestedSheet;
+                return existing;
             }
         }
 
@@ -3966,6 +4187,94 @@ internal sealed partial class AddInSession
                 added.Dispose();
             }
         }
+    }
+
+    private static DispatchObject? TryFindExistingQueryListObject(
+        DispatchObject book,
+        string queryName,
+        out string? sheetName,
+        out string? topLeftCell)
+    {
+        sheetName = null;
+        topLeftCell = null;
+        try
+        {
+            using var sheets = book.GetObject("Worksheets");
+            if (sheets is null)
+            {
+                return null;
+            }
+
+            var sheetCount = sheets.GetInt32("Count");
+            for (var s = 1; s <= sheetCount; s++)
+            {
+                using var sheet = sheets.GetItem(s);
+                if (sheet is null)
+                {
+                    continue;
+                }
+
+                var wsName = sheet.GetString("Name") ?? string.Empty;
+                using var listObjects = sheet.GetObject("ListObjects");
+                if (listObjects is null)
+                {
+                    continue;
+                }
+
+                var foundLo = listObjects.FirstItemMatching(lo =>
+                {
+                    if (lo.TryGetInt32("SourceType", out var sourceType) && sourceType != 0 && sourceType != 3)
+                    {
+                        return false;
+                    }
+
+                    try
+                    {
+                        using var qt = lo.GetObject("QueryTable");
+                        if (qt is null)
+                        {
+                            return false;
+                        }
+
+                        var matched = TryExtractQueryNameFromQueryTable(qt, out _, out _, out _, readDetails: false);
+                        return string.Equals(matched, queryName, StringComparison.OrdinalIgnoreCase);
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                });
+
+                if (foundLo is not null)
+                {
+                    sheetName = wsName;
+                    var cell = "A1";
+                    try
+                    {
+                        using var loRange = foundLo.GetObject("Range");
+                        using var firstCell = loRange?.CallObject("Cells", 1, 1);
+                        var rawAddr = firstCell?.GetString("Address")?.Replace("$", string.Empty, StringComparison.Ordinal);
+                        if (!string.IsNullOrWhiteSpace(rawAddr))
+                        {
+                            cell = rawAddr;
+                        }
+                    }
+                    catch
+                    {
+                        // Default to A1 when range metadata is unavailable.
+                    }
+
+                    topLeftCell = cell;
+                    return foundLo;
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to creating a fresh worksheet/table if scanning fails.
+        }
+
+        return null;
     }
 
     private static int DeleteQueryBackedListObjects(DispatchObject book, string queryName)
@@ -4124,9 +4433,6 @@ internal sealed partial class AddInSession
         return (payload, bodyErr ?? drillErr);
     }
 
-    private static PowerQueryWriteBody ParseWritePayload(IReadOnlyDictionary<string, string> args, string body) =>
-        ParseWritePayloadStrict(args, body).Payload;
-
     private static (PowerQueryWriteBody? Body, string? Error) ParseWriteBodyStrict(string body)
     {
         if (string.IsNullOrWhiteSpace(body) || !body.TrimStart().StartsWith('{'))
@@ -4222,8 +4528,6 @@ internal sealed partial class AddInSession
         while (i < span.Length && char.IsWhiteSpace(span[i])) i++;
         return i < span.Length && span[i] == ':';
     }
-
-    private static PowerQueryWriteBody? ParseWriteBody(string body) => ParseWriteBodyStrict(body).Body;
 
     private static string SerializeMutation(
         bool ok,

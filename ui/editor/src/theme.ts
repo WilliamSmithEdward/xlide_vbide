@@ -2,6 +2,9 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import {
   CONTRAST_SYSTEM, PALETTES, contrastPalette, paletteById, paletteEditorColours, paletteEditorTheme, paletteVariables,
 } from "./palettes.js";
+import { isThemeSetting, type ThemeSetting } from "./settings.js";
+
+export { isThemeSetting, type ThemeSetting };
 
 export const THEME_DARK = "xlide-dark";
 export const THEME_LIGHT = "xlide-light";
@@ -173,20 +176,6 @@ export function watchPreferredTheme(onChange: (theme: XlideTheme) => void): void
   query?.addEventListener("change", (event) => {
     onChange(event.matches ? THEME_LIGHT : THEME_DARK);
   });
-}
-
-/**
- * The developer's Theme setting (#114): "system", "light", "dark", a colour theme's id
- * (#265), or "high-contrast", which follows Windows as "system" does and comes to one of the
- * two high contrast themes. A name this build does not know reads as "system", so a settings
- * file written by a newer build does not leave an older one unthemed.
- */
-export type ThemeSetting = string;
-
-/** Whether a value is one the Theme setting takes here. */
-export function isThemeSetting(value: unknown): value is ThemeSetting {
-  return value === "system" || value === "light" || value === "dark" || value === CONTRAST_SYSTEM
-    || (typeof value === "string" && paletteById(value) !== null);
 }
 
 /**

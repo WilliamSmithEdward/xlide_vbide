@@ -460,4 +460,82 @@ public class LineDiffTests
         Assert.Equal(6, allowed!.Count);
         Assert.Equal(now, ApplyAll(was, allowed));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4095)]
+    [InlineData(4096)]
+    [InlineData(4097)]
+    [InlineData(8191)]
+    [InlineData(8192)]
+    [InlineData(8193)]
+    public void ChunkedBackwardSuffixScanMatchesExactTailBoundaries(int tailChars)
+    {
+        var tail = BuildTailOfExactLength(tailChars);
+        var was = "Public Sub One()\r\n    x = 10" + tail;
+        var now = "Public Sub One()\r\n    x = 29" + tail;
+
+        var diff = LineDiff.Between(was, now, Window);
+
+        Assert.Equal(LineChange.Window, diff.Change);
+        Assert.Equal(2, diff.At);
+        Assert.Equal(1, diff.Removing);
+        Assert.Equal(1, diff.Inserting);
+        Assert.Equal(now, Apply(was, diff));
+    }
+
+    [Theory]
+    [InlineData(4095)]
+    [InlineData(4096)]
+    [InlineData(4097)]
+    public void ChunkedBackwardSuffixScanHandlesFullTailMatchAtChunkBoundaries(int bodyChars)
+    {
+        var body = "Sub Go()\r\n" + new string('\'', bodyChars - "Sub Go()\r\n\r\nEnd Sub".Length) + "\r\nEnd Sub";
+        Assert.Equal(bodyChars, body.Length);
+
+        var inserted = "Option Explicit\r\n" + body;
+        var addTop = LineDiff.Between(body, inserted, Window);
+        Assert.Equal(LineChange.Window, addTop.Change);
+        Assert.Equal((1, 0, 1, "Option Explicit"), (addTop.At, addTop.Removing, addTop.Inserting, addTop.Text));
+        Assert.Equal(inserted, Apply(body, addTop));
+
+        var removeTop = LineDiff.Between(inserted, body, Window);
+        Assert.Equal(LineChange.Window, removeTop.Change);
+        Assert.Equal((1, 1, 0, string.Empty, "Option Explicit"), (removeTop.At, removeTop.Removing, removeTop.Inserting, removeTop.Text, removeTop.Removed));
+        Assert.Equal(body, Apply(inserted, removeTop));
+    }
+
+    private static string BuildTailOfExactLength(int length)
+    {
+        if (length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (length == 1)
+        {
+            return ";";
+        }
+
+        var sb = new System.Text.StringBuilder(length);
+        while (sb.Length + 64 < length)
+        {
+            sb.Append("\r\n    y = ");
+            sb.Append(sb.Length);
+        }
+
+        var remaining = length - sb.Length;
+        if (remaining >= 3)
+        {
+            sb.Append("\r\n'");
+            sb.Append('z', remaining - 3);
+        }
+        else
+        {
+            sb.Append(' ', remaining);
+        }
+
+        return sb.ToString();
+    }
 }

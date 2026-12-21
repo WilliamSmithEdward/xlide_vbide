@@ -28,8 +28,50 @@ namespace Xlide.Vbe.Shim.AddIn;
 /// </summary>
 internal sealed partial class AddInSession
 {
-    /// <summary>The form and every control, as JSON. The GET side of the designer route.</summary>
-    private string DesignerRead(string module, string? projectDisplay)
+    /// <summary>
+    /// Opens a UserForm component's live designer, runs <paramref name="work"/>, and guarantees
+    /// <see cref="FormDesignService.KeepDesignerDown"/> runs in <c>finally</c> before releasing
+    /// the component wrapper.
+    /// </summary>
+    private T WithFormDesigner<T>(
+        string module,
+        string? projectId,
+        Func<DispatchObject, DispatchObject, string?, T> work,
+        Func<string, T> onMissing)
+    {
+        using var component = FindComponent(module, projectId, out var foundProject);
+        if (component is null)
+        {
+            return onMissing($"no component named {module}");
+        }
+
+        if (component.GetInt32("Type") != 3)
+        {
+            return onMissing($"{module} is not a UserForm of this project");
+        }
+
+        DispatchObject? designer = null;
+        try
+        {
+            designer = component.GetObject("Designer");
+            if (designer is null)
+            {
+                return onMissing($"{module} has no designer");
+            }
+
+            return work(component, designer, foundProject);
+        }
+        finally
+        {
+            designer?.Dispose();
+            FormDesignService.KeepDesignerDown(component);
+        }
+    }
+
+    private string WithNamedFormDesigner(
+        string module,
+        string? projectDisplay,
+        Func<DispatchObject, DispatchObject, string?, string?, string> work)
     {
         var projectId = ResolveNamedProject(projectDisplay, out var complaint);
         if (complaint is not null)
@@ -37,30 +79,22 @@ internal sealed partial class AddInSession
             return HostError(complaint);
         }
 
-        using var component = FindComponent(module, projectId, out var foundProject);
-        if (component is null)
-        {
-            return HostError($"no component named {module}");
-        }
-
-        if (component.GetInt32("Type") != 3)
-        {
-            return HostError($"{module} is not a UserForm, so it has no designer");
-        }
-
-        using var designer = component.GetObject("Designer");
-        if (designer is null)
-        {
-            return HostError($"{module} has no designer to read");
-        }
-
-        var (form, rows) = CollectDesigner(component, designer);
-        FormDesignService.KeepDesignerDown(component);
-
-        return JsonSerializer.Serialize(
-            new DebugDesignerReply(module, DisplayFromProjectId(foundProject), form, [.. rows]),
-            DebugJsonContext.Default.DebugDesignerReply);
+        return WithFormDesigner(
+            module,
+            projectId,
+            (component, designer, foundProject) => work(component, designer, projectId, foundProject),
+            HostError);
     }
+
+    /// <summary>The form and every control, as JSON. The GET side of the designer route.</summary>
+    private string DesignerRead(string module, string? projectDisplay) =>
+        WithNamedFormDesigner(module, projectDisplay, (component, designer, _, foundProject) =>
+        {
+            var (form, rows) = CollectDesigner(component, designer);
+            return JsonSerializer.Serialize(
+                new DebugDesignerReply(module, DisplayFromProjectId(foundProject), form, [.. rows]),
+                DebugJsonContext.Default.DebugDesignerReply);
+        });
 
     /// <summary>One walk, shared by the JSON read, the markup projection, and the apply diff.</summary>
     private static (DebugDesignerForm Form, List<DebugDesignerControl> Rows) CollectDesigner(
@@ -169,92 +203,51 @@ internal sealed partial class AddInSession
     /// </summary>
     private string DesignerAdd(
         string module, string? projectDisplay, string type, string? name, string? parent,
-        double? left, double? top, double? width, double? height)
-    {
-        var projectId = ResolveNamedProject(projectDisplay, out var complaint);
-        if (complaint is not null)
+        double? left, double? top, double? width, double? height) =>
+        WithNamedFormDesigner(module, projectDisplay, (_, designer, projectId, _) =>
         {
-            return HostError(complaint);
-        }
-
-        using var component = FindComponent(module, projectId, out _);
-        if (component is null || component.GetInt32("Type") != 3)
-        {
-            return HostError($"{module} is not a UserForm of this project");
-        }
-
-        using var designer = component.GetObject("Designer");
-        if (designer is null)
-        {
-            return HostError($"{module} has no designer");
-        }
-
-        try
-        {
-            var progId = FormDesignService.ProgIdFor(type);
-            if (progId is null)
+            try
             {
-                return HostError(
-                    $"'{type}' is not a control kind; pass a ProgID or one of label, textBox, comboBox, " +
-                    "listBox, checkBox, optionButton, toggleButton, frame, commandButton, tabStrip, " +
-                    "multiPage, scrollBar, spinButton, image");
-            }
+                var progId = FormDesignService.ProgIdFor(type);
+                if (progId is null)
+                {
+                    return HostError(
+                        $"'{type}' is not a control kind; pass a ProgID or one of label, textBox, comboBox, " +
+                        "listBox, checkBox, optionButton, toggleButton, frame, commandButton, tabStrip, " +
+                        "multiPage, scrollBar, spinButton, image");
+                }
 
-            using var owner = parent is { Length: > 0 }
-                ? FormDesignService.FindContainerControls(designer, parent, 0)
-                : designer.GetObject("Controls");
-            if (owner is null)
+                using var owner = parent is { Length: > 0 }
+                    ? FormDesignService.FindContainerControls(designer, parent, 0)
+                    : designer.GetObject("Controls");
+                if (owner is null)
+                {
+                    return HostError(parent is { Length: > 0 }
+                        ? $"no container named {parent} on {module}; a MultiPage takes controls on its Pages, by page name"
+                        : $"{module}'s designer has no controls collection");
+                }
+
+                var (actualName, actualType) = FormDesignService.AddControl(owner, progId, name, left, top, width, height);
+                Log.Info($"designer: added {actualType} '{actualName}' to {module}{(parent is { Length: > 0 } ? $" in {parent}" : "")}");
+                RefreshDesignerTabFor(module, projectId);
+                return JsonSerializer.Serialize(
+                    new DebugDesignerEditReply(true, "add", actualName, actualType,
+                        $"added to {(parent is { Length: > 0 } ? parent : module)}"),
+                    DebugJsonContext.Default.DebugDesignerEditReply);
+            }
+            catch (Exception ex)
             {
-                return HostError(parent is { Length: > 0 }
-                    ? $"no container named {parent} on {module}; a MultiPage takes controls on its Pages, by page name"
-                    : $"{module}'s designer has no controls collection");
+                return HostError(ex.Message);
             }
-
-            var (actualName, actualType) = FormDesignService.AddControl(owner, progId, name, left, top, width, height);
-            Log.Info($"designer: added {actualType} '{actualName}' to {module}{(parent is { Length: > 0 } ? $" in {parent}" : "")}");
-            FormDesignService.KeepDesignerDown(component);
-            RefreshDesignerTabFor(module, projectId);
-            return JsonSerializer.Serialize(
-                new DebugDesignerEditReply(true, "add", actualName, actualType,
-                    $"added to {(parent is { Length: > 0 } ? parent : module)}"),
-                DebugJsonContext.Default.DebugDesignerEditReply);
-        }
-        catch (Exception ex)
-        {
-            return HostError(ex.Message);
-        }
-        finally
-        {
-            FormDesignService.KeepDesignerDown(component);
-        }
-    }
+        });
 
     /// <summary>
     /// Removes a control through the collection that owns it. The owner is searched containers
     /// first, so with a flat top-level collection the true container still answers before the
     /// form does - Remove belongs to the collection the control actually lives in.
     /// </summary>
-    private string DesignerRemove(string module, string? projectDisplay, string name)
-    {
-        var projectId = ResolveNamedProject(projectDisplay, out var complaint);
-        if (complaint is not null)
-        {
-            return HostError(complaint);
-        }
-
-        using var component = FindComponent(module, projectId, out _);
-        if (component is null || component.GetInt32("Type") != 3)
-        {
-            return HostError($"{module} is not a UserForm of this project");
-        }
-
-        using var designer = component.GetObject("Designer");
-        if (designer is null)
-        {
-            return HostError($"{module} has no designer");
-        }
-
-        try
+    private string DesignerRemove(string module, string? projectDisplay, string name) =>
+        WithNamedFormDesigner(module, projectDisplay, (_, designer, projectId, _) =>
         {
             if (!FormDesignService.RemoveControl(designer, name))
             {
@@ -262,66 +255,38 @@ internal sealed partial class AddInSession
             }
 
             Log.Info($"designer: removed '{name}' from {module}");
-            FormDesignService.KeepDesignerDown(component);
             RefreshDesignerTabFor(module, projectId);
             return JsonSerializer.Serialize(
                 new DebugDesignerEditReply(true, "remove", name, null, $"removed from {module}"),
                 DebugJsonContext.Default.DebugDesignerEditReply);
-        }
-        finally
-        {
-            FormDesignService.KeepDesignerDown(component);
-        }
-    }
+        });
 
     /// <summary>
     /// Brings a control to the front of its container or sends it to the back. MSForms' ZOrder is
     /// a method rather than a property, so it has no other way in - and the order it changes is
     /// the order the walk reads controls in, which is what makes it expressible as text.
     /// </summary>
-    private string DesignerZOrder(string module, string? projectDisplay, string name, bool toFront)
-    {
-        var projectId = ResolveNamedProject(projectDisplay, out var complaint);
-        if (complaint is not null)
+    private string DesignerZOrder(string module, string? projectDisplay, string name, bool toFront) =>
+        WithNamedFormDesigner(module, projectDisplay, (_, designer, projectId, _) =>
         {
-            return HostError(complaint);
-        }
-
-        using var component = FindComponent(module, projectId, out _);
-        if (component is null || component.GetInt32("Type") != 3)
-        {
-            return HostError($"{module} is not a UserForm of this project");
-        }
-
-        using var designer = component.GetObject("Designer");
-        if (designer is null)
-        {
-            return HostError($"{module} has no designer");
-        }
-
-        try
-        {
-            if (!FormDesignService.ZOrderControl(designer, name, toFront))
+            try
             {
-                return HostError($"no control named {name} on {module}");
-            }
+                if (!FormDesignService.ZOrderControl(designer, name, toFront))
+                {
+                    return HostError($"no control named {name} on {module}");
+                }
 
-            Log.Info($"designer: {name} sent to the {(toFront ? "front" : "back")} on {module}");
-            FormDesignService.KeepDesignerDown(component);
-            RefreshDesignerTabFor(module, projectId);
-            return JsonSerializer.Serialize(
-                new DebugDesignerEditReply(true, "zorder", name, null, $"{name} is at the {(toFront ? "front" : "back")}"),
-                DebugJsonContext.Default.DebugDesignerEditReply);
-        }
-        catch (Exception ex)
-        {
-            return HostError(ex.Message);
-        }
-        finally
-        {
-            FormDesignService.KeepDesignerDown(component);
-        }
-    }
+                Log.Info($"designer: {name} sent to the {(toFront ? "front" : "back")} on {module}");
+                RefreshDesignerTabFor(module, projectId);
+                return JsonSerializer.Serialize(
+                    new DebugDesignerEditReply(true, "zorder", name, null, $"{name} is at the {(toFront ? "front" : "back")}"),
+                    DebugJsonContext.Default.DebugDesignerEditReply);
+            }
+            catch (Exception ex)
+            {
+                return HostError(ex.Message);
+            }
+        });
 
     /// <summary>
     /// Writes one property of a control, or of the form itself when no control is named, and
@@ -330,55 +295,24 @@ internal sealed partial class AddInSession
     /// of dotting reaches an object-valued property's member: Font.Size, Font.Bold.
     /// </summary>
     private string DesignerSet(
-        string module, string? projectDisplay, string? name, string property, string value, string? asKind)
-    {
-        var projectId = ResolveNamedProject(projectDisplay, out var complaint);
-        if (complaint is not null)
+        string module, string? projectDisplay, string? name, string property, string value, string? asKind) =>
+        WithNamedFormDesigner(module, projectDisplay, (component, designer, projectId, _) =>
         {
-            return HostError(complaint);
-        }
+            var targetLabel = name is { Length: > 0 } ? name : module;
+            try
+            {
+                var display = FormDesignService.SetControlProperty(component, designer, name, property, value, asKind);
+                RefreshDesignerTabFor(module, projectId);
+                return JsonSerializer.Serialize(
+                    new DebugDesignerEditReply(true, "set", targetLabel, null, $"{targetLabel}.{property} is {display}"),
+                    DebugJsonContext.Default.DebugDesignerEditReply);
+            }
+            catch (Exception ex)
+            {
+                return HostError($"{targetLabel}.{property} refused the write ({ex.Message.Trim()})");
+            }
+        });
 
-        using var component = FindComponent(module, projectId, out _);
-        if (component is null || component.GetInt32("Type") != 3)
-        {
-            return HostError($"{module} is not a UserForm of this project");
-        }
-
-        using var designer = component.GetObject("Designer");
-        if (designer is null)
-        {
-            return HostError($"{module} has no designer");
-        }
-
-        var targetLabel = name is { Length: > 0 } ? name : module;
-        try
-        {
-            var display = FormDesignService.SetControlProperty(component, designer, name, property, value, asKind);
-            FormDesignService.KeepDesignerDown(component);
-            RefreshDesignerTabFor(module, projectId);
-            return JsonSerializer.Serialize(
-                new DebugDesignerEditReply(true, "set", targetLabel, null, $"{targetLabel}.{property} is {display}"),
-                DebugJsonContext.Default.DebugDesignerEditReply);
-        }
-        catch (Exception ex)
-        {
-            return HostError($"{targetLabel}.{property} refused the write ({ex.Message.Trim()})");
-        }
-        finally
-        {
-            FormDesignService.KeepDesignerDown(component);
-        }
-    }
-
-    /// <summary>
-    /// Runs the liveness check NOW and answers which open designer tabs it found changed behind
-    /// the product's back - the read side of the one thing in this surface that is asked rather
-    /// than announced. Every other designer route funnels through a re-projection, so this is the
-    /// only way a probe can drive the path a native edit takes.
-    ///
-    /// The floor between checks is stood down for it: a caller asking the question is not to be
-    /// told the answer was worked out half a second ago.
-    /// </summary>
     /// <summary>
     /// The SAVED baseline for one form: what the workbook's own storage records as not the file
     /// format default, per control. Read out of band from the file on disk - no export, no COM
@@ -418,28 +352,6 @@ internal sealed partial class AddInSession
             DebugJsonContext.Default.DebugDesignerBaselineReply);
     }
 
-    /// <summary>
-    /// WHAT MSFORMS' OWN AutoSize WOULD MAKE THIS CONTROL, measured and put straight back.
-    ///
-    /// "Size to Fit" cannot be computed on the page and the measurements are why (2026-08-18).
-    /// A page-side read of the caption's ink agrees with the runtime for a Label - 35 against
-    /// 35.25 - and is wrong for everything else it was tried on:
-    ///
-    ///     Label NameLabel      page 35x10    AutoSize 35.25x9.75
-    ///     CheckBox Taxable     page 39x10    AutoSize 48.75x17.25
-    ///     ToggleButton Hold    page 18x11    AutoSize 28.5x21.75
-    ///     CommandButton Ok     page 72x24    AutoSize 220.5x198.1
-    ///
-    /// The glyph and gap of a check box, the chrome a button draws round its caption, and above
-    /// all a PICTURE - the OK button sizes to a 256-square logo at natural size, which the canvas
-    /// draws scaled down and therefore cannot measure. A table of per-kind allowances written
-    /// down here would be a guess that reads right on one machine and one font.
-    ///
-    /// So the gesture asks the authority. AutoSize is set, the box read, and BOTH put back - the
-    /// flag and the geometry - so the form is exactly as it was found and the page writes the
-    /// measured size into the DOCUMENT, where every other gesture writes. The form is touched to
-    /// measure and not to change, which is the narrowest thing that can answer this honestly.
-    /// </summary>
     /// <summary>The debug route over FormDesignService's measurement, which the canvas's own
     /// "Size to Fit" also goes through - one measurement, not two that agree today.</summary>
     private string DesignerAutoSize(string module, string? projectDisplay, string control)
@@ -467,6 +379,10 @@ internal sealed partial class AddInSession
                 DebugJsonContext.Default.DebugDesignerEditReply);
     }
 
+    /// <summary>
+    /// Runs the liveness check now and answers which open designer tabs changed outside XLIDE,
+    /// standing down the floor between checks so an API probe gets a fresh measurement.
+    /// </summary>
     private string DesignerLiveness()
     {
         var stale = CheckDesignerTabsForOutsideEdits(now: true);
@@ -663,11 +579,4 @@ internal sealed partial class AddInSession
             return null;
         }
     }
-
-    /// <summary>
-    /// The name a developer uses for what the type info calls something else. The extenders
-    /// describe themselves by their internal interfaces - IMdcText, IOptionFrame - which are
-    /// stable, documented-by-observation, and useless on a canvas. A name not in this table
-    /// passes through untouched, so a third-party control stays honestly itself.
-    /// </summary>
 }

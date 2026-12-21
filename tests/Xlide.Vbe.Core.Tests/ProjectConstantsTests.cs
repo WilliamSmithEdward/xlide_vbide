@@ -21,35 +21,9 @@ namespace Xlide.Vbe.Core.Tests;
 /// </summary>
 public class ProjectConstantsTests
 {
-    /// <summary>The repository root, walking up from wherever the tests were built to.</summary>
-    private static string? RepoRoot()
-    {
-        var here = AppContext.BaseDirectory;
-        for (var up = 0; up < 8 && here is not null; up++)
-        {
-            if (File.Exists(Path.Combine(here, "xlide_vbide.slnx")))
-            {
-                return here;
-            }
-
-            here = Path.GetDirectoryName(here);
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// A workbook the VBE saved with a conditional compilation argument set.
-    ///
-    /// It lives in the neighbouring analyzer checkout's Excel corpus rather than in this
-    /// repository, because this product has no way to CREATE one: the VBE writes the record when
-    /// the project is saved and offers no programmatic way to set the property, so a fixture
-    /// generated here would carry no record and the agreement half would pass over nothing.
-    /// Absent on a clone without the neighbour, and skipped rather than failed.
-    /// </summary>
     private static string? Corpus()
     {
-        if (RepoRoot() is not { } root)
+        if (TestFixtures.RepoRoot() is not { } root)
         {
             return null;
         }
@@ -90,13 +64,7 @@ public class ProjectConstantsTests
     [Fact]
     public void AProjectWithNoConstantsAnswersNothing()
     {
-        if (RepoRoot() is not { } root)
-        {
-            return;
-        }
-
-        var fixture = Path.Combine(root, "artifacts", "fixtures", "DebugFixture.xlsm");
-        if (!File.Exists(fixture))
+        if (TestFixtures.TryFind("DebugFixture.xlsm") is not { } fixture)
         {
             return;
         }

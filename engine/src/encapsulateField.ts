@@ -24,7 +24,7 @@ import {
     type VariableGroupNode,
 } from '../../../xlide_vscode/src/analyzer';
 import { lineStarts, toLineColumn } from './navigation';
-import { hasSiblingStatementOnLine, isUserDefinedTypeName, isValueTypeName } from './refactorUtils';
+import { hasSiblingStatementOnLine, isUserDefinedTypeName, isValueTypeName, typeOfSuffix } from './refactorUtils';
 import type { EncapsulateFieldResult } from './protocol';
 
 export interface EncapsulateFieldContext {
@@ -171,18 +171,4 @@ export function encapsulateFieldFor(
         backingField: backing,
         accessors: [`Property Get ${field.name}`, `Property ${writes} ${field.name}`],
     };
-}
-
-/** `Long` from `&`, and so on; Variant when a declaration says nothing at all. */
-function typeOfSuffix(suffix: string | undefined): string {
-    switch (suffix) {
-        case '%': return 'Integer';
-        case '&': return 'Long';
-        case '^': return 'LongLong';
-        case '@': return 'Currency';
-        case '!': return 'Single';
-        case '#': return 'Double';
-        case '$': return 'String';
-        default: return 'Variant';
-    }
 }

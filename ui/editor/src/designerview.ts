@@ -23,9 +23,10 @@
 import {
   escapeMarkupQuoted,
   findElementEndLine,
-  indexControlHeaderLines,
+  indexControlHeaderSpans,
   readOpeningTagSpan,
   scanTagAttributes,
+  type ControlHeaderLocation,
 } from "./markupblock.js";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupApplied, FormMarkupControl, FormMarkupDraft, FormMarkupKind, FormMarkupLintFinding, FormMarkupPayload } from "./bridge.js";
@@ -36,6 +37,7 @@ import {
   FORM_MARKUP_LANGUAGE, TOOLBOX, completionsAt, headerHintAt, hoverAt,
   markupVocabulary, registerMarkupLanguage, setMarkupVocabulary,
 } from "./formmarkuplang.js";
+import { installSplitterDrag } from "./livedrag.js";
 import { currentSettings, editorFontPixels, interfaceScale, onSettingsApplied } from "./settings.js";
 import { addZoomActions } from "./editorzoom.js";
 import {
@@ -159,16 +161,14 @@ const NUDGE: Readonly<Record<string, { dx: number; dy: number }>> = {
  * rewrites. */
 interface HeaderLine {
   line: number;
+  startCol: number;
   endLine: number;
-  /** The opening tag with its GEOMETRY attributes taken out and its closing removed, so a
-   * gesture rebuilds the line as `head` + the geometry it wants + `close`. Geometry is removed
-   * rather than left in place because the attributes can sit anywhere in the tag, and rewriting
-   * them where they are means four ranges that all move under each other. */
+  endCol: number;
+  /** The opening tag (from `<`) with its GEOMETRY attributes taken out and its closing removed,
+   * so a gesture rebuilds the tag span as `head` + the geometry it wants + `close`. */
   head: string;
   /** How the tag ended: `/>` for a childless element, `>` for one that opens a block. */
   close: string;
-  /** Trailing content after the opening tag's `>` (for example same-line `</Frame>` or comments). */
-  tail: string;
   at: { left: number; top: number } | null;
   size: { width: number; height: number } | null;
   form: boolean;
@@ -472,8 +472,13 @@ export class DesignerView {
   private readonly toolbox: HTMLElement;
   private readonly toolboxEdges: EdgeScroll;
   private carrying: { kind: string; width: number; height: number; ghost: HTMLElement } | null = null;
+  private lastDroppedToolName: string | null = null;
   private stopToolboxDrag: (() => void) | null = null;
   private endSplitterDrag: (() => void) | null = null;
+  private renameControlDialog: { dismiss: () => void } | null = null;
+  private readonly pendingLintVersions: number[] = [];
+  private lastCursorSyncLine = 0;
+  private lastContentEditVersion = -1;
   private readonly disposables: monaco.IDisposable[] = [];
   private readonly onWindowBlur = (): void => {
     this.cancelDrag();
@@ -823,24 +828,45 @@ export class DesignerView {
     this.editor.onMouseDown((event) => this.onMarkupClick(event));
     this.editor.onContextMenu((event) => this.onMarkupMenu(event));
     this.editor.onDidChangeCursorPosition((event) => {
-      const byHand = event.reason === monaco.editor.CursorChangeReason.Explicit
-        || event.reason === monaco.editor.CursorChangeReason.NotSet;
-      if (byHand && !this.followingSelection) {
-        this.selectFromMarkup(event.position.lineNumber);
+      if (this.followingSelection) {
+        this.lastCursorSyncLine = event.position.lineNumber;
+        return;
+      }
+      const line = event.position.lineNumber;
+      if (event.reason === monaco.editor.CursorChangeReason.Explicit) {
+        const multiTagLine = (this.model.getLineContent(line).match(/</g)?.length ?? 0) > 1;
+        if (line === this.lastCursorSyncLine && !multiTagLine) {
+          return;
+        }
+        this.lastCursorSyncLine = line;
+        this.selectFromMarkup(line, multiTagLine ? event.position.column : undefined);
+      } else if (event.reason === monaco.editor.CursorChangeReason.NotSet) {
+        if (this.model.getVersionId() === this.lastContentEditVersion && line === this.lastCursorSyncLine) {
+          return;
+        }
+        this.lastCursorSyncLine = line;
+        this.selectFromMarkup(line);
       }
     });
 
     this.model.onDidChangeContent(() => {
-      const nowDirty = this.canonical !== null && this.model.getValue() !== this.canonical;
+      this.lastContentEditVersion = this.model.getVersionId();
+      const nowDirty = this.computeIsDirty();
       if (nowDirty !== this.dirty) {
         this.dirty = nowDirty;
         deps.dirtyChanged(nowDirty);
       }
 
+      clearTimeout(this.lintTimer);
+      this.lintTimer = undefined;
+      if (this.canonical !== null && !nowDirty) {
+        monaco.editor.setModelMarkers(this.model, "xlide-form", []);
+        return;
+      }
+
       // The squiggles follow the typing, debounced past the keystroke rate: the lint is a
       // host round trip, and a request per keystroke asks the same question mid-word.
-      clearTimeout(this.lintTimer);
-      this.lintTimer = setTimeout(() => deps.lint(this.model.getValue()), TYPING_DEBOUNCE);
+      this.lintTimer = setTimeout(() => this.requestLint(), TYPING_DEBOUNCE);
     });
 
     this.installSplitter(splitter);
@@ -849,6 +875,18 @@ export class DesignerView {
     this.unwatch = deps.watch((payload) => this.update(payload));
     this.unwatchApplied = deps.watchApplied((outcome) => this.onApplied(outcome));
     this.unwatchLint = deps.watchLint((findings, draft) => {
+      const replyVersion = this.pendingLintVersions.shift();
+      if (this.model.isDisposed()) {
+        return;
+      }
+      if (this.canonical !== null && !this.dirty) {
+        monaco.editor.setModelMarkers(this.model, "xlide-form", []);
+        this.previewDraft(findings, draft);
+        return;
+      }
+      if (replyVersion !== undefined && replyVersion !== this.model.getVersionId()) {
+        return;
+      }
       this.showLint(findings);
       this.previewDraft(findings, draft);
     });
@@ -918,6 +956,28 @@ export class DesignerView {
   /** Whether the document holds edits the form has not caught up with. */
   isDirty(): boolean {
     return this.dirty;
+  }
+
+  private computeIsDirty(): boolean {
+    if (this.canonical === null) {
+      return false;
+    }
+    if (this.model.getValueLength() !== this.canonical.length) {
+      return true;
+    }
+    return this.model.getValue() !== this.canonical;
+  }
+
+  private requestLint(): void {
+    if (this.model.isDisposed()) {
+      return;
+    }
+    if (this.canonical !== null && !this.dirty) {
+      monaco.editor.setModelMarkers(this.model, "xlide-form", []);
+      return;
+    }
+    this.pendingLintVersions.push(this.model.getVersionId());
+    this.deps.lint(this.model.getValue());
   }
 
   /**
@@ -1036,10 +1096,9 @@ export class DesignerView {
    * and the caller then falls back to the host.
    */
   writeProperty(target: string, property: string, value: string): boolean {
-    const line = target.toLowerCase() === this.id.module.toLowerCase()
-      ? 1
-      : this.headerLineOf(target);
-    if (line === 0 || line > this.model.getLineCount()) {
+    const isForm = target.toLowerCase() === this.id.module.toLowerCase();
+    const loc = isForm ? { line: 1, openCol: 0 } : this.headerLocationOf(target);
+    if (!loc || loc.line === 0 || loc.line > this.model.getLineCount()) {
       return false;
     }
 
@@ -1048,7 +1107,7 @@ export class DesignerView {
     }
 
     const lines = this.model.getLinesContent();
-    const span = readOpeningTagSpan(lines, line - 1);
+    const span = readOpeningTagSpan(lines, loc.line - 1, loc.openCol);
     if (!span || span.closeOffset < 0) {
       return false;
     }
@@ -1056,7 +1115,10 @@ export class DesignerView {
     const text = span.text;
     const open = span.openOffset;
     const end = span.closeOffset;
+    const startCol = open + 1;
     const endLine = span.endLineIndex + 1;
+    const lastNl = text.lastIndexOf("\n", end);
+    const endCol = end - lastNl + 1;
 
     const body = text.slice(open, end);
     const selfClosing = body.trimEnd().endsWith("/");
@@ -1067,7 +1129,7 @@ export class DesignerView {
     // the explicit attribute in the draft so resetting back to default applies on Ctrl+S; canonical
     // re-projection omits defaults once the live control holds them. Escape quotes and control
     // characters using `escapeMarkupQuoted` so multi-line captions never split the tag (#454).
-    const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
+    const kind = isForm ? "Form" : this.kindOf(target);
     const escaped = escapeMarkupQuoted(value);
     const spelled = !this.canonicalSpells(target, property) && this.isDefaultFor(kind, property, value)
       ? ""
@@ -1078,16 +1140,16 @@ export class DesignerView {
       ? inner.slice(0, match.fullStart) + spelled + inner.slice(match.end)
       : inner.trimEnd() + spelled;
 
-    const written = text.slice(0, open) + rebuilt.trimEnd()
-      + (selfClosing ? " />" : ">") + text.slice(end + 1);
-    if (written === text) {
+    const currentTag = text.slice(open, end + 1);
+    const writtenTag = rebuilt.trimEnd() + (selfClosing ? " />" : ">");
+    if (writtenTag === currentTag) {
       return true;
     }
 
     this.model.pushStackElement();
     this.model.pushEditOperations([], [{
-      range: new monaco.Range(line, 1, endLine, this.model.getLineMaxColumn(endLine)),
-      text: written,
+      range: new monaco.Range(loc.line, startCol, endLine, endCol),
+      text: writtenTag,
     }], () => null);
 
     this.lintNow();
@@ -1147,24 +1209,22 @@ export class DesignerView {
     }
     const isForm = target.toLowerCase() === this.id.module.toLowerCase();
     const canonicalLines = this.canonical.split(/\r?\n/);
-    for (let idx = 0; idx < canonicalLines.length; idx += 1) {
-      const span = readOpeningTagSpan(canonicalLines, idx);
-      if (!span || span.closeOffset < 0 || span.text[span.openOffset + 1] === "/") {
-        continue;
-      }
-      const body = span.text.slice(span.openOffset, span.closeOffset);
-      const inner = body.trimEnd().endsWith("/") ? body.slice(0, body.lastIndexOf("/")) : body;
-      const attrs = scanTagAttributes(inner);
-      const named = attrs.find((a) => a.name.toLowerCase() === "name")?.value;
-      const matchesTarget = isForm
-        ? /^\s*<Form\b/i.test(span.text)
-        : named !== undefined && named.toLowerCase() === target.toLowerCase();
-      if (matchesTarget) {
-        return attrs.some((a) => a.name.toLowerCase() === property.toLowerCase());
-      }
-      idx = span.endLineIndex;
+    const loc = isForm
+      ? { line: 1, openCol: 0 }
+      : indexControlHeaderSpans(canonicalLines).get(target.toLowerCase());
+    if (!loc) {
+      return false;
     }
-    return false;
+    const span = readOpeningTagSpan(canonicalLines, loc.line - 1, loc.openCol);
+    if (!span || span.closeOffset < 0 || span.text[span.openOffset + 1] === "/") {
+      return false;
+    }
+    if (isForm && !/^<Form\b/i.test(span.text.slice(span.openOffset))) {
+      return false;
+    }
+    const body = span.text.slice(span.openOffset, span.closeOffset);
+    const inner = body.trimEnd().endsWith("/") ? body.slice(0, body.lastIndexOf("/")) : body;
+    return scanTagAttributes(inner).some((a) => a.name.toLowerCase() === property.toLowerCase());
   }
 
   /*
@@ -1312,8 +1372,9 @@ export class DesignerView {
     const afterApply = this.awaitingAdopt;
     this.awaitingAdopt = false;
     this.canonical = payload.markup;
+    this.lastCursorSyncLine = 0;
 
-    if (adopt && this.model.getValue() !== payload.markup) {
+    if (adopt && (this.model.getValueLength() !== payload.markup.length || this.model.getValue() !== payload.markup)) {
       /*
        * THE PROJECTION MUST NOT MOVE THE SELECTION.
        *
@@ -1362,10 +1423,15 @@ export class DesignerView {
       this.followingSelection = false;
     }
 
-    const nowDirty = this.model.getValue() !== this.canonical;
+    const nowDirty = this.computeIsDirty();
     if (nowDirty !== this.dirty) {
       this.dirty = nowDirty;
       this.deps.dirtyChanged(nowDirty);
+    }
+    if (!nowDirty) {
+      clearTimeout(this.lintTimer);
+      this.lintTimer = undefined;
+      monaco.editor.setModelMarkers(this.model, "xlide-form", []);
     }
 
     /*
@@ -1774,7 +1840,7 @@ export class DesignerView {
         return;
       }
       cleanup();
-      this.dropTool(dropped.clientX, dropped.clientY, dropped.altKey);
+      this.lastDroppedToolName = this.dropTool(dropped.clientX, dropped.clientY, dropped.altKey);
     };
     const onCancel = (cancelled: PointerEvent): void => {
       if (cancelled.pointerId !== pointerId) {
@@ -2449,51 +2515,134 @@ export class DesignerView {
    * Opened and selected on arrival, because a page nobody can see is not what New Page means.
    * The container does not have it until Ctrl+S carries the document through the apply.
    */
+  /**
+   * Builds a single Monaco edit appending child lines (formatted at `childIndent`) into `container`
+   * (`""` for the root `<Form>`, or a container control's name), automatically expanding an empty
+   * self-closing container (`/>`) into an open/close tag pair.
+   */
+  private buildContainerAppendEdit(
+    lines: readonly string[],
+    container: string,
+    buildChildren: (childIndent: number) => readonly string[],
+  ): { range: monaco.Range; text: string } | null {
+    if (lines.length === 0) {
+      return null;
+    }
+    const indentOf = (text: string): number => text.length - text.trimStart().length;
+
+    if (container === "") {
+      const span = readOpeningTagSpan(lines, 0, 0);
+      if (!span || span.closeOffset < 0 || !/^<Form[\s/>]/i.test(span.text.slice(span.openOffset))) {
+        return null;
+      }
+      const childBody = buildChildren(4).join("\n");
+      const rawTag = span.text.slice(span.openOffset, span.closeOffset + 1);
+      const selfClosing = span.text.slice(span.openOffset, span.closeOffset).trimEnd().endsWith("/");
+      if (selfClosing) {
+        const opened = rawTag.replace(/\s*\/>$/, ">");
+        const startCol = span.openOffset + 1;
+        const endLine = span.endLineIndex + 1;
+        const lastNl = span.text.lastIndexOf("\n", span.closeOffset);
+        const endCol = span.closeOffset - lastNl + 1;
+        return {
+          range: new monaco.Range(1, startCol, endLine, endCol),
+          text: `${opened}\n${childBody}\n</Form>`,
+        };
+      }
+      const closingIdx = findElementEndLine(lines, 0, span.openOffset);
+      if (closingIdx === 0) {
+        const closeTagCol = (lines[0] ?? "").toLowerCase().lastIndexOf("</form");
+        if (closeTagCol < 0) {
+          return null;
+        }
+        return {
+          range: new monaco.Range(1, closeTagCol + 1, 1, closeTagCol + 1),
+          text: `\n${childBody}\n`,
+        };
+      }
+      const after = closingIdx > 0 ? closingIdx : lines.length;
+      const col = (lines[after - 1] ?? "").length + 1;
+      return {
+        range: new monaco.Range(after, col, after, col),
+        text: `\n${childBody}`,
+      };
+    }
+
+    const loc = lines === this.model.getLinesContent()
+      ? this.headerLocationOf(container)
+      : indexControlHeaderSpans(lines).get(container.toLowerCase()) ?? null;
+    if (!loc) {
+      return null;
+    }
+    const span = readOpeningTagSpan(lines, loc.line - 1, loc.openCol);
+    if (!span || span.closeOffset < 0) {
+      return null;
+    }
+    const hostLineText = lines[loc.line - 1] ?? "";
+    const level = indentOf(hostLineText);
+    const childBody = buildChildren(level + 4).join("\n");
+    const rawTag = span.text.slice(span.openOffset, span.closeOffset + 1);
+    const selfClosing = span.text.slice(span.openOffset, span.closeOffset).trimEnd().endsWith("/");
+    const tagName = /^<([A-Za-z_][\w.]*)/.exec(rawTag)?.[1] ?? (this.kindOf(container) || "Page");
+
+    if (selfClosing) {
+      const opened = rawTag.replace(/\s*\/>$/, ">");
+      const startCol = span.openOffset + 1;
+      const endLine = span.endLineIndex + 1;
+      const lastNl = span.text.lastIndexOf("\n", span.closeOffset);
+      const endCol = span.closeOffset - lastNl + 1;
+      return {
+        range: new monaco.Range(loc.line, startCol, endLine, endCol),
+        text: `${opened}\n${childBody}\n${" ".repeat(level)}</${tagName}>`,
+      };
+    }
+
+    const closingIdx = findElementEndLine(lines, loc.line - 1, span.openOffset);
+    if (closingIdx >= 0) {
+      const closingLine = lines[closingIdx] ?? "";
+      if (closingIdx > span.endLineIndex && /^\s*<\//.test(closingLine)) {
+        const after = closingIdx;
+        const col = (lines[after - 1] ?? "").length + 1;
+        return {
+          range: new monaco.Range(after, col, after, col),
+          text: `\n${childBody}`,
+        };
+      }
+      const closeTagCol = closingLine.toLowerCase().lastIndexOf(`</${tagName.toLowerCase()}`);
+      if (closeTagCol >= 0) {
+        const lineNum = closingIdx + 1;
+        return {
+          range: new monaco.Range(lineNum, closeTagCol + 1, lineNum, closeTagCol + 1),
+          text: `\n${childBody}\n${" ".repeat(level)}`,
+        };
+      }
+    }
+
+    const fallbackAfter = span.endLineIndex + 1;
+    const col = (lines[fallbackAfter - 1] ?? "").length + 1;
+    return {
+      range: new monaco.Range(fallbackAfter, col, fallbackAfter, col),
+      text: `\n${childBody}`,
+    };
+  }
+
   private addChild(container: string, what: "Page" | "Tab"): string {
     const kind = this.kindOf(container);
     if (what === "Page" ? kind !== "MultiPage" : kind !== "TabStrip") {
       return `${container} is not a ${what === "Page" ? "MultiPage" : "TabStrip"}`;
     }
 
-    const host = this.headerOf(container);
-    if (!host) {
+    const lines = this.model.getLinesContent();
+    const name = this.freeName(what);
+    const edit = this.buildContainerAppendEdit(lines, container, (childIndent) => [
+      `${" ".repeat(childIndent)}<${what} Name="${name}" Caption="${name}" />`,
+    ]);
+    if (!edit) {
       return `${container} is not a line this can add to`;
     }
 
-    const lines = this.model.getLinesContent();
-    const indent = (text: string): number => text.length - text.trimStart().length;
-    const hostText = lines[host.line - 1] ?? "";
-    const level = indent(hostText);
-    const name = this.freeName(what);
-    const childLine = `${" ".repeat(level + 4)}<${what} Name="${name}" Caption="${name}" />`;
-
     this.model.pushStackElement();
-    if (host.close === "/>") {
-      // Expand a self-closing MultiPage or TabStrip so the new child lands inside its body.
-      const opened = lines.slice(host.line - 1, host.endLine).join("\n").replace(/\s*\/>\s*$/, ">");
-      const tagName = /^\s*<([A-Za-z_]\w*)/.exec(hostText)?.[1] ?? kind;
-      this.model.pushEditOperations([], [{
-        range: new monaco.Range(host.line, 1, host.endLine, this.model.getLineMaxColumn(host.endLine)),
-        text: `${opened}\n${childLine}\n${" ".repeat(level)}</${tagName}>`,
-      }], () => null);
-    } else {
-      const span = this.blockOf(container);
-      const closeLine = span && span.to > host.endLine ? span.to : 0;
-      let after: number;
-      if (closeLine > 0 && /^\s*<\//.test(lines[closeLine - 1] ?? "")) {
-        after = closeLine - 1;
-      } else {
-        after = host.endLine;
-        while (after < lines.length && indent(lines[after] ?? "") > level) {
-          after += 1;
-        }
-      }
-      const column = this.model.getLineMaxColumn(after);
-      this.model.pushEditOperations([], [{
-        range: new monaco.Range(after, column, after, column),
-        text: `\n${childLine}`,
-      }], () => null);
-    }
+    this.model.pushEditOperations([], [edit], () => null);
 
     // Marked open before it is drawn: the child does not exist in the picture until the lint
     // round trip brings the parsed draft back, and the render then finds it already chosen. A
@@ -3008,50 +3157,33 @@ export class DesignerView {
       return false;
     }
 
-    // The header, rewritten where it lands. A line that spelled no size still spells none: a
-    // move is a move, in a new box or the old one.
-    const level = parent === "" ? 0 : indent(lines[host.line - 1] ?? "");
-    const shift = (level + 4) - own;
-    const rewrittenHeader = `${" ".repeat(level + 4)}${header.head.trimStart().replace(/\r?\n\s*/g, " ")}`
-      + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
-      + (header.size !== null
-        ? ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}"`
-        : "")
-      + (header.close === "/>" ? " />" : ">")
-      + header.tail;
-    const trailingChildren = lines.slice(header.endLine, last).map((line) =>
-      line.trim().length === 0
-        ? ""
-        : shift >= 0 ? " ".repeat(shift) + line : line.slice(Math.min(-shift, indent(line))));
-    const block = [rewrittenHeader, ...trailingChildren];
-
-    // The whole document, spliced, as ONE edit: the block leaves and arrives in the same
-    // operation, which is one undo step.
-    const removedCount = last - (header.line - 1);
     const rest = [...lines.slice(0, header.line - 1), ...lines.slice(last)];
-    const hostIndex = host.line > last ? (host.line - 1) - removedCount : host.line - 1;
-    const hostEndIndex = host.line > last ? (host.endLine - 1) - removedCount : host.endLine - 1;
-    const hostText = rest.slice(hostIndex, hostEndIndex + 1).join("\n");
-
-    let nextLines: string[];
-    if (host.close === "/>") {
-      // Expand a self-closing container (e.g. empty Frame or Page) into an open/close pair.
-      const opened = hostText.replace(/\s*\/>\s*$/, ">");
-      const tagName = /^\s*<([A-Za-z_]\w*)/.exec(hostText)?.[1] ?? (parent === "" ? "Form" : (this.kindOf(parent) || "Page"));
-      nextLines = [
-        ...rest.slice(0, hostIndex),
-        opened,
-        ...block,
-        `${" ".repeat(level)}</${tagName}>`,
-        ...rest.slice(hostEndIndex + 1),
-      ];
-    } else {
-      // Find the matching closing tag of the target container (including </Form> for root) and
-      // insert right before it.
-      const closingIndex = findElementEndLine(rest, hostIndex);
-      const after = closingIndex >= 0 ? closingIndex : rest.length;
-      nextLines = [...rest.slice(0, after), ...block, ...rest.slice(after)];
+    const appendEdit = this.buildContainerAppendEdit(rest, parent, (childIndent) => {
+      const shift = childIndent - own;
+      const rewrittenHeader = `${" ".repeat(childIndent)}${header.head.trimStart().replace(/\r?\n\s*/g, " ")}`
+        + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
+        + (header.size !== null
+          ? ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}"`
+          : "")
+        + (header.close === "/>" ? " />" : ">");
+      const trailingChildren = lines.slice(header.endLine, last).map((line) =>
+        line.trim().length === 0
+          ? ""
+          : shift >= 0 ? " ".repeat(shift) + line : line.slice(Math.min(-shift, indent(line))));
+      return [rewrittenHeader, ...trailingChildren];
+    });
+    if (!appendEdit) {
+      return false;
     }
+
+    const { startLineNumber, startColumn, endLineNumber, endColumn } = appendEdit.range;
+    const prefix = (rest[startLineNumber - 1] ?? "").slice(0, startColumn - 1);
+    const suffix = (rest[endLineNumber - 1] ?? "").slice(endColumn - 1);
+    const nextLines = [
+      ...rest.slice(0, startLineNumber - 1),
+      ...(prefix + appendEdit.text + suffix).split("\n"),
+      ...rest.slice(endLineNumber),
+    ];
 
     this.model.pushStackElement();
     this.model.pushEditOperations([], [{
@@ -3472,12 +3604,11 @@ export class DesignerView {
       // must not quietly pin a size the developer left to the control.
       const spellSize = move.sized || header.size !== null;
       edits.push({
-        range: new monaco.Range(header.line, 1, header.endLine, this.model.getLineMaxColumn(header.endLine)),
+        range: new monaco.Range(header.line, header.startCol, header.endLine, header.endCol),
         text: header.head
           + (header.form ? "" : ` Left="${box.left}" Top="${box.top}"`)
           + (spellSize ? ` Width="${box.width}" Height="${box.height}"` : "")
-          + (header.close === "/>" ? " />" : ">")
-          + header.tail,
+          + (header.close === "/>" ? " />" : ">"),
       });
       painted.push({ name: move.name, element, box });
     }
@@ -3485,6 +3616,10 @@ export class DesignerView {
     if (edits.length === 0) {
       return false;
     }
+
+    edits.sort((a, b) =>
+      (a.range.startLineNumber - b.range.startLineNumber)
+      || (a.range.startColumn - b.range.startColumn));
 
     // A stack stop BEFORE the edit and none after. Monaco appends edits to whichever element is
     // open, so the stop is what keeps one gesture from joining the gesture before it; leaving
@@ -3550,22 +3685,17 @@ export class DesignerView {
    * it there through the apply's name-keyed diff - which is the SAME add the `designer` route
    * makes, so a control born on the canvas is indistinguishable from one born through the api.
    */
-  private dropTool(x: number, y: number, free = false): boolean {
+  private dropTool(x: number, y: number, free = false): string | null {
     const carrying = this.carrying;
     this.carrying = null;
     carrying?.ghost.remove();
     if (!carrying) {
-      return false;
+      return null;
     }
 
     const where = this.containerAt(x, y);
     if (!where) {
-      return false;
-    }
-
-    const host = where.parent === "" ? this.headerOf("") : this.headerOf(where.parent);
-    if (!host) {
-      return false;
+      return null;
     }
 
     // Inside the container, and never off its edges: the same floor every gesture keeps - and
@@ -3586,49 +3716,23 @@ export class DesignerView {
       room, MIN_CONTROL);
     const name = this.freeName(carrying.kind);
     const lines = this.model.getLinesContent();
-    const indent = (text: string): number => text.length - text.trimStart().length;
-    const level = where.parent === "" ? 0 : indent(lines[host.line - 1] ?? "");
-
-    // Resolve the container's tag-balanced span via blockOf so multi-line tags and
-    // out-of-indent children stay inside the container's closing tag.
-    const hostText = lines.slice(host.line - 1, host.endLine).join("\n");
-    const hostEmpty = where.parent !== "" && host.close === "/>";
-    let after = host.endLine;
-    if (where.parent === "") {
-      const closing = lines.findIndex((text) => /^\s*<\/Form\s*>/.test(text));
-      after = closing > 0 ? closing : Math.max(host.endLine, lines.length);
-    } else if (!hostEmpty) {
-      const span = this.blockOf(where.parent);
-      if (span && span.to > host.endLine && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
-        after = span.to - 1;
-      } else if (span) {
-        after = span.to;
-      }
+    const edit = this.buildContainerAppendEdit(lines, where.parent, (childIndent) => [
+      `${" ".repeat(childIndent)}<${carrying.kind} Name="${name}"`
+        + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
+        + ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}" />`,
+    ]);
+    if (!edit) {
+      return null;
     }
-
-    const line = `${" ".repeat(level + 4)}<${carrying.kind} Name="${name}"`
-      + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
-      + ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}" />`;
 
     this.model.pushStackElement();
-    if (hostEmpty) {
-      const opened = hostText.replace(/\s*\/>\s*$/, ">");
-      this.model.pushEditOperations([], [{
-        range: new monaco.Range(host.line, 1, host.endLine, this.model.getLineMaxColumn(host.endLine)),
-        text: `${opened}\n${line}\n${" ".repeat(level)}</${this.kindOf(where.parent) || "Page"}>`,
-      }], () => null);
-    } else {
-      this.model.pushEditOperations([], [{
-        range: new monaco.Range(after, this.model.getLineMaxColumn(after), after, this.model.getLineMaxColumn(after)),
-        text: `\n${line}`,
-      }], () => null);
-    }
+    this.model.pushEditOperations([], [edit], () => null);
 
     // Selected on arrival, the way a control dropped from the native toolbox is: the panel
     // targets it and the next gesture is about the thing just made.
     this.select(name);
     this.lintNow();
-    return true;
+    return name;
   }
 
   /** The inside of a container, in points, for a drop that has no element to measure yet. */
@@ -3675,11 +3779,9 @@ export class DesignerView {
     }
   }
 
-  /** Every name the document currently spells, lowercased, for allocating ones that are free. */
+  /** Every live control name the document currently spells (excluding XML comments), lowercased. */
   private takenNames(): Set<string> {
-    return new Set(this.model.getLinesContent()
-      .map((text) => /\bName="([^"]*)"/.exec(text)?.[1]?.toLowerCase())
-      .filter((name): name is string => name !== undefined));
+    return new Set(this.ensureHeaderLineIndex().keys());
   }
 
   private freeName(kind: string, taken: Set<string> = this.takenNames()): string {
@@ -3727,15 +3829,128 @@ export class DesignerView {
    */
   private static readonly PASTE_OFFSET = 6;
 
-  /**
-   * An element header's Name, in the POSITION THE PRINTER PUTS IT: first attribute after the
-   * tag. The paste rename used to take the leftmost `Name="..."` anywhere in the line, and a
-   * hand-written caption containing that text - `Caption="Call me Name="` is legal markup -
-   * put the replacement inside the caption and mangled the line (the 2026-08-19 hunt, round
-   * three). Anchored, a hand-reordered line simply keeps its name, and the duplicate-name
-   * refusal that follows names the problem instead of shredding the text.
-   */
-  private static readonly HEADER_NAME = /^(\s*<[A-Za-z][\w.]*\s+)Name="([^"]*)"/;
+  private static readTopControlName(block: string): string {
+    const rows = block.split("\n");
+    const first = indexControlHeaderSpans(rows).values().next().value;
+    return first ? first.name : "";
+  }
+
+  private rewritePastedBlock(
+    block: string,
+    childIndent: number,
+    taken: Set<string>,
+  ): { text: string; topName: string | null } {
+    const indentOf = (text: string): number => text.length - text.trimStart().length;
+    const rows = block.split("\n");
+    const base = indentOf(rows[0] ?? "");
+    const reindented = rows.map((row) =>
+      row.trim().length === 0
+        ? ""
+        : " ".repeat(Math.max(0, indentOf(row) - base) + childIndent) + row.trimStart());
+
+    const lineStarts: number[] = [0];
+    for (let i = 0; i < reindented.length; i++) {
+      lineStarts.push(lineStarts[i]! + (reindented[i]?.length ?? 0) + 1);
+    }
+    const full = reindented.join("\n");
+    const edits: { start: number; end: number; replacement: string }[] = [];
+
+    let inComment = false;
+    let isFirstTag = true;
+    let topName: string | null = null;
+
+    for (let lineIdx = 0; lineIdx < reindented.length; lineIdx++) {
+      let text = reindented[lineIdx] ?? "";
+      let col = 0;
+
+      while (col < text.length) {
+        if (inComment) {
+          const close = text.indexOf("-->", col);
+          if (close < 0) {
+            break;
+          }
+          inComment = false;
+          col = close + 3;
+          continue;
+        }
+
+        const open = text.indexOf("<", col);
+        if (open < 0) {
+          break;
+        }
+        if (text.startsWith("<!--", open)) {
+          inComment = true;
+          col = open + 4;
+          continue;
+        }
+        if (text[open + 1] === "/" || !/[A-Za-z_]/.test(text[open + 1] ?? "")) {
+          col = open + 1;
+          continue;
+        }
+
+        const span = readOpeningTagSpan(reindented, lineIdx, open);
+        if (!span || span.closeOffset < 0) {
+          col = text.length;
+          break;
+        }
+
+        const tagBaseOffset = lineStarts[lineIdx]! + span.openOffset;
+        const rawBody = span.text.slice(span.openOffset, span.closeOffset);
+        const inner = rawBody.trimEnd().endsWith("/")
+          ? rawBody.slice(0, rawBody.lastIndexOf("/"))
+          : rawBody;
+        const kind = /^<([A-Za-z_][\w.]*)/.exec(inner)?.[1] ?? "Control";
+        const attrs = scanTagAttributes(inner);
+
+        const nameAttr = attrs.find((attr) => attr.name.toLowerCase() === "name");
+        if (nameAttr) {
+          const now = this.freeName(kind, taken);
+          if (topName === null) {
+            topName = now;
+          }
+          edits.push({
+            start: tagBaseOffset + nameAttr.start,
+            end: tagBaseOffset + nameAttr.end,
+            replacement: `${nameAttr.name}="${escapeMarkupQuoted(now)}"`,
+          });
+        }
+
+        if (isFirstTag) {
+          isFirstTag = false;
+          for (const axis of ["left", "top"] as const) {
+            const axisAttr = attrs.find((attr) => attr.name.toLowerCase() === axis);
+            if (axisAttr && /^-?\d+(?:\.\d+)?$/.test(axisAttr.value)) {
+              const nextVal = Number(axisAttr.value) + DesignerView.PASTE_OFFSET;
+              edits.push({
+                start: tagBaseOffset + axisAttr.start,
+                end: tagBaseOffset + axisAttr.end,
+                replacement: `${axisAttr.name}="${nextVal}"`,
+              });
+            }
+          }
+        }
+
+        if (span.endLineIndex > lineIdx) {
+          const lastNewline = span.text.lastIndexOf("\n", span.closeOffset);
+          lineIdx = span.endLineIndex;
+          text = reindented[lineIdx] ?? "";
+          col = lastNewline >= 0 ? span.closeOffset - lastNewline : text.length;
+        } else {
+          col = span.closeOffset + 1;
+        }
+      }
+    }
+
+    edits.sort((a, b) => a.start - b.start);
+    let out = "";
+    let cursor = 0;
+    for (const edit of edits) {
+      out += full.slice(cursor, edit.start) + edit.replacement;
+      cursor = edit.end;
+    }
+    out += full.slice(cursor);
+    return { text: out, topName };
+  }
 
   /** The selection's blocks, as the lines they are written on. Answers null when the selection
    * holds nothing that has a block - the form itself, above all, which cannot be copied. */
@@ -3828,7 +4043,7 @@ export class DesignerView {
      */
     const copyingItself = anchor !== null && anchor !== ""
       && blocks.some((block) =>
-        (DesignerView.HEADER_NAME.exec(block)?.[2] ?? "").toLowerCase() === anchor.toLowerCase());
+        DesignerView.readTopControlName(block).toLowerCase() === anchor.toLowerCase());
 
     const host = anchor === null || anchor === ""
       ? ""
@@ -3855,86 +4070,26 @@ export class DesignerView {
     }
 
     const lines = this.model.getLinesContent();
-    const indent = (text: string): number => text.length - text.trimStart().length;
-
-    // The insertion point: the end of the host's body, using tag-balanced blockOf for containers.
-    let after: number;
-    let level: number;
-    if (host === "") {
-      const closing = lines.findIndex((text) => /^\s*<\/Form\s*>/.test(text));
-      if (closing === 0 || lines.length === 0) {
-        return "Cannot paste into this form.";
-      }
-      after = closing < 0 ? lines.length : closing;
-      level = 4;
-    } else {
-      const header = this.headerOf(host);
-      if (!header) {
-        return `Cannot paste into ${host}.`;
-      }
-
-      // A container written self-closing has no body to paste into; it has to be opened first,
-      // the same courtesy the toolbox drop gives an empty page.
-      if (header.close === "/>") {
-        return `${host} is empty. Add a control to it first, then paste.`;
-      }
-
-      level = indent(lines[header.line - 1] ?? "");
-      const span = this.blockOf(host);
-      if (span && span.to > header.endLine && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
-        after = span.to - 1;
-      } else if (span) {
-        after = span.to;
-      } else {
-        after = header.endLine;
-      }
-
-      level += 4;
-    }
-
-    if (after < 1 || after > this.model.getLineCount()) {
-      return "Cannot determine paste location.";
-    }
-
     const taken = this.takenNames();
     const landed: string[] = [];
-    const written: string[] = [];
 
-    for (const block of blocks) {
-      const rows = block.split("\n");
-      const base = indent(rows[0] ?? "");
-      const renamed = rows.map((row, at) => {
-        let text = " ".repeat(Math.max(0, indent(row) - base) + level) + row.trimStart();
-
-        text = text.replace(DesignerView.HEADER_NAME, (_whole, lead: string) => {
-          const kind = /^\s*<([A-Za-z][\w.]*)/.exec(row)?.[1] ?? "Control";
-          const now = this.freeName(kind, taken);
-          if (at === 0) {
-            landed.push(now);
-          }
-
-          return `${lead}Name="${now}"`;
-        });
-
-        if (at === 0) {
-          for (const axis of ["Left", "Top"] as const) {
-            text = text.replace(new RegExp(`\\b${axis}="(-?[\\d.]+)"`), (whole, value: string) =>
-              whole.replace(`"${value}"`, `"${Number(value) + DesignerView.PASTE_OFFSET}"`));
-          }
+    const edit = this.buildContainerAppendEdit(lines, host, (childIndent) => {
+      const written: string[] = [];
+      for (const block of blocks) {
+        const rewritten = this.rewritePastedBlock(block, childIndent, taken);
+        if (rewritten.topName !== null) {
+          landed.push(rewritten.topName);
         }
-
-        return text;
-      });
-
-      written.push(renamed.join("\n"));
+        written.push(rewritten.text);
+      }
+      return written;
+    });
+    if (!edit) {
+      return host === "" ? "Cannot paste into this form." : `Cannot paste into ${host}.`;
     }
 
-    const column = this.model.getLineMaxColumn(after);
     this.model.pushStackElement();
-    this.model.pushEditOperations([], [{
-      range: new monaco.Range(after, column, after, column),
-      text: `\n${written.join("\n")}`,
-    }], () => null);
+    this.model.pushEditOperations([], [edit], () => null);
 
     // The copies are what is selected afterwards, which is what makes a paste-then-drag one
     // motion rather than two, and what every other designer does.
@@ -4044,7 +4199,8 @@ export class DesignerView {
    */
   private lintNow(): void {
     clearTimeout(this.lintTimer);
-    this.deps.lint(this.model.getValue());
+    this.lintTimer = undefined;
+    this.requestLint();
   }
 
   /** Where a gesture starts from: the DOCUMENT's own numbers when the line spells them, and the
@@ -4445,12 +4601,12 @@ export class DesignerView {
    */
   private headerOf(name: string): HeaderLine | null {
     const form = name === "";
-    const line = form ? 1 : this.headerLineOf(name);
-    if (line === 0 || line > this.model.getLineCount()) {
+    const loc = form ? { line: 1, openCol: 0 } : this.headerLocationOf(name);
+    if (!loc || loc.line === 0 || loc.line > this.model.getLineCount()) {
       return null;
     }
 
-    const span = readOpeningTagSpan(this.model.getLinesContent(), line - 1);
+    const span = readOpeningTagSpan(this.model.getLinesContent(), loc.line - 1, loc.openCol);
     if (!span || span.closeOffset < 0) {
       return null;
     }
@@ -4468,12 +4624,14 @@ export class DesignerView {
     }
 
     const end = span.closeOffset;
+    const startCol = open + 1;
     const endLine = span.endLineIndex + 1;
+    const lastNl = text.lastIndexOf("\n", end);
+    const endCol = end - lastNl + 1;
 
     const body = text.slice(open, end);
     const close = body.trimEnd().endsWith("/") ? "/>" : ">";
     const inner = close === "/>" ? body.slice(0, body.lastIndexOf("/")) : body;
-    const tail = text.slice(end + 1);
 
     const attrs = scanTagAttributes(inner);
     const read = (attribute: string): number | null => {
@@ -4491,7 +4649,7 @@ export class DesignerView {
     const height = read("Height");
 
     // Everything BUT the geometry, stripped by exact quote-aware attribute spans so attribute-like
-    // text inside Caption values is untouched. Trailing text after `>` stays on `tail`.
+    // text inside Caption values is untouched.
     const geometryNames = new Set(["left", "top", "width", "height"]);
     let stripped = "";
     let cursor = 0;
@@ -4503,34 +4661,41 @@ export class DesignerView {
       cursor = attr.end;
     }
     stripped += inner.slice(cursor);
-    const head = text.slice(0, open) + stripped.trimEnd();
+    const head = stripped.trimEnd();
 
     return {
-      line,
+      line: loc.line,
+      startCol,
       endLine,
+      endCol,
       head,
       close,
-      tail,
       at: left === null || top === null ? null : { left, top },
       size: width === null || height === null ? null : { width, height },
       form,
     };
   }
 
-  private headerLineCache: { version: number; map: Map<string, number> } | null = null;
+  private headerLineCache: { version: number; map: Map<string, ControlHeaderLocation> } | null = null;
 
-  /** The 1-based line that declares a control, or 0 when the document names it nowhere. */
-  /** The line an element's opening tag starts on, found by its `Name="..."` - which lands right
-   * even when the tag's attributes wrap over several lines, because the Name is on the first. */
-  private headerLineOf(name: string): number {
+  private ensureHeaderLineIndex(): Map<string, ControlHeaderLocation> {
     const version = this.model.getVersionId();
     if (!this.headerLineCache || this.headerLineCache.version !== version) {
       this.headerLineCache = {
         version,
-        map: indexControlHeaderLines(this.model.getLinesContent()),
+        map: indexControlHeaderSpans(this.model.getLinesContent()),
       };
     }
-    return this.headerLineCache.map.get(name.toLowerCase()) ?? 0;
+    return this.headerLineCache.map;
+  }
+
+  private headerLocationOf(name: string): ControlHeaderLocation | null {
+    return this.ensureHeaderLineIndex().get(name.toLowerCase()) ?? null;
+  }
+
+  /** The 1-based line that declares a control, or 0 when the document names it nowhere. */
+  private headerLineOf(name: string): number {
+    return this.headerLocationOf(name)?.line ?? 0;
   }
 
   /**
@@ -4682,13 +4847,13 @@ export class DesignerView {
 
     // The press goes to the button; the move and the drop go to the WINDOW, which is where the
     // gesture listens once it has left the palette - the same place a real pointer's events go.
-    const before = new Set(this.model.getLinesContent());
+    this.lastDroppedToolName = null;
     send(button, "pointerdown", from.left + from.width / 2, from.top + from.height / 2);
     send(window, "pointermove", to.x, to.y);
     send(window, "pointerup", to.x, to.y);
 
-    const added = this.model.getLinesContent().find((line) => !before.has(line));
-    const named = added ? /\bName="([^"]*)"/.exec(added)?.[1] : undefined;
+    const named = this.lastDroppedToolName;
+    this.lastDroppedToolName = null;
     if (named) {
       return `added ${named}`;
     }
@@ -4971,16 +5136,16 @@ export class DesignerView {
       return { from: 1, to: Math.max(1, lines.length) };
     }
 
-    const from = this.headerLineOf(name);
-    if (from === 0) {
+    const loc = this.headerLocationOf(name);
+    if (!loc || loc.line === 0) {
       return null;
     }
 
     // The element's RANGE: from its opening tag to whichever line closes it. A self-closing tag
     // is its own end, and an element that wraps across lines ends where its `>` does - both of
     // which the old indent walk could not see, because it measured spaces rather than tags.
-    const endIndex = findElementEndLine(lines, from - 1);
-    return { from, to: endIndex >= 0 ? endIndex + 1 : Math.max(from, lines.length) };
+    const endIndex = findElementEndLine(lines, loc.line - 1, loc.openCol);
+    return { from: loc.line, to: endIndex >= 0 ? endIndex + 1 : Math.max(loc.line, lines.length) };
   }
 
   /** What the canvas selection lights up in the document, cleared when nothing is selected. */
@@ -5072,19 +5237,29 @@ export class DesignerView {
       return;
     }
 
-    const text = this.model.getLineContent(line);
-    const name = /\bName="([^"]*)"/.exec(text)?.[1];
-    if (name === undefined) {
+    const clickCol = event.target.position?.column ?? 1;
+    let chosen: ControlHeaderLocation | null = null;
+    for (const loc of this.ensureHeaderLineIndex().values()) {
+      if (loc.line !== line) {
+        continue;
+      }
+      if (!chosen || loc.openCol + 1 <= clickCol) {
+        chosen = loc;
+      }
+    }
+    if (!chosen) {
       return;
     }
 
     event.event.preventDefault();
     event.event.stopPropagation();
 
-    const isForm = /^\s*<Form\b/.test(text);
+    const name = chosen.name;
+    const lowerTag = chosen.tagName.toLowerCase();
+    const isForm = lowerTag === "form";
     // A Tab is the strip's item, not a control: no event to add, no (Name) the designer's
     // set reaches - its menu is the jumps it has, which is usually none.
-    const isTab = /^\s*<Tab\b/.test(text);
+    const isTab = lowerTag === "tab";
     const handlers = this.handlerLines.get(line) ?? [];
     const items: ContextMenuItem[] = handlers.map((handler) => ({
       label: `Go to ${handler.name}`,
@@ -5113,12 +5288,20 @@ export class DesignerView {
   }
 
   private openRenameControlDialog(name: string): void {
-    const { card, dismiss } = openModal({
+    this.renameControlDialog?.dismiss();
+    const modal = openModal({
       backdropId: "designer-rename-backdrop",
       cardId: "designer-rename-card",
       label: `Rename ${name}`,
       role: "dialog",
+      closed: () => {
+        if (this.renameControlDialog === modal) {
+          this.renameControlDialog = null;
+        }
+      },
     });
+    this.renameControlDialog = modal;
+    const { card, dismiss } = modal;
 
     const title = document.createElement("h2");
     title.className = "modal-title";
@@ -5147,6 +5330,9 @@ export class DesignerView {
     const submit = (): void => {
       const wanted = input.value.trim();
       dismiss();
+      if (this.model.isDisposed()) {
+        return;
+      }
       if (wanted && wanted !== name) {
         this.deps.setProperty(name, "Name", wanted);
       }
@@ -5221,14 +5407,8 @@ export class DesignerView {
     // same fact is how one of them goes stale.
     this.handlerLines.clear();
 
-    const marks: monaco.editor.IModelDeltaDecoration[] = [];
-    const lines = this.model.getLinesContent();
-    for (const [at, text] of lines.entries()) {
-      const name = /\bName="([^"]*)"/.exec(text)?.[1];
-      if (name === undefined) {
-        continue;
-      }
-
+    const byLine = new Map<number, { name: string; line: number }[]>();
+    for (const loc of this.ensureHeaderLineIndex().values()) {
       /*
        * THE FORM'S OWN HANDLERS ARE SPELLED `UserForm_`, whatever the form is called.
        *
@@ -5238,39 +5418,40 @@ export class DesignerView {
        * expects one on (the owner, 2026-08-18). The Form element answers to both: its own name,
        * for anything written against it by name, and the literal the runtime uses.
        */
-      const isForm = /^\s*<Form\b/.test(text);
+      const isForm = loc.tagName.toLowerCase() === "form";
       const found = [
-        ...(byControl.get(name.toLowerCase()) ?? []),
+        ...(byControl.get(loc.name.toLowerCase()) ?? []),
         ...(isForm ? byControl.get("userform") ?? [] : []),
       ];
-
-      // Rows WITHOUT a handler carry nothing: an Event: [None] on every bare row was tried
-      // and withdrawn the same hour (the owner, 2026-08-19) - a form full of [None] is noise
-      // wearing the annotation's colour. The row menu's "Add event" is the discoverable path.
       if (found.length === 0) {
         continue;
       }
+      let existing = byLine.get(loc.line);
+      if (!existing) {
+        existing = [];
+        byLine.set(loc.line, existing);
+      }
+      for (const h of found) {
+        if (!existing.some((e) => e.name === h.name)) {
+          existing.push(h);
+        }
+      }
+    }
 
-      this.handlerLines.set(at + 1, found);
-      const column = this.model.getLineMaxColumn(at + 1);
+    const marks: monaco.editor.IModelDeltaDecoration[] = [];
+    for (const [lineNum, found] of byLine) {
+      if (lineNum < 1 || lineNum > this.model.getLineCount()) {
+        continue;
+      }
+      this.handlerLines.set(lineNum, found);
+      const column = this.model.getLineMaxColumn(lineNum);
       marks.push({
-        range: new monaco.Range(at + 1, column, at + 1, column),
+        range: new monaco.Range(lineNum, column, lineNum, column),
         options: {
           after: {
-            // THE HANDLER'S OWN NAME, not just the event: `OkButton_Click` is what the developer
-            // will search for, what the code half calls it, and what makes the annotation
-            // self-explaining rather than a hint that needs decoding.
-            //
-            // LABELLED, so the yellow run is never mistaken for something the tag itself carries;
-            // and NO LEADING SPACES, because they are part of the clickable run and the hover
-            // underline drew itself under the gap as well as the name. The gap is a margin on the
-            // class instead, which sits outside the text decoration.
             content: `${found.length > 1 ? "Events" : "Event"}: `
               + found.map((one) => one.name).join(", "),
             inlineClassName: "designer-handler-mark",
-            // NEVER a caret stop: injected text defaults to one, so ArrowLeft from the next
-            // line parked the caret in the middle of the annotation (the owner, 2026-08-19)
-            // - text the model does not contain, where typing means nothing.
             cursorStops: monaco.editor.InjectedTextCursorStops.None,
           },
           showIfCollapsed: true,
@@ -5324,7 +5505,7 @@ export class DesignerView {
    * designer to focus"). The form's own line, and anything outside every block, selects the
    * form. Nothing is written: this is a selection, and the document is already what it is.
    */
-  private selectFromMarkup(line: number): void {
+  private selectFromMarkup(line: number, column?: number): void {
     // THE ELEMENT THE CARET IS IN, not the line it is on. In the tagged dialect a control is a
     // RANGE - an opening tag, its children, its close - so a caret three lines into a Frame's
     // body belongs to whichever child element encloses it, and to the Frame when none does. The
@@ -5334,7 +5515,7 @@ export class DesignerView {
       startLineNumber: 1,
       startColumn: 1,
       endLineNumber: line,
-      endColumn: this.model.getLineMaxColumn(line),
+      endColumn: column ?? this.model.getLineMaxColumn(line),
     });
 
     const lastNewline = text.lastIndexOf("\n");
@@ -5825,71 +6006,27 @@ export class DesignerView {
   }
 
   private installSplitter(splitter: HTMLElement): void {
-    splitter.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) {
-        return;
-      }
-
-      const box = this.markupHalf.getBoundingClientRect();
-      const pointerId = event.pointerId;
-      const start = this.orientation === "beside" ? event.clientX : event.clientY;
-      const startSize = this.orientation === "beside" ? box.width : box.height;
-      let finished = false;
-
-      const onMove = (moved: PointerEvent): void => {
-        if (moved.pointerId !== pointerId) {
-          return;
-        }
+    let startSize = 0;
+    let totalDelta = 0;
+    this.endSplitterDrag = installSplitterDrag(splitter, {
+      positionOf: (event) => (this.orientation === "beside" ? event.clientX : event.clientY),
+      onStart: () => {
+        const box = this.markupHalf.getBoundingClientRect();
+        startSize = this.orientation === "beside" ? box.width : box.height;
+        totalDelta = 0;
+      },
+      apply: (delta) => {
+        totalDelta += delta;
         if (this.orientation === "beside") {
-          const width = Math.max(160, startSize + (moved.clientX - start));
+          const width = Math.max(160, startSize + totalDelta);
           this.markupHalf.style.flex = `0 0 ${width}px`;
         } else {
           // The markup sits BELOW the divider when stacked: dragging down shrinks it.
-          const height = Math.max(80, startSize - (moved.clientY - start));
+          const height = Math.max(80, startSize - totalDelta);
           this.markupHalf.style.flex = `0 0 ${height}px`;
         }
-      };
-
-      const done = (): void => {
-        if (finished) {
-          return;
-        }
-        finished = true;
-        if (this.endSplitterDrag === done) {
-          this.endSplitterDrag = null;
-        }
-        try {
-          splitter.releasePointerCapture(pointerId);
-        } catch {
-          /* never captured; nothing to release */
-        }
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onPointerEnd);
-        window.removeEventListener("pointercancel", onPointerEnd);
-        window.removeEventListener("blur", done);
-        splitter.removeEventListener("lostpointercapture", done);
-        this.layout();
-      };
-
-      const onPointerEnd = (ended: PointerEvent): void => {
-        if (ended.pointerId !== pointerId) {
-          return;
-        }
-        done();
-      };
-
-      this.endSplitterDrag?.();
-      this.endSplitterDrag = done;
-      try {
-        splitter.setPointerCapture(pointerId);
-      } catch {
-        /* still tracked on window */
-      }
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onPointerEnd);
-      window.addEventListener("pointercancel", onPointerEnd);
-      window.addEventListener("blur", done);
-      splitter.addEventListener("lostpointercapture", done);
+      },
+      settle: () => this.layout(),
     });
 
     // The switch: a double-click on the divider flips the split. No extra chrome to learn,
@@ -5940,6 +6077,8 @@ export class DesignerView {
     this.pendingFinish = null;
     this.tabOrderDialog?.dismiss();
     this.tabOrderDialog = null;
+    this.renameControlDialog?.dismiss();
+    this.renameControlDialog = null;
     this.cancelToolboxDrag();
     this.cancelDrag();
     this.endSplitterDrag?.();
@@ -5957,6 +6096,7 @@ export class DesignerView {
     }
     this.disposables.length = 0;
     this.editor.dispose();
+    monaco.editor.setModelMarkers(this.model, "xlide-form", []);
     this.model.dispose();
     this.root.remove();
   }

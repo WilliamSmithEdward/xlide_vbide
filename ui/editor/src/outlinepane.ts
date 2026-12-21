@@ -36,6 +36,36 @@ interface IndexedSymbol {
   children: { sym: ExplorerProcedure; key: string }[];
 }
 
+function appendSymbolFingerprint(parts: string[], symbols: readonly ExplorerProcedure[]): void {
+  parts.push(String(symbols.length));
+  for (const sym of symbols) {
+    parts.push(
+      sym.name,
+      sym.kind,
+      String(sym.line),
+      String(sym.endLine ?? ""),
+      sym.visibility ?? "",
+      sym.detail ?? "",
+    );
+    if (sym.children && sym.children.length > 0) {
+      appendSymbolFingerprint(parts, sym.children);
+    } else {
+      parts.push("0");
+    }
+  }
+}
+
+function fingerprintOutlineInput(
+  moduleName: string | null,
+  projectName: string | null,
+  face: string | null,
+  symbols: readonly ExplorerProcedure[],
+): string {
+  const parts: string[] = [moduleName ?? "", projectName ?? "", face ?? ""];
+  appendSymbolFingerprint(parts, symbols);
+  return parts.join("\0");
+}
+
 function buildIndexedSymbols(symbols: readonly ExplorerProcedure[]): IndexedSymbol[] {
   const topCounts = new Map<string, number>();
   return symbols.map((sym) => {
@@ -125,6 +155,7 @@ export class OutlinePane {
   private filter = "";
   private filterTimer: ReturnType<typeof setTimeout> | undefined;
   private caretLine = 0;
+  private lastOutlineSig: string | null = null;
 
   /** Keys manually expanded by the developer (line-independent, preserved across edits). */
   private readonly manualExpanded = new Set<string>();
@@ -347,6 +378,15 @@ export class OutlinePane {
     face?: string | null,
   ): void {
     const nextFace = face ?? null;
+    const nextSig = fingerprintOutlineInput(moduleName, projectName, nextFace, symbols);
+    if (nextSig === this.lastOutlineSig) {
+      if (caretLine !== undefined && moduleName) {
+        this.setCaretLine(moduleName, projectName, caretLine, nextFace);
+      }
+      return;
+    }
+    this.lastOutlineSig = nextSig;
+
     const moduleChanged = moduleName !== this.moduleName || projectName !== this.projectName || nextFace !== this.moduleFace;
     this.moduleName = moduleName;
     this.projectName = projectName;

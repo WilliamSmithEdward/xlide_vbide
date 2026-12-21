@@ -178,6 +178,31 @@ export class ScopeSelect {
     this.mark();
   }
 
+  /** True when `file` currently appears in the file filter's options. */
+  hasFile(file: string): boolean {
+    const key = fileKey(file);
+    return [...this.files.options].some((one) => one.value === key);
+  }
+
+  /**
+   * Selects `file` in the file filter (inserting a placeholder `<option>` when not yet listed,
+   * or selecting All Files when `SCOPE_ALL_FILES` is passed) and dispatches a `change` event.
+   */
+  selectOrInsertFile(file: string): void {
+    const value = file === SCOPE_ALL_FILES ? SCOPE_ALL_FILES : fileKey(file);
+    let opt = [...this.files.options].find((one) => one.value === value);
+    if (!opt && value !== SCOPE_ALL_FILES) {
+      opt = option(value, `${file} (0)`);
+      this.files.appendChild(opt);
+      if (!this.known.some((k) => fileKey(k.name) === value)) {
+        this.known.push({ name: file, count: 0 });
+      }
+      this.fileSignature = "";
+    }
+    this.files.value = value;
+    this.files.dispatchEvent(new Event("change"));
+  }
+
   /**
    * The module list for the file now chosen. `reset` is true when the FILE just changed, where
    * a module from the file being left has to go rather than silently filtering everything away.

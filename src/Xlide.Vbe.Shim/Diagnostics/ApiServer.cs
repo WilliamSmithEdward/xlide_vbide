@@ -743,6 +743,10 @@ internal static partial class DebugCapture
 
         var fullWidth = BitConverter.ToInt32(source, 18);
         var fullHeight = BitConverter.ToInt32(source, 22);
+        if (fullWidth <= 0 || fullHeight <= 0)
+        {
+            return null;
+        }
 
         // Screen coordinates into the frame's own.
         var left = x - frameLeft;
@@ -1595,12 +1599,6 @@ public sealed record DebugElementRow(
     [property: JsonPropertyName("styles")] Dictionary<string, string> Styles,
     [property: JsonPropertyName("rules")] string[] Rules);
 
-/// <summary>Elements matching a selector, and how many there were before any cap.</summary>
-public sealed record DebugInspectReply(
-    [property: JsonPropertyName("selector")] string Selector,
-    [property: JsonPropertyName("matched")] int Matched,
-    [property: JsonPropertyName("elements")] DebugElementRow[] Elements);
-
 /// <summary>One timed run of a named scenario, in milliseconds.</summary>
 public sealed record DebugBenchReply(
     [property: JsonPropertyName("what")] string What,
@@ -2000,7 +1998,6 @@ public sealed record DebugAgentExamplesReply(
 [JsonSerializable(typeof(DebugAwaitReply))]
 [JsonSerializable(typeof(DebugReloadReply))]
 [JsonSerializable(typeof(DebugElementRow))]
-[JsonSerializable(typeof(DebugInspectReply))]
 [JsonSerializable(typeof(DebugBenchReply))]
 [JsonSerializable(typeof(DebugDoctorReply))]
 [JsonSerializable(typeof(DebugPerfReply))]

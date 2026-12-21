@@ -434,14 +434,15 @@ internal static class ModuleSyncService
                     }
 
                     case SyncStatus.WillUpdate:
-                        if (write(item.ModuleName, ModuleSync.BodyForImport(item.PayloadSource), plan.ProjectId)
-                            is { } updateRefused)
+                        if (UpdateComponent(project, item, write, plan.ProjectId) is { } updateRefused)
                         {
                             failed.Add(updateRefused);
                         }
                         else
                         {
                             changed.Add(item.ModuleName);
+                            DoubtSavedHeader(plan.ProjectId, item.ModuleName);
+                            InvalidateExportedHeaders(plan.ProjectId, item.ModuleName);
                         }
 
                         break;
@@ -630,10 +631,6 @@ internal static class ModuleSyncService
         return ExportedFullSource(component, name, kind, body, out _);
     }
 
-    /// <summary>
-    /// Exports a component to a temporary file in the system ANSI code page and merges its
-    /// module-level and member-level Attribute lines with the UTF-16 <paramref name="body"/>.
-    /// </summary>
     /// <summary>
     /// Exports a single component directly to a user-chosen file path. When the destination ends in
     /// <c>.txt</c>, writes clean UTF-8 (no BOM) VBA code suitable for plain-text tools and AI chat
@@ -843,21 +840,36 @@ internal static class ModuleSyncService
             return CreateFormFromPair(components, item, folder);
         }
 
-        var header = HeaderOf(item.PayloadSource, item.ModuleName);
-        var temporary = Path.Combine(
-            Path.GetTempPath(),
-            $"xlide-sync-{Guid.NewGuid():N}{Path.GetExtension(item.FileName)}");
+        var body = ModuleSync.BodyForImport(item.PayloadSource);
+        var importFullStructure = HasBodyAttributeLines(item.PayloadSource)
+            && Core.Editor.ModuleText.FirstLineTooLong(body) is null
+            && Core.Editor.LineDiff.CountLines(body) <= Core.Editor.ModuleText.MostLines;
+
+        var ansi = AnsiText.For((int)Interop.Win32.GetACP());
+        var ext = HasClassHeader(item.PayloadSource)
+            || string.Equals(item.ModuleKind, "class", StringComparison.OrdinalIgnoreCase)
+            ? ".cls"
+            : ".bas";
+        var sanitizedAny = false;
+        var importText = importFullStructure
+            ? BuildAnsiImportableSource(item.PayloadSource, item.ModuleName, ansi, out sanitizedAny)
+            : $"{HeaderOf(item.PayloadSource, item.ModuleName)}\r\n";
+
+        var stagingDir = Path.Combine(Path.GetTempPath(), $"xlide-sync-{Guid.NewGuid():N}");
+        var temporary = Path.Combine(stagingDir, $"{item.ModuleName}{ext}");
 
         try
         {
-            // The editor reads an import in the system's ANSI page; Latin-1 turned a description
-            // or a name outside it into question marks.
-            File.WriteAllText(temporary, $"{header}\r\n", AnsiText.For((int)Interop.Win32.GetACP()));
+            Directory.CreateDirectory(stagingDir);
+            // The editor reads an import in the system's ANSI page; non-round-tripping code characters
+            // are sanitized to '?' placeholders first and restored as UTF-16 lines after Import.
+            File.WriteAllText(temporary, importText, ansi);
             components.Invoke("Import", temporary);
         }
         finally
         {
             TryDelete(temporary);
+            TryDeleteFolder(stagingDir);
         }
 
         // Import names the module from its VB_Name attribute, and appends a number when something
@@ -871,29 +883,42 @@ internal static class ModuleSyncService
                 $"the editor imported {item.FileName} but no module named {item.ModuleName} appeared");
         }
 
-        var body = ModuleSync.BodyForImport(item.PayloadSource);
+        if (importFullStructure && sanitizedAny)
+        {
+            RestoreUnicodeCodeLines(made, body);
+        }
+
         if (body.Length == 0)
         {
             return null;
         }
 
-        if (write(item.ModuleName, body, projectId) is not { } refused)
+        var textForWrite = body;
+        if (importFullStructure)
+        {
+            var afterImport = Engine.ProjectReader.ReadSource(made) ?? string.Empty;
+            if (Core.Editor.ModuleText.FirstCharacterLost(body, afterImport) is null)
+            {
+                textForWrite = afterImport;
+            }
+        }
+
+        if (write(item.ModuleName, textForWrite, projectId) is not { } refused)
         {
             return null;
         }
 
-        // The module exists and is empty, because only the header went in. Take it away again: a
-        // row reported failed should leave the project as it found it, and an empty module named
-        // after a file the developer still has is worse than no module at all.
+        // Take the newly imported module away again on refusal: a row reported failed should leave
+        // the project as it found it.
         try
         {
             components.InvokeWithObject("Remove", made);
         }
         catch (Exception ex)
         {
-            Log.Warn($"sync: {item.ModuleName} was created, its body was refused, and the empty"
+            Log.Warn($"sync: {item.ModuleName} was created, its body was refused, and the imported"
                 + $" module could not be taken away again ({ex.Message})");
-            return $"{refused} An empty {item.ModuleName} was left in the project.";
+            return $"{refused} An imported {item.ModuleName} was left in the project.";
         }
 
         return refused;
@@ -1009,7 +1034,10 @@ internal static class ModuleSyncService
     {
         try
         {
-            Directory.Delete(folder, recursive: true);
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
         }
         catch (Exception ex)
         {
@@ -1083,42 +1111,643 @@ internal static class ModuleSyncService
         return string.Join("\r\n", header);
     }
 
+    /// <summary>
+    /// Updates an existing module's code and, for standard and class modules whose raw module-level
+    /// or member-level Attribute lines changed (or whose member attributes were disturbed by a line
+    /// rewrite), re-imports the attribute-bearing structure while preserving open code panes.
+    /// </summary>
+    private static string? UpdateComponent(
+        DispatchObject project,
+        SyncItem item,
+        WriteModuleText write,
+        string projectId)
+    {
+        var body = ModuleSync.BodyForImport(item.PayloadSource);
+        using var components = project.GetObject("VBComponents");
+        using var existing = components is null ? null : FindComponent(components, item.ModuleName);
+        var componentType = existing?.GetInt32("Type") ?? 0;
+        if (existing is null || components is null || componentType is not (1 or 2))
+        {
+            return write(item.ModuleName, body, projectId);
+        }
+
+        var hasHeader = HasHeaderPreamble(item.PayloadSource);
+        var hasBodyAttrs = HasBodyAttributeLines(item.PayloadSource);
+        var desiredProfile = hasHeader || hasBodyAttrs
+            ? NormalizedAttributeProfile(item.PayloadSource, item.ModuleName)
+            : null;
+
+        var attributesDiffer = false;
+        if (desiredProfile is not null)
+        {
+            var liveKind = componentType == 2 ? "class" : "standard";
+            var beforeBody = Engine.ProjectReader.ReadSource(existing) ?? string.Empty;
+            var liveFullBefore = FullSourceFor(existing, projectId, item.ModuleName, liveKind, beforeBody);
+            attributesDiffer = !string.Equals(
+                NormalizedAttributeProfile(liveFullBefore, item.ModuleName),
+                desiredProfile,
+                StringComparison.Ordinal);
+
+            if (attributesDiffer && project.GetInt32("Mode") != 2)
+            {
+                return $"{item.ModuleName} was not imported while stopped: changing module or member attributes requires design mode.";
+            }
+        }
+
+        if (write(item.ModuleName, body, projectId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (!attributesDiffer && hasBodyAttrs && desiredProfile is not null)
+        {
+            var liveKind = componentType == 2 ? "class" : "standard";
+            var liveFullAfter = ExportedFullSource(existing, item.ModuleName, liveKind, body, out var exportedOk);
+            attributesDiffer = exportedOk
+                && !string.Equals(
+                    NormalizedAttributeProfile(liveFullAfter, item.ModuleName),
+                    desiredProfile,
+                    StringComparison.Ordinal);
+        }
+
+        if (!attributesDiffer)
+        {
+            return null;
+        }
+
+        if (project.GetInt32("Mode") != 2)
+        {
+            return $"{item.ModuleName} could not update its raw attributes outside design mode.";
+        }
+
+        return ReimportComponentWithAttributes(
+            project, components, existing, componentType, item, body);
+    }
+
+    private static string? ReimportComponentWithAttributes(
+        DispatchObject project,
+        DispatchObject components,
+        DispatchObject existing,
+        int existingType,
+        SyncItem item,
+        string expectedBody)
+    {
+        var hadOpenPane = false;
+        var wasActivePane = false;
+        try
+        {
+            using var vbe = project.GetObject("VBE");
+            if (vbe is not null)
+            {
+                var targetProjectId = Engine.ProjectReader.Identity(project).Id;
+                using (var activePane = vbe.GetObject("ActiveCodePane"))
+                using (var activeMod = activePane?.GetObject("CodeModule"))
+                using (var activeComp = activeMod?.GetObject("Parent"))
+                using (var activeColl = activeComp?.GetObject("Collection"))
+                using (var activeProj = activeColl?.GetObject("Parent"))
+                {
+                    if (activeComp is not null
+                        && activeProj is not null
+                        && string.Equals(activeComp.GetString("Name"), item.ModuleName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(Engine.ProjectReader.Identity(activeProj).Id, targetProjectId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        wasActivePane = true;
+                        hadOpenPane = true;
+                    }
+                }
+
+                using var panes = vbe.GetObject("CodePanes");
+                var paneCount = panes?.GetInt32("Count") ?? 0;
+                for (var p = 1; p <= paneCount; p++)
+                {
+                    using var pane = panes!.GetItem(p);
+                    using var mod = pane?.GetObject("CodeModule");
+                    using var comp = mod?.GetObject("Parent");
+                    if (!string.Equals(comp?.GetString("Name"), item.ModuleName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    using var coll = comp!.GetObject("Collection");
+                    using var ownerProj = coll?.GetObject("Parent");
+                    if (ownerProj is not null
+                        && string.Equals(Engine.ProjectReader.Identity(ownerProj).Id, targetProjectId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        hadOpenPane = true;
+                        using var win = pane!.GetObject("Window");
+                        win?.Invoke("Close");
+                        break;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Code-pane inspection is best-effort.
+        }
+
+        var ansi = AnsiText.For((int)Interop.Win32.GetACP());
+        var staging = Path.Combine(Path.GetTempPath(), $"xlide-attr-{Guid.NewGuid():N}");
+        var backupExt = existingType == 2 ? ".cls" : ".bas";
+        var targetExt = HasClassHeader(item.PayloadSource)
+            || (existingType == 2 && !string.Equals(item.ModuleKind, "standard", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(item.ModuleKind, "class", StringComparison.OrdinalIgnoreCase)
+            ? ".cls"
+            : ".bas";
+        var backupPath = Path.Combine(staging, $"backup-{item.ModuleName}{backupExt}");
+        var importPath = Path.Combine(staging, $"{item.ModuleName}{targetExt}");
+        var backupExported = false;
+
+        try
+        {
+            Directory.CreateDirectory(staging);
+            existing.Invoke("Export", backupPath);
+            backupExported = File.Exists(backupPath);
+
+            var importText = BuildAnsiImportableSource(item.PayloadSource, item.ModuleName, ansi, out var sanitizedAny);
+            File.WriteAllText(importPath, importText, ansi);
+
+            // Free the module name before Remove so VBE never suffixes the imported replacement
+            // if COM defers tearing down the outgoing component wrapper.
+            try
+            {
+                var scratchName = $"__xlide_{Guid.NewGuid():N}"[..24];
+                existing.SetString("Name", scratchName);
+            }
+            catch
+            {
+                // Proceed with Remove directly if rename is declined.
+            }
+
+            components.InvokeWithObject("Remove", existing);
+
+            try
+            {
+                components.Invoke("Import", importPath);
+            }
+            catch (Exception importEx)
+            {
+                RestoreBackupComponent(project, components, backupPath, backupExported, item.ModuleName, expectedBody, hadOpenPane, wasActivePane);
+                return $"{item.FileName} ({importEx.Message.Trim()})";
+            }
+
+            using var reimported = FindComponent(components, item.ModuleName);
+            if (reimported is null)
+            {
+                RestoreBackupComponent(project, components, backupPath, backupExported, item.ModuleName, expectedBody, hadOpenPane, wasActivePane);
+                return $"the editor imported {item.FileName} but no module named {item.ModuleName} appeared";
+            }
+
+            if (sanitizedAny)
+            {
+                RestoreUnicodeCodeLines(reimported, expectedBody);
+            }
+
+            if (hadOpenPane)
+            {
+                ReopenCodePane(project, reimported, wasActivePane);
+            }
+
+            return null;
+        }
+        finally
+        {
+            TryDelete(backupPath);
+            TryDelete(importPath);
+            TryDeleteFolder(staging);
+        }
+    }
+
+    private static void RestoreBackupComponent(
+        DispatchObject project,
+        DispatchObject components,
+        string backupPath,
+        bool backupExported,
+        string moduleName,
+        string fallbackBody,
+        bool hadOpenPane,
+        bool wasActivePane)
+    {
+        if (!backupExported || !File.Exists(backupPath))
+        {
+            return;
+        }
+
+        try
+        {
+            components.Invoke("Import", backupPath);
+            using var restored = FindComponent(components, moduleName);
+            if (restored is not null)
+            {
+                RestoreUnicodeCodeLines(restored, fallbackBody);
+                if (hadOpenPane)
+                {
+                    ReopenCodePane(project, restored, wasActivePane);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"sync: backup component for {moduleName} could not be restored ({ex.Message})");
+        }
+    }
+
+    private static void ReopenCodePane(DispatchObject project, DispatchObject component, bool makeActive)
+    {
+        try
+        {
+            using var codeModule = component.GetObject("CodeModule");
+            using var pane = codeModule?.GetObject("CodePane");
+            pane?.Invoke("Show");
+            if (makeActive && pane is not null)
+            {
+                using var vbe = project.GetObject("VBE");
+                vbe?.SetObject("ActiveCodePane", pane);
+            }
+        }
+        catch
+        {
+            // Best-effort pane restoration.
+        }
+    }
+
+    private static bool IsRawAttributeLine(ReadOnlySpan<char> line)
+    {
+        var trimmed = line.TrimStart();
+        if (!trimmed.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var rest = trimmed["Attribute ".Length..].TrimStart();
+        var eq = rest.IndexOf('=');
+        if (eq <= 0)
+        {
+            return false;
+        }
+
+        var lhs = rest[..eq].TrimEnd();
+        return lhs.StartsWith("VB_", StringComparison.OrdinalIgnoreCase)
+            || lhs.IndexOf(".VB_", StringComparison.OrdinalIgnoreCase) > 0;
+    }
+
+    private static bool HasClassHeader(string source)
+    {
+        foreach (var rawLine in source.AsSpan().EnumerateLines())
+        {
+            var trimmed = rawLine.Trim();
+            if (trimmed.IsEmpty)
+            {
+                continue;
+            }
+
+            return trimmed.StartsWith("VERSION ", StringComparison.OrdinalIgnoreCase)
+                && trimmed.EndsWith("CLASS", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    private static bool HasHeaderPreamble(string source)
+    {
+        var scanner = new ModuleSync.HeaderPreambleScanner();
+        foreach (var rawLine in source.AsSpan().EnumerateLines())
+        {
+            if (rawLine.Trim().IsEmpty)
+            {
+                continue;
+            }
+
+            return scanner.IsHeaderLine(rawLine.ToString());
+        }
+
+        return false;
+    }
+
+    private static bool HasBodyAttributeLines(string source)
+    {
+        var first = source.IndexOf("Attribute ", StringComparison.OrdinalIgnoreCase);
+        if (first < 0)
+        {
+            return false;
+        }
+
+        var second = source.IndexOf("Attribute ", first + "Attribute ".Length, StringComparison.OrdinalIgnoreCase);
+        if (second < 0 && source.AsSpan().TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var scanner = new ModuleSync.HeaderPreambleScanner();
+        var seenHeader = false;
+        var inHeader = true;
+        foreach (var rawLine in ModuleSync.NormaliseEol(source).Split('\n'))
+        {
+            if (inHeader)
+            {
+                if (scanner.IsHeaderLine(rawLine))
+                {
+                    seenHeader = true;
+                    continue;
+                }
+
+                if (!seenHeader && string.IsNullOrWhiteSpace(rawLine))
+                {
+                    continue;
+                }
+
+                inHeader = false;
+            }
+
+            if (IsRawAttributeLine(rawLine))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizedAttributeProfile(string source, string moduleName)
+    {
+        var lines = new List<string>();
+        var scanner = new ModuleSync.HeaderPreambleScanner();
+        var seenHeader = false;
+        var inHeader = true;
+        var hasVbName = false;
+
+        foreach (var rawLine in ModuleSync.NormaliseEol(source).Split('\n'))
+        {
+            if (inHeader)
+            {
+                if (scanner.IsHeaderLine(rawLine))
+                {
+                    seenHeader = true;
+                    var trimmedHeader = rawLine.Trim();
+                    if (trimmedHeader.StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+                    {
+                        lines.Add($"Attribute VB_Name = \"{moduleName}\"");
+                        hasVbName = true;
+                    }
+                    else
+                    {
+                        lines.Add(trimmedHeader);
+                    }
+
+                    continue;
+                }
+
+                if (!seenHeader && string.IsNullOrWhiteSpace(rawLine))
+                {
+                    continue;
+                }
+
+                if (!hasVbName)
+                {
+                    lines.Add($"Attribute VB_Name = \"{moduleName}\"");
+                    hasVbName = true;
+                }
+
+                inHeader = false;
+            }
+
+            if (IsRawAttributeLine(rawLine))
+            {
+                var trimmedAttr = rawLine.Trim();
+                if (trimmedAttr.StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines.Add($"Attribute VB_Name = \"{moduleName}\"");
+                }
+                else
+                {
+                    lines.Add(trimmedAttr);
+                }
+            }
+        }
+
+        if (inHeader && !hasVbName)
+        {
+            lines.Add($"Attribute VB_Name = \"{moduleName}\"");
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    private static string BuildAnsiImportableSource(
+        string source,
+        string moduleName,
+        Encoding ansi,
+        out bool sanitizedAnyCodeLine)
+    {
+        sanitizedAnyCodeLine = false;
+        var normalized = ModuleSync.NormaliseEol(source);
+        if (normalized.EndsWith('\n'))
+        {
+            normalized = normalized[..^1];
+        }
+
+        var rawLines = normalized.Length == 0 ? [] : normalized.Split('\n');
+        var output = new List<string>(rawLines.Length + 2);
+        var scanner = new ModuleSync.HeaderPreambleScanner();
+        var seenHeader = false;
+        var inHeader = true;
+        var wroteVbName = false;
+
+        foreach (var line in rawLines)
+        {
+            if (inHeader)
+            {
+                if (scanner.IsHeaderLine(line))
+                {
+                    seenHeader = true;
+                    if (line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+                    {
+                        output.Add($"Attribute VB_Name = \"{moduleName}\"");
+                        wroteVbName = true;
+                    }
+                    else
+                    {
+                        output.Add(line);
+                    }
+
+                    continue;
+                }
+
+                if (!seenHeader && string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+
+                if (!wroteVbName)
+                {
+                    output.Add($"Attribute VB_Name = \"{moduleName}\"");
+                    wroteVbName = true;
+                }
+
+                inHeader = false;
+            }
+
+            if (IsRawAttributeLine(line))
+            {
+                if (line.TrimStart().StartsWith("Attribute VB_Name", StringComparison.OrdinalIgnoreCase))
+                {
+                    output.Add($"Attribute VB_Name = \"{moduleName}\"");
+                }
+                else
+                {
+                    output.Add(line);
+                }
+            }
+            else
+            {
+                output.Add(SanitizeLineForAnsi(line, ansi, out var wasSanitized));
+                sanitizedAnyCodeLine |= wasSanitized;
+            }
+        }
+
+        if (inHeader && !wroteVbName)
+        {
+            output.Add($"Attribute VB_Name = \"{moduleName}\"");
+        }
+
+        return string.Join("\r\n", output) + "\r\n";
+    }
+
+    private static string SanitizeLineForAnsi(string line, Encoding ansi, out bool wasSanitized)
+    {
+        wasSanitized = false;
+        if (!ContainsNonAscii(line))
+        {
+            return line;
+        }
+
+        var bytes = ansi.GetBytes(line);
+        if (string.Equals(ansi.GetString(bytes), line, StringComparison.Ordinal))
+        {
+            return line;
+        }
+
+        wasSanitized = true;
+        var sb = new StringBuilder(line.Length);
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (line[i] <= 0x7F)
+            {
+                sb.Append(line[i]);
+                continue;
+            }
+
+            var sliceLen = char.IsHighSurrogate(line[i]) && i + 1 < line.Length && char.IsLowSurrogate(line[i + 1])
+                ? 2
+                : 1;
+            var token = line.Substring(i, sliceLen);
+            var tokenBytes = ansi.GetBytes(token);
+            sb.Append(string.Equals(ansi.GetString(tokenBytes), token, StringComparison.Ordinal) ? token : "?");
+            if (sliceLen == 2)
+            {
+                i++;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static void RestoreUnicodeCodeLines(DispatchObject component, string expectedBody)
+    {
+        using var codeModule = component.GetObject("CodeModule");
+        if (codeModule is null)
+        {
+            return;
+        }
+
+        var current = Engine.ProjectReader.ReadSource(component) ?? string.Empty;
+        if (string.Equals(current, expectedBody, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var currentLines = SplitCodeLines(current);
+        var expectedLines = SplitCodeLines(expectedBody);
+
+        var currentLead = CountLeadingBlankLines(currentLines);
+        var expectedLead = CountLeadingBlankLines(expectedLines);
+        if (currentLines.Length - currentLead == expectedLines.Length - expectedLead && currentLead != expectedLead)
+        {
+            if (currentLead > expectedLead)
+            {
+                codeModule.Invoke("DeleteLines", 1, currentLead - expectedLead);
+            }
+            else
+            {
+                var blanks = string.Join("\r\n", Enumerable.Repeat(string.Empty, expectedLead - currentLead));
+                codeModule.Invoke("InsertLines", 1, blanks);
+            }
+
+            current = Engine.ProjectReader.ReadSource(component) ?? string.Empty;
+            currentLines = SplitCodeLines(current);
+        }
+
+        if (currentLines.Length == expectedLines.Length)
+        {
+            for (var i = 0; i < expectedLines.Length; i++)
+            {
+                if (!string.Equals(currentLines[i], expectedLines[i], StringComparison.Ordinal)
+                    && ContainsNonAscii(expectedLines[i]))
+                {
+                    codeModule.Invoke("ReplaceLine", i + 1, expectedLines[i]);
+                }
+            }
+        }
+    }
+
+    private static bool ContainsNonAscii(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] > 0x7F)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string[] SplitCodeLines(string text)
+    {
+        if (text.Length == 0)
+        {
+            return [];
+        }
+
+        var normalized = ModuleSync.NormaliseEol(text);
+        if (normalized.EndsWith('\n'))
+        {
+            normalized = normalized[..^1];
+        }
+
+        return normalized.Length == 0 ? [string.Empty] : normalized.Split('\n');
+    }
+
+    private static int CountLeadingBlankLines(string[] lines)
+    {
+        var count = 0;
+        while (count < lines.Length && lines[count].Length == 0)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
     /// <summary>A form's CODE row - the .frm - as against its design row or any other module.</summary>
     private static bool IsFormCode(SyncItem item) =>
         !item.IsDesign
         && string.Equals(item.ModuleKind, "userform", StringComparison.OrdinalIgnoreCase);
 
-    private static DispatchObject? FindComponent(DispatchObject components, string name)
-    {
-        var count = components.GetInt32("Count");
-        for (var i = 1; i <= count; i++)
-        {
-            var component = components.GetItem(i);
-            if (component is null)
-            {
-                continue;
-            }
-
-            var transferred = false;
-            try
-            {
-                if (string.Equals(component.GetString("Name"), name, StringComparison.OrdinalIgnoreCase))
-                {
-                    transferred = true;
-                    return component;
-                }
-            }
-            finally
-            {
-                if (!transferred)
-                {
-                    component.Dispose();
-                }
-            }
-        }
-
-        return null;
-    }
+    private static DispatchObject? FindComponent(DispatchObject components, string name) =>
+        components.FirstItemMatching(
+            component => string.Equals(component.GetString("Name"), name, StringComparison.OrdinalIgnoreCase));
 
     private static void TryDelete(string path)
     {

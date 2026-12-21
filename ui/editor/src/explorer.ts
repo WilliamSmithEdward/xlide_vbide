@@ -40,7 +40,7 @@ import "./i18nCatalog.js";
 import { allFolders, ancestorPaths, buildFolderTree, folderKey, folderSegments, type FolderNode } from "./foldertree.js";
 import { memberGlyphElement, pqQueryGlyphClass, scrollRowWithLookahead } from "./membericons.js";
 import { orderMembers } from "./memberorder.js";
-import { loadTargetBadge, loadTargetLabel, type PowerQueryGroup, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
+import { buildWorkbookQueryHierarchy, loadTargetBadge, loadTargetLabel, type PowerQueryItem, type PowerQueryStore } from "./powerquery/pqStore.js";
 
 export interface ExplorerPowerQueryHandlers {
   openCode(project: string, queryName: string, line?: number): void;
@@ -1181,16 +1181,6 @@ export class Explorer {
       }
     }
 
-    if (this.expandedModule) {
-      const owner = this.unfoldedProject();
-      if (!owner || !names.has(problemCountKey(owner, this.expandedModule))) {
-        this.expandedModule = null;
-        this.expandedModuleProject = null;
-      } else {
-        void this.fetchOutline(this.expandedModule);
-      }
-    }
-
     // THE ACTIVE MODULE IS ANNOUNCED BEFORE THE TREE ARRIVES at a session's start, so the follow
     // that ran then found no owner: no project took the attention, and no folder folded around
     // the module being edited - the first folder layout a developer saw had every folder open
@@ -1201,6 +1191,16 @@ export class Explorer {
       const activeOwner = this.ownerOf(this.active, this.activeProject ?? undefined);
       if (activeOwner && names.has(problemCountKey(activeOwner.name, this.active))) {
         this.setExpandedModule(this.active, this.activeProject ?? undefined);
+      }
+    }
+
+    if (this.expandedModule) {
+      const owner = this.unfoldedProject();
+      if (!owner || !names.has(problemCountKey(owner, this.expandedModule))) {
+        this.expandedModule = null;
+        this.expandedModuleProject = null;
+      } else if (!this.outlineFetching.has(problemCountKey(owner, this.expandedModule))) {
+        void this.fetchOutline(this.expandedModule, owner);
       }
     }
 
@@ -1303,7 +1303,7 @@ export class Explorer {
     // Analysis just described the project again; an unfolded procedure list follows it, so a
     // procedure renamed or added while typing appears without any clicking.
     if (this.expandedModule) {
-      void this.fetchOutline(this.expandedModule);
+      void this.fetchOutline(this.expandedModule, this.unfoldedProject());
     }
 
     this.render();
@@ -1324,10 +1324,14 @@ export class Explorer {
     const owner = this.ownerOf(name, project);
 
     const ownerName = owner?.name ?? null;
-    if (this.expandedModule !== name || this.expandedModuleProject !== ownerName) {
+    const sameExpanded =
+      this.expandedModule !== null &&
+      this.expandedModule.toLowerCase() === name.toLowerCase() &&
+      (this.expandedModuleProject ?? "").toLowerCase() === (ownerName ?? "").toLowerCase();
+    if (!sameExpanded) {
       this.expandedModule = name;
       this.expandedModuleProject = ownerName;
-      void this.fetchOutline(name);
+      void this.fetchOutline(name, ownerName);
     }
 
     if (owner) {
@@ -1356,7 +1360,8 @@ export class Explorer {
    * exactly as a project collapsed by hand stays collapsed.
    */
   private followFolders(owner: ExplorerProject, name: string): void {
-    const component = owner.components.find((one) => one.name === name);
+    const lower = name.toLowerCase();
+    const component = owner.components.find((one) => one.name.toLowerCase() === lower);
     const folder = component ? this.effectiveFolder(owner, component) : null;
     const path = ancestorPaths(folder);
     const attention = this.folderStateKey(owner.name, path[path.length - 1] ?? "");
@@ -1734,15 +1739,22 @@ export class Explorer {
 
   /** Whether this project's copy of the module is the one unfolded. */
   private isUnfolded(module: string, project: string): boolean {
-    return this.expandedModule === module && this.unfoldedProject() === project;
+    if (this.expandedModule === null || this.expandedModule.toLowerCase() !== module.toLowerCase()) {
+      return false;
+    }
+    const unfolded = this.unfoldedProject();
+    return unfolded !== null && unfolded.toLowerCase() === project.toLowerCase();
   }
 
   /** True while a click is being served, so setExpandedModule knows this was asked for. */
   private unfoldingByHand = false;
 
   private toggleModule(name: string, project?: string): void {
-    if (this.expandedModule === name
-      && (!project || this.expandedModuleProject === project)) {
+    if (
+      this.expandedModule !== null &&
+      this.expandedModule.toLowerCase() === name.toLowerCase() &&
+      (!project || (this.unfoldedProject() ?? "").toLowerCase() === project.toLowerCase())
+    ) {
       this.expandedModule = null;
       this.expandedModuleProject = null;
     } else {
@@ -1756,35 +1768,46 @@ export class Explorer {
     this.render();
   }
 
-  /** Modules with an outline request in flight, so pushes queue one trailing refresh at most. */
+  /** Modules with an outline request in flight (keyed by project + module), so pushes queue one trailing refresh at most. */
   private readonly outlineFetching = new Set<string>();
   private readonly outlineRefetch = new Set<string>();
 
-  private async fetchOutline(module: string): Promise<void> {
-    // One request per module at a time. The pushes that trigger refreshes arrive faster than a
+  private async fetchOutline(module: string, project?: string | null): Promise<void> {
+    const asked = project !== undefined ? project : this.expandedModuleProject;
+    const owner = asked ?? this.unfoldedProject();
+    const fetchKey = problemCountKey(owner, module);
+
+    // One request per (project, module) at a time. The pushes that trigger refreshes arrive faster than a
     // busy host answers, and concurrent requests came home out of order: a late empty answer
     // landing after a full one is exactly how an unfolded list vanished mid-show.
-    if (this.outlineFetching.has(module)) {
-      this.outlineRefetch.add(module);
+    if (this.outlineFetching.has(fetchKey)) {
+      this.outlineRefetch.add(fetchKey);
       return;
     }
 
-    this.outlineFetching.add(module);
+    this.outlineFetching.add(fetchKey);
     try {
       // Asked of one project and filed under it: two workbooks can each hold a module of this
       // name, and an answer filed by the name alone listed one's procedures under the other.
-      const asked = this.expandedModuleProject;
-      const owner = this.unfoldedProject();
-      const procedures = await this.handlers.outline(module, asked ?? undefined);
-      if (this.expandedModuleProject === asked) {
+      const procedures = await this.handlers.outline(module, (asked ?? owner) ?? undefined);
+      if (
+        this.expandedModule !== null &&
+        this.expandedModule.toLowerCase() === module.toLowerCase() &&
+        (this.unfoldedProject() ?? "").toLowerCase() === (owner ?? "").toLowerCase()
+      ) {
         this.applyOutline(module, owner, procedures);
       }
     } catch {
       // Keep existing outline state on transient bridge/host errors.
     } finally {
-      this.outlineFetching.delete(module);
-      if (this.outlineRefetch.delete(module) && this.expandedModule === module) {
-        void this.fetchOutline(module);
+      this.outlineFetching.delete(fetchKey);
+      if (
+        this.outlineRefetch.delete(fetchKey) &&
+        this.expandedModule !== null &&
+        this.expandedModule.toLowerCase() === module.toLowerCase() &&
+        (this.unfoldedProject() ?? "").toLowerCase() === (owner ?? "").toLowerCase()
+      ) {
+        void this.fetchOutline(module, owner);
       }
     }
   }
@@ -1793,7 +1816,7 @@ export class Explorer {
     // No answer is not an answer: a timeout or a host failure says nothing about the module,
     // and what is already unfolded stays. Only a real answer may replace it - including a real
     // empty one, which is a module whose procedures were genuinely deleted.
-    if (procedures === null || this.expandedModule !== module) {
+    if (procedures === null || this.expandedModule === null || this.expandedModule.toLowerCase() !== module.toLowerCase()) {
       return;
     }
 
@@ -2147,9 +2170,17 @@ export class Explorer {
     const button = document.createElement("button");
     button.type = "button";
     indent(button, depth);
-    // Name AND project. See activeProject.
-    const isActive = component.name === this.active && project === this.activeProject;
-    const isSelected = component.name === this.selected && project === this.selectedProject;
+    // Name AND project (case-insensitive). See activeProject.
+    const compLower = component.name.toLowerCase();
+    const projLower = project.toLowerCase();
+    const isActive = this.active !== null
+      && this.activeProject !== null
+      && compLower === this.active.toLowerCase()
+      && projLower === this.activeProject.toLowerCase();
+    const isSelected = this.selected !== null
+      && this.selectedProject !== null
+      && compLower === this.selected.toLowerCase()
+      && projLower === this.selectedProject.toLowerCase();
 
     button.className = "tree-item"
       + (isActive ? " active" : "")
@@ -2543,31 +2574,10 @@ export class Explorer {
     }
 
     // Build parent -> child group hierarchy from DataMashup QueryGroups
-    const groupById = new Map<string, PowerQueryGroup>();
-    const childrenByParent = new Map<string, PowerQueryGroup[]>();
-    for (const g of wb.groups) {
-      groupById.set(g.id, g);
-    }
-    for (const g of wb.groups) {
-      const parentKey = g.parentId && groupById.has(g.parentId) ? g.parentId : "";
-      let list = childrenByParent.get(parentKey);
-      if (!list) {
-        list = [];
-        childrenByParent.set(parentKey, list);
-      }
-      list.push(g);
-    }
-
-    const queriesByGroup = new Map<string, PowerQueryItem[]>();
-    for (const q of queries) {
-      const gid = q.groupId && groupById.has(q.groupId) ? q.groupId : "";
-      let list = queriesByGroup.get(gid);
-      if (!list) {
-        list = [];
-        queriesByGroup.set(gid, list);
-      }
-      list.push(q);
-    }
+    const { childrenByParent, queriesByGroup } = buildWorkbookQueryHierarchy({
+      groups: wb.groups,
+      queries,
+    });
 
     const visitedGroups = new Set<string>();
     const walkGroup = (parentId: string, depth: number): void => {

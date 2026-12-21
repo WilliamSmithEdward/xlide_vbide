@@ -99,7 +99,7 @@ export function findQueryReferences(
     let lines: string[] | null = null;
     for (const ref of analysis.identifierRefs) {
       if (ref.token.value !== targetQueryName) continue;
-      if (resolveBindingInScope(analysis.scopes, ref.scopeId, targetQueryName, ref.excludeBindingStarts ?? ref.excludeBindingStart)) continue;
+      if (resolveBindingInScope(analysis.scopes, ref.scopeId, targetQueryName, ref.excludeBindingStarts)) continue;
       if (!lines) lines = q.formula.split(/\r?\n/);
       matches.push({
         queryName: q.name,
@@ -132,7 +132,7 @@ export function rewriteQueryReferences(
 
   for (const ref of analysis.identifierRefs) {
     if (ref.token.value !== oldName) continue;
-    if (resolveBindingInScope(analysis.scopes, ref.scopeId, oldName, ref.excludeBindingStarts ?? ref.excludeBindingStart)) continue;
+    if (resolveBindingInScope(analysis.scopes, ref.scopeId, oldName, ref.excludeBindingStarts)) continue;
     edits.push({ start: ref.token.start, end: ref.token.end });
   }
 
@@ -146,4 +146,37 @@ export function rewriteQueryReferences(
   }
   chunks.push(formula.slice(cursor));
   return { formula: chunks.join(""), count: edits.length };
+}
+
+export interface MRelatedQueryRewrite {
+  name: string;
+  formula: string;
+  replacements: number;
+}
+
+/**
+ * Rewrites non-shadowed references to `oldName` across `queries`, returning only queries whose
+ * formula changed (and renaming any self-entry matching `oldName` case-insensitively to `newName`).
+ */
+export function computeRelatedQueryRewrites(
+  queries: readonly { name: string; formula: string }[],
+  oldName: string,
+  newName: string,
+): MRelatedQueryRewrite[] {
+  const canonicalOld =
+    queries.find((q) => q.name.toLowerCase() === oldName.toLowerCase())?.name ?? oldName;
+  if (canonicalOld === newName) return [];
+  const oldLower = canonicalOld.toLowerCase();
+  const updates: MRelatedQueryRewrite[] = [];
+  for (const q of queries) {
+    const rewritten = rewriteQueryReferences(q.formula, canonicalOld, newName);
+    if (rewritten.count > 0) {
+      updates.push({
+        name: q.name.toLowerCase() === oldLower ? newName : q.name,
+        formula: rewritten.formula,
+        replacements: rewritten.count,
+      });
+    }
+  }
+  return updates;
 }

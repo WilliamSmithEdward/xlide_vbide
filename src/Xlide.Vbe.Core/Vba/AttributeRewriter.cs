@@ -26,21 +26,23 @@ public sealed record RewriteResult(string Text, IReadOnlyList<AttributeChange> C
 /// managed attributes are the ones the annotations stand for; an attribute this product does not
 /// know is carried through untouched.
 /// </summary>
-public static class AttributeRewriter
+public static partial class AttributeRewriter
 {
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    private static readonly Regex ProcedureHeader = DeclarationSyntax.ProcedureHeader;
-    private static readonly Regex DeclareHeader = DeclarationSyntax.DeclareHeader;
-    private static readonly Regex VariableDeclaration = DeclarationSyntax.VariableDeclaration;
+    private static Regex ProcedureHeader => DeclarationSyntax.ProcedureHeader;
+    private static Regex DeclareHeader => DeclarationSyntax.DeclareHeader;
+    private static Regex VariableDeclaration => DeclarationSyntax.VariableDeclaration;
 
-    private static readonly Regex OwnedAttribute = new(
+    [GeneratedRegex(
         @"^\s*Attribute\s+(?<owner>\p{L}[\p{L}\p{N}_]*)\.(?<name>VB_[A-Za-z_]+(?:\.VB_[A-Za-z_]+)?)\s*=",
-        Options);
+        Options)]
+    private static partial Regex MemberAttributeLine();
 
-    private static readonly Regex ModuleAttribute = new(
+    [GeneratedRegex(
         @"^\s*Attribute\s+(?<name>VB_[A-Za-z_]+)\s*=\s*(?<value>.*?)\s*$",
-        Options);
+        Options)]
+    private static partial Regex ModuleAttributeLine();
 
     /// <summary>
     /// Writes every attribute the annotations name. Attributes the annotations say nothing about
@@ -134,30 +136,6 @@ public static class AttributeRewriter
         return new RewriteResult(text.ToString(), changes, skipped);
     }
 
-    /// <summary>
-    /// Which occurrence of a procedure's name an annotation's target header is: a property's Get
-    /// and Let share a name, and the annotation above the second binds to the second.
-    /// </summary>
-    public static int OccurrenceOf(string source, string target, int targetLine)
-    {
-        var seen = 0;
-        var lines = source.Split('\n');
-        for (var at = 0; at < Math.Min(lines.Length, targetLine - 1); at++)
-        {
-            var trimmed = lines[at].TrimEnd('\r');
-            var header = ProcedureHeader.Match(trimmed);
-            if (!header.Success)
-            {
-                header = DeclareHeader.Match(trimmed);
-            }
-            if (header.Success && string.Equals(header.Groups["name"].Value, target, StringComparison.OrdinalIgnoreCase))
-            {
-                seen++;
-            }
-        }
-        return seen;
-    }
-
     /// <summary>The export as lines, with the edits that keep everything else in place.</summary>
     private sealed class ExportText
     {
@@ -202,7 +180,7 @@ public static class AttributeRewriter
             var end = HeaderEnd();
             for (var at = 0; at < end; at++)
             {
-                var match = ModuleAttribute.Match(lines[at]);
+                var match = ModuleAttributeLine().Match(lines[at]);
                 if (match.Success && match.Groups["name"].Value.Equals(attribute, StringComparison.OrdinalIgnoreCase))
                 {
                     return at;
@@ -216,7 +194,7 @@ public static class AttributeRewriter
             var at = ModuleAttributeIndex(attribute);
             if (at >= 0)
             {
-                var was = ModuleAttribute.Match(lines[at]).Groups["value"].Value;
+                var was = ModuleAttributeLine().Match(lines[at]).Groups["value"].Value;
                 if (!string.Equals(was, value, StringComparison.Ordinal))
                 {
                     lines[at] = $"Attribute {attribute} = {value}";
@@ -250,7 +228,7 @@ public static class AttributeRewriter
             {
                 return;
             }
-            var was = ModuleAttribute.Match(lines[at]).Groups["value"].Value;
+            var was = ModuleAttributeLine().Match(lines[at]).Groups["value"].Value;
             lines.RemoveAt(at);
             changes.Add(new AttributeChange("module", attribute, was, null));
         }
@@ -305,7 +283,7 @@ public static class AttributeRewriter
         {
             for (var at = after + 1; at < lines.Count; at++)
             {
-                var match = OwnedAttribute.Match(lines[at]);
+                var match = MemberAttributeLine().Match(lines[at]);
                 if (!match.Success)
                 {
                     return -1;

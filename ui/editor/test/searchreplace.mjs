@@ -46,6 +46,11 @@ const check = (name, run) => {
 
 check("a pattern's replacement names what was captured", () => {
   assert.equal(expandReplacement('Part($1, "$&", $$)', ["Subtotal(22)", "22"], true), 'Part(22, "Subtotal(22)", $)');
+  assert.equal(
+    expandReplacement("$<fn>($<arg>, $<missing>)", ["Subtotal(22)", "Subtotal", "22"], true, false, { fn: "Subtotal", arg: "22" }),
+    "Subtotal(22, )",
+  );
+  assert.equal(expandReplacement("$<fn>($1)", ["Subtotal(22)", "22"], true), "$<fn>(22)");
 });
 
 check("a plain replacement is taken as written", () => {
@@ -143,6 +148,30 @@ check("buildNonCodeSpans keeps Power Query #'quoted identifiers' as code while e
   // 4: "SalesRaw" string literal -> true
   // 5: #"SalesRaw Step" in `in` -> false (code)
   assert.deepEqual(hits, [true, true, false, false, true, false]);
+});
+
+check("buildNonCodeSpans handles escaped quotes in M quoted identifiers, comment markers inside M strings, and multiline block comments", () => {
+  const pq = [
+    "let",
+    '    #"Col ""Target"" // not comment" = "prefix ""Target"" /* still string */",',
+    "    /* multiline",
+    '       "Target" inside block comment',
+    "    */",
+    "    Out = Target + #\"Target\"",
+    "in",
+    "    Out // trailing \"Target\" in line comment",
+  ].join("\r\n");
+  const spans = buildNonCodeSpans(pq, "powerquery");
+  const hits = [...pq.matchAll(/Target/g)].map((m) =>
+    overlapsNonCodeSpan(spans, m.index, m.index + m[0].length),
+  );
+  // 0: #"Col ""Target"" // not comment" -> false (quoted identifier with doubled quotes is code)
+  // 1: "prefix ""Target"" /* still string */" -> true (string literal)
+  // 2: inside /* ... */ multiline block comment -> true (block comment)
+  // 3: plain identifier Target -> false (code)
+  // 4: #"Target" quoted identifier -> false (code)
+  // 5: trailing // line comment -> true (line comment)
+  assert.deepEqual(hits, [false, true, true, false, false, true]);
 });
 
 await rm(scratch, { recursive: true, force: true });

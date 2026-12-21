@@ -478,6 +478,20 @@ export function lexM(source: string): MLexResult {
   return { tokens, allTokens, errors, lineStarts };
 }
 
+export function computeLineStarts(source: string): number[] {
+  const starts: number[] = [0];
+  for (let i = 0; i < source.length; i++) {
+    const ch = source.charCodeAt(i);
+    if (ch === 13) {
+      if (source.charCodeAt(i + 1) === 10) i++;
+      starts.push(i + 1);
+    } else if (ch === 10) {
+      starts.push(i + 1);
+    }
+  }
+  return starts;
+}
+
 export function offsetToPosition(
   lineStarts: readonly number[],
   offset: number,
@@ -495,4 +509,16 @@ export function offsetToPosition(
   const lineIdx = Math.max(0, hi);
   const start = lineStarts[lineIdx] ?? 0;
   return { line: lineIdx + 1, column: offset - start + 1 };
+}
+
+export function positionToOffset(
+  lineStarts: readonly number[],
+  line: number,
+  column: number,
+  maxOffset?: number,
+): number {
+  if (lineStarts.length === 0) return 0;
+  const lineIdx = Math.max(0, Math.min(lineStarts.length - 1, line - 1));
+  const raw = (lineStarts[lineIdx] ?? 0) + Math.max(0, column - 1);
+  return maxOffset !== undefined ? Math.max(0, Math.min(maxOffset, raw)) : Math.max(0, raw);
 }

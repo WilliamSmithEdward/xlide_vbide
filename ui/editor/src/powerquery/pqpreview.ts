@@ -1,5 +1,5 @@
 import { closeContextMenu, showContextMenu, type ContextMenuItem } from "../contextmenu.js";
-import { formatMFieldSelector, formatMIdentifier } from "./mCatalog.js";
+import { escapeMStringLiteral, formatMFieldSelector, formatMIdentifier } from "./mCatalog.js";
 import { parseMDocument } from "./mParser.js";
 import type {
   PowerQueryDrillStep,
@@ -316,13 +316,7 @@ export function formatPreviewAsMarkdown(
 }
 
 function escapeMQuotedText(text: string): string {
-  const escaped = text
-    .replace(/#\(/g, "#(#)(")
-    .replace(/"/g, "\"\"")
-    .replace(/\r/g, "#(cr)")
-    .replace(/\n/g, "#(lf)")
-    .replace(/\t/g, "#(tab)");
-  return `"${escaped}"`;
+  return `"${escapeMStringLiteral(text)}"`;
 }
 
 export function formatMColumnSelector(columnName: string): string {
@@ -501,15 +495,6 @@ export function insertStepIntoMFormulaDetailed(
   const trailingAfterResult = formula.slice(analysis.tokens[inTokIdx + 1]!.end);
   const nextFormula = `${beforeLastCodeEnd}${comma}${trailingBetween}${eol}${indentUnit}${newIdent} = ${expr}${eol}in${eol}${indentUnit}${newIdent}${trailingAfterResult}`;
   return { formula: nextFormula, stepName: chosen };
-}
-
-export function insertStepIntoMFormula(
-  formula: string,
-  baseStepName: string,
-  expressionTemplate: string,
-  indentUnit = "    ",
-): string | null {
-  return insertStepIntoMFormulaDetailed(formula, baseStepName, expressionTemplate, indentUnit)?.formula ?? null;
 }
 
 interface ColumnQualitySummary {
@@ -943,19 +928,6 @@ export class PqPreviewPane {
     this.renderHeader();
     this.renderCrumbs();
     this.renderBody();
-  }
-
-  setStepTarget(step: string | null): void {
-    this.cancelInFlight();
-    this.activeStep = step;
-    this.drillPath = [];
-    this.selectedProfileCol = null;
-    this.sortColIdx = null;
-    this.sortDir = null;
-    this.inspectedError = null;
-    this.filteredCountLabel = null;
-    this.renderHeader();
-    this.renderCrumbs();
   }
 
   setDelta(delta: StepPreviewDelta | null): void {

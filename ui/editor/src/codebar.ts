@@ -17,6 +17,8 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { HostCodeObject } from "./bridge.js";
 import type { DocumentId } from "./documents.js";
+import "./i18nCatalog.js";
+import { getActiveUiLanguage, uiT } from "./i18n.js";
 import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
 
 export interface CodeBarDeps {
@@ -58,10 +60,9 @@ export class CodeBar {
 
     this.objectSelect = document.createElement("select");
     this.objectSelect.className = "code-bar-object";
-    this.objectSelect.setAttribute("aria-label", "Object");
     this.procedureSelect = document.createElement("select");
     this.procedureSelect.className = "code-bar-procedure";
-    this.procedureSelect.setAttribute("aria-label", "Procedure");
+    this.applyAriaLabels();
     this.root.append(this.objectSelect, this.procedureSelect);
 
     this.objectSelect.addEventListener("change", () => this.objectPicked());
@@ -80,6 +81,26 @@ export class CodeBar {
       editor.onDidChangeCursorPosition(() => this.followCaret()),
       editor.onDidChangeModelContent(() => this.textChanged()),
     );
+  }
+
+  private applyAriaLabels(): void {
+    this.root.setAttribute("aria-label", uiT("ui.vbide.shell.outlineControlsAria"));
+    this.objectSelect.setAttribute("aria-label", uiT("ui.vbide.objbrowser.scopeObject"));
+    this.procedureSelect.setAttribute("aria-label", uiT("ui.vbide.search.scopeProcedure"));
+  }
+
+  /** Updates localized accessible labels and rebuilds the Object/Procedure option lists. */
+  refreshLocalization(): void {
+    this.applyAriaLabels();
+    const hadOptions = this.objectSelect.options.length > 0 || this.procedureSelect.options.length > 0;
+    const prevObject = this.objectSelect.value || GENERAL;
+    const prevProcedure = this.procedureSelect.value || undefined;
+    this.objectSelect.replaceChildren();
+    this.filledFrom = null;
+    if (this.id !== null || hadOptions) {
+      this.paint(prevObject, prevProcedure);
+      this.followCaret();
+    }
   }
 
   private clearTimers(): void {
@@ -293,7 +314,7 @@ export class CodeBar {
               .filter((one) => !this.handlerOf(one.name))
               .map(procedureValue)
               // By name, as the native list orders them, a property's legs Get, Let, Set.
-              .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+              .sort((a, b) => a.localeCompare(b, getActiveUiLanguage(), { sensitivity: "base" }))
               .map((value) => option(value, value)),
           ];
         this.procedureSelect.replaceChildren(...entries);

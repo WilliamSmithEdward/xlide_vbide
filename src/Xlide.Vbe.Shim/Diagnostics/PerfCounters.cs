@@ -288,6 +288,7 @@ internal static class PerfCounters
         Interlocked.Exchange(ref _hostReadSkipped, 0);
         Interlocked.Exchange(ref _publishCount, 0);
         Interlocked.Exchange(ref _editCount, 0);
+        Interlocked.Exchange(ref _windowEvents, 0);
         Interlocked.Exchange(ref _refreshPasses, 0);
         Interlocked.Exchange(ref _refreshTotalMs, 0);
         Interlocked.Exchange(ref _refreshMaxMs, 0);
@@ -305,12 +306,12 @@ internal static class PerfCounters
         }
     }
 
-    private static long[] Ordered(long[] ring, int cursor)
+    internal static long[] Ordered(long[] ring, int cursor)
     {
-        var taken = new List<long>(SampleCount);
-        for (var i = 0; i < SampleCount; i++)
+        var taken = new List<long>(ring.Length);
+        for (var i = 0; i < ring.Length; i++)
         {
-            var value = ring[(cursor + i) % SampleCount];
+            var value = ring[(cursor + i) % ring.Length];
             if (value > 0)
             {
                 taken.Add(value);
@@ -332,7 +333,7 @@ internal static class PerfCounters
 
     public static long PollIntervalMs => Interlocked.Read(ref _pollIntervalMs);
 
-    private static void RaiseToAtLeast(ref long slot, long value)
+    internal static void RaiseToAtLeast(ref long slot, long value)
     {
         long seen;
         while (value > (seen = Interlocked.Read(ref slot))

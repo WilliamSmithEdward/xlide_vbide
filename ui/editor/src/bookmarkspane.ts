@@ -15,7 +15,7 @@ import type { BookmarkEntry, Bookmarks } from "./bookmarks.js";
 import { showContextMenu } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
-import { ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
+import { SCOPE_ALL_FILES, ScopeSelect, type ScopeEntry, type ScopeFile } from "./scopeselect.js";
 
 export interface BookmarksPaneHost {
   /** Opens the module and puts the caret on the line. */
@@ -188,14 +188,10 @@ export class BookmarksPane {
    * change - what picking it in the list does. Answers false for a file the filter does not offer.
    */
   showFile(file: string | null): boolean {
-    const wanted = file === null
-      ? [...this.scope.files.options].find((one) => one.value.startsWith("@"))
-      : [...this.scope.files.options].find((one) => one.value === `file:${file.toLowerCase()}`);
-    if (!wanted || this.scope.files.hidden) {
+    if (this.scope.files.hidden || (file !== null && !this.scope.hasFile(file))) {
       return false;
     }
-    this.scope.files.value = wanted.value;
-    this.scope.files.dispatchEvent(new Event("change"));
+    this.scope.selectOrInsertFile(file ?? SCOPE_ALL_FILES);
     return true;
   }
 

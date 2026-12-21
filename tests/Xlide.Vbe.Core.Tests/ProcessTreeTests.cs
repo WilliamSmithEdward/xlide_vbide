@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Xlide.Vbe.Core.Hosting;
 using Xunit;
@@ -119,20 +120,33 @@ public sealed class ProcessTreeTests
         }
         finally
         {
+            var snapshot = ProcessTree.Snapshot();
             foreach (var process in Process.GetProcessesByName("PING"))
             {
                 using (process)
                 {
-                    if (process.Id == spared || ProcessTree.Snapshot().Any(n => n.Id == process.Id && n.Parent == root.Id))
+                    if (process.Id == spared || snapshot.Any(n => n.Id == process.Id && n.Parent == root.Id))
                     {
-                        try { process.Kill(); } catch (InvalidOperationException) { }
+                        try
+                        {
+                            process.Kill();
+                        }
+                        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                        {
+                        }
                     }
                 }
             }
 
-            if (!root.HasExited)
+            try
             {
-                root.Kill();
+                if (!root.HasExited)
+                {
+                    root.Kill();
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+            {
             }
         }
     }

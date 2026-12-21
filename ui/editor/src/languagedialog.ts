@@ -41,10 +41,6 @@ export interface LanguageDialogSnapshot {
   disclaimer: string;
 }
 
-export function isLanguageDialogOpen(): boolean {
-  return document.getElementById("language-welcome-backdrop") !== null;
-}
-
 export function languageDialogSnapshot(): LanguageDialogSnapshot | null {
   const card = document.getElementById("language-welcome-card");
   if (!card) {

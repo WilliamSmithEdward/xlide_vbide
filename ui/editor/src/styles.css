@@ -600,6 +600,8 @@ body {
    rides with the pointer where a tab drag moves the tab itself. */
 .drag-ghost {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: 70;
   pointer-events: none;
   padding: 3px 10px;
@@ -609,6 +611,7 @@ body {
   color: var(--vscode-foreground, #cccccc);
   font-size: 12px;
   white-space: nowrap;
+  will-change: transform;
 }
 
 /* A closed hand for the whole page while a drag is live. Every element is named because Monaco
@@ -988,28 +991,6 @@ input.prop-value:focus {
   color: inherit;
   font: inherit;
   font-size: 12px;
-}
-
-select.prop-value {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 1px 2px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: var(--vscode-input-background, rgba(128, 128, 128, 0.12));
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-}
-
-select.prop-value:focus {
-  outline: none;
-  border-color: var(--vscode-focusBorder, #0078d4);
-}
-
-select.prop-value option {
-  background: var(--vscode-menu-background, #252526);
-  color: var(--vscode-menu-foreground, #cccccc);
 }
 
 span.prop-value.readonly {
@@ -5420,7 +5401,15 @@ body.objbrowser-page #objbrowser-card {
   white-space: nowrap;
 }
 
-.panel-empty-act {
+.panel-empty-act,
+.problems-filter,
+#tags-actions button,
+#bookmarks-actions button,
+#tests-actions button,
+#watch-actions button,
+#changes-actions button,
+#scm-actions button {
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5744,6 +5733,14 @@ body.objbrowser-page #objbrowser-card {
   opacity: 0.75;
 }
 
+.search-note > span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .search-group {
   padding: 6px 10px 2px;
   font-weight: 600;
@@ -5909,25 +5906,6 @@ body.objbrowser-page #objbrowser-card {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-#references-close {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-#references-close:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
 }
 
 /* The list scrolls; the header and the card's edges do not. */
@@ -6141,6 +6119,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .sync-button {
+  min-width: 0;
+  max-width: 100%;
   padding: 4px 12px;
   border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 3px;
@@ -6148,6 +6128,8 @@ body.objbrowser-page #objbrowser-card {
   color: var(--vscode-button-secondaryForeground, #cccccc);
   font: inherit;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -6494,18 +6476,6 @@ body.objbrowser-page #objbrowser-card {
   background: #8b2e2e;
   border-top: 1px solid #a94444;
   white-space: pre-wrap;
-}
-
-.designer-splitter {
-  flex: 0 0 4px;
-  cursor: ew-resize;
-  background: var(--xl-border, #333);
-}
-
-.designer-splitter:hover,
-.designer-splitter:focus-visible {
-  background: var(--xl-accent, #0e639c);
-  outline: none;
 }
 
 /* A COLUMN, since the toolbox arrived: the palette takes the height it needs - one row, or two
@@ -8040,37 +8010,6 @@ body.objbrowser-page #objbrowser-card {
   white-space: nowrap;
 }
 
-/* Square and centred, the same as the toggle across the head from it. */
-#changes-full-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  opacity: 0.7;
-}
-
-#changes-full-close .codicon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-#changes-full-close:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, #0078d4);
-  outline-offset: -2px;
-}
-
-#changes-full-close:hover {
-  opacity: 1;
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-}
-
 /* The snapshots down the left, and the comparison beside them. */
 #changes-full-split {
   flex: 1;
@@ -8123,10 +8062,6 @@ body.objbrowser-page #objbrowser-card {
 #changes-full-splitter:focus-visible {
   background: var(--vscode-focusBorder, #0078d4);
   outline: none;
-}
-
-.changes-rail-away #changes-full-splitter {
-  cursor: default;
 }
 
 #changes-full-grip {
@@ -8383,39 +8318,14 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #agent-title {
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-}
-
-#agent-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  opacity: 0.7;
-}
-
-#agent-close .codicon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-#agent-close:hover {
-  opacity: 1;
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-}
-
-#agent-close:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, #0078d4);
-  outline-offset: -2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #agent-gate {
@@ -8434,7 +8344,12 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #agent-toggle-label {
+  min-width: 0;
+  max-width: 100%;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -8484,13 +8399,20 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #agent-paste-label {
+  min-width: 0;
+  max-width: 100%;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agent-action {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   min-height: 24px;
   padding: 4px 12px;
   border: 1px solid var(--vscode-button-border, transparent);
@@ -8498,6 +8420,9 @@ body.objbrowser-page #objbrowser-card {
   background: var(--vscode-button-background, #0e639c);
   color: var(--vscode-button-foreground, #ffffff);
   font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -8587,6 +8512,7 @@ body.objbrowser-page #objbrowser-card {
 #agent-close,
 #references-close,
 #changes-full-close,
+#language-welcome-close,
 .modal-close {
   display: inline-flex;
   align-items: center;
@@ -8613,6 +8539,7 @@ body.objbrowser-page #objbrowser-card {
 #agent-close:hover,
 #references-close:hover,
 #changes-full-close:hover,
+#language-welcome-close:hover,
 .modal-close:hover {
   opacity: 1;
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
@@ -8628,6 +8555,7 @@ body.objbrowser-page #objbrowser-card {
 #agent-close:focus-visible,
 #references-close:focus-visible,
 #changes-full-close:focus-visible,
+#language-welcome-close:focus-visible,
 .modal-close:focus-visible {
   opacity: 1;
   outline: 2px solid var(--vscode-focusBorder, #0078d4);
@@ -8776,9 +8704,14 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .snippets-form label {
+  min-width: 0;
+  max-width: 100%;
   margin-top: 4px;
   font-size: 12px;
   color: var(--vscode-descriptionForeground, #9d9d9d);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .snippets-form input,
@@ -9961,6 +9894,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .references-copy-btn {
+  min-width: 0;
+  max-width: 100%;
   margin-inline-start: auto;
   margin-inline-end: 6px;
   padding: 2px 8px;
@@ -9971,6 +9906,8 @@ body.objbrowser-page #objbrowser-card {
   font-size: 11px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .references-copy-btn:hover:not(:disabled) {
@@ -10005,6 +9942,8 @@ body.objbrowser-page #objbrowser-card {
 
 .analysis-rules-btn {
   flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
   height: 26px;
   padding: 0 8px;
   border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
@@ -10014,6 +9953,8 @@ body.objbrowser-page #objbrowser-card {
   font-size: 11px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .analysis-rules-btn[aria-pressed="true"] {
@@ -12246,25 +12187,6 @@ body.objbrowser-page #objbrowser-card {
   text-overflow: ellipsis;
 }
 
-#language-welcome-close {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-#language-welcome-close:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-}
-
 .language-welcome-banner {
   padding: 10px 12px;
   border-radius: 5px;
@@ -12453,7 +12375,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 :root[dir="rtl"] #quickopen-input:placeholder-shown,
-:root[dir="rtl"] :is(.tree-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note) {
+:root[dir="rtl"] :is(.explorer-empty, .outline-empty, .objbrowser-empty, .references-empty, .quickopen-empty, .search-note, #empty-view-message, .locals-empty, .prop-empty, .bookmarks-empty, .tags-empty, .tests-empty, .changes-empty, .scm-empty, .scm-state-text, #panel-list .message) {
   direction: rtl;
   text-align: right;
 }

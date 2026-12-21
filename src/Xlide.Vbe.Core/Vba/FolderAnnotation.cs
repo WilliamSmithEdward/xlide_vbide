@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Xlide.Vbe.Core.Vba;
@@ -25,7 +26,7 @@ namespace Xlide.Vbe.Core.Vba;
 /// like any other, which is where the convention puts it too; and the first one found is the one
 /// that counts, so a module carrying two does not flicker between them.
 /// </summary>
-public static class FolderAnnotation
+public static partial class FolderAnnotation
 {
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
@@ -34,15 +35,10 @@ public static class FolderAnnotation
     // so "@Folder-ish" and "@Folders" are prose. The parenthesised, quoted form is tried first
     // so a path holding a space survives; the bare form ends at whitespace because the rest of
     // such a line is prose.
-    private static readonly Regex Annotation = new(
+    [GeneratedRegex(
         @"^\s*'\s*@folder(?=\s|\(|""|$)\s*(?:\(\s*""(?<quoted>[^""]*)""\s*\)|""(?<bare>[^""]*)""|\(\s*(?<unquoted>[^)""]*?)\s*\)|(?<word>\S+))?",
-        Options);
-
-    // The first line of a procedure ends the declarations section. Visibility and Static are
-    // optional; the keyword that decides is the one right after them.
-    private static readonly Regex ProcedureHeader = new(
-        @"^\s*(?:(?:public|private|friend)\s+(?:static\s+)?|static\s+(?:(?:public|private|friend)\s+)?)?(?:sub|function|property)\b",
-        Options);
+        Options)]
+    private static partial Regex Annotation();
 
     /// <summary>
     /// The folder path the module's declarations section names, normalized: every segment
@@ -51,31 +47,49 @@ public static class FolderAnnotation
     /// </summary>
     public static string? Of(string? source)
     {
-        if (string.IsNullOrEmpty(source))
+        if (string.IsNullOrEmpty(source) || !source.Contains('@'))
         {
             return null;
         }
 
-        foreach (var line in Lines(source))
+        var start = 0;
+        while (start < source.Length)
         {
-            if (ProcedureHeader.IsMatch(line))
+            var (lineEnd, nextStart, hasBreak) = NextLineBreak(source, start);
+            var lineSpan = source.AsSpan(start, lineEnd - start);
+            var trimmed = lineSpan.TrimStart();
+
+            if (!trimmed.IsEmpty)
             {
-                return null;
+                if (trimmed.StartsWith('\''))
+                {
+                    if (trimmed.Contains('@'))
+                    {
+                        var match = Annotation().Match(lineSpan.ToString());
+                        if (match.Success)
+                        {
+                            var raw = match.Groups["quoted"].Success ? match.Groups["quoted"].Value
+                                : match.Groups["bare"].Success ? match.Groups["bare"].Value
+                                : match.Groups["unquoted"].Success ? match.Groups["unquoted"].Value
+                                : match.Groups["word"].Success ? match.Groups["word"].Value
+                                : string.Empty;
+
+                            return Normalize(raw);
+                        }
+                    }
+                }
+                else if (DeclarationSyntax.IsProcedureHeader(trimmed))
+                {
+                    return null;
+                }
             }
 
-            var match = Annotation.Match(line);
-            if (!match.Success)
+            if (!hasBreak)
             {
-                continue;
+                break;
             }
 
-            var raw = match.Groups["quoted"].Success ? match.Groups["quoted"].Value
-                : match.Groups["bare"].Success ? match.Groups["bare"].Value
-                : match.Groups["unquoted"].Success ? match.Groups["unquoted"].Value
-                : match.Groups["word"].Success ? match.Groups["word"].Value
-                : string.Empty;
-
-            return Normalize(raw);
+            start = nextStart;
         }
 
         return null;
@@ -102,9 +116,6 @@ public static class FolderAnnotation
         return kept.Count == 0 ? null : string.Join('.', kept);
     }
 
-    /// <summary>The segments of a normalized path, root first.</summary>
-    public static string[] Segments(string path) => path.Split('.');
-
     /// <summary>The one spelling this product writes: the documented, parenthesised, quoted form.</summary>
     public static string Canonical(string path) => $"'@Folder(\"{path}\")";
 
@@ -117,31 +128,50 @@ public static class FolderAnnotation
     {
         source ??= string.Empty;
         var normalized = Normalize(folder);
-        var eol = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        var eol = source.Contains("\r\n", StringComparison.Ordinal)
+            ? "\r\n"
+            : source.Contains('\r') && !source.Contains('\n')
+                ? "\r"
+                : "\n";
+
+        var scanner = new Sync.ModuleSync.HeaderPreambleScanner();
+        var stillInHeader = true;
+        var insertOffset = 0;
+        List<(int Start, int LineEnd, int NextStart)>? matches = null;
 
         var start = 0;
-        while (start <= source.Length)
+        while (start < source.Length)
         {
             var (lineEnd, nextStart, hasBreak) = NextLineBreak(source, start);
-            var line = source[start..lineEnd];
+            var lineSpan = source.AsSpan(start, lineEnd - start);
 
-            if (ProcedureHeader.IsMatch(line))
+            if (stillInHeader && scanner.IsHeaderLine(lineSpan))
             {
-                break;
-            }
-
-            var match = Annotation.Match(line);
-            if (match.Success)
-            {
-                if (normalized is not null)
+                insertOffset = nextStart;
+                if (!hasBreak)
                 {
-                    var quoteIndex = line.IndexOf('\'');
-                    var prefix = quoteIndex > 0 ? line[..quoteIndex] : string.Empty;
-                    return string.Concat(source.AsSpan(0, start), prefix, Canonical(normalized), source.AsSpan(lineEnd));
+                    break;
                 }
 
-                // Removing the annotation: drop the entire line including its line break.
-                return string.Concat(source.AsSpan(0, start), source.AsSpan(nextStart));
+                start = nextStart;
+                continue;
+            }
+
+            stillInHeader = false;
+            var trimmed = lineSpan.TrimStart();
+            if (!trimmed.IsEmpty)
+            {
+                if (trimmed.StartsWith('\''))
+                {
+                    if (trimmed.Contains('@') && Annotation().IsMatch(trimmed))
+                    {
+                        (matches ??= []).Add((start, lineEnd, nextStart));
+                    }
+                }
+                else if (DeclarationSyntax.IsProcedureHeader(trimmed))
+                {
+                    break;
+                }
             }
 
             if (!hasBreak)
@@ -150,6 +180,37 @@ public static class FolderAnnotation
             }
 
             start = nextStart;
+        }
+
+        if (matches is { Count: > 0 })
+        {
+            var sb = new StringBuilder(source.Length + 32);
+            var cursor = 0;
+            for (var i = 0; i < matches.Count; i++)
+            {
+                var (matchStart, matchLineEnd, matchNextStart) = matches[i];
+                sb.Append(source, cursor, matchStart - cursor);
+
+                if (i == 0 && normalized is not null)
+                {
+                    var firstLine = source.AsSpan(matchStart, matchLineEnd - matchStart);
+                    var quoteIndex = firstLine.IndexOf('\'');
+                    if (quoteIndex > 0)
+                    {
+                        sb.Append(firstLine[..quoteIndex]);
+                    }
+
+                    sb.Append(Canonical(normalized));
+                    cursor = matchLineEnd;
+                }
+                else
+                {
+                    cursor = matchNextStart;
+                }
+            }
+
+            sb.Append(source, cursor, source.Length - cursor);
+            return sb.ToString();
         }
 
         if (normalized is null)
@@ -161,30 +222,6 @@ public static class FolderAnnotation
         if (source.Length == 0)
         {
             return annotationLine + eol;
-        }
-
-        // Insert immediately after any VBA header preamble (VERSION, BEGIN/END) and Attribute lines.
-        var scanner = new Sync.ModuleSync.HeaderPreambleScanner();
-        var insertOffset = 0;
-        var pos = 0;
-        while (pos < source.Length)
-        {
-            var (lineEnd, nextStart, hasBreak) = NextLineBreak(source, pos);
-            var line = source.AsSpan(pos, lineEnd - pos);
-
-            if (scanner.IsHeaderLine(line))
-            {
-                insertOffset = nextStart;
-                if (!hasBreak)
-                {
-                    break;
-                }
-
-                pos = nextStart;
-                continue;
-            }
-
-            break;
         }
 
         if (insertOffset >= source.Length)
@@ -214,31 +251,5 @@ public static class FolderAnnotation
         }
 
         return (source.Length, source.Length, false);
-    }
-
-    private static IEnumerable<string> Lines(string source)
-    {
-        var start = 0;
-        for (var at = 0; at < source.Length; at++)
-        {
-            var c = source[at];
-            if (c != '\r' && c != '\n')
-            {
-                continue;
-            }
-
-            yield return source[start..at];
-            if (c == '\r' && at + 1 < source.Length && source[at + 1] == '\n')
-            {
-                at++;
-            }
-
-            start = at + 1;
-        }
-
-        if (start < source.Length)
-        {
-            yield return source[start..];
-        }
     }
 }

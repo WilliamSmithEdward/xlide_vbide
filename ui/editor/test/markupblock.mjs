@@ -19,6 +19,7 @@ const {
   findElementEndLine,
   findTagClose,
   indexControlHeaderLines,
+  indexControlHeaderSpans,
   readOpeningTagSpan,
   scanTagAttributes,
   unescapeMarkupNumericEntities,
@@ -191,6 +192,37 @@ check("readOpeningTagSpan and header line lookup handle multi-line fragmented ta
   const indexed = indexControlHeaderLines(lines);
   assert.equal(indexed.get("cmdalle"), 2);
   assert.equal(indexed.get("lblafter"), 4);
+});
+
+check("indexControlHeaderSpans and readOpeningTagSpan isolate multiple tags on the same line", () => {
+  const lines = [
+    '<Form Name="F">',
+    '    <Frame Name="F1" Width="120" Height="60"><Label Name="L1" Left="4" Top="6" /></Frame>',
+    '</Form>',
+  ];
+  const spans = indexControlHeaderSpans(lines);
+  const f1 = spans.get("f1");
+  const l1 = spans.get("l1");
+  assert.ok(f1 && l1);
+  assert.equal(f1.line, 2);
+  assert.equal(l1.line, 2);
+  assert.equal(f1.tagName, "Frame");
+  assert.equal(l1.tagName, "Label");
+  assert.ok(l1.openCol > f1.openCol);
+
+  const f1Span = readOpeningTagSpan(lines, f1.line - 1, f1.openCol);
+  const l1Span = readOpeningTagSpan(lines, l1.line - 1, l1.openCol);
+  assert.ok(f1Span && l1Span);
+  assert.equal(f1Span.text.slice(f1Span.openOffset, f1Span.closeOffset + 1), '<Frame Name="F1" Width="120" Height="60">');
+  assert.equal(l1Span.text.slice(l1Span.openOffset, l1Span.closeOffset + 1), '<Label Name="L1" Left="4" Top="6" />');
+  assert.equal(findElementEndLine(lines, l1.line - 1, l1.openCol), 1);
+  assert.equal(findElementEndLine(lines, f1.line - 1, f1.openCol), 1);
+
+  // Unclosed tag scans incrementally across continuation lines and returns closeOffset: -1
+  const unclosed = ['<Form Name="F">', '    <Label Name="Broken" Caption="open', '    still open', '</Form>'];
+  const brokenSpan = readOpeningTagSpan(unclosed, 1, 4);
+  assert.ok(brokenSpan);
+  assert.equal(brokenSpan.closeOffset, -1);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -66,7 +66,6 @@ public sealed record ChangeRound(
     string Author,
     string? Label,
     bool Open,
-    bool AcceptedHere,
     IReadOnlyList<ChangeEntry> Entries);
 
 /// <summary>
@@ -197,12 +196,24 @@ public sealed class ChangeLog
 
                 if (!conflictAfter)
                 {
+                    var settledFrom = moved.Kind == ChangeKind.Added || NamesMatch(module, moved.From)
+                        ? null
+                        : moved.From ?? from;
+                    if (settledFrom is null
+                        && moved.Kind == ChangeKind.Renamed
+                        && moved.Before is null
+                        && moved.After is null)
+                    {
+                        _open.RemoveAt(fromIndex);
+                        return;
+                    }
+
                     _open[fromIndex] = moved with
                     {
                         Module = module,
-                        // A module added in this round had no boundary name, so renaming it before
-                        // the round closes keeps From null.
-                        From = moved.Kind == ChangeKind.Added ? null : moved.From ?? from,
+                        // A module added in this round had no boundary name, and a module renamed
+                        // back to its starting name is no longer renamed.
+                        From = settledFrom,
                         ComponentKind = moved.ComponentKind ?? componentKind,
                     };
                     return;
@@ -247,9 +258,10 @@ public sealed class ChangeLog
         var was = already?.Kind ?? kind;
 
         // Added then written in one round is still an add; written then removed is a removal; and
-        // a module renamed and then written is still the one that was renamed.
+        // a module renamed and then written settles to Written while keeping From.
         var settled = kind == ChangeKind.Removed ? ChangeKind.Removed
             : was == ChangeKind.Added ? ChangeKind.Added
+            : was == ChangeKind.Renamed && kind == ChangeKind.Written ? ChangeKind.Written
             : was == ChangeKind.Renamed ? ChangeKind.Renamed
             : kind;
 
@@ -304,7 +316,7 @@ public sealed class ChangeLog
 
         _label = string.IsNullOrWhiteSpace(label) ? _label : label.Trim();
         _rounds.Add(new ChangeRound(
-            _number, _started, now, _author, _label, false, false, [.. _open]));
+            _number, _started, now, _author, _label, false, [.. _open]));
 
         _running = false;
         _open.Clear();
@@ -345,7 +357,7 @@ public sealed class ChangeLog
         if (_running)
         {
             all.Add(new ChangeRound(
-                _number, _started, _touched, _author, _label, true, false, [.. _open]));
+                _number, _started, _touched, _author, _label, true, [.. _open]));
         }
 
         for (var at = _rounds.Count - 1; at >= 0 && all.Count < limit; at--)
@@ -409,7 +421,7 @@ public sealed class ChangeLog
 
         var rounds = includeOpen && _running
             ? _rounds.Append(new ChangeRound(
-                _number, _started, _touched, _author, _label, true, false, [.. _open]))
+                _number, _started, _touched, _author, _label, true, [.. _open]))
             : _rounds.AsEnumerable();
 
         foreach (var round in rounds)
@@ -471,7 +483,9 @@ public sealed class ChangeLog
         return [.. identities
             // An identity added and removed after the boundary never existed there and does not
             // exist now; emitting its stale NameNow would delete an unrelated module that reused it.
-            .Where(one => one.Existed || !one.Removed)
+            // An existing identity only renamed away and back with no text change is already home.
+            .Where(one => (one.Existed || !one.Removed)
+                && !(one.Existed && !one.Removed && !one.TextSettled && NamesMatch(one.BoundaryName, one.NameNow)))
             .Select(one => new RestoreTarget(
                 one.BoundaryName,
                 // A removed identity that existed at the boundary has no live component under its

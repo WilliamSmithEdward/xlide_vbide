@@ -185,9 +185,9 @@ internal sealed class HostChrome : IDisposable
         // Asked for at the sizes the shell asks for, so the right image in the file is chosen
         // rather than one being scaled from whichever happens to come first.
         _small = Win32.LoadImage(0, file, Win32.ImageIcon,
-            Win32.GetSystemMetrics(Win32.SmCxSmIcon), Win32.GetSystemMetrics(Win32.SmCxSmIcon), Win32.LrLoadFromFile);
+            Win32.GetSystemMetrics(Win32.SmCxSmIcon), Win32.GetSystemMetrics(Win32.SmCySmIcon), Win32.LrLoadFromFile);
         _big = Win32.LoadImage(0, file, Win32.ImageIcon,
-            Win32.GetSystemMetrics(Win32.SmCxIcon), Win32.GetSystemMetrics(Win32.SmCxIcon), Win32.LrLoadFromFile);
+            Win32.GetSystemMetrics(Win32.SmCxIcon), Win32.GetSystemMetrics(Win32.SmCyIcon), Win32.LrLoadFromFile);
 
         if (_small == 0 && _big == 0)
         {

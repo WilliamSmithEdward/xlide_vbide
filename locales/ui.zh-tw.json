@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "尚無查詢 (點擊 + 建立)",
   "ui.vbide.explorer.openDesigner": "開啟設計工具",
   "ui.vbide.explorer.exportFile": "匯出檔案...",
-  "ui.vbide.explorer.exportTextFile": "匯出為文字 (.txt)...",
   "ui.vbide.explorer.copyModuleName": "複製模組名稱",
   "ui.vbide.explorer.removeComponent": "移除...",
   "ui.vbide.outline.sortTitle": "排序大綱符號",

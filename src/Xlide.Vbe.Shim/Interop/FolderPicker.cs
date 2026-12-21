@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xlide.Vbe.Shim.Diagnostics;
 
@@ -17,7 +18,7 @@ namespace Xlide.Vbe.Shim.Interop;
 /// at run time. This is two calls and a callback, it honours a starting folder, and the window it
 /// shows is the same shell control underneath.
 /// </summary>
-internal static partial class FolderPicker
+internal static unsafe partial class FolderPicker
 {
     /// <summary>Show an edit box, and the newer visual style rather than the Windows 95 tree.</summary>
     private const uint BrowseNewDialogStyle = 0x0040;
@@ -38,29 +39,44 @@ internal static partial class FolderPicker
     /// <param name="startAt">The folder to open on, when there is a sensible one.</param>
     public static string? Choose(nint owner, string title, string? startAt)
     {
-        // The callback needs the starting folder and cannot be handed state, so it is held here for
-        // the life of the call. The dialog is modal, so only one can be up at a time.
-        _startAt = string.IsNullOrWhiteSpace(startAt) ? null : startAt;
-
-        var info = new BrowseInfo
-        {
-            Owner = owner,
-            Title = title,
-            Flags = BrowseNewDialogStyle | BrowseReturnOnlyFileSystemDirectories,
-            Callback = _startAt is null ? null : OnBrowseEvent,
-        };
-
+        var initial = string.IsNullOrWhiteSpace(startAt) ? null : startAt;
         var idList = nint.Zero;
         try
         {
-            idList = SHBrowseForFolder(ref info);
+            fixed (char* titleAt = title)
+            fixed (char* startAtPtr = initial)
+            {
+                var info = new BrowseInfo
+                {
+                    Owner = owner,
+                    Title = (nint)titleAt,
+                    Flags = BrowseNewDialogStyle | BrowseReturnOnlyFileSystemDirectories,
+                    Callback = initial is null
+                        ? 0
+                        : (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, int>)&OnBrowseEvent,
+                    CallbackData = initial is null ? 0 : (nint)startAtPtr,
+                };
+
+                idList = SHBrowseForFolderW(ref info);
+            }
+
             if (idList == nint.Zero)
             {
                 return null;
             }
 
             var path = new char[260];
-            return SHGetPathFromIDList(idList, path) ? new string(path).TrimEnd('\0') : null;
+            fixed (char* pathAt = path)
+            {
+                if (!SHGetPathFromIDListW(idList, pathAt))
+                {
+                    return null;
+                }
+            }
+
+            var nul = Array.IndexOf(path, '\0');
+            var chosen = nul >= 0 ? new string(path, 0, nul) : new string(path);
+            return chosen.Length == 0 ? null : chosen;
         }
         catch (Exception ex)
         {
@@ -74,50 +90,40 @@ internal static partial class FolderPicker
                 // The id list is the shell's allocation and is freed with the shell's allocator.
                 CoTaskMemFree(idList);
             }
-
-            _startAt = null;
         }
     }
 
-    private static string? _startAt;
-
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int OnBrowseEvent(nint dialog, uint message, nint parameter, nint data)
     {
-        if (message == OnInitialised && _startAt is not null)
+        if (message == OnInitialised && data != 0)
         {
-            SendMessage(dialog, SelectPathMessage, 1, _startAt);
+            _ = Win32.SendMessage(dialog, SelectPathMessage, 1, data);
         }
 
         return 0;
     }
 
-    private delegate int BrowseCallback(nint dialog, uint message, nint parameter, nint data);
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    [StructLayout(LayoutKind.Sequential)]
     private struct BrowseInfo
     {
         public nint Owner;
         public nint Root;
         public nint DisplayNameBuffer;
-        [MarshalAs(UnmanagedType.LPWStr)] public string Title;
+        public nint Title;
         public uint Flags;
-        [MarshalAs(UnmanagedType.FunctionPtr)] public BrowseCallback? Callback;
+        public nint Callback;
         public nint CallbackData;
         public int Image;
     }
 
-    // Marshalled the old way rather than with LibraryImport: the structure carries a string and a
-    // function pointer, which the source generator will not marshal for us.
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHBrowseForFolderW")]
-    private static extern nint SHBrowseForFolder(ref BrowseInfo info);
+    [LibraryImport("shell32.dll")]
+    private static partial nint SHBrowseForFolderW(ref BrowseInfo info);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHGetPathFromIDListW")]
+    [LibraryImport("shell32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SHGetPathFromIDList(nint idList, [Out] char[] path);
+    private static partial bool SHGetPathFromIDListW(nint idList, char* path);
 
     [LibraryImport("ole32.dll")]
     private static partial void CoTaskMemFree(nint memory);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")]
-    private static extern nint SendMessage(nint window, uint message, nint wParam, string lParam);
 }

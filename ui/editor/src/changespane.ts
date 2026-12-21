@@ -17,6 +17,7 @@
 
 import { showContextMenu } from "./contextmenu.js";
 import { drawDiffRows, formatUnifiedDiff, type SyncDiffLine } from "./diffview.js";
+import { installSplitterDrag } from "./livedrag.js";
 import { openModal } from "./modal.js";
 
 /** One module's before and after within a round, as the host reports it. */
@@ -216,8 +217,9 @@ export class ChangesPane {
   /** Which row those rows answered, so a redraw of the list can put them back. */
   private drawn: { round: number; module: string; detail: string } | null = null;
 
-  /** A re-read asked for while one was in flight. */
+  /** A re-read asked for while one was in flight, preserving any queued action args. */
   private reloadWanted = false;
+  private pendingReloadArgs: Record<string, string> | null = null;
   private full: {
     card: HTMLElement;
     dismiss: () => void;
@@ -422,6 +424,9 @@ export class ChangesPane {
       // Remembered, not dropped: the one in flight may be for the file just left, and its
       // answer would be listed under the new file's name with Restore aimed at the new file.
       this.reloadWanted = true;
+      if (Object.keys(args).length > 0) {
+        this.pendingReloadArgs = { ...(this.pendingReloadArgs ?? {}), ...args };
+      }
       return Promise.resolve();
     }
 
@@ -443,6 +448,7 @@ export class ChangesPane {
     this.busy = true;
     this.setBusy(true);
     this.reloadWanted = false;
+    this.pendingReloadArgs = null;
 
     // Stamped BEFORE the ask, not after: a change recorded while the request is in flight is one
     // this answer may or may not carry, and claiming it was included would be the pane going
@@ -479,7 +485,9 @@ export class ChangesPane {
       this.draw();
       void this.repaintHighlight();
       if (this.reloadWanted) {
-        void this.reload();
+        const queuedArgs = this.pendingReloadArgs ?? {};
+        this.pendingReloadArgs = null;
+        void this.reload(queuedArgs);
       }
     }
   }
@@ -1128,7 +1136,6 @@ export class ChangesPane {
     setRatio: (ratio: number) => void,
   ): { sync: () => void; dispose: () => void } {
     const GUTTER_WIDTH = 44;
-    let activeDone: (() => void) | null = null;
 
     const clampRatio = (raw: number): number => {
       const codeWidth = Math.max(1, body.clientWidth - GUTTER_WIDTH * 2);
@@ -1158,63 +1165,20 @@ export class ChangesPane {
       sync();
     };
 
-    divider.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) {
-        return;
-      }
-      event.preventDefault();
-      const pointerId = event.pointerId;
-      let finished = false;
-      divider.classList.add("dragging");
-
-      const onMove = (moved: PointerEvent): void => {
-        if (finished || moved.pointerId !== pointerId) {
-          return;
-        }
-        if ((moved.buttons & 1) === 0) {
-          done();
-          return;
-        }
+    const abortDrag = installSplitterDrag(divider, {
+      positionOf: (event) => event.clientX,
+      onStart: () => {
+        divider.classList.add("dragging");
+      },
+      apply: (_delta, moved) => {
         const rect = body.getBoundingClientRect();
         const codeWidth = Math.max(1, body.clientWidth - GUTTER_WIDTH * 2);
         const nextRatio = (moved.clientX - rect.left - GUTTER_WIDTH) / codeWidth;
         apply(nextRatio);
-      };
-
-      const done = (finish?: Event): void => {
-        if (finished) {
-          return;
-        }
-        if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
-          return;
-        }
-        finished = true;
-        activeDone = null;
+      },
+      settle: () => {
         divider.classList.remove("dragging");
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", done);
-        window.removeEventListener("pointercancel", done);
-        window.removeEventListener("blur", done);
-        if (divider.hasPointerCapture(pointerId)) {
-          try {
-            divider.releasePointerCapture(pointerId);
-          } catch {
-            /* already released */
-          }
-        }
-      };
-
-      activeDone?.();
-      activeDone = () => done();
-      try {
-        divider.setPointerCapture(pointerId);
-      } catch {
-        /* window listeners still track the drag */
-      }
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", done);
-      window.addEventListener("pointercancel", done);
-      window.addEventListener("blur", done);
+      },
     });
 
     divider.addEventListener("dblclick", (event) => {
@@ -1247,7 +1211,7 @@ export class ChangesPane {
     return {
       sync,
       dispose: () => {
-        activeDone?.();
+        abortDrag();
         observer?.disconnect();
       },
     };
@@ -1279,7 +1243,6 @@ export class ChangesPane {
 
   /** Drag, or the arrow keys, to say how much of the card the snapshots are worth. */
   private dragRail(splitter: HTMLElement): () => void {
-    let activeDone: (() => void) | null = null;
     const widest = (): number => Math.max(240, (this.full?.card.clientWidth ?? 800) * 0.4);
     const settle = (width: number): void => {
       // Rounded AFTER the clamp, not before: the ceiling is a fraction of the card's width, so
@@ -1295,66 +1258,18 @@ export class ChangesPane {
 
     splitter.setAttribute("aria-valuemin", "140");
 
-    splitter.addEventListener("pointerdown", (event) => {
-      // Dragging a rail that is not there is how a divider becomes a mystery. Bring it back first.
-      if (event.button !== 0 || this.railHidden) {
-        return;
-      }
-
-      const pointerId = event.pointerId;
-      const start = event.clientX;
-      const startWidth = this.full?.rail.getBoundingClientRect().width ?? this.railWidth;
-      let finished = false;
-
-      const onMove = (moved: PointerEvent): void => {
-        if (finished || moved.pointerId !== pointerId) {
-          return;
-        }
-        if ((moved.buttons & 1) === 0) {
-          done();
-          return;
-        }
-        settle(startWidth + (moved.clientX - start));
-      };
-
-      const done = (finish?: Event): void => {
-        if (finished) {
-          return;
-        }
-        if (finish instanceof PointerEvent && finish.pointerId !== pointerId) {
-          return;
-        }
-        finished = true;
-        activeDone = null;
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", done);
-        window.removeEventListener("pointercancel", done);
-        window.removeEventListener("blur", done);
-        if (splitter.hasPointerCapture(pointerId)) {
-          try {
-            splitter.releasePointerCapture(pointerId);
-          } catch {
-            /* already released */
-          }
-        }
-      };
-
-      activeDone?.();
-      activeDone = () => done();
-
-      // Capture keeps the drag alive when the pointer outruns a 6px divider, but it is a nicety:
-      // it throws for a pointer that is no longer down, and taking the listeners with it would
-      // turn a lost capture into a dead splitter.
-      try {
-        splitter.setPointerCapture(pointerId);
-      } catch {
-        /* the drag still tracks through the window listeners below */
-      }
-
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", done);
-      window.addEventListener("pointercancel", done);
-      window.addEventListener("blur", done);
+    let dragWidth = 0;
+    const abortDrag = installSplitterDrag(splitter, {
+      positionOf: (event) => event.clientX,
+      canStart: () => !this.railHidden,
+      onStart: () => {
+        dragWidth = this.full?.rail.getBoundingClientRect().width ?? this.railWidth;
+      },
+      apply: (delta) => {
+        dragWidth += delta;
+        settle(dragWidth);
+      },
+      settle: () => {},
     });
 
     // Arrows only. The divider resizes; putting the rail away is the head's button, and one job
@@ -1368,7 +1283,7 @@ export class ChangesPane {
       settle(this.railWidth + (event.key === "ArrowRight" ? 24 : -24));
     });
 
-    return () => { activeDone?.(); };
+    return () => { abortDrag(); };
   }
 
   /**
@@ -1718,17 +1633,32 @@ export class ChangesPane {
    * form's unrecorded design, text the log aged out). The outcome list is those reasons, module
    * by module, exactly as the host answered them.
    */
+  private restoreModal: { dismiss: () => void } | null = null;
+
   private confirmRestore(args: Record<string, string>, question: string, consequence: string): void {
-    if (this.busy || document.getElementById("changes-restore-backdrop")) {
+    if (this.busy && !this.inFlightReload) {
       return;
     }
+    if (document.getElementById("changes-restore-backdrop")) {
+      if (!document.getElementById("changes-restore-done")) {
+        return;
+      }
+      this.restoreModal?.dismiss();
+    }
 
-    const { card, dismiss } = openModal({
+    const modal = openModal({
       backdropId: "changes-restore-backdrop",
       cardId: "changes-restore-card",
       label: question,
       role: "alertdialog",
+      closed: () => {
+        if (this.restoreModal === modal) {
+          this.restoreModal = null;
+        }
+      },
     });
+    this.restoreModal = modal;
+    const { card, dismiss } = modal;
 
     const asked = document.createElement("div");
     asked.id = "changes-restore-question";
@@ -1779,6 +1709,12 @@ export class ChangesPane {
     args: Record<string, string>, askedProject: string, card: HTMLElement, dismiss: () => void): Promise<void> {
     while (this.busy && this.inFlightReload) {
       await this.inFlightReload;
+    }
+    if (!card.isConnected || this.file.value !== askedProject) {
+      if (card.isConnected) {
+        dismiss();
+      }
+      return;
     }
 
     this.busy = true;

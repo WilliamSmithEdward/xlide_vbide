@@ -177,6 +177,23 @@ function significant(line: string): string {
       break;
     }
 
+    // Blank date/time literals (`#12:30:00 PM#`, `#1/15/2026#`) so colons inside time literals are
+    // never split as statement separators, while leaving `#If`/`#Const` directives, `#1` file
+    // numbers, and `12#` Double type suffixes untouched.
+    if (
+      ch === "#"
+      && !(i > 0 && NAME_PART.test(line[i - 1]!))
+      && !(trimStartWsc(result).length === 0 && DIRECTIVE.test(line.slice(i)))
+    ) {
+      const dateMatch = /^#(?:[^#"'\r\n:]|:\s*\d)+#/.exec(line.slice(i));
+      if (dateMatch) {
+        const len = dateMatch[0].length;
+        result += `#${" ".repeat(Math.max(0, len - 2))}#`;
+        i += len - 1;
+        continue;
+      }
+    }
+
     result += ch;
   }
 
@@ -288,13 +305,15 @@ function respell(line: string, commentAt?: number, isName?: (column: number) => 
   return result;
 }
 
-/** Formats a whole module. Returns the text unchanged when there is nothing to do. */
-export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_OPTIONS): string {
+function formatVbaInternal(
+  text: string,
+  lines: readonly string[],
+  options: FormatOptions,
+): string[] {
   // Spaces, always. VBA's code store will not hold a tab: the editor expands every one it is
   // handed to the next four-column stop, so a module formatted with tabs read back as spaces and
   // the page and the project disagreed for as long as it stayed open.
   const unit = " ".repeat(Math.max(1, options.indentSize));
-  const lines = text.split(/\r?\n/);
   const formatted: string[] = [];
   const lexed = lexLines(text);
 
@@ -435,6 +454,13 @@ export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_
     }
   }
 
+  return formatted;
+}
+
+/** Formats a whole module. Returns the text unchanged when there is nothing to do. */
+export function formatVba(text: string, options: FormatOptions = DEFAULT_FORMAT_OPTIONS): string {
+  const lines = text.split(/\r?\n/);
+  const formatted = formatVbaInternal(text, lines, options);
   // The line ending is preserved: a module written with one convention should not change to the
   // other because it was formatted.
   return formatted.join(text.includes("\r\n") ? "\r\n" : "\n");
@@ -518,9 +544,13 @@ export function formatVbaLines(
   last: number,
   options: FormatOptions = DEFAULT_FORMAT_OPTIONS,
 ): string[] | null {
-  const count = text.split(/\r?\n/).length;
-  const formatted = formatVba(text, options).split(/\r?\n/);
-  if (formatted.length !== count || first < 1 || last < first || last > count) {
+  const lines = text.split(/\r?\n/);
+  const count = lines.length;
+  if (first < 1 || last < first || last > count) {
+    return null;
+  }
+  const formatted = formatVbaInternal(text, lines, options);
+  if (formatted.length !== count) {
     return null;
   }
 

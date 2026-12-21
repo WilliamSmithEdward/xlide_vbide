@@ -14,41 +14,40 @@
 // discrete and keep their immediate layout - one step, one layout is right there.
 
 /** A live drag began: fade the minimap's churn out, exactly as the window resize does. */
-export function beginLiveDrag(): void {
+function beginLiveDrag(): void {
     document.body.classList.add("live-resize");
 }
 
 /** The drag ended, however it ended: quiet off, and the one settling layout. */
-export function endLiveDrag(settle: () => void): void {
+function endLiveDrag(settle: () => void): void {
     document.body.classList.remove("live-resize");
     settle();
 }
 
-/**
- * A splitter's whole pointer lifecycle: capture on the press, apply the delta on each move,
- * and let go on release OR cancel - releasing the capture and taking all three listeners off
- * again. The bookkeeping is the point. Three splitters spelled it out separately, and every
- * one of them had to remember the same three removeEventListener calls; a drag that forgets
- * one keeps handling moves after the pointer is gone.
- *
- * What actually differs between splitters is which axis they read and whether they persist,
- * so those are the arguments: `positionOf` answers the coordinate that matters for this
- * splitter, and `persist` is omitted by the one whose size is not remembered.
- */
-export function installSplitterDrag(splitter: HTMLElement, drag: {
+export interface SplitterDrag {
     positionOf: (event: PointerEvent) => number;
-    apply: (delta: number) => void;
+    canStart?: (event: PointerEvent) => boolean;
+    onStart?: (event: PointerEvent) => void;
+    apply: (delta: number, event: PointerEvent) => void;
     settle: () => void;
     persist?: () => void;
-}): void {
+}
+
+/**
+ * A splitter's whole pointer lifecycle: capture on the press, apply the delta on each move,
+ * and let go on release OR cancel - releasing the capture and taking all listeners off
+ * again. Returns an abort handle so owning panes/dialogs can cancel an active drag on dispose.
+ */
+export function installSplitterDrag(splitter: HTMLElement, drag: SplitterDrag): () => void {
     let activeFinish: (() => void) | null = null;
     splitter.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) {
+        if (event.button !== 0 || (drag.canStart && !drag.canStart(event))) {
             return;
         }
 
         event.preventDefault();
         activeFinish?.();
+        drag.onStart?.(event);
 
         // Capture keeps the drag alive when the pointer outruns a few pixels of divider, but it
         // is a nicety: it throws for a pointer that is not down - a synthetic press from the dev
@@ -74,7 +73,7 @@ export function installSplitterDrag(splitter: HTMLElement, drag: {
                 return;
             }
             const position = drag.positionOf(moved);
-            drag.apply(position - last);
+            drag.apply(position - last, moved);
             last = position;
         };
 
@@ -114,4 +113,7 @@ export function installSplitterDrag(splitter: HTMLElement, drag: {
         window.addEventListener("blur", finish);
         splitter.addEventListener("lostpointercapture", finish);
     });
+    return () => {
+        activeFinish?.();
+    };
 }

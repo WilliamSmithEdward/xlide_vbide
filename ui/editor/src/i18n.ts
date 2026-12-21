@@ -510,14 +510,9 @@ export function resolveInitialPopupLanguage(
   return detectPreferredXlideLanguage(detectedHostLanguage);
 }
 
-export function xlideLanguageOptionFor(code: XlideLanguage): XlideLanguageOption {
-  return XLIDE_LANGUAGE_OPTIONS.find((option) => option.code === code)
-    ?? XLIDE_LANGUAGE_OPTIONS.find((option) => option.code === DEFAULT_XLIDE_LANGUAGE)!;
-}
+type UiMessageParams = Readonly<Record<string, string | number | boolean | null | undefined>>;
 
-export type UiMessageParams = Readonly<Record<string, string | number | boolean | null | undefined>>;
-
-export interface UiLocaleCatalogValidationIssue {
+interface UiLocaleCatalogValidationIssue {
   kind: "unknown-key" | "placeholder-mismatch" | "malformed-placeholder" | "empty-template";
   key: string;
   missingPlaceholders?: string[];
@@ -530,7 +525,7 @@ const canonicalUiMessages = new Map<string, string>();
 let activeUiOverrides: Map<string, string> | null = null;
 let activeUiLanguage: XlideLanguage = DEFAULT_XLIDE_LANGUAGE;
 
-export type UiLanguageChangeListener = (language: XlideLanguage) => void;
+type UiLanguageChangeListener = (language: XlideLanguage) => void;
 const uiLanguageChangeListeners = new Set<UiLanguageChangeListener>();
 
 /** Subscribes to post-catalog-apply UI language changes. */
@@ -542,7 +537,7 @@ export function onDidChangeUiLanguage(listener: UiLanguageChangeListener): () =>
 }
 
 /** Fires all registered `onDidChangeUiLanguage` listeners for the active language. */
-export function notifyUiLanguageChanged(): void {
+function notifyUiLanguageChanged(): void {
   const lang = activeUiLanguage;
   for (const listener of [...uiLanguageChangeListeners]) {
     listener(lang);
@@ -584,28 +579,6 @@ export function resetUiMessages(): void {
 
 export function getActiveUiLanguage(): XlideLanguage {
   return activeUiLanguage;
-}
-
-export function getActiveUiTextDirection(): "ltr" | "rtl" {
-  return textDirectionForLanguage(activeUiLanguage);
-}
-
-export function getCanonicalUiMessages(): Readonly<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (const [key, value] of canonicalUiMessages) {
-    out[key] = value;
-  }
-  return out;
-}
-
-export function getUiMessages(): Readonly<Record<string, string>> {
-  const out = getCanonicalUiMessages() as Record<string, string>;
-  if (activeUiOverrides) {
-    for (const [key, value] of activeUiOverrides) {
-      out[key] = value;
-    }
-  }
-  return out;
 }
 
 export function extractUiPlaceholders(template: string): Set<string> {

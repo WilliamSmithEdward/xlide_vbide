@@ -83,11 +83,6 @@ export function installUpdateHandlers(next: UpdateHandlers): void {
   handlers = next;
 }
 
-/** The state as last sent. A snapshot: the host sends a new one for every change. */
-export function currentUpdateState(): UpdateState {
-  return state;
-}
-
 /**
  * Adopts the host's state. `open` is the host asking for the card: an automatic check with
  * news, any outcome of a check asked for by hand, or a failed step. A card already standing

@@ -152,7 +152,7 @@ export function forgetModuleContextProject(projectId: string): void {
     incrementalIndexByProject.delete(projectId);
 }
 
-interface ExtendedImplicitMember {
+export interface ImplicitMemberItem {
     name: string;
     type: string;
     eventClass?: string;
@@ -161,24 +161,35 @@ interface ExtendedImplicitMember {
     pages?: readonly string[];
 }
 
-function sameImplicitMember(a: ExtendedImplicitMember, b: ExtendedImplicitMember): boolean {
-    if (a.name !== b.name
-        || a.type !== b.type
-        || a.eventClass !== b.eventClass
-        || a.array !== b.array
-        || a.listStartsEmpty !== b.listStartsEmpty) {
-        return false;
-    }
-
-    if (a.pages === b.pages) {
+export function sameImplicitMembers(
+    before: readonly ImplicitMemberItem[] | undefined,
+    after: readonly ImplicitMemberItem[] | undefined,
+): boolean {
+    if (before === after) {
         return true;
     }
-    if (!a.pages || !b.pages || a.pages.length !== b.pages.length) {
+    if (!before || !after || before.length !== after.length) {
         return false;
     }
-    for (let i = 0; i < a.pages.length; i += 1) {
-        if (a.pages[i] !== b.pages[i]) {
+    for (let i = 0; i < before.length; i += 1) {
+        const a = before[i]!;
+        const b = after[i]!;
+        if (a.name !== b.name
+            || a.type !== b.type
+            || a.eventClass !== b.eventClass
+            || a.array !== b.array
+            || a.listStartsEmpty !== b.listStartsEmpty) {
             return false;
+        }
+        if (a.pages !== b.pages) {
+            if (!a.pages || !b.pages || a.pages.length !== b.pages.length) {
+                return false;
+            }
+            for (let j = 0; j < a.pages.length; j += 1) {
+                if (a.pages[j] !== b.pages[j]) {
+                    return false;
+                }
+            }
         }
     }
     return true;
@@ -195,20 +206,87 @@ function sameContextInput(a: VbaProjectModuleInput, b: VbaProjectModuleInput): b
         return false;
     }
 
-    const left = a.implicitMembers as readonly ExtendedImplicitMember[] | undefined;
-    const right = b.implicitMembers as readonly ExtendedImplicitMember[] | undefined;
-    if (left === right) {
-        return true;
-    }
-    if (!left || !right || left.length !== right.length) {
-        return false;
-    }
-    for (let i = 0; i < left.length; i += 1) {
-        if (!sameImplicitMember(left[i]!, right[i]!)) {
-            return false;
+    return sameImplicitMembers(
+        a.implicitMembers as readonly ImplicitMemberItem[] | undefined,
+        b.implicitMembers as readonly ImplicitMemberItem[] | undefined,
+    );
+}
+
+const modulesByLowerNameCache = new WeakMap<readonly ModulePayload[], ReadonlyMap<string, ModulePayload>>();
+
+/** Builds (or returns the cached) O(1) lowercased-name lookup map for a seeded module list. */
+export function indexModulesByLowerName(
+    seeded: readonly ModulePayload[],
+): ReadonlyMap<string, ModulePayload> {
+    let byName = modulesByLowerNameCache.get(seeded);
+    if (!byName) {
+        const built = new Map<string, ModulePayload>();
+        for (const module of seeded) {
+            built.set(module.moduleName.toLowerCase(), module);
         }
+        modulesByLowerNameCache.set(seeded, built);
+        byName = built;
     }
-    return true;
+    return byName;
+}
+
+export type SeededModuleLookup =
+    | ReadonlyMap<string, ModulePayload>
+    | readonly ModulePayload[]
+    | undefined;
+
+export function seededModuleOf(
+    source: SeededModuleLookup,
+    moduleName: string,
+): ModulePayload | undefined {
+    if (source === undefined) {
+        return undefined;
+    }
+    const map = Array.isArray(source)
+        ? indexModulesByLowerName(source)
+        : (source as ReadonlyMap<string, ModulePayload>);
+    return map.get(moduleName.toLowerCase());
+}
+
+/** The seeded module's designer members (`[]` when vouched-for empty, `undefined` when unvouched). */
+export function seededMembersOf(
+    source: SeededModuleLookup,
+    moduleName: string,
+): ModulePayload['implicitMembers'] {
+    return seededModuleOf(source, moduleName)?.implicitMembers;
+}
+
+/** What a module was seeded as: its resolved type and optional Access `designerClass` (#240). */
+export function seededDesignOf(
+    source: SeededModuleLookup,
+    moduleName: string,
+): { type?: string; designerClass?: string } {
+    const module = seededModuleOf(source, moduleName);
+    return { type: module?.type, designerClass: module?.designerClass ?? undefined };
+}
+
+/** The document type a module was seeded with (`worksheet`, `chart`, or `workbook`). */
+export function seededDocumentTypeOf(
+    source: SeededModuleLookup,
+    moduleName: string,
+): string | undefined {
+    return seededModuleOf(source, moduleName)?.documentType;
+}
+
+/** The seeded module's source text, when held. */
+export function seededSourceOf(
+    source: SeededModuleLookup,
+    moduleName: string,
+): string | undefined {
+    return seededModuleOf(source, moduleName)?.source;
+}
+
+/** The seeded module's canonical casing, falling back to `moduleName` when unseeded. */
+export function canonicalModuleName(
+    source: SeededModuleLookup,
+    moduleName: string,
+): string {
+    return seededModuleOf(source, moduleName)?.moduleName ?? moduleName;
 }
 
 function sharedProjectIndex(
@@ -313,31 +391,40 @@ function buildContext(
     seeded: readonly ModulePayload[],
     request: LiveModuleRequest,
 ): AssembledContext {
+    const byLowerName = indexModulesByLowerName(seeded);
+    const wantedLower = request.moduleName.toLowerCase();
+    const design = seededDesignOf(byLowerName, request.moduleName);
+    const members = seededMembersOf(byLowerName, request.moduleName);
+
     // The live source replaces the seeded copy of the module being worked in; every other module
     // keeps its seeded text, which carries the project facts.
-    const entries: ModuleEntry[] = seeded
-        .filter((module) => module.moduleName.toLowerCase() !== request.moduleName.toLowerCase())
-        .map((module) => ({
+    const entries: ModuleEntry[] = [];
+    for (const module of seeded) {
+        if (module.moduleName.toLowerCase() === wantedLower) {
+            continue;
+        }
+        entries.push({
             name: module.moduleName,
             type: module.type ?? 'standard',
             documentType: module.documentType as EventHandlerDocumentType | undefined,
             designerClass: module.designerClass ?? undefined,
             source: module.source,
-        }));
+        });
+    }
 
     const current: ModuleEntry = {
-        name: request.moduleName,
+        name: canonicalModuleName(byLowerName, request.moduleName),
         // The seed outranks the request for the code behind an Access design, which the host
         // can only call a document (accessDesigns.ts).
-        type: moduleTypeWithDesign(request.moduleType, seededTypeOf(seeded, request.moduleName)) ?? 'standard',
-        designerClass: seededDesignerClassOf(seeded, request.moduleName),
-        documentType: (request.documentType ?? seededDocumentTypeOf(seeded, request.moduleName)) as
+        type: moduleTypeWithDesign(request.moduleType, design.type) ?? 'standard',
+        designerClass: design.designerClass,
+        documentType: (request.documentType ?? seededDocumentTypeOf(byLowerName, request.moduleName)) as
             | EventHandlerDocumentType
             | undefined,
         // The seeded copy, deliberately: this entry only feeds the cached project facts, and a
         // cache must not embalm whichever keystroke happened to build it. Every resolver gets
         // the live text through its own parameters.
-        source: seededSourceOf(seeded, request.moduleName) ?? request.source,
+        source: seededSourceOf(byLowerName, request.moduleName) ?? request.source,
     };
     entries.push(current);
 
@@ -354,7 +441,7 @@ function buildContext(
         // From the SEEDED module, like every cross-module fact here: the designer facts ride
         // the seed, and a control set that changes without a reseed lags the same way the rest
         // of the project's facts do.
-        implicitMembers: seededImplicitMembersOf(seeded, request.moduleName),
+        implicitMembers: members && members.length > 0 ? members : undefined,
         ...(request.referencedProjectSurfaces?.length ? {
             referencedProjectSurfaces: request.referencedProjectSurfaces,
             referencedLookupOrder: request.referencedLookupOrder,
@@ -469,30 +556,4 @@ function codeNamesFor(entries: ModuleEntry[]): Record<string, string> {
         }
     }
     return out;
-}
-
-function seededTypeOf(seeded: readonly ModulePayload[], moduleName: string): string | undefined {
-    return seeded.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.type;
-}
-
-function seededDesignerClassOf(seeded: readonly ModulePayload[], moduleName: string): string | undefined {
-    return seeded.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.designerClass
-        ?? undefined;
-}
-
-function seededSourceOf(seeded: readonly ModulePayload[], moduleName: string): string | undefined {
-    return seeded.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.source;
-}
-
-function seededDocumentTypeOf(seeded: readonly ModulePayload[], moduleName: string): string | undefined {
-    return seeded.find((module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.documentType;
-}
-
-function seededImplicitMembersOf(
-    seeded: readonly ModulePayload[],
-    moduleName: string,
-): readonly { name: string; type: string; eventClass?: string }[] | undefined {
-    const members = seeded.find(
-        (module) => module.moduleName.toLowerCase() === moduleName.toLowerCase())?.implicitMembers;
-    return members && members.length > 0 ? members : undefined;
 }

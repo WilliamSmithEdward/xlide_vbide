@@ -1213,6 +1213,7 @@ export interface PowerQueryAnalyzeParams {
     formula?: string;
     queries?: PowerQueryBatchItem[];
     graph?: PowerQueryGraphInput[];
+    includeColumns?: boolean;
 }
 
 export interface PowerQueryDiagnosticRow {
@@ -1221,6 +1222,11 @@ export interface PowerQueryDiagnosticRow {
     message: string;
     start: number;
     end: number;
+    startLine: number;
+    startColumn: number;
+    endLine: number;
+    endColumn: number;
+    suggestion?: string;
 }
 
 export interface PowerQueryGraphCycleRow {
@@ -1232,6 +1238,9 @@ export interface PowerQueryGraphCycleRow {
 export interface PowerQueryAnalyzeResult {
     source: 'upstream';
     diagnostics: PowerQueryDiagnosticRow[];
+    errorCount: number;
+    warningCount: number;
+    infoCount: number;
     byQuery?: Record<string, PowerQueryDiagnosticRow[]>;
     cycles: PowerQueryGraphCycleRow[];
     columns: string[];

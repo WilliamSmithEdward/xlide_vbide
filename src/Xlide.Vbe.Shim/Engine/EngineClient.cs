@@ -490,17 +490,6 @@ internal sealed class EngineClient : IAsyncDisposable
             .ConfigureAwait(false);
     }
 
-    /// <summary>Formats a Power Query M formula with upstream xlide_vscode's formatter in the bundled engine.</summary>
-    public async Task<JsonElement?> PowerQueryFormatAsync(string formula, CancellationToken cancellation)
-    {
-        var payload = new Dictionary<string, object>
-        {
-            ["formula"] = formula,
-        };
-
-        return await CallAsync("powerQuery/format", payload, cancellation).ConfigureAwait(false);
-    }
-
     /// <summary>
     /// Asks the engine what an import or export would do.
     ///
@@ -722,8 +711,7 @@ internal sealed class EngineClient : IAsyncDisposable
         // The typing settings on the wire, because they are the half nobody can see: the engine
         // holds no state, so an answer that ignores a setting is indistinguishable from a
         // setting that never arrived.
-        Log.Verbose($"engine: smartEnter layout {settings.BlockLayout}"
-            + $", indentUnit {settings.FormatIndentSize} spaces");
+        Log.Verbose($"engine: smartEnter layout {settings.BlockLayout}, indentUnit {settings.FormatIndentSize} spaces");
 
         var result = await CallAsync("textDocument/smartEnter", payload, cancellation).ConfigureAwait(false);
         return result?.Deserialize(EngineJsonContext.Default.EngineSmartEnter);
@@ -1575,15 +1563,25 @@ internal sealed class EngineClient : IAsyncDisposable
                             ? number
                             : (int?)null;
 
-                    if (answered is null || answered == id)
+                    if (answered == id || (answered is null && candidate.RootElement.TryGetProperty("error", out _)))
                     {
                         document = candidate;
                         continue;
                     }
 
+                    var notificationMethod = answered is null && candidate.RootElement.TryGetProperty("method", out var m)
+                        ? m.GetString()
+                        : null;
                     candidate.Dispose();
-                    Log.Warn($"engine: an answer to request {answered} arrived while waiting for {id} ({method}); "
-                             + "it belonged to a call that gave up, and was dropped rather than read as this one's");
+                    if (answered is null)
+                    {
+                        Log.Verbose($"engine: ignoring id-less message ({notificationMethod ?? "notification"}) while waiting for {id} ({method})");
+                    }
+                    else
+                    {
+                        Log.Warn($"engine: an answer to request {answered} arrived while waiting for {id} ({method}); "
+                                 + "it belonged to a call that gave up, and was dropped rather than read as this one's");
+                    }
                 }
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or JsonException or InvalidOperationException)
@@ -1664,10 +1662,6 @@ internal sealed class EngineClient : IAsyncDisposable
         var process = Interlocked.Exchange(ref _process, null);
         var job = Interlocked.Exchange(ref _job, null);
 
-        try { writer?.Dispose(); } catch (Exception) { }
-        try { reader?.Dispose(); } catch (Exception) { }
-        try { pipe?.Dispose(); } catch (Exception) { }
-
         try
         {
             if (process is { HasExited: false })
@@ -1679,6 +1673,10 @@ internal sealed class EngineClient : IAsyncDisposable
         {
             // Already gone.
         }
+
+        try { writer?.Dispose(); } catch (Exception) { }
+        try { reader?.Dispose(); } catch (Exception) { }
+        try { pipe?.Dispose(); } catch (Exception) { }
 
         process?.Dispose();
         job?.Dispose();

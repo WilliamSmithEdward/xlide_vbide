@@ -10,6 +10,7 @@ import {
     type VbaSymbol,
 } from '../../../xlide_vscode/src/analyzer';
 import { isAccessDesignType } from './accessDesigns';
+import { seededModuleOf } from './moduleContext';
 import { lineStarts, toLineColumn } from './navigation';
 import type { ModulePayload, OutlineParams, OutlineProcedure, OutlineResult } from './protocol';
 
@@ -159,7 +160,7 @@ export function outlineResultFor(
     seeded: readonly ModulePayload[],
     params: OutlineParams,
 ): OutlineResult {
-    const matched = seeded.find((module) => module.moduleName.toLowerCase() === params.moduleName.toLowerCase());
+    const matched = seededModuleOf(seeded, params.moduleName);
     const source = params.source ?? matched?.source;
     if (source === undefined) {
         return { procedures: [], symbols: [] };
@@ -185,13 +186,6 @@ export function outlineResultFor(
             ...(detail ? { detail } : {}),
         }));
     return { procedures, symbols };
-}
-
-export function outlineFor(
-    seeded: readonly ModulePayload[],
-    params: OutlineParams,
-): OutlineProcedure[] {
-    return outlineResultFor(seeded, params).procedures;
 }
 
 /**

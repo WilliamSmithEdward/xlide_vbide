@@ -387,5 +387,37 @@ check('line-continued qualified call Source _ .Go is requalified to Target',
         && (continuedQual.modules.find((m) => m.module === 'Caller')?.source ?? '').includes('Target _\r\n        .Go'),
     continuedQual.refused ?? continuedQual.modules.find((m) => m.module === 'Caller')?.source);
 
+const longModuleName = 'VeryLongSourceModuleName_AlphaBeta';
+const widePadding = ' '.repeat(140);
+const wideContinuedQual = await move({
+    [longModuleName]: ['Option Explicit', '', 'Public Sub Go()', '    Debug.Print 1', 'End Sub'],
+    Target: ['Option Explicit'],
+    Caller: [
+        'Option Explicit', '',
+        'Public Sub Use()',
+        `    ${longModuleName}${widePadding}_`,
+        `${widePadding}.${widePadding}_`,
+        '        Go',
+        'End Sub',
+    ],
+}, 'Go', 'Target', { from: longModuleName });
+check('qualified call exceeding 256-char lookbehind window is requalified cleanly in a single pass',
+    !wideContinuedQual.refused
+        && wideContinuedQual.requalified === 1
+        && !(wideContinuedQual.modules.find((m) => m.module === 'Caller')?.source ?? '').includes(longModuleName)
+        && (wideContinuedQual.modules.find((m) => m.module === 'Caller')?.source ?? '').includes(`Target${widePadding}_`),
+    wideContinuedQual.refused ?? wideContinuedQual.modules.find((m) => m.module === 'Caller')?.source);
+
+const lowercaseTarget = await move({
+    Source: ['Option Explicit', '', 'Public Sub Go()', '    Debug.Print 1', 'End Sub'],
+    Target: ['Option Explicit'],
+    Caller: ['Option Explicit', '', 'Public Sub Use()', '    Source.Go', 'End Sub'],
+}, 'Go', 'target');
+check('lowercase targetModule resolves to canonical Target casing',
+    !lowercaseTarget.refused
+        && lowercaseTarget.to === 'Target'
+        && has(lowercaseTarget.byModule.get('Caller'), 'Target.Go'),
+    lowercaseTarget.refused ?? lowercaseTarget.to);
+
 stop();
 done();

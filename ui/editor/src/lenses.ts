@@ -26,7 +26,7 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import { docKeyOf, type DocumentId } from "./documents.js";
 import "./i18nCatalog.js";
-import { uiT } from "./i18n.js";
+import { onDidChangeUiLanguage, uiT } from "./i18n.js";
 import {
   debugTestTitle, planLenses, referencesTitle, runTestTitle, type PlannedLens,
 } from "./lensplan.js";
@@ -81,6 +81,8 @@ export class Lenses {
   private readonly refresh = new monaco.Emitter<monaco.languages.CodeLensProvider>();
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private provider: monaco.languages.CodeLensProvider | null = null;
+  private readonly disposables: monaco.IDisposable[] = [];
+  private unwatchLanguage: (() => void) | null = null;
 
   /** Moves whenever a count could have changed without this module's text changing. */
   private epoch = 0;
@@ -94,25 +96,41 @@ export class Lenses {
   constructor(private readonly deps: LensDeps) {}
 
   install(languageId: string): void {
-    monaco.editor.registerCommand(RUN_TEST_COMMAND, (_accessor, id: string, file: string) => {
-      this.deps.runTest(id, file);
-    });
-    monaco.editor.registerCommand(DEBUG_TEST_COMMAND, (_accessor, id: string, file: string) => {
-      this.deps.debugTest(id, file);
-    });
-    monaco.editor.registerCommand(SHOW_REFERENCES_COMMAND, (_accessor, uri: string, line: number, column: number) => {
-      const model = monaco.editor.getModel(monaco.Uri.parse(uri));
-      if (model) {
-        this.deps.showReferences(model, new monaco.Position(line, column));
-      }
-    });
+    this.disposables.push(
+      monaco.editor.registerCommand(RUN_TEST_COMMAND, (_accessor, id: string, file: string) => {
+        this.deps.runTest(id, file);
+      }),
+      monaco.editor.registerCommand(DEBUG_TEST_COMMAND, (_accessor, id: string, file: string) => {
+        this.deps.debugTest(id, file);
+      }),
+      monaco.editor.registerCommand(SHOW_REFERENCES_COMMAND, (_accessor, uri: string, line: number, column: number) => {
+        const model = monaco.editor.getModel(monaco.Uri.parse(uri));
+        if (model) {
+          this.deps.showReferences(model, new monaco.Position(line, column));
+        }
+      }),
+    );
 
     this.provider = {
       onDidChange: this.refresh.event,
       provideCodeLenses: (model) => ({ lenses: this.plan(model), dispose: () => undefined }),
       resolveCodeLens: (model, lens) => this.resolve(model, lens as PlannedCodeLens),
     };
-    monaco.languages.registerCodeLensProvider(languageId, this.provider);
+    this.disposables.push(monaco.languages.registerCodeLensProvider(languageId, this.provider));
+    this.unwatchLanguage?.();
+    this.unwatchLanguage = onDidChangeUiLanguage(() => this.askAgain());
+  }
+
+  dispose(): void {
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = undefined;
+    this.unwatchLanguage?.();
+    this.unwatchLanguage = null;
+    for (const d of this.disposables.splice(0)) {
+      d.dispose();
+    }
+    this.provider = null;
+    this.refresh.dispose();
   }
 
   /**

@@ -202,43 +202,14 @@ internal sealed partial class AddInSession
     }
 
     /// <summary>
-    /// The Changes pane asking the change log something.
-    ///
-    /// ON THIS THREAD, unlike a sync plan, and deliberately: the work is reading a few files and
-    /// comparing texts that are already in hand, and it only happens when somebody is LOOKING at
-    /// the pane. Nothing here reads the object model, and nothing here writes.
+    /// The Changes pane asking the change log something on the host thread.
     /// </summary>
     private void OnChangesRequested(int requestId, IReadOnlyDictionary<string, string> arguments)
     {
         string answer;
         try
         {
-            arguments.TryGetValue("action", out var action);
-            arguments.TryGetValue("project", out var project);
-            arguments.TryGetValue("module", out var module);
-            arguments.TryGetValue("which", out var which);
-            arguments.TryGetValue("label", out var label);
-            arguments.TryGetValue("round", out var round);
-            arguments.TryGetValue("since", out var since);
-
-            var at = int.TryParse(round, out var parsed) ? parsed : 0;
-            var wanted = project is { Length: > 0 } ? project : _shownProject;
-
-            answer = action switch
-            {
-                "text" => ChangeTextReply(wanted, at, module, which),
-                "diff" when since == "accept" => ChangeSinceDiffReply(wanted, module),
-                "diff" => ChangeDiffReply(wanted, at, module),
-                "snapshot" => Snapshotted(wanted, label),
-                "accept" => Accepted(wanted),
-                // The pane's own restore is the developer at the keyboard, so no `by`: the round
-                // it lands as says "developer", exactly as their typing does.
-                "restore" => ChangeRestoreReply(wanted, at, module, null),
-                "reject" => ChangeRestoreReply(
-                    wanted, ChangeLogFor(ChangeLogProject(wanted))?.AcceptedAt ?? 0, module, null,
-                    acceptAfter: true),
-                _ => ChangesReply("listed", wanted, 200),
-            };
+            answer = ExecuteChangesAction(arguments, fromApi: false);
         }
         catch (Exception ex)
         {
@@ -251,7 +222,84 @@ internal sealed partial class AddInSession
         _editorSurface?.ShowChangesResult(requestId, answer);
     }
 
-    private string Snapshotted(string? projectId, string? label)
+    private string ExecuteChangesAction(IReadOnlyDictionary<string, string> arguments, bool fromApi)
+    {
+        arguments.TryGetValue("action", out var action);
+        arguments.TryGetValue("project", out var project);
+        string? wanted;
+        if (fromApi)
+        {
+            if (!string.IsNullOrEmpty(project))
+            {
+                var resolved = ResolveNamedProject(project, out var projectUnknown);
+                if (projectUnknown is not null)
+                {
+                    return HostError(projectUnknown);
+                }
+
+                project = resolved ?? project;
+            }
+
+            wanted = project;
+        }
+        else
+        {
+            wanted = project is { Length: > 0 } ? project : _shownProject;
+        }
+
+        arguments.TryGetValue("module", out var module);
+        arguments.TryGetValue("which", out var which);
+        arguments.TryGetValue("label", out var label);
+        arguments.TryGetValue("round", out var round);
+        arguments.TryGetValue("since", out var since);
+        arguments.TryGetValue("limit", out var limitRaw);
+        string? by = null;
+        if (fromApi)
+        {
+            arguments.TryGetValue("by", out by);
+        }
+
+        var at = int.TryParse(round, out var parsedRound) ? parsedRound : 0;
+        var limit = int.TryParse(limitRaw, out var parsedLimit) ? parsedLimit : 200;
+
+        switch (action)
+        {
+            case "text":
+                return ChangeTextReply(wanted, at, module, which);
+
+            case "diff" when since == "accept":
+                return ChangeSinceDiffReply(wanted, module);
+
+            case "diff":
+                return ChangeDiffReply(wanted, at, module);
+
+            case "snapshot":
+                return Snapshotted(wanted, label, limit);
+
+            case "accept":
+                return Accepted(wanted, limit);
+
+            case "restore" when fromApi && string.IsNullOrEmpty(round):
+                return HostError("Restore needs round=N, the boundary to restore to; "
+                    + "0 means before everything the log saw.");
+
+            case "restore":
+                return ChangeRestoreReply(wanted, at, module, by);
+
+            case "reject":
+            {
+                var log = ChangeLogFor(ChangeLogProject(wanted));
+                return fromApi && log is null
+                    ? HostError("No project is open.")
+                    : ChangeRestoreReply(wanted, log?.AcceptedAt ?? 0, module, by, acceptAfter: true);
+            }
+
+            default:
+                return ChangesReply("listed", wanted, limit);
+        }
+    }
+
+    private string Snapshotted(string? projectId, string? label, int limit = 200)
     {
         CloseChangeRounds(label);
 
@@ -261,14 +309,14 @@ internal sealed partial class AddInSession
         _editorSurface?.ShowChangesStamp(++_changeStamp);
         return ChangesReply(
             label is { Length: > 0 } named ? $"the round is closed: {named}" : "the round is closed",
-            projectId, 200);
+            projectId, limit);
     }
 
-    private string Accepted(string? projectId)
+    private string Accepted(string? projectId, int limit = 200)
     {
         ChangeLogFor(ChangeLogProject(projectId))?.Accept(DateTimeOffset.UtcNow);
         _editorSurface?.ShowChangesStamp(++_changeStamp);
-        return ChangesReply("accepted", projectId, 200);
+        return ChangesReply("accepted", projectId, limit);
     }
 
     /// <summary>The change log's answer for one project, rounds newest first.</summary>

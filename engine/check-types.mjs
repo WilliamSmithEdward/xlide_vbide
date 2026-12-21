@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { analyzerPin, pinnedTarget, readFromPin } from './pinned-analyzer.mjs';
+import { analyzerPin, isInsidePin, pinnedTarget, readFromPin } from './pinned-analyzer.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pin = analyzerPin();
@@ -45,11 +45,14 @@ const parsed = ts.getParsedCommandLineOfConfigFile(join(here, 'tsconfig.json'), 
  * no source is read from the checkout, which the assertion below holds to.
  */
 const siblingRoot = resolve(here, '..', '..', 'xlide_vscode', 'src');
+const resolvedPin = resolve(pin);
 const packagesFrom = (containingFile) => {
-    const inside = resolve(containingFile).toLowerCase().startsWith(pin.toLowerCase());
-    return inside && existsSync(siblingRoot)
-        ? join(siblingRoot, resolve(containingFile).slice(pin.length))
-        : containingFile;
+    const resolvedFile = resolve(containingFile);
+    if (!isInsidePin(resolvedFile, resolvedPin) || !existsSync(siblingRoot)) {
+        return containingFile;
+    }
+    const rel = resolvedFile.slice(resolvedPin.length).replace(/^[\\/]+/, '');
+    return join(siblingRoot, rel);
 };
 
 const missing = [];

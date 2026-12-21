@@ -121,7 +121,7 @@ internal sealed partial class EditorSurface : IDisposable
     public Func<string, string?, bool>? CommitsOnLineLeave { get; set; }
 
     /// <summary>Typing is held for the caret to leave its line; see <see cref="CommitsOnLineLeave"/>.</summary>
-    private bool _heldForLineLeave;
+    private (string DocKey, int CaretLine)? _heldForLineLeave;
 
     /// <summary>
     /// How long the typing rests before the live analysis pass. Just inside the write delay, so
@@ -281,9 +281,9 @@ internal sealed partial class EditorSurface : IDisposable
     public Action<string, string?, bool>? ComponentRemoveRequested { get; set; }
 
     /// <summary>
-    /// Raised when the developer asks to export a single component to disk: (name, workbook, asText).
+    /// Raised when the developer asks to export a single component to disk: (name, workbook).
     /// </summary>
-    public Action<string, string?, bool>? ComponentExportRequested { get; set; }
+    public Action<string, string?>? ComponentExportRequested { get; set; }
 
     /// <summary>
     /// Raised when a component row drag leaves the editor window toward an external drop target:
@@ -1714,6 +1714,11 @@ internal sealed partial class EditorSurface : IDisposable
                 _activeKey = null;
             }
 
+            if (_heldForLineLeave is { } heldClosing && heldClosing.DocKey == key)
+            {
+                _heldForLineLeave = null;
+            }
+
             if (doc.Unwritten)
             {
                 doc.Unwritten = false;
@@ -1755,9 +1760,9 @@ internal sealed partial class EditorSurface : IDisposable
         {
             doc.Unwritten = false;
             doc.WriteRefused = false;
-            if (_activeKey == key)
+            if (_heldForLineLeave is { } heldSync && heldSync.DocKey == key)
             {
-                _heldForLineLeave = false;
+                _heldForLineLeave = null;
             }
             if (!_docs.Values.Any(other => other.Unwritten))
             {
@@ -2032,7 +2037,7 @@ internal sealed partial class EditorSurface : IDisposable
         [.. _docs.Select(entry => (
             entry.Value.Module,
             entry.Value.Project,
-            entry.Value.Text.Length == 0 ? 0 : entry.Value.Text.Split('\n').Length,
+            entry.Value.Text.Length == 0 ? 0 : entry.Value.Text.AsSpan().Count('\n') + 1,
             entry.Value.Unwritten,
             entry.Key == _activeKey))];
 
@@ -2286,36 +2291,6 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>Raised when the developer clicks the glyph margin to toggle a breakpoint.</summary>
     public Action<int>? BreakpointToggleRequested { get; set; }
 
-    /// <summary>
-    /// The text of a one-based line as the surface currently has it, or null when there is no such
-    /// line. This is the surface's copy, which is what the developer is looking at.
-    /// </summary>
-    public string? LineAt(int line)
-    {
-        if (ActiveDoc?.Text is not { } text || line < 1)
-        {
-            return null;
-        }
-
-        var start = 0;
-        for (var current = 1; ; current++)
-        {
-            var end = text.IndexOf('\n', start);
-            if (current == line)
-            {
-                var lineText = end < 0 ? text[start..] : text[start..end];
-                return lineText.TrimEnd('\r');
-            }
-
-            if (end < 0)
-            {
-                return null;
-            }
-
-            start = end + 1;
-        }
-    }
-
     /// <summary>Replaces the panel's contents, across every module.</summary>
     public void ShowFindings(SurfaceFinding[] findings)
     {
@@ -2402,7 +2377,7 @@ internal sealed partial class EditorSurface : IDisposable
     public void FlushEdits()
     {
         _overlay?.StopWriteTimer();
-        _heldForLineLeave = false;
+        _heldForLineLeave = null;
 
         // Flags drop before the callbacks run: a flush reaches WriteModule and republishes,
         // and the re-entrant pass must find nothing left to flush.
@@ -2451,9 +2426,9 @@ internal sealed partial class EditorSurface : IDisposable
             doc.WriteRefused = false;
         }
 
-        if (_activeKey == key)
+        if (_heldForLineLeave is { } heldDiscard && heldDiscard.DocKey == key)
         {
-            _heldForLineLeave = false;
+            _heldForLineLeave = null;
         }
 
         // The write timer stays armed if some other document still owes a write.
@@ -2476,9 +2451,15 @@ internal sealed partial class EditorSurface : IDisposable
             if (_docs.TryGetValue(oldKey, out var same))
             {
                 same.Module = newName;
+                PostOpenDocument(same);
             }
 
             return;
+        }
+
+        if (_heldForLineLeave is { } heldRename && heldRename.DocKey == oldKey)
+        {
+            _heldForLineLeave = (newKey, heldRename.CaretLine);
         }
 
         var wasActive = _activeKey == oldKey;
@@ -2670,9 +2651,10 @@ internal sealed partial class EditorSurface : IDisposable
                         }
 
                         // And it commits a line held for a document under AutoSave (#94).
-                        if (caretLine != CaretLine && _heldForLineLeave)
+                        if (_heldForLineLeave is { } held
+                            && (_activeKey != held.DocKey || caretLine != held.CaretLine))
                         {
-                            _heldForLineLeave = false;
+                            _heldForLineLeave = null;
                             _overlay?.StartWriteTimer(1);
                         }
 
@@ -3299,9 +3281,7 @@ internal sealed partial class EditorSurface : IDisposable
                         var exportProject = document.RootElement.TryGetProperty("project", out var exportProjProp)
                             ? exportProjProp.GetString()
                             : null;
-                        var asText = document.RootElement.TryGetProperty("asText", out var exportTextFlag)
-                            && exportTextFlag.ValueKind == JsonValueKind.True;
-                        ComponentExportRequested?.Invoke(exportingName, exportProject, asText);
+                        ComponentExportRequested?.Invoke(exportingName, exportProject);
                     }
 
                     break;
@@ -3736,22 +3716,7 @@ internal sealed partial class EditorSurface : IDisposable
                     {
                         // Everything but the id is the route's own arguments, so the pane and the
                         // xlide api ask the same question in the same words.
-                        var changesArguments = new Dictionary<string, string>(StringComparer.Ordinal);
-                        foreach (var field in document.RootElement.EnumerateObject())
-                        {
-                            if (field.Name is "type" or "id")
-                            {
-                                continue;
-                            }
-
-                            if (field.Value.ValueKind == JsonValueKind.String
-                                && field.Value.GetString() is { Length: > 0 } argument)
-                            {
-                                changesArguments[field.Name] = argument;
-                            }
-                        }
-
-                        ChangesRequested?.Invoke(changesRequestId, changesArguments);
+                        ChangesRequested?.Invoke(changesRequestId, UnpackRouteArguments(document.RootElement));
                     }
 
                     break;
@@ -3760,22 +3725,7 @@ internal sealed partial class EditorSurface : IDisposable
                     if (document.RootElement.TryGetProperty("id", out var apiId)
                         && apiId.TryGetInt32(out var apiRequestId))
                     {
-                        var apiArguments = new Dictionary<string, string>(StringComparer.Ordinal);
-                        foreach (var field in document.RootElement.EnumerateObject())
-                        {
-                            if (field.Name is "type" or "id")
-                            {
-                                continue;
-                            }
-
-                            if (field.Value.ValueKind == JsonValueKind.String
-                                && field.Value.GetString() is { Length: > 0 } argument)
-                            {
-                                apiArguments[field.Name] = argument;
-                            }
-                        }
-
-                        ApiRequested?.Invoke(apiRequestId, apiArguments);
+                        ApiRequested?.Invoke(apiRequestId, UnpackRouteArguments(document.RootElement));
                     }
 
                     break;
@@ -3786,21 +3736,7 @@ internal sealed partial class EditorSurface : IDisposable
                     {
                         // Everything but the id is passed through as the service's own arguments,
                         // so the dialog and the xlide api hand it identical requests.
-                        var syncArguments = new Dictionary<string, string>(StringComparer.Ordinal);
-                        foreach (var syncField in document.RootElement.EnumerateObject())
-                        {
-                            if (syncField.Name is "type" or "id" or "body")
-                            {
-                                continue;
-                            }
-
-                            if (syncField.Value.ValueKind == JsonValueKind.String
-                                && syncField.Value.GetString() is { Length: > 0 } argument)
-                            {
-                                syncArguments[syncField.Name] = argument;
-                            }
-                        }
-
+                        var syncArguments = UnpackRouteArguments(document.RootElement, excludeBody: true);
                         var syncBody = document.RootElement.TryGetProperty("body", out var syncBodyElement)
                             ? syncBodyElement.GetString() ?? string.Empty
                             : string.Empty;
@@ -3816,21 +3752,7 @@ internal sealed partial class EditorSurface : IDisposable
                         // The sync message's unpacking: every string field but the id and the
                         // body is the route's own argument, so the pane and the xlide api ask
                         // the same question in the same words.
-                        var scmArguments = new Dictionary<string, string>(StringComparer.Ordinal);
-                        foreach (var scmField in document.RootElement.EnumerateObject())
-                        {
-                            if (scmField.Name is "type" or "id" or "body")
-                            {
-                                continue;
-                            }
-
-                            if (scmField.Value.ValueKind == JsonValueKind.String
-                                && scmField.Value.GetString() is { Length: > 0 } argument)
-                            {
-                                scmArguments[scmField.Name] = argument;
-                            }
-                        }
-
+                        var scmArguments = UnpackRouteArguments(document.RootElement, excludeBody: true);
                         var scmBody = document.RootElement.TryGetProperty("body", out var scmBodyElement)
                             ? scmBodyElement.GetString() ?? string.Empty
                             : string.Empty;
@@ -4127,21 +4049,30 @@ internal sealed partial class EditorSurface : IDisposable
                 editedDoc.Text = updated;
                 editedDoc.Unwritten = true;
 
+                // A change the page has named the source of is not typing, whatever
+                // its shape. Formatting a module whose lines are already right except
+                // one produces a one-line change with no newline in it, which is
+                // exactly what a keystroke produces, and reading it as one armed the
+                // hold and took the squiggle off that line until the caret was moved
+                // away (2026-08-07). The page marks its formatter's edits because the
+                // editor's change event carries no source of its own.
+                var typedByHand = !document.RootElement.TryGetProperty("source", out var madeBy)
+                    || madeBy.ValueKind != JsonValueKind.String;
+                var typedLine = typedByHand ? SingleLineTypedIn(changeSet) : null;
+
                 // A DOCUMENT UNDER AUTOSAVE IS WRITTEN WHEN THE LINE IS LEFT, as the
                 // native editor commits a line, not at every pause in typing. Each
                 // write dirties the document and the host saves it on its own thread,
                 // to the cloud: a hitch of about a second per pause, and the
                 // completion asked for meanwhile waits behind it (#94). Only typing
                 // on one line waits; a paste, a format or a fix writes as before.
-                var typedOnOneLine = !document.RootElement.TryGetProperty("source", out _)
-                    && document.RootElement.TryGetProperty("changes", out var heldSet)
-                    && SingleLineTypedIn(heldSet) is not null;
-                if (typedOnOneLine && CommitsOnLineLeave?.Invoke(editedDoc.Module, editedDoc.Project) == true)
+                if (typedLine is { } heldLine && CommitsOnLineLeave?.Invoke(editedDoc.Module, editedDoc.Project) == true)
                 {
-                    _heldForLineLeave = true;
+                    _heldForLineLeave = (DocKey(editedDoc.Module, editedDoc.Project), heldLine);
                 }
                 else
                 {
+                    _heldForLineLeave = null;
                     _overlay?.StartWriteTimer(WriteDelayMilliseconds);
                 }
 
@@ -4180,24 +4111,9 @@ internal sealed partial class EditorSurface : IDisposable
                     LiveTextPushed?.Invoke(editedDoc.Module, editedDoc.Project, updated, null, null);
                 }
 
-                // Read from the raw change set rather than the parsed edits, because
-                // small modules skip the parse and this must fire for them too.
-                //
-                // A change the page has named the source of is not typing, whatever
-                // its shape. Formatting a module whose lines are already right except
-                // one produces a one-line change with no newline in it, which is
-                // exactly what a keystroke produces, and reading it as one armed the
-                // hold and took the squiggle off that line until the caret was moved
-                // away (2026-08-07). The page marks its formatter's edits because the
-                // editor's change event carries no source of its own.
-                var typedByHand = !document.RootElement.TryGetProperty("source", out var madeBy)
-                    || madeBy.ValueKind != JsonValueKind.String;
-
-                if (typedByHand
-                    && document.RootElement.TryGetProperty("changes", out var typedSet)
-                    && SingleLineTypedIn(typedSet) is { } typedLine)
+                if (typedLine is { } singleTypedLine)
                 {
-                    LineTyped?.Invoke(typedLine);
+                    LineTyped?.Invoke(singleTypedLine);
                 }
             }
         }
@@ -4414,6 +4330,26 @@ internal sealed partial class EditorSurface : IDisposable
         }
     }
 
+    private static Dictionary<string, string> UnpackRouteArguments(JsonElement root, bool excludeBody = false)
+    {
+        var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in root.EnumerateObject())
+        {
+            if (field.Name is "type" or "id" || (excludeBody && field.Name == "body"))
+            {
+                continue;
+            }
+
+            if (field.Value.ValueKind == JsonValueKind.String
+                && field.Value.GetString() is { Length: > 0 } argument)
+            {
+                arguments[field.Name] = argument;
+            }
+        }
+
+        return arguments;
+    }
+
     public void Dispose()
     {
         _browser?.Dispose();
@@ -4424,6 +4360,7 @@ internal sealed partial class EditorSurface : IDisposable
 
         _docs.Clear();
         _activeKey = null;
+        _heldForLineLeave = null;
         _loaded = false;
         PowerQueryModalStateChanged?.Invoke(false);
         PowerQueryDirtyStateChanged?.Invoke(false);

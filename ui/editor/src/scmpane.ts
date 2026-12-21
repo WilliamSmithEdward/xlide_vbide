@@ -2064,18 +2064,33 @@ export class ScmPane {
    * pane's shape. A restore is recoverable by design: it lands as a change-log round labelled
    * with the commit, so the Changes pane can take it back.
    */
+  private restoreModal: { dismiss: () => void } | null = null;
+
   private confirmRestore(showing: Showing & { kind: "file" }): void {
-    if (this.busy) {
+    if (this.busy && !this.inFlightRun) {
       return;
+    }
+    if (document.getElementById("scm-restore-backdrop")) {
+      if (!document.getElementById("scm-restore-done")) {
+        return;
+      }
+      this.restoreModal?.dismiss();
     }
 
     const question = `Restore ${showing.module} to ${showing.short}?`;
-    const { card, dismiss } = openModal({
+    const modal = openModal({
       backdropId: "scm-restore-backdrop",
       cardId: "scm-restore-card",
       label: question,
       role: "alertdialog",
+      closed: () => {
+        if (this.restoreModal === modal) {
+          this.restoreModal = null;
+        }
+      },
     });
+    this.restoreModal = modal;
+    const { card, dismiss } = modal;
 
     const asked = document.createElement("div");
     asked.id = "scm-restore-question";
@@ -2122,6 +2137,12 @@ export class ScmPane {
     showing: Showing & { kind: "file" }, askedProject: string, card: HTMLElement, dismiss: () => void): Promise<void> {
     while (this.inFlightRun) {
       await this.inFlightRun;
+    }
+    if (!card.isConnected || this.file.value !== askedProject) {
+      if (card.isConnected) {
+        dismiss();
+      }
+      return;
     }
 
     const task = (async (): Promise<Record<string, unknown>> => {

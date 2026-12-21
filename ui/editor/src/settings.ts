@@ -7,14 +7,13 @@
  * dialog's state the file's state and not a hope about it.
  */
 
-import { CONTRAST_SYSTEM, paletteById } from "./palettes.js";
 import { normalizeConfiguredLanguage } from "./i18n.js";
+import { CONTRAST_SYSTEM, paletteById } from "./palettes.js";
 
-/**
- * Whether a value is one the Theme setting takes: the three that were there, a color theme,
- * or the high contrast choice that follows Windows.
- */
-function isThemeSetting(value: unknown): value is string {
+export type ThemeSetting = string;
+
+/** Whether a value is one the Theme setting takes here. */
+export function isThemeSetting(value: unknown): value is ThemeSetting {
   return value === "system" || value === "light" || value === "dark" || value === CONTRAST_SYSTEM
     || (typeof value === "string" && paletteById(value) !== null);
 }

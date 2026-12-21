@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "No query dey yet (click + make you create am)",
   "ui.vbide.explorer.openDesigner": "Open Designer",
   "ui.vbide.explorer.exportFile": "Export File...",
-  "ui.vbide.explorer.exportTextFile": "Export as Text (.txt)...",
   "ui.vbide.explorer.copyModuleName": "Copy Module Name",
   "ui.vbide.explorer.removeComponent": "Comot...",
   "ui.vbide.outline.sortTitle": "Arrange outline symbols",

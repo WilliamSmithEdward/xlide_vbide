@@ -191,7 +191,6 @@ public class ReleaseFeedTests
         Assert.Equal(
             "https://api.github.com/repos/WilliamSmithEdward/xlide_vbide/releases/latest",
             UpdateSource.GitHub.FeedUrl.ToString());
-        Assert.Equal("https://github.com/WilliamSmithEdward/xlide_vbide/releases", ReleaseFeed.ReleasesPageUrl);
         Assert.Equal("xlide-setup-0.20.22.exe", ReleaseFeed.DownloadFileName("0.20.22"));
     }
 

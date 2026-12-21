@@ -56,9 +56,13 @@ internal sealed record ProjectSnapshot(
 internal sealed record DesignsFile(string Path, string Stamp)
 {
     /// <summary>The project's database, in Access, when it has a file. Null everywhere else.</summary>
-    public static DesignsFile? Of(DispatchObject project)
+    public static DesignsFile? Of(DispatchObject project) =>
+        HostApp.Name is "access" ? Of(ProjectReader.SavedPathOf(project)) : null;
+
+    /// <summary>The database at <paramref name="savedPath"/>, in Access, when already known.</summary>
+    public static DesignsFile? Of(string? savedPath)
     {
-        if (HostApp.Name is not "access" || ProjectReader.SavedPathOf(project) is not { Length: > 0 } path)
+        if (HostApp.Name is not "access" || savedPath is not { Length: > 0 } path)
         {
             return null;
         }
@@ -150,27 +154,31 @@ internal static class ProjectReader
                 liveIdentities.Add(comId);
             }
 
-            if (SavedPathOf(project) is { Length: > 0 } savedPath)
+            string? projectName;
+            try
+            {
+                projectName = project.GetString("Name");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("project: could not be read", ex);
+                continue;
+            }
+
+            var fileName = FileNameOf(project, projectName, comId);
+            var savedPath = fileName;
+            if (savedPath is { Length: > 0 })
             {
                 liveSavedPaths.Add(savedPath);
             }
 
-            var snapshot = Read(project, generation);
+            var identity = IdentityFrom(projectName, fileName, comId);
+            liveProjectIds.Add(identity.Id);
+
+            var snapshot = ReadCore(project, generation, projectName, savedPath, identity);
             if (snapshot is not null)
             {
-                liveProjectIds.Add(snapshot.ProjectId);
                 snapshots.Add(snapshot);
-            }
-            else
-            {
-                try
-                {
-                    liveProjectIds.Add(Identity(project).Id);
-                }
-                catch (Exception)
-                {
-                    // Project would not answer its identity; nothing to retain for it.
-                }
             }
         }
 
@@ -237,17 +245,23 @@ internal static class ProjectReader
     public static (string Id, string DisplayName) Identity(DispatchObject project)
     {
         var name = project.GetString("Name") ?? "VBAProject";
+        var comId = ComIdentityOf(project);
+        var fileName = FileNameOf(project, name, comId);
+        return IdentityFrom(name, fileName, comId);
+    }
 
-        if (FileNameOf(project) is { } fileName)
+    private static (string Id, string DisplayName) IdentityFrom(string? projectName, string? fileName, nint comIdentity)
+    {
+        var name = string.IsNullOrEmpty(projectName) ? "VBAProject" : projectName;
+        if (fileName is { Length: > 0 })
         {
             return (fileName.ToLowerInvariant(), Path.GetFileName(fileName));
         }
 
         // Unsaved. The name alone is not an identity, so it is qualified by the object's own.
-        var identity = ComIdentityOf(project);
-        return identity == 0
+        return comIdentity == 0
             ? (name, name)
-            : ($"{name.ToLowerInvariant()}#{identity:x}", name);
+            : ($"{name.ToLowerInvariant()}#{comIdentity:x}", name);
     }
 
     /// <summary>
@@ -277,7 +291,10 @@ internal static class ProjectReader
     /// that folder is the one. Two documents in one folder and no memory is the case that stays
     /// wrong, and it stays wrong the way it always was.
     /// </summary>
-    public static string? FileNameOf(DispatchObject project)
+    public static string? FileNameOf(DispatchObject project) =>
+        FileNameOf(project, projectName: null, comIdentity: null);
+
+    private static string? FileNameOf(DispatchObject project, string? projectName, nint? comIdentity)
     {
         string? fileName;
         try
@@ -306,14 +323,15 @@ internal static class ProjectReader
         // Documents), breaking project lookups and casing. Short-circuit without File.Exists when
         // the extensionless file name matches the project's own Name so we never stall Word's STA
         // thread on a slow UNC working directory.
+        var effectiveName = projectName ?? project.GetString("Name");
         if (string.IsNullOrEmpty(Path.GetExtension(fileName))
-            && (string.Equals(Path.GetFileName(fileName), project.GetString("Name"), StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(Path.GetFileName(fileName), effectiveName, StringComparison.OrdinalIgnoreCase)
                 || !File.Exists(fileName)))
         {
             return null;
         }
 
-        var identity = ComIdentityOf(project);
+        var identity = comIdentity ?? ComIdentityOf(project);
         if (!WordSaveTemp.Matches(fileName))
         {
             if (identity != 0)
@@ -452,10 +470,8 @@ internal static class ProjectReader
     /// right way round: the loud state is a false `Variable not defined` on correct code.
     /// </summary>
     private static void FillInPredeclaredIds(
-        DispatchObject project, List<EngineModule> modules, HashSet<string> classNames)
+        string? savedPath, List<EngineModule> modules, HashSet<string> classNames)
     {
-        var savedPath = SavedPathOf(project);
-
         // Recorded even when the set is empty, so that removing a project's last class and
         // importing it back is still seen as an arrival rather than as nothing having happened.
         DoubtClassesThatJustArrived(savedPath, classNames);
@@ -478,13 +494,13 @@ internal static class ProjectReader
             }
 
             var predeclaredId = saved?.PredeclaredIdOf(module.ModuleName);
-            Log.Verbose($"seed: class {module.ModuleName} is "
-                + predeclaredId switch
-                {
-                    true => "predeclared (its bare name is a value)",
-                    false => "not predeclared (its bare name is a type)",
-                    null => "unanswered - the saved file cannot vouch for it",
-                });
+            var predeclaredText = predeclaredId switch
+            {
+                true => "predeclared (its bare name is a value)",
+                false => "not predeclared (its bare name is a type)",
+                null => "unanswered - the saved file cannot vouch for it",
+            };
+            Log.Verbose($"seed: class {module.ModuleName} is {predeclaredText}");
 
             // And whether a project that references this one can name it (#207), from the same
             // header and with the same three answers.
@@ -577,7 +593,34 @@ internal static class ProjectReader
     {
         try
         {
-            var name = project.GetString("Name");
+            var projectName = project.GetString("Name");
+            if (string.IsNullOrEmpty(projectName))
+            {
+                return null;
+            }
+
+            var comId = ComIdentityOf(project);
+            var fileName = FileNameOf(project, projectName, comId);
+            var savedPath = fileName;
+            var identity = IdentityFrom(projectName, fileName, comId);
+            return ReadCore(project, generation, projectName, savedPath, identity);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("project: could not be read", ex);
+            return null;
+        }
+    }
+
+    private static ProjectSnapshot? ReadCore(
+        DispatchObject project,
+        int generation,
+        string? name,
+        string? savedPath,
+        (string Id, string DisplayName) identity)
+    {
+        try
+        {
             if (string.IsNullOrEmpty(name))
             {
                 return null;
@@ -599,9 +642,6 @@ internal static class ProjectReader
 
             var count = components.GetInt32("Count");
             var modules = new List<EngineModule>(count);
-
-            // Asked before the walk now, because each document module's kind is remembered under it.
-            var identity = Identity(project);
 
             // A DESIGNER IS A DESIGN-TIME OBJECT, and the editor says so by refusing: asked for
             // one while the project is stopped in the debugger, it answers E_NOINTERFACE and
@@ -654,16 +694,17 @@ internal static class ProjectReader
                     ? Editor.FormDesignService.ControlMembers(component)
                     : null;
 
-                if (componentType == 3)
+                if (componentType == 3 && Diagnostics.Log.VerboseEnabled)
                 {
                     // Null and empty are DIFFERENT seeds - unreadable vs vouched-for-empty
                     // (xlide_vscode#26) - and nothing else says which one a pass sent, which
                     // is exactly what the 2026-08-19 ghost-control hunt needed to see.
-                    Diagnostics.Log.Verbose($"seed: {moduleName} carries "
-                        + (members is null
-                            ? designMode ? "no designer answer" : "no designer answer (the project is not in design mode)"
-                            : $"{members.Length} control(s)"
-                                + (members.Length == 0 ? string.Empty : $": {string.Join(", ", members.Select(m => m.Name))}")));
+                    var detail = members is null
+                        ? (designMode ? "no designer answer" : "no designer answer (the project is not in design mode)")
+                        : (members.Length == 0
+                            ? "0 control(s)"
+                            : $"{members.Length} control(s): {string.Join(", ", members.Select(m => m.Name))}");
+                    Diagnostics.Log.Verbose($"seed: {moduleName} carries {detail}");
                 }
 
                 if (componentType == 2)
@@ -678,14 +719,14 @@ internal static class ProjectReader
                 modules.Add(new EngineModule(moduleName, source, TypeName(componentType), members, DocumentType: documentType));
             }
 
-            FillInPredeclaredIds(project, modules, classNames);
+            FillInPredeclaredIds(savedPath, modules, classNames);
 
             // Read from the same saved package the attribute headers come from, which is already
             // open and cached by the time this runs. An Access database is not such a package,
             // so there the host is asked instead.
             var constants = HostApp.Name is "access"
-                ? AccessConditionalConstants(SavedPathOf(project))
-                : SavedModules.For(SavedPathOf(project))?.ConditionalConstants;
+                ? AccessConditionalConstants(savedPath)
+                : SavedModules.For(savedPath)?.ConditionalConstants;
 
             var references = ReferencesOf(project, out var referencesComplete);
             return new ProjectSnapshot(
@@ -693,7 +734,7 @@ internal static class ProjectReader
                 ReferenceGuidsOf(references), references,
                 ReferenceNamesOf(references, referencesComplete), name,
                 ReferenceProjectsOf(references, referencesComplete),
-                DesignsFile.Of(project));
+                DesignsFile.Of(savedPath));
         }
         catch (Exception ex)
         {
@@ -840,10 +881,9 @@ internal static class ProjectReader
                 one.Name, one.FullPath.Length == 0 ? null : one.FullPath.ToLowerInvariant()))
             .ToArray();
 
-        if (projects.Length > 0)
+        if (projects.Length > 0 && Log.VerboseEnabled)
         {
-            Log.Verbose("project: references "
-                + string.Join(", ", projects.Select(one => $"project {one.Name} ({one.ProjectId ?? "no path"})")));
+            Log.Verbose($"project: references {string.Join(", ", projects.Select(one => $"project {one.Name} ({one.ProjectId ?? "no path"})"))}");
         }
 
         return projects.Length == 0 ? null : projects;

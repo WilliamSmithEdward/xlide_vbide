@@ -5,7 +5,7 @@
  *
  * Returns `-1` when the element never closes (or an enclosing ancestor closes before it does).
  */
-export function findElementEndLine(lines: readonly string[], startIndex: number): number {
+export function findElementEndLine(lines: readonly string[], startIndex: number, startCol = 0): number {
   if (startIndex < 0 || startIndex >= lines.length) {
     return -1;
   }
@@ -23,7 +23,7 @@ export function findElementEndLine(lines: readonly string[], startIndex: number)
 
   for (let line = startIndex; line < lines.length; line += 1) {
     const text = lines[line] ?? "";
-    let col = 0;
+    let col = line === startIndex ? Math.max(0, startCol) : 0;
 
     while (col < text.length) {
       if (inComment) {
@@ -154,13 +154,13 @@ export interface TagAttribute {
   end: number;
 }
 
-/**
- * Finds the closing `>` of a single-line opening tag starting at `open`, respecting VBA-style
- * doubled quotes (`""`) inside quoted attribute values. Returns -1 when unclosed or unbalanced.
- */
-export function findTagClose(text: string, open: number): number {
-  let scan = open + 1;
-  let quoted = false;
+function scanTagCloseSegment(
+  text: string,
+  start: number,
+  initialQuoted: boolean,
+): { close: number; quoted: boolean } {
+  let scan = start;
+  let quoted = initialQuoted;
   while (scan < text.length) {
     const ch = text[scan];
     if (ch === "\"") {
@@ -170,11 +170,19 @@ export function findTagClose(text: string, open: number): number {
       }
       quoted = !quoted;
     } else if (ch === ">" && !quoted) {
-      return scan;
+      return { close: scan, quoted };
     }
     scan += 1;
   }
-  return -1;
+  return { close: -1, quoted };
+}
+
+/**
+ * Finds the closing `>` of a single-line opening tag starting at `open`, respecting VBA-style
+ * doubled quotes (`""`) inside quoted attribute values. Returns -1 when unclosed or unbalanced.
+ */
+export function findTagClose(text: string, open: number): number {
+  return scanTagCloseSegment(text, open + 1, false).close;
 }
 
 /**
@@ -244,28 +252,31 @@ export function readOpeningTagSpan(
   if (openOffset < 0) {
     return null;
   }
-  const sameLineClose = findTagClose(first, openOffset);
-  if (sameLineClose >= 0) {
+  let state = scanTagCloseSegment(first, openOffset + 1, false);
+  if (state.close >= 0) {
     return {
       endLineIndex: startLineIndex,
       text: first,
       openOffset,
-      closeOffset: sameLineClose,
+      closeOffset: state.close,
     };
   }
 
-  let joined = first;
+  const parts: string[] = [first];
+  let prefixLen = first.length;
   for (let idx = startLineIndex + 1; idx < lines.length; idx += 1) {
-    joined += `\n${lines[idx] ?? ""}`;
-    const close = findTagClose(joined, openOffset);
-    if (close >= 0) {
+    const nextLine = lines[idx] ?? "";
+    state = scanTagCloseSegment(nextLine, 0, state.quoted);
+    parts.push(nextLine);
+    if (state.close >= 0) {
       return {
         endLineIndex: idx,
-        text: joined,
+        text: parts.join("\n"),
         openOffset,
-        closeOffset: close,
+        closeOffset: prefixLen + 1 + state.close,
       };
     }
+    prefixLen += 1 + nextLine.length;
   }
 
   return {
@@ -363,136 +374,131 @@ export function scanTagAttributes(inner: string): TagAttribute[] {
   return attrs;
 }
 
+export interface ControlHeaderLocation {
+  /** 1-based line number where the opening `<` sits. */
+  readonly line: number;
+  /** 0-based column index of `<` on `line`. */
+  readonly openCol: number;
+  /** Tag name (e.g. `Form`, `Frame`, `Label`, `Tab`). */
+  readonly tagName: string;
+  /** Raw `Name` attribute value. */
+  readonly name: string;
+}
+
+function walkOpeningControlTags(
+  lines: readonly string[],
+  visit: (loc: ControlHeaderLocation) => boolean | void,
+): void {
+  let inComment = false;
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    let text = lines[lineIdx] ?? "";
+    let col = 0;
+
+    while (col < text.length) {
+      if (inComment) {
+        const close = text.indexOf("-->", col);
+        if (close < 0) {
+          break;
+        }
+        inComment = false;
+        col = close + 3;
+        continue;
+      }
+
+      const open = text.indexOf("<", col);
+      if (open < 0) {
+        break;
+      }
+
+      if (text.startsWith("<!--", open)) {
+        inComment = true;
+        col = open + 4;
+        continue;
+      }
+
+      if (text[open + 1] === "/" || !/[A-Za-z_]/.test(text[open + 1] ?? "")) {
+        col = open + 1;
+        continue;
+      }
+
+      const startLine = lineIdx + 1;
+      const span = readOpeningTagSpan(lines, lineIdx, open);
+      const spanText = span ? span.text : text;
+      const close = span ? span.closeOffset : -1;
+      const rawBody = close >= 0 ? spanText.slice(open, close) : spanText.slice(open);
+      const inner = rawBody.trimEnd().endsWith("/")
+        ? rawBody.slice(0, rawBody.lastIndexOf("/"))
+        : rawBody;
+      const tagName = /^<([A-Za-z_][\w.]*)/.exec(inner)?.[1] ?? "";
+      const attrs = scanTagAttributes(inner);
+      const nameAttr = attrs.find((attr) => attr.name.toLowerCase() === "name");
+      if (nameAttr) {
+        const stop = visit({
+          line: startLine,
+          openCol: open,
+          tagName,
+          name: nameAttr.value,
+        });
+        if (stop === true) {
+          return;
+        }
+      }
+
+      if (span && span.endLineIndex > lineIdx && close >= 0) {
+        const lastNewline = spanText.lastIndexOf("\n", close);
+        lineIdx = span.endLineIndex;
+        text = lines[lineIdx] ?? "";
+        col = lastNewline >= 0 ? close - lastNewline : text.length;
+      } else {
+        col = close >= 0 ? close + 1 : text.length;
+      }
+    }
+  }
+}
+
 /**
- * Returns the 1-based line number of the opening tag declaring `Name="<name>"` (case-insensitive),
- * skipping XML comments and respecting quoted `>` and `""` escapes. Returns 0 when not found.
+ * Indexes every control's opening tag location (`{ line, openCol, tagName, name }`) by lowercased
+ * `Name` in a single O(L) pass, distinguishing multiple tags declared on the same line.
  */
+export function indexControlHeaderSpans(lines: readonly string[]): Map<string, ControlHeaderLocation> {
+  const index = new Map<string, ControlHeaderLocation>();
+  walkOpeningControlTags(lines, (loc) => {
+    const key = loc.name.toLowerCase();
+    if (!index.has(key)) {
+      index.set(key, loc);
+    }
+  });
+  return index;
+}
+
 /**
  * Indexes every control's opening tag line (1-based) by lowercased Name in a single O(L) pass.
  * Keeps multi-select DesignerView operations O(L + M) instead of O(M * L).
  */
 export function indexControlHeaderLines(lines: readonly string[]): Map<string, number> {
   const index = new Map<string, number>();
-  let inComment = false;
-
-  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-    let text = lines[lineIdx] ?? "";
-    let col = 0;
-
-    while (col < text.length) {
-      if (inComment) {
-        const close = text.indexOf("-->", col);
-        if (close < 0) {
-          break;
-        }
-        inComment = false;
-        col = close + 3;
-        continue;
-      }
-
-      const open = text.indexOf("<", col);
-      if (open < 0) {
-        break;
-      }
-
-      if (text.startsWith("<!--", open)) {
-        inComment = true;
-        col = open + 4;
-        continue;
-      }
-
-      if (text[open + 1] === "/" || !/[A-Za-z_]/.test(text[open + 1] ?? "")) {
-        col = open + 1;
-        continue;
-      }
-
-      const span = readOpeningTagSpan(lines, lineIdx, open);
-      const spanText = span ? span.text : text;
-      const close = span ? span.closeOffset : -1;
-      const rawBody = close >= 0 ? spanText.slice(open, close) : spanText.slice(open);
-      const inner = rawBody.trimEnd().endsWith("/")
-        ? rawBody.slice(0, rawBody.lastIndexOf("/"))
-        : rawBody;
-      const attrs = scanTagAttributes(inner);
-      const nameAttr = attrs.find((attr) => attr.name.toLowerCase() === "name");
-      if (nameAttr) {
-        const key = nameAttr.value.toLowerCase();
-        if (!index.has(key)) {
-          index.set(key, lineIdx + 1);
-        }
-      }
-
-      if (span && span.endLineIndex > lineIdx && close >= 0) {
-        const lastNewline = spanText.lastIndexOf("\n", close);
-        lineIdx = span.endLineIndex;
-        text = lines[lineIdx] ?? "";
-        col = lastNewline >= 0 ? close - lastNewline : text.length;
-      } else {
-        col = close >= 0 ? close + 1 : text.length;
-      }
+  walkOpeningControlTags(lines, (loc) => {
+    const key = loc.name.toLowerCase();
+    if (!index.has(key)) {
+      index.set(key, loc.line);
     }
-  }
-
+  });
   return index;
 }
 
+/**
+ * Returns the 1-based line number of the opening tag declaring `Name="<name>"` (case-insensitive),
+ * skipping XML comments and respecting quoted `>` and `""` escapes. Returns 0 when not found.
+ */
 export function findControlHeaderLine(lines: readonly string[], name: string): number {
   const target = name.toLowerCase();
-  let inComment = false;
-
-  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-    let text = lines[lineIdx] ?? "";
-    let col = 0;
-
-    while (col < text.length) {
-      if (inComment) {
-        const close = text.indexOf("-->", col);
-        if (close < 0) {
-          break;
-        }
-        inComment = false;
-        col = close + 3;
-        continue;
-      }
-
-      const open = text.indexOf("<", col);
-      if (open < 0) {
-        break;
-      }
-
-      if (text.startsWith("<!--", open)) {
-        inComment = true;
-        col = open + 4;
-        continue;
-      }
-
-      if (text[open + 1] === "/" || !/[A-Za-z_]/.test(text[open + 1] ?? "")) {
-        col = open + 1;
-        continue;
-      }
-
-      const span = readOpeningTagSpan(lines, lineIdx, open);
-      const spanText = span ? span.text : text;
-      const close = span ? span.closeOffset : -1;
-      const rawBody = close >= 0 ? spanText.slice(open, close) : spanText.slice(open);
-      const inner = rawBody.trimEnd().endsWith("/")
-        ? rawBody.slice(0, rawBody.lastIndexOf("/"))
-        : rawBody;
-      const attrs = scanTagAttributes(inner);
-      if (attrs.some((attr) => attr.name.toLowerCase() === "name" && attr.value.toLowerCase() === target)) {
-        return lineIdx + 1;
-      }
-
-      if (span && span.endLineIndex > lineIdx && close >= 0) {
-        const lastNewline = spanText.lastIndexOf("\n", close);
-        lineIdx = span.endLineIndex;
-        text = lines[lineIdx] ?? "";
-        col = lastNewline >= 0 ? close - lastNewline : text.length;
-      } else {
-        col = close >= 0 ? close + 1 : text.length;
-      }
+  let foundLine = 0;
+  walkOpeningControlTags(lines, (loc) => {
+    if (loc.name.toLowerCase() === target) {
+      foundLine = loc.line;
+      return true;
     }
-  }
-
-  return 0;
+  });
+  return foundLine;
 }

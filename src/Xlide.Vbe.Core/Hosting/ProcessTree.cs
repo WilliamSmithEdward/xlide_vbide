@@ -99,17 +99,9 @@ public static class ProcessTree
         {
             using (process)
             {
-                try
+                if (TryReadNode(process.Id, out var node))
                 {
-                    if (ParentOf(process.Id) is { } parent)
-                    {
-                        nodes.Add(new ProcessNode(process.Id, parent, process.StartTime));
-                    }
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
-                {
-                    // Ended while it was being read, or belongs to the system or another user.
-                    // Neither can be something an Office host of this user started.
+                    nodes.Add(node);
                 }
             }
         }
@@ -237,24 +229,61 @@ public static class ProcessTree
 
     private const uint ProcessQueryLimitedInformation = 0x1000;
 
-    /// <summary>The id of the process that started this one, or null when it cannot be asked.</summary>
-    private static int? ParentOf(int processId)
+    /// <summary>
+    /// Reads a process's parent id and creation time from one <c>PROCESS_QUERY_LIMITED_INFORMATION</c>
+    /// handle, avoiding a second kernel handle open and first-chance <see cref="Win32Exception"/>s
+    /// from <see cref="Process.StartTime"/> on protected processes.
+    /// </summary>
+    private static bool TryReadNode(int processId, out ProcessNode node)
     {
+        node = default;
+        if (processId <= 0)
+        {
+            return false;
+        }
+
         var handle = OpenProcess(ProcessQueryLimitedInformation, 0, (uint)processId);
         if (handle == 0)
         {
-            return null;
+            return false;
         }
 
         try
         {
-            var status = NtQueryInformationProcess(handle, 0, out var basic, (uint)Marshal.SizeOf<ProcessBasicInformation>(), out _);
-            return status == 0 ? (int)basic.InheritedFromUniqueProcessId : null;
+            var status = NtQueryInformationProcess(
+                handle, 0, out var basic, (uint)Marshal.SizeOf<ProcessBasicInformation>(), out _);
+            if (status != 0 || GetProcessTimes(handle, out var creation, out _, out _, out _) == 0)
+            {
+                return false;
+            }
+
+            var ticks = creation.ToFileTime();
+            if (ticks < 0 || ticks > MaxFileTimeTicks)
+            {
+                return false;
+            }
+
+            node = new ProcessNode(
+                processId,
+                (int)basic.InheritedFromUniqueProcessId,
+                DateTime.FromFileTime(ticks));
+            return true;
         }
         finally
         {
             _ = CloseHandle(handle);
         }
+    }
+
+    private static readonly long MaxFileTimeTicks = DateTime.MaxValue.ToFileTimeUtc();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileTime
+    {
+        public uint Low;
+        public uint High;
+
+        public readonly long ToFileTime() => ((long)High << 32) | Low;
     }
 
     /// <summary>PROCESS_BASIC_INFORMATION: six pointer-sized fields at either width.</summary>
@@ -276,6 +305,15 @@ public static class ProcessTree
     [DllImport("kernel32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int CloseHandle(nint handle);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int GetProcessTimes(
+        nint process,
+        out FileTime creationTime,
+        out FileTime exitTime,
+        out FileTime kernelTime,
+        out FileTime userTime);
 
     [DllImport("ntdll.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

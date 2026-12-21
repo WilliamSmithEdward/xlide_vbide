@@ -129,6 +129,38 @@ function describeRun(iso: string | null): string {
     : `Ran ${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${clock}`;
 }
 
+function fingerprintIdleTestsState(state: SetTestsState): string {
+  const parts: string[] = [
+    getActiveUiLanguage(),
+    new Date().toDateString(),
+    state.support,
+    state.ranAt ?? "",
+    state.currentTest ?? "",
+    String(state.files.length),
+  ];
+  for (const f of state.files) {
+    parts.push(f.file, f.support, String(f.tests));
+  }
+  parts.push(String(state.rows.length));
+  for (const r of state.rows) {
+    parts.push(
+      r.id,
+      r.file,
+      r.module,
+      r.procedure,
+      String(r.line),
+      r.status,
+      String(r.durationMs),
+      String(r.timeoutMs ?? ""),
+      String(r.expectedError ?? ""),
+      r.message ?? "",
+      r.tags.join("\x1f"),
+      r.output.join("\x1e"),
+    );
+  }
+  return parts.join("\0");
+}
+
 /** How often, at most, a run in flight redraws the list. */
 const STREAM_PAINT_MS = 60;
 
@@ -366,7 +398,7 @@ export class TestsPane {
   update(state: SetTestsState): void {
     this.state = state;
 
-    if (this.root.hidden) {
+    if (state.running && this.root.hidden) {
       this.cancelStreamPaint();
       this.pendingPaintOnShow = true;
       return;
@@ -374,6 +406,11 @@ export class TestsPane {
 
     if (!state.running) {
       this.cancelStreamPaint();
+      if (!this.pendingPaintOnShow && this.paintedAt > 0) {
+        if (fingerprintIdleTestsState(state) === this.lastPaintedIdleSig) {
+          return;
+        }
+      }
       this.paint(state);
       return;
     }
@@ -396,6 +433,7 @@ export class TestsPane {
 
   private streamPaint: ReturnType<typeof setTimeout> | null = null;
   private paintedAt = 0;
+  private lastPaintedIdleSig = "";
 
   private cancelStreamPaint(): void {
     if (this.streamPaint !== null) {
@@ -408,6 +446,7 @@ export class TestsPane {
     this.state = state;
     this.pendingPaintOnShow = false;
     this.paintedAt = performance.now();
+    this.lastPaintedIdleSig = state.running ? "" : fingerprintIdleTestsState(state);
     this.cancelStreamPaint();
 
     this.syncScopeEntries(state);

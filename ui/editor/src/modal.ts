@@ -10,7 +10,7 @@
  * on the elements so its width, padding and probes keep working.
  */
 
-import { closeContextMenu, hasOpenContextMenu } from "./contextmenu.js";
+import { closeContextMenu, dismissPopups, hasOpenContextMenu } from "./contextmenu.js";
 
 export interface ModalOptions {
   /** The backdrop element's id, kept per dialog so its CSS overrides and probes still bind. */
@@ -77,11 +77,11 @@ function focusRing(card: HTMLElement): HTMLElement[] {
   });
 }
 
-const beforeOpenCallbacks: (() => void)[] = [];
+var beforeOpenCallbacks: (() => void)[] | undefined;
 
 /** Registers a hook invoked whenever a modal opens (for example, to dismiss an open menubar). */
 export function registerModalBeforeOpen(callback: () => void): void {
-  beforeOpenCallbacks.push(callback);
+  (beforeOpenCallbacks ??= []).push(callback);
 }
 
 /**
@@ -89,9 +89,11 @@ export function registerModalBeforeOpen(callback: () => void): void {
  * own first control once the content is in; the trap keeps the cycle inside from then on.
  */
 export function openModal(options: ModalOptions): OpenModal {
-  closeContextMenu();
-  for (const callback of beforeOpenCallbacks) {
-    callback();
+  dismissPopups();
+  if (beforeOpenCallbacks) {
+    for (const callback of beforeOpenCallbacks) {
+      callback();
+    }
   }
   const backdrop = document.createElement("div");
   backdrop.id = options.backdropId;

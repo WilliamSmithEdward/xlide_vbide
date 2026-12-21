@@ -62,7 +62,7 @@ export function forgetAccessDesigns(filePath: string | undefined): void {
  * that cannot be read, is not a database, is too large, or holds no forms: all of those mean
  * "nothing known", and a module with no entry is typed by its name alone (designByName).
  */
-export function accessDesignsOf(filePath: string | undefined): ReadonlyMap<string, AccessDesignFacts> {
+function accessDesignsOf(filePath: string | undefined): ReadonlyMap<string, AccessDesignFacts> {
     if (!filePath) {
         return NONE;
     }

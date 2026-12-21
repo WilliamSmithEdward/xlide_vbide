@@ -61,8 +61,11 @@ try {
     action: "analyze",
     body: 'let\r\n    Source = Table.SelectRow(#table({"A"}, {{1}}), each true)\r\nin\r\n    Source',
   });
-  check("powerquery analyze validates raw M body and catches PQ204 typo",
-    preAnalyze.ok === true && preAnalyze.errorCount >= 1 && preAnalyze.diagnostics?.some((d) => d.code === "PQ204"),
+  check("powerquery analyze validates raw M body and catches pq-unknown-stdlib-member typo",
+    preAnalyze.ok === true
+      && preAnalyze.warningCount >= 1
+      && preAnalyze.diagnostics?.some((d) => d.code === "pq-unknown-stdlib-member"
+        && (/Table\.SelectRows/.test(d.message ?? "") || d.suggestion === "Table.SelectRows")),
     JSON.stringify(preAnalyze.diagnostics));
 
   const preFormat = await api.powerQuery({ action: "format", body: formulaBMessy });
@@ -241,7 +244,7 @@ try {
   );
   check("Outline pane shows M Applied Steps (Source, Filtered)", Array.isArray(outlineSteps) && outlineSteps.includes("Source") && outlineSteps.includes("Filtered"), JSON.stringify(outlineSteps));
 
-  // 10. Verify live M diagnostics squiggle PQ204, then restore clean formula
+  // 10. Verify live M diagnostics squiggle pq-unknown-stdlib-member, then restore clean formula
   await api.eval(`(() => {
     const ed = window.xlideBridge?.workspace?.activeEditor?.();
     const m = ed?.getModel?.();
@@ -250,15 +253,16 @@ try {
     return true;
   })()`);
   const typoSquiggle = await waitFor(
-    "Power Query M typo diagnostic PQ204 on Table.SelectRow",
+    "Power Query M typo diagnostic pq-unknown-stdlib-member on Table.SelectRow",
     async () => {
       const at = await api.at("SelectRow");
-      return at?.squiggles?.find((s) => s.code === "PQ204") ?? null;
+      return at?.squiggles?.find((s) => s.code === "pq-unknown-stdlib-member") ?? null;
     },
     { budgetMs: 5000 },
   );
-  check("Live M diagnostics emit PQ204 squiggle suggesting Table.SelectRows",
-    typoSquiggle?.code === "PQ204" && /Table\.SelectRows/.test(typoSquiggle?.message ?? ""),
+  check("Live M diagnostics emit pq-unknown-stdlib-member squiggle suggesting Table.SelectRows",
+    typoSquiggle?.code === "pq-unknown-stdlib-member"
+      && (/Table\.SelectRows/.test(typoSquiggle?.message ?? "") || /Table\.SelectRows/.test(typoSquiggle?.suggestion ?? "")),
     JSON.stringify(typoSquiggle));
 
   await api.eval(`(() => {

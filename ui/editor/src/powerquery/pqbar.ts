@@ -1,12 +1,12 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { DocumentId } from "../documents.js";
 import { isPowerQueryFace } from "../documents.js";
+import { installSplitterDrag } from "../livedrag.js";
 import { pqQueryGlyphClass } from "../membericons.js";
 import { currentSettings } from "../settings.js";
 import { formatMDocument } from "./mFormat.js";
 import { getModelMParse } from "./mLanguage.js";
-import { insertStepIntoMFormulaDetailed } from "./pqmodal.js";
-import { PqPreviewPane, type PreviewRequestOptions } from "./pqpreview.js";
+import { PqPreviewPane, insertStepIntoMFormulaDetailed, type PreviewRequestOptions } from "./pqpreview.js";
 import { loadTargetLabel, type PowerQueryPreviewReply, type PowerQueryStore } from "./pqStore.js";
 
 export interface PqCodeBarActions {
@@ -294,56 +294,24 @@ export class PqCodeBar {
           this.editor.layout();
         }
       });
-      splitter.addEventListener("pointerdown", (ev) => {
-        if (ev.button !== 0 || !this.previewPane || this.previewPane.isCollapsed()) return;
-        ev.preventDefault();
-        try {
-          splitter.setPointerCapture(ev.pointerId);
-        } catch {
-          /* still tracked on splitter/window */
-        }
-        const startY = ev.clientY;
-        const startH = this.previewDrawer.getBoundingClientRect().height;
-        const parentH = this.previewDrawer.parentElement?.getBoundingClientRect().height ?? 600;
-        const maxH = Math.max(180, Math.round(parentH * 0.78));
-        let layoutRaf = 0;
-        const onMove = (moveEv: PointerEvent): void => {
-          const nextH = Math.max(120, Math.min(maxH, Math.round(startH - (moveEv.clientY - startY))));
+      let dragHeight = 0;
+      let dragMaxH = 180;
+      this.abortSplitterDrag = installSplitterDrag(splitter, {
+        positionOf: (ev) => ev.clientY,
+        canStart: () => Boolean(this.previewPane && !this.previewPane.isCollapsed()),
+        onStart: () => {
+          dragHeight = this.previewDrawer.getBoundingClientRect().height;
+          const parentH = this.previewDrawer.parentElement?.getBoundingClientRect().height ?? 600;
+          dragMaxH = Math.max(180, Math.round(parentH * 0.78));
+        },
+        apply: (delta) => {
+          dragHeight -= delta;
+          const nextH = Math.max(120, Math.min(dragMaxH, Math.round(dragHeight)));
           this.savedDrawerHeight = `${nextH}px`;
           this.previewDrawer.style.height = this.savedDrawerHeight;
           this.previewDrawer.style.maxHeight = "none";
-          if (!layoutRaf) {
-            layoutRaf = window.requestAnimationFrame(() => {
-              layoutRaf = 0;
-              this.editor.layout();
-            });
-          }
-        };
-        const onUp = (): void => {
-          if (layoutRaf) {
-            window.cancelAnimationFrame(layoutRaf);
-            layoutRaf = 0;
-            this.editor.layout();
-          }
-          if (this.abortSplitterDrag === onUp) {
-            this.abortSplitterDrag = null;
-          }
-          try {
-            splitter.releasePointerCapture(ev.pointerId);
-          } catch {
-            /* already released */
-          }
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onUp);
-          window.removeEventListener("pointercancel", onUp);
-          splitter.removeEventListener("lostpointercapture", onUp);
-        };
-        this.abortSplitterDrag?.();
-        this.abortSplitterDrag = onUp;
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onUp);
-        window.addEventListener("pointercancel", onUp);
-        splitter.addEventListener("lostpointercapture", onUp);
+        },
+        settle: () => this.editor.layout(),
       });
 
       this.previewDrawer.append(splitter, this.previewPane.root);

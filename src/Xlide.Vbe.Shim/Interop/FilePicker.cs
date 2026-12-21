@@ -109,6 +109,7 @@ internal static unsafe partial class FilePicker
 
         try
         {
+            int selectedFilterIndex;
             fixed (char* patternsAt = patterns)
             fixed (char* chosenAt = chosen)
             fixed (char* titleAt = title)
@@ -133,11 +134,31 @@ internal static unsafe partial class FilePicker
                 {
                     return null;
                 }
+
+                selectedFilterIndex = (int)request.FilterIndex;
             }
 
             var nul = Array.IndexOf(chosen, '\0');
             var path = nul >= 0 ? new string(chosen, 0, nul) : new string(chosen);
-            return path.Length == 0 ? null : path;
+            if (path.Length == 0)
+            {
+                return null;
+            }
+
+            if (Path.GetExtension(path).Length == 0
+                && selectedFilterIndex >= 1
+                && selectedFilterIndex <= filter.Count)
+            {
+                var pattern = filter[selectedFilterIndex - 1].Pattern.Trim();
+                if (pattern.StartsWith("*.", StringComparison.Ordinal)
+                    && pattern.Length > 2
+                    && pattern.AsSpan(2).IndexOfAny('*', '?', ';') < 0)
+                {
+                    path = path.TrimEnd('.') + pattern[1..];
+                }
+            }
+
+            return path;
         }
         catch (Exception ex)
         {

@@ -21,14 +21,6 @@ public class PixelRectTests
     }
 
     [Fact]
-    public void FromSizeAnchorsAtTheOrigin()
-    {
-        var rect = PixelRect.FromSize(5, 7, 40, 60);
-
-        Assert.Equal(new PixelRect(5, 7, 45, 67), rect);
-    }
-
-    [Fact]
     public void AnInvertedRectangleReportsNoSizeRatherThanANegativeOne()
     {
         // A container is entitled to hand over a degenerate rectangle while a pane is being
@@ -93,15 +85,5 @@ public class PixelRectTests
 
         Assert.Equal(first.Width, second.Width);
         Assert.Equal(first.Height, second.Height);
-    }
-
-    [Fact]
-    public void AtOriginKeepsTheSizeAndDropsThePosition()
-    {
-        // A hosted browser is positioned in its parent's client coordinates, which start at zero
-        // however far the parent is from the container's own origin.
-        var rect = new PixelRect(120, 340, 320, 540);
-
-        Assert.Equal(new PixelRect(0, 0, 200, 200), rect.AtOrigin());
     }
 }

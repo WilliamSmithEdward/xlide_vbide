@@ -58,12 +58,12 @@ public static class CodeTags
 
             if (inCarriedComment)
             {
-                inCarriedComment = EndsWithLineContinuation(line);
+                inCarriedComment = DeclarationSyntax.EndsWithLineContinuation(line);
                 continue;
             }
 
             // Fast path: skip lines with no apostrophe and no line continuation.
-            if (line.IndexOf('\'') < 0 && !EndsWithLineContinuation(line))
+            if (line.IndexOf('\'') < 0 && !DeclarationSyntax.EndsWithLineContinuation(line))
             {
                 continue;
             }
@@ -75,7 +75,7 @@ public static class CodeTags
             }
 
             var comment = line[commentOffset..];
-            inCarriedComment = EndsWithLineContinuation(comment);
+            inCarriedComment = DeclarationSyntax.EndsWithLineContinuation(comment);
 
             // Only single-apostrophe comments (not XML doc comments `'''` and not `Rem`).
             if (comment.Length < 2 || comment[0] != '\'' || (comment.Length >= 3 && comment[1] == '\'' && comment[2] == '\''))
@@ -244,11 +244,8 @@ public static class CodeTags
             }
 
             if ((ch == 'R' || ch == 'r')
-                && i + 2 < line.Length
-                && (line[i + 1] == 'E' || line[i + 1] == 'e')
-                && (line[i + 2] == 'M' || line[i + 2] == 'm')
-                && (i + 3 == line.Length || line[i + 3] == ' ' || line[i + 3] == '\t')
-                && IsStatementStartBefore(line, i))
+                && IsStatementStartBefore(line, i)
+                && DeclarationSyntax.IsCommentLine(line[i..]))
             {
                 return i;
             }
@@ -271,16 +268,5 @@ public static class CodeTags
         }
 
         return true;
-    }
-
-    private static bool EndsWithLineContinuation(ReadOnlySpan<char> text)
-    {
-        var end = text.Length;
-        while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t'))
-        {
-            end--;
-        }
-
-        return end >= 2 && text[end - 1] == '_' && (text[end - 2] == ' ' || text[end - 2] == '\t');
     }
 }

@@ -243,7 +243,6 @@
   "ui.vbide.explorer.pqEmpty": "ابھی کوئی کیوری نہیں ہے (بنانے کے لیے + پر کلک کریں)",
   "ui.vbide.explorer.openDesigner": "ڈیزائنر کھولیں",
   "ui.vbide.explorer.exportFile": "فائل برآمد کریں...",
-  "ui.vbide.explorer.exportTextFile": "بطور ٹیکسٹ (.txt) برآمد کریں...",
   "ui.vbide.explorer.copyModuleName": "ماڈیول کا نام کاپی کریں",
   "ui.vbide.explorer.removeComponent": "ہٹائیں...",
   "ui.vbide.outline.sortTitle": "خاکے کی علامات ترتیب دیں",

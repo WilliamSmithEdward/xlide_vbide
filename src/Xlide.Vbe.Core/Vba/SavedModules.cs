@@ -423,19 +423,7 @@ public sealed class SavedModules
                 continue;
             }
 
-            var value = trimmed[(equals + 1)..].Trim();
-            if (value.Equals("True", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            if (value.Equals("False", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            // Present but not a boolean. Unknown beats a guess.
-            return null;
+            return ModuleAttributes.BooleanValue(trimmed[(equals + 1)..]);
         }
 
         return null;

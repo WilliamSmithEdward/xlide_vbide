@@ -62,8 +62,8 @@ internal static class EngineCounters
         Interlocked.Increment(ref tally.Calls);
         Interlocked.Add(ref tally.WaitTotalMs, waitMs);
         Interlocked.Add(ref tally.CallTotalMs, callMs);
-        RaiseToAtLeast(ref tally.WaitMaxMs, waitMs);
-        RaiseToAtLeast(ref tally.CallMaxMs, callMs);
+        PerfCounters.RaiseToAtLeast(ref tally.WaitMaxMs, waitMs);
+        PerfCounters.RaiseToAtLeast(ref tally.CallMaxMs, callMs);
 
         if (refused)
         {
@@ -108,7 +108,7 @@ internal static class EngineCounters
                 .Select(entry =>
                 {
                     var tally = entry.Value;
-                    var recent = Ordered(tally.Recent, tally.Cursor);
+                    var recent = PerfCounters.Ordered(tally.Recent, tally.Cursor);
                     var sorted = recent.OrderBy(one => one).ToArray();
                     return new EngineMethodCost(
                         entry.Key,
@@ -128,30 +128,6 @@ internal static class EngineCounters
                 .ToArray();
 
             return (rows, [.. Slowest], Environment.TickCount64 - Interlocked.Read(ref _started));
-        }
-    }
-
-    private static long[] Ordered(long[] ring, int cursor)
-    {
-        var taken = new List<long>(ring.Length);
-        for (var i = 0; i < ring.Length; i++)
-        {
-            var value = ring[(cursor + i) % ring.Length];
-            if (value > 0)
-            {
-                taken.Add(value);
-            }
-        }
-
-        return [.. taken];
-    }
-
-    private static void RaiseToAtLeast(ref long slot, long value)
-    {
-        long seen;
-        while (value > (seen = Interlocked.Read(ref slot))
-            && Interlocked.CompareExchange(ref slot, value, seen) != seen)
-        {
         }
     }
 }

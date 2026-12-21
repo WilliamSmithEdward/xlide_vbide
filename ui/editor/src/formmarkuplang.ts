@@ -19,6 +19,7 @@
 
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupKind, FormMarkupProperty } from "./bridge.js";
+import { scanTagAttributes } from "./markupblock.js";
 
 /** The markup's own language id, for the designer tab's document. */
 export const FORM_MARKUP_LANGUAGE = "xlide-form";
@@ -104,10 +105,8 @@ interface Spot {
   path: string | null;
   /** True once the caret is past the `=`: the value's side of a property line. */
   onValue: boolean;
-  /** A header line's own words - the kind it names and the name it gives. */
-  header: { kind: string; name: string } | null;
-  /** How many words of the header stand before the caret, which is what the hint follows. */
-  words: number;
+  /** A header line's own words - the kind it names and the name it gives, plus tag text up to the caret. */
+  header: { kind: string; name: string; tagBefore: string } | null;
 }
 
 
@@ -147,6 +146,10 @@ function scanTo(text: string): { stack: string[]; inTag: string | null; tagText:
     while (cursor < text.length) {
       const character = text[cursor];
       if (character === '"') {
+        if (quoted && text[cursor + 1] === '"') {
+          cursor += 2;
+          continue;
+        }
         quoted = !quoted;
       } else if (character === ">" && !quoted) {
         end = cursor;
@@ -223,9 +226,8 @@ function spotAt(model: monaco.editor.ITextModel, position: monaco.IPosition): Sp
     path: onValue ? path : null,
     onValue,
     header: inTag !== null
-      ? { kind: inTag, name: /\bName\s*=\s*"([^"]*)"/.exec(tagText)?.[1] ?? "" }
+      ? { kind: inTag, name: /\bName\s*=\s*"([^"]*)"/.exec(tagText)?.[1] ?? "", tagBefore: tagText }
       : null,
-    words: lastEquals >= 0 ? 2 : 1,
   };
 }
 
@@ -276,7 +278,14 @@ function valueStringRange(model: monaco.editor.ITextModel, position: monaco.IPos
     }
 
     let close = open + 1;
-    while (close < line.length && line[close] !== '"') {
+    while (close < line.length) {
+      if (line[close] === '"') {
+        if (line[close + 1] === '"') {
+          close += 2;
+          continue;
+        }
+        break;
+      }
       close++;
     }
 
@@ -300,18 +309,62 @@ function valueStringRange(model: monaco.editor.ITextModel, position: monaco.IPos
   return null;
 }
 
+function collectIdentifierSet(model: monaco.editor.ITextModel): Set<string> {
+  const set = new Set<string>();
+  const matches = model.getValue().toLowerCase().match(/\b[a-z_]\w*\b/g);
+  if (matches) {
+    for (const word of matches) {
+      set.add(word);
+    }
+  }
+  return set;
+}
+
 /** The name the native toolbox would give a new control of this kind: the kind plus the first
  * free number, counted off the document itself. */
-function freeName(model: monaco.editor.ITextModel, kind: string): string {
-  const text = model.getValue();
+function freeName(takenIdentifiers: ReadonlySet<string>, kind: string): string {
+  const lowerKind = kind.toLowerCase();
   for (let number = 1; number < 1000; number++) {
-    const candidate = `${kind}${number}`;
-    if (!new RegExp(`\\b${candidate}\\b`, "i").test(text)) {
-      return candidate;
+    if (!takenIdentifiers.has(`${lowerKind}${number}`)) {
+      return `${kind}${number}`;
     }
   }
 
   return `${kind}1`;
+}
+
+/** Reads the rest of the enclosing opening tag from `position` up to its closing `>` (or next `<`). */
+function readEnclosingTagRemainder(
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+  initialInQuote: boolean,
+): string {
+  const lineCount = model.getLineCount();
+  const chunks: string[] = [];
+  let quoted = initialInQuote;
+
+  for (let ln = position.lineNumber; ln <= lineCount; ln++) {
+    const content = model.getLineContent(ln);
+    const startCol = ln === position.lineNumber ? position.column - 1 : 0;
+    let i = startCol;
+    while (i < content.length) {
+      const ch = content[i];
+      if (ch === '"') {
+        if (quoted && content[i + 1] === '"') {
+          i += 2;
+          continue;
+        }
+        quoted = !quoted;
+      } else if (!quoted && (ch === ">" || ch === "<")) {
+        chunks.push(content.slice(startCol, i));
+        return chunks.join("\n");
+      }
+      i++;
+    }
+    chunks.push(content.slice(startCol));
+  }
+
+  return chunks.join("\n");
 }
 
 /* -------------------------------------------------------------- how a value is spelled */
@@ -461,7 +514,22 @@ export function completionsAt(
   // the universals it does not carry yet. A tag already spelling `Left=` is not offered a second
   // one, which is the same "only what this can still take" rule the clauses had.
   if (spot.header !== null) {
-    const already = (name: string) => new RegExp(`\\b${name}\\s*=`, "i").test(spot.before);
+    const inQuoteBeforeCaret = (spot.header.tagBefore.match(/"/g)?.length ?? 0) % 2 === 1;
+    const tagAfter = readEnclosingTagRemainder(model, position, inQuoteBeforeCaret);
+    const rawTagBody = `<${spot.header.tagBefore}${tagAfter}`;
+    const innerTag = rawTagBody.trimEnd().endsWith("/")
+      ? rawTagBody.slice(0, rawTagBody.lastIndexOf("/"))
+      : rawTagBody;
+    const caretInTag = 1 + spot.header.tagBefore.length;
+    const existingAttrs = new Set<string>();
+    for (const attr of scanTagAttributes(innerTag)) {
+      const nameEnd = attr.start + attr.name.length;
+      if (caretInTag >= attr.start && caretInTag <= nameEnd) {
+        continue;
+      }
+      existingAttrs.add(attr.name.toLowerCase());
+    }
+    const already = (name: string) => existingAttrs.has(name.toLowerCase());
     for (const universal of ["Name", "Caption", "Left", "Top", "Width", "Height"]) {
       if (!already(universal)) {
         items.push({
@@ -504,8 +572,12 @@ export function completionsAt(
   }
 
   if (contains(spot.owner) || spot.owner === "Form") {
-    for (const kind of kindsUnder(spot.owner)) {
-      items.push(kindCompletion(model, kind, range));
+    const kinds = kindsUnder(spot.owner);
+    if (kinds.length > 0) {
+      const takenIdentifiers = collectIdentifierSet(model);
+      for (const kind of kinds) {
+        items.push(kindCompletion(takenIdentifiers, kind, range));
+      }
     }
   }
 
@@ -530,10 +602,10 @@ function kindsUnder(owner: string): string[] {
 }
 
 function kindCompletion(
-  model: monaco.editor.ITextModel, kind: string, range: monaco.Range,
+  takenIdentifiers: ReadonlySet<string>, kind: string, range: monaco.Range,
 ): monaco.languages.CompletionItem {
   const size = TOOLBOX.find((one) => one.kind === kind);
-  const name = freeName(model, kind);
+  const name = freeName(takenIdentifiers, kind);
   const known = kindNamed(kind);
 
   // A whole ELEMENT, self-closing, because that is what a control is now. A Page has no geometry
@@ -652,12 +724,8 @@ export function hoverAt(
   // Matched against the TOKEN rather than against the scanned kind, because the scan stops at the
   // caret: with the pointer in the middle of `<Frame` the element's name so far is "Fra", and
   // comparing to that answered nothing over the very word being hovered.
-  if (kindNamed(token) !== null && !/"[^"]*$/.test(spot.before)) {
-    const known = kindNamed(token);
-    if (known === null) {
-      return contents("Not a toolbox kind. An apply needs a `ProgId = \"...\"` line to create one.");
-    }
-
+  const known = kindNamed(token);
+  if (known !== null && !/"[^"]*$/.test(spot.before)) {
     // The TYPE first, the way the name hover leads with a declaration (the owner, 2026-08-16:
     // "can you add the class type to the class hover?"). It is what a developer writes in a Dim,
     // and it is the one line about a kind that is not already on screen - unlike the ProgID,

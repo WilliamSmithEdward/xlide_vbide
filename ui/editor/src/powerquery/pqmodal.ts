@@ -1,27 +1,29 @@
 import * as monaco from "monaco-editor/editor/editor.api.js";
+import { installSplitterDrag } from "../livedrag.js";
 import { memberGlyphElement, pqQueryGlyphClass } from "../membericons.js";
 import { openModal, type OpenModal } from "../modal.js";
 import { currentSettings, editorFontPixels, onSettingsApplied } from "../settings.js";
 import { effectiveTheme } from "../theme.js";
+import { escapeMStringLiteral } from "./mCatalog.js";
 import { formatMDocument } from "./mFormat.js";
 import {
   POWER_QUERY_LANGUAGE_ID,
+  POWER_QUERY_MARKER_OWNER,
   applyPowerQueryMarkers,
   getModelMParse,
 } from "./mLanguage.js";
-import { computeWorkbookLineage, rewriteQueryReferences } from "./mLineage.js";
+import { computeRelatedQueryRewrites, computeWorkbookLineage, rewriteQueryReferences } from "./mLineage.js";
 import {
   PqPreviewPane,
   computePreviewDelta,
-  insertStepIntoMFormula,
   insertStepIntoMFormulaDetailed,
   type PreviewRequestOptions,
 } from "./pqpreview.js";
-export { insertStepIntoMFormula, insertStepIntoMFormulaDetailed };
+export { insertStepIntoMFormulaDetailed };
 import {
+  buildWorkbookQueryHierarchy,
   loadTargetBadge,
   loadTargetLabel,
-  type PowerQueryGroup,
   type PowerQueryItem,
   type PowerQueryMutationReply,
   type PowerQueryPreviewReply,
@@ -83,7 +85,7 @@ export interface PowerQueryModalController {
   readonly resolveModalContext: (model: monaco.editor.ITextModel) => { project: string; queryName: string } | null;
 }
 
-export type DatabaseConnectorKind =
+type DatabaseConnectorKind =
   | "sqlserver"
   | "sqlite"
   | "odbc"
@@ -93,7 +95,7 @@ export type DatabaseConnectorKind =
   | "mysql"
   | "oracle";
 
-export interface DatabaseWizardSpec {
+interface DatabaseWizardSpec {
   readonly kind: DatabaseConnectorKind;
   readonly server?: string;
   readonly database?: string;
@@ -102,17 +104,8 @@ export interface DatabaseWizardSpec {
   readonly sqlQuery?: string;
 }
 
-function escapeMStringLiteral(raw: string): string {
-  return raw
-    .replace(/#\(/g, "#(#)(")
-    .replace(/"/g, '""')
-    .replace(/\r/g, "#(cr)")
-    .replace(/\n/g, "#(lf)")
-    .replace(/\t/g, "#(tab)");
-}
-
 /** Builds a ready-to-run Power Query M database connector formula with safe M string escaping. */
-export function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
+function buildDatabaseQueryFormula(spec: DatabaseWizardSpec): {
   readonly formula: string;
   readonly description: string;
   readonly defaultName: string;
@@ -778,9 +771,11 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       if (diagFooter) diagFooter.replaceChildren();
       return;
     }
-    const diags = selectedProject && selectedQuery
-      ? applyPowerQueryMarkers(model, host.store.getDiagnostics(selectedProject, selectedQuery))
-      : applyPowerQueryMarkers(model, []);
+    const matchedDiags =
+      selectedProject && selectedQuery
+        ? host.store.getDiagnosticsForFormula(selectedProject, selectedQuery, model.getValue())
+        : [];
+    const diags = matchedDiags !== null ? applyPowerQueryMarkers(model, matchedDiags) : [];
     const errors = diags.filter((d) => d.severity === "error");
     const warnings = diags.filter((d) => d.severity === "warning");
     const infos = diags.filter((d) => d.severity === "info");
@@ -1204,6 +1199,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "pq-tree-row" + (isSelected ? " active" : "") + (isDirty ? " dirty" : "");
+      btn.dataset.queryName = q.name;
       if (isSelected) btn.setAttribute("aria-current", "true");
       btn.style.paddingLeft = `${10 + depth * 14}px`;
 
@@ -1253,29 +1249,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       return;
     }
 
-    const groupById = new Map<string, PowerQueryGroup>();
-    const childrenByParent = new Map<string, PowerQueryGroup[]>();
-    for (const g of wb.groups) groupById.set(g.id, g);
-    for (const g of wb.groups) {
-      const pk = g.parentId && groupById.has(g.parentId) ? g.parentId : "";
-      let list = childrenByParent.get(pk);
-      if (!list) {
-        list = [];
-        childrenByParent.set(pk, list);
-      }
-      list.push(g);
-    }
-
-    const queriesByGroup = new Map<string, PowerQueryItem[]>();
-    for (const q of filtered) {
-      const gid = q.groupId && groupById.has(q.groupId) ? q.groupId : "";
-      let list = queriesByGroup.get(gid);
-      if (!list) {
-        list = [];
-        queriesByGroup.set(gid, list);
-      }
-      list.push(q);
-    }
+    const { childrenByParent, queriesByGroup } = buildWorkbookQueryHierarchy({
+      groups: wb.groups,
+      queries: filtered,
+    });
 
     const walk = (parentId: string, depth: number, visited: Set<string>): void => {
       for (const g of childrenByParent.get(parentId) ?? []) {
@@ -1321,6 +1298,56 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     treeContainer.replaceChildren(frag);
   };
 
+  const updateTreeRowBadgesInPlace = (): void => {
+    const wb = currentWorkbook();
+    if (!treeContainer || !wb) {
+      renderTree();
+      return;
+    }
+    const rows = treeContainer.querySelectorAll<HTMLButtonElement>(".pq-tree-row[data-query-name]");
+    if (rows.length === 0) {
+      renderTree();
+      return;
+    }
+    for (const btn of rows) {
+      const qName = btn.dataset.queryName ?? "";
+      if (!qName) continue;
+      const isDirty = host.store.isDirty(wb.display, qName);
+      btn.classList.toggle("dirty", isDirty);
+      const label = btn.querySelector<HTMLElement>(".pq-tree-name");
+      if (label) {
+        const nextText = isDirty ? `${qName} *` : qName;
+        if (label.textContent !== nextText) label.textContent = nextText;
+      }
+      const diags = host.store.getDiagnostics(wb.display, qName);
+      const issueCount = diags.length;
+      let errEl = btn.querySelector<HTMLElement>(".pq-tree-err");
+      if (issueCount > 0) {
+        let errCount = 0;
+        let warnCount = 0;
+        for (const d of diags) {
+          if (d.severity === "error") errCount++;
+          else if (d.severity === "warning") warnCount++;
+        }
+        const infoCount = issueCount - errCount - warnCount;
+        const parts: string[] = [];
+        if (errCount > 0) parts.push(`${errCount} error${errCount === 1 ? "" : "s"}`);
+        if (warnCount > 0) parts.push(`${warnCount} warning${warnCount === 1 ? "" : "s"}`);
+        if (infoCount > 0) parts.push(`${infoCount} info`);
+        if (!errEl) {
+          errEl = document.createElement("span");
+          const badge = btn.querySelector(".pq-tree-badge");
+          btn.insertBefore(errEl, badge);
+        }
+        errEl.className = "pq-tree-err" + (errCount > 0 ? "" : warnCount > 0 ? " warn" : " info");
+        errEl.textContent = String(issueCount);
+        errEl.title = parts.join(", ");
+      } else if (errEl) {
+        errEl.remove();
+      }
+    }
+  };
+
   const loadSelectedIntoEditor = (autoLoadedPreview = true): void => {
     const wb = currentWorkbook();
     const q = currentQueryItem();
@@ -1333,6 +1360,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     if (!wb || !q) {
       if (model) {
         editor?.setModel(null);
+        monaco.editor.setModelMarkers(model, POWER_QUERY_MARKER_OWNER, []);
         model.dispose();
         model = null;
       }
@@ -1412,6 +1440,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       try {
         if (model && model.uri.toString() !== targetUri.toString()) {
           editor.setModel(null);
+          monaco.editor.setModelMarkers(model, POWER_QUERY_MARKER_OWNER, []);
           model.dispose();
           model = null;
         }
@@ -1448,6 +1477,10 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       !previewPane?.isCollapsed()
     ) {
       void previewPane?.triggerPreview("loaded", null);
+    }
+
+    if (host.store.getDiagnosticsForFormula(wb.display, q.name, effectiveFormula) === null) {
+      host.analyzeQuery?.(wb.display, q.name, effectiveFormula);
     }
 
     diagCursorIndex = 0;
@@ -1507,15 +1540,15 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       const isRename = requestedName !== origName;
       let relatedUpdates: { name: string; formula: string }[] | undefined;
       if (isRename && renameRefsCheck?.checked) {
-        relatedUpdates = [];
-        for (const other of wb.queries) {
-          if (other.name === origName) continue;
-          const otherFormula = host.store.getEffectiveFormula(proj, other.name);
-          const rewritten = rewriteQueryReferences(otherFormula, origName, requestedName);
-          if (rewritten.count > 0) {
-            relatedUpdates.push({ name: other.name, formula: rewritten.formula });
-          }
-        }
+        const otherQueries = wb.queries
+          .filter((other) => other.name !== origName)
+          .map((other) => ({
+            name: other.name,
+            formula: host.store.getEffectiveFormula(proj, other.name),
+          }));
+        relatedUpdates = computeRelatedQueryRewrites(otherQueries, origName, requestedName).map(
+          ({ name, formula }) => ({ name, formula }),
+        );
       }
 
       const selfRewritten = isRename ? rewriteQueryReferences(newFormula, origName, requestedName) : null;
@@ -1655,6 +1688,9 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         const saved = host.store.findQuery(item.project, item.queryName)?.query;
         if (saved) {
           host.syncOpenCodeModel(item.project, item.queryName, saved.formula);
+          if (host.store.getDiagnosticsForFormula(item.project, item.queryName, saved.formula) === null) {
+            host.analyzeQuery?.(item.project, item.queryName, saved.formula);
+          }
         }
         host.setCodeTabDirty?.(item.project, item.queryName, false);
       }
@@ -1792,8 +1828,11 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         }
         editor?.dispose();
         editor = null;
-        model?.dispose();
-        model = null;
+        if (model) {
+          monaco.editor.setModelMarkers(model, POWER_QUERY_MARKER_OWNER, []);
+          model.dispose();
+          model = null;
+        }
         modal = null;
         pendingOpenTarget = null;
         clearDomRefs();
@@ -2322,7 +2361,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         host.syncOpenCodeModel(proj, qName, q.formula);
       }
       loadSelectedIntoEditor(false);
-      renderTree();
+      updateTreeRowBadgesInPlace();
       setStatus(`Reverted unsaved changes to '${qName}'.`);
     });
 
@@ -2506,55 +2545,23 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
         editor?.layout();
       }
     });
-    previewSplitter.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== 0 || !previewPane || previewPane.isCollapsed()) return;
-      ev.preventDefault();
-      try {
-        previewSplitter.setPointerCapture(ev.pointerId);
-      } catch {
-        /* still tracked on window */
-      }
-      const startY = ev.clientY;
-      const startHeight = previewPane.root.getBoundingClientRect().height;
-      const maxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
-      let layoutRaf = 0;
-      const onMove = (moveEv: PointerEvent): void => {
+    let dragHeight = 0;
+    let dragMaxH = 180;
+    abortSplitterDrag = installSplitterDrag(previewSplitter, {
+      positionOf: (ev) => ev.clientY,
+      canStart: () => Boolean(previewPane && !previewPane.isCollapsed()),
+      onStart: () => {
+        dragHeight = previewPane?.root.getBoundingClientRect().height ?? 0;
+        dragMaxH = Math.max(180, Math.round(main.getBoundingClientRect().height * 0.75));
+      },
+      apply: (delta) => {
         if (!previewPane) return;
-        const nextH = Math.max(110, Math.min(maxH, Math.round(startHeight - (moveEv.clientY - startY))));
+        dragHeight -= delta;
+        const nextH = Math.max(110, Math.min(dragMaxH, Math.round(dragHeight)));
         previewPane.root.style.flex = `0 0 ${nextH}px`;
         previewPane.root.style.maxHeight = "none";
-        if (!layoutRaf) {
-          layoutRaf = window.requestAnimationFrame(() => {
-            layoutRaf = 0;
-            editor?.layout();
-          });
-        }
-      };
-      const onUp = (): void => {
-        if (layoutRaf) {
-          window.cancelAnimationFrame(layoutRaf);
-          layoutRaf = 0;
-          editor?.layout();
-        }
-        if (abortSplitterDrag === onUp) {
-          abortSplitterDrag = null;
-        }
-        try {
-          previewSplitter.releasePointerCapture(ev.pointerId);
-        } catch {
-          /* already released */
-        }
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
-        previewSplitter.removeEventListener("lostpointercapture", onUp);
-      };
-      abortSplitterDrag?.();
-      abortSplitterDrag = onUp;
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
-      previewSplitter.addEventListener("lostpointercapture", onUp);
+      },
+      settle: () => editor?.layout(),
     });
 
     main.append(metaGrid, editorBar, editorStage, diagFooter, previewSplitter, previewPane.root);
@@ -2851,8 +2858,8 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     unsubStore = host.store.onChanged((reason) => {
       if (!modal || suppressStoreSync) return;
       if (reason === "draft" || reason === "diagnostics") {
-        // Lightweight update: never reset Lineage/Load inputs or re-hydrate the Monaco model while typing!
-        renderTree();
+        // Lightweight in-place update: never wipe the tree DOM or reset Lineage/Load inputs on every keystroke!
+        updateTreeRowBadgesInPlace();
         syncActionDisabled();
         if (reason === "diagnostics") {
           renderDiagnosticsBar();

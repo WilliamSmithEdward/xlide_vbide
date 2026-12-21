@@ -20,10 +20,15 @@ import { parseModule, type BodyNode, type ModuleNode, type ProcedureNode, type V
 import { lineStarts, referencesFor, toLineColumn, type ProjectSymbols } from './navigation';
 import {
     applyOffsetEdits,
+    bareNamesInExpression,
     blankStringsAndComments,
+    extractAssignedRhs,
+    flattenBody,
     hasSiblingStatementOnLine,
+    identifierAt,
     isUserDefinedTypeName,
     precededByMemberOp,
+    typeOfSuffix,
 } from './refactorUtils';
 import type { IntroduceParameterResult, LocationPayload } from './protocol';
 
@@ -168,7 +173,7 @@ export function introduceParameterFor(
         return refuse(`'${group.declared}' is assigned inside a conditional or loop block, so hoisting its value to callers would change when it runs.`);
     }
 
-    const value = assignedValue(source, starts, assignment, group.declared);
+    const value = extractAssignedRhs(source, starts, assignment.line, group.declared);
     if (value.refused) {
         return refuse(value.refused);
     }
@@ -180,7 +185,7 @@ export function introduceParameterFor(
 
     // Everything the value names has to be visible from a call site. A local of this procedure is
     // the case that bites: the expression reads perfectly here and means nothing there.
-    const bareNames = bareNamesIn(value.text!);
+    const bareNames = bareNamesInExpression(value.text!);
     if (bareNames.has('me')) {
         return refuse(`'${group.declared}' is assigned from '${value.text}', which uses 'Me' and is not valid at call sites.`);
     }
@@ -282,7 +287,7 @@ export function introduceParameterFor(
 /** The declaration of one local, with where its name sits and what type it carries. */
 function declarationOf(procedure: ProcedureNode, named: string, starts: readonly number[]):
     { group: VariableGroupNode; declared: string; type: string; isArray: boolean; isStatic: boolean; fixedLength?: string; line: number; column: number; anchor: number; anchorEnd: number } | null {
-    for (const node of flatten(procedure.body)) {
+    for (const node of flattenBody(procedure.body)) {
         if (node.kind !== 'VariableGroup') {
             continue;
         }
@@ -308,20 +313,6 @@ function declarationOf(procedure: ProcedureNode, named: string, starts: readonly
     }
 
     return null;
-}
-
-/** `Long` from `&`, and so on; Variant when a declaration says nothing at all. */
-function typeOfSuffix(suffix: string | undefined): string {
-    switch (suffix) {
-        case '%': return 'Integer';
-        case '&': return 'Long';
-        case '^': return 'LongLong';
-        case '@': return 'Currency';
-        case '!': return 'Single';
-        case '#': return 'Double';
-        case '$': return 'String';
-        default: return 'Variant';
-    }
 }
 
 /** True when `offset` sits inside a conditional, loop, or With block (or a single-line If branch). */
@@ -356,64 +347,6 @@ function isInsideConditionalOrLoop(body: readonly BodyNode[], offset: number): b
         return false;
     };
     return visit(body);
-}
-
-/** What the one assignment gives it, when the line is one this can read. */
-function assignedValue(
-    source: string,
-    starts: readonly number[],
-    assignment: LocationPayload,
-    declared: string,
-): { text?: string; refused?: string } {
-    const from = starts[assignment.line - 1] as number;
-    const to = assignment.line < starts.length ? (starts[assignment.line] as number) : source.length;
-    const line = source.slice(from, to);
-
-    const equals = line.indexOf('=');
-    if (equals < 0) {
-        return { refused: `'${declared}' is not assigned with '=' on its own line, which is the only shape this can read.` };
-    }
-
-    const before = line.slice(0, equals);
-    if (!new RegExp(`^\\s*(?:Set\\s+)?${declared.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'iu').test(before)) {
-        return { refused: `The line assigning '${declared}' does more than assign it, so what a caller would pass cannot be read from it.` };
-    }
-
-    const rhsRaw = line.slice(equals + 1).replace(/\r|\n/g, '');
-    let inString = false;
-    let codeEnd = rhsRaw.length;
-    for (let i = 0; i < rhsRaw.length; i += 1) {
-        const ch = rhsRaw[i] as string;
-        if (ch === '"') {
-            if (inString && rhsRaw[i + 1] === '"') {
-                i += 1;
-            } else {
-                inString = !inString;
-            }
-            continue;
-        }
-        if (inString) {
-            continue;
-        }
-        if (ch === "'") {
-            codeEnd = i;
-            break;
-        }
-        if (ch === ':') {
-            if (rhsRaw[i + 1] === '=') {
-                i += 1;
-            } else {
-                return { refused: `The line assigning '${declared}' contains another statement after ':', so it cannot be removed safely.` };
-            }
-        }
-    }
-
-    const text = rhsRaw.slice(0, codeEnd).trim();
-    if (text.length === 0 || text.endsWith('_')) {
-        return { refused: `'${declared}' is assigned over more than one line, or nothing this can read.` };
-    }
-
-    return { text };
 }
 
 /** The procedure's header line, which is where the parameter goes. */
@@ -762,7 +695,7 @@ function callEditFor(
 /** Every local a procedure declares, lowercased. */
 function localNamesOf(procedure: ProcedureNode): string[] {
     const names: string[] = [];
-    for (const node of flatten(procedure.body)) {
+    for (const node of flattenBody(procedure.body)) {
         if (node.kind === 'VariableGroup') {
             for (const one of node.declarations) {
                 names.push(one.name.toLowerCase());
@@ -900,57 +833,4 @@ function objectInstanceMembersOf(
         names.add(member.name.toLowerCase());
     }
     return names;
-}
-
-/** Every bare identifier a stretch of code mentions (outside strings, comments, and member accesses), lowercased. */
-function bareNamesIn(text: string): Set<string> {
-    const found = new Set<string>();
-    const code = blankStringsAndComments(text);
-    for (const match of code.matchAll(/[\p{L}_][\p{L}\p{M}\p{N}_]*/gu)) {
-        const at = match.index ?? 0;
-        if (!precededByMemberOp(code, at)) {
-            found.add(match[0].toLowerCase());
-        }
-    }
-
-    return found;
-}
-
-/** The identifier covering an offset, with its span. */
-function identifierAt(source: string, offset: number): { name: string; start: number; end: number } | null {
-    const isPart = (at: number): boolean =>
-        at >= 0 && at < source.length && /[\p{L}\p{M}\p{N}_]/u.test(source[at] as string);
-
-    if (!isPart(offset) && !isPart(offset - 1)) {
-        return null;
-    }
-
-    let start = offset;
-    while (isPart(start - 1)) {
-        start -= 1;
-    }
-
-    let end = offset;
-    while (isPart(end)) {
-        end += 1;
-    }
-
-    const word = source.slice(start, end);
-    return /^[\p{L}_]/u.test(word) ? { name: word, start, end } : null;
-}
-
-/** Every node in a procedure body, blocks and their contents alike. */
-function flatten(body: readonly BodyNode[]): BodyNode[] {
-    const out: BodyNode[] = [];
-    const visit = (nodes: readonly BodyNode[]): void => {
-        for (const node of nodes) {
-            out.push(node);
-            const nested = (node as { body?: readonly BodyNode[] }).body;
-            if (nested) {
-                visit(nested);
-            }
-        }
-    };
-    visit(body);
-    return out;
 }

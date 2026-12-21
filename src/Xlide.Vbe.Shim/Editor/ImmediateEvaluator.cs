@@ -107,6 +107,13 @@ internal sealed partial class ImmediateEvaluator
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(line);
 
+        if (line.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        {
+            return new Result(
+                "Immediate evaluation accepts one line at a time; separate multiple statements with ':'.",
+                Failed: true);
+        }
+
         /*
          * RECOVER FROM OUR OWN MESS FIRST, before deciding this is a debugging session.
          *
@@ -163,7 +170,7 @@ internal sealed partial class ImmediateEvaluator
         if (SelfDestructive().IsMatch(text))
         {
             return new Result(
-                "Closing a workbook or quitting the host from here would tear down the very "
+                "Closing a workbook or document or quitting the host from here would tear down the very "
                 + "project this line runs in, and the editor does not survive that. Close a "
                 + "workbook through the door instead: "
                 + "file?action=close&project=<name>&saveChanges=0|1.",
@@ -224,7 +231,16 @@ internal sealed partial class ImmediateEvaluator
             component.SetString("Name", ScratchModule);
 
             using var module = component.GetObject("CodeModule");
-            module?.Invoke("AddFromString", Compose(body, wantsValue));
+            if (module is not null)
+            {
+                var preCount = module.GetInt32("CountOfLines");
+                if (preCount > 0)
+                {
+                    module.Invoke("DeleteLines", 1, preCount);
+                }
+
+                module.Invoke("AddFromString", Compose(body, wantsValue));
+            }
 
             /*
              * NAMED THE WAY THIS HOST NAMES A PROCEDURE, and the hosts do not agree - see
@@ -394,13 +410,16 @@ internal sealed partial class ImmediateEvaluator
     }
 
     /// <summary>
-    /// The single-line spellings of "close the workbook this line runs in" and "quit the host":
-    /// Workbooks(...).Close and Workbooks.Close, ActiveWorkbook.Close, ThisWorkbook.Close, and
-    /// Application.Quit. A variable that happens to be called workbooks is over-matched and told
-    /// why; `Close #1`, the file statement, never is.
+    /// The single-line spellings of "close the document this line runs in" and "quit the host":
+    /// Excel workbooks, Word documents, PowerPoint presentations, Access databases, and
+    /// Application.Quit / DoCmd.Quit. A variable that happens to share one of those collection
+    /// names is over-matched and told why; `Close #1`, the file statement, never is.
     /// </summary>
     [System.Text.RegularExpressions.GeneratedRegex(
-        @"\bworkbooks?\s*[(.][^']*?\bclose\b|\bactiveworkbook\s*\.\s*close\b|\bthisworkbook\s*\.\s*close\b|\bapplication\s*\.\s*quit\b",
+        @"\bworkbooks?\s*[(.][^']*?\bclose\b|\bactiveworkbook\s*\.\s*close\b|\bthisworkbook\s*\.\s*close\b"
+        + @"|\bdocuments?\s*[(.][^']*?\bclose\b|\bactivedocument\s*\.\s*close\b|\bthisdocument\s*\.\s*close\b"
+        + @"|\bpresentations?\s*[(.][^']*?\bclose\b|\bactivepresentation\s*\.\s*close\b"
+        + @"|\bclosecurrentdatabase\b|\bdocmd\s*\.\s*quit\b|\bapplication\s*\.\s*quit\b",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex SelfDestructive();
 }

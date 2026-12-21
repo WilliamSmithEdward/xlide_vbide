@@ -16,15 +16,6 @@ internal static class ReferenceTypeLibraryModels
     private static readonly Lock CacheGate = new();
     private static readonly Dictionary<string, EngineReferenceLibrary?> Cache = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Clears cached third-party COM type-library models on session teardown.</summary>
-    public static void ClearCache()
-    {
-        lock (CacheGate)
-        {
-            Cache.Clear();
-        }
-    }
-
     private static readonly HashSet<string> ModelledGuids = new(StringComparer.OrdinalIgnoreCase)
     {
         "{00020813-0000-0000-C000-000000000046}", // Excel

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Xlide.Vbe.Core.Vba;
 
 namespace Xlide.Vbe.Core.Editor;
 
@@ -98,7 +99,7 @@ public static partial class AssertSupport
                 continue;
             }
 
-            if (trimmed.Length == 0 || IsCommentLine(trimmed))
+            if (trimmed.Length == 0 || DeclarationSyntax.IsCommentLine(trimmed))
             {
                 kept.Add(line);
                 continue;
@@ -139,7 +140,7 @@ public static partial class AssertSupport
         for (var i = 0; i < bannerLine; i++)
         {
             var trimmed = lines[i].TrimStart();
-            if (trimmed.Length == 0 || IsCommentLine(trimmed) || IsHostManagedPreamble(trimmed))
+            if (trimmed.Length == 0 || DeclarationSyntax.IsCommentLine(trimmed) || IsHostManagedPreamble(trimmed))
             {
                 continue;
             }
@@ -168,11 +169,6 @@ public static partial class AssertSupport
     private static bool IsHostManagedPreamble(string trimmedStart) =>
         trimmedStart.StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase)
         || trimmedStart.StartsWith("Option Compare", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsCommentLine(string trimmedStart) =>
-        trimmedStart.StartsWith('\'')
-        || (trimmedStart.StartsWith("Rem", StringComparison.OrdinalIgnoreCase)
-            && (trimmedStart.Length == 3 || char.IsWhiteSpace(trimmedStart[3])));
 
     /// <summary>EOL-normalized, attribute and Option Compare lines dropped, trimmed.</summary>
     internal static string Normalized(string source) =>

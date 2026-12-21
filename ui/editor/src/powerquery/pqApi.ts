@@ -5,28 +5,33 @@ import {
   M_PRIMITIVE_TYPES,
   getMLibraryCatalog,
   type MLibrarySymbol,
-} from "./mCatalog";
-import { type MDiagnostic } from "./mDiagnostics";
-import { runPqDiagnostics, type PqDiagnosticsSource } from "./pqDiagnosticsProvider";
-import { formatMDocument } from "./mFormat";
+} from "./mCatalog.js";
+import { formatMDocument } from "./mFormat.js";
 import {
+  computeRelatedQueryRewrites,
   computeWorkbookLineage,
   findQueryReferences,
-  rewriteQueryReferences,
   type MWorkbookQueryRef,
-} from "./mLineage";
-import { parseMDocument, type MOutlineItem, type MQueryKind } from "./mParser";
+} from "./mLineage.js";
+import { parseMDocument, type MOutlineItem, type MQueryKind } from "./mParser.js";
+import {
+  adaptUpstreamPqDiagnostics,
+  type MDiagnostic,
+  type UpstreamPqDiagnostic,
+  type UpstreamPqGraphCycle,
+} from "./pqDiagnosticsProvider.js";
 
 export interface PqAnalyzeResult {
   readonly ok: true;
   readonly queryName: string | null;
   readonly queryKind: MQueryKind;
-  readonly diagnosticsSource: PqDiagnosticsSource;
+  readonly diagnosticsSource: "upstream";
   readonly outline: readonly MOutlineItem[];
   readonly diagnostics: readonly MDiagnostic[];
   readonly externalRefs: readonly string[];
   readonly errorCount: number;
   readonly warningCount: number;
+  readonly infoCount: number;
 }
 
 export interface PqOutlineResult {
@@ -86,32 +91,33 @@ export interface PqCatalogQuery {
   readonly limit?: number;
 }
 
-export function pqAnalyze(
+export function pqAnalyzeFromUpstream(
   formula: string,
-  workbookQueries?: readonly string[],
+  upstream: readonly UpstreamPqDiagnostic[] = [],
+  cycles: readonly UpstreamPqGraphCycle[] = [],
   queryName?: string | null,
 ): PqAnalyzeResult {
   const analysis = parseMDocument(formula);
-  const { diagnostics, source: diagnosticsSource } = runPqDiagnostics(analysis, {
-    ...(workbookQueries ? { workbookQueries } : {}),
-    ...(queryName ? { currentQueryName: queryName } : {}),
-  });
+  const diagnostics = adaptUpstreamPqDiagnostics(formula, upstream, cycles, queryName ?? undefined);
   let errorCount = 0;
   let warningCount = 0;
+  let infoCount = 0;
   for (const d of diagnostics) {
     if (d.severity === "error") errorCount++;
     else if (d.severity === "warning") warningCount++;
+    else infoCount++;
   }
   return {
     ok: true,
     queryName: queryName ?? null,
     queryKind: analysis.queryKind,
-    diagnosticsSource,
+    diagnosticsSource: "upstream" as const,
     outline: analysis.outline,
     diagnostics,
     externalRefs: [...analysis.externalRefs],
     errorCount,
     warningCount,
+    infoCount,
   };
 }
 
@@ -213,20 +219,10 @@ export function pqRewriteReferences(
 ): PqRewriteResult {
   const canonicalOld =
     queries.find((q) => q.name.toLowerCase() === oldName.toLowerCase())?.name ?? oldName;
-  const relatedUpdates: { name: string; formula: string; replacements: number }[] = [];
+  const relatedUpdates = computeRelatedQueryRewrites(queries, canonicalOld, newName);
   let totalReplacements = 0;
-
-  for (const q of queries) {
-    // Include the renamed query itself if it uses recursive @Self references!
-    const rewritten = rewriteQueryReferences(q.formula, canonicalOld, newName);
-    if (rewritten.count > 0) {
-      relatedUpdates.push({
-        name: q.name.toLowerCase() === canonicalOld.toLowerCase() ? newName : q.name,
-        formula: rewritten.formula,
-        replacements: rewritten.count,
-      });
-      totalReplacements += rewritten.count;
-    }
+  for (const item of relatedUpdates) {
+    totalReplacements += item.replacements;
   }
 
   return {
