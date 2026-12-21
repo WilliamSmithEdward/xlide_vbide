@@ -1209,6 +1209,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         _editor = editor;
         _addIn = addIn;
+        Interop.HostApplication.RememberEditor(editor);
 
         // The inventory reads each bare control's type library through the panel's own reader, so
         // a class is walked once for both. A field initializer cannot say this - it may not name
@@ -1773,6 +1774,10 @@ internal sealed partial class AddInSession : IDisposable
                 _editorSurface?.Notify(refused);
             }
         };
+        _editorSurface.ComponentExportRequested = (component, project, asText) =>
+            _editorSurface?.RunOnHostThread(() => ExportComponent(component, project, asText));
+        _editorSurface.ComponentDragExportRequested = (component, project, asText) =>
+            _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText));
         _editorSurface.CompletionRequested = OnCompletionRequested;
         _editorSurface.ImmediateQuestionAsked = OnImmediateQuestion;
         _editorSurface.SurfaceFocused = OnSurfaceFocused;
@@ -9361,6 +9366,29 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         var result = evaluator.Evaluate(line, stopped);
+        if (result.HostRunUnavailable && !stopped)
+        {
+            // When the host cannot be reached via window accessibility or VBE document components,
+            // or when the host does not expose Application.Run (such as Visio or Outlook), evaluate
+            // directly through VBE's own native Immediate window (#452).
+            EnsureImmediateReaderAttached(resetBaseline: false);
+            if (_immediateReader is not null)
+            {
+                using var pane = _editor.GetObject("ActiveCodePane");
+                try
+                {
+                    result = _immediateReader.Evaluate(
+                        line,
+                        () => ProjectModeNow() == DesignMode,
+                        "The project is no longer in design mode; the line was not executed.");
+                }
+                finally
+                {
+                    try { pane?.Invoke("Show"); }
+                    catch (Exception ex) { Log.Info("immediate: could not restore the code pane: " + ex.Message); }
+                }
+            }
+        }
 
         Log.Info($"immediate: {(result.Failed ? "failed" : "ok")}"
                  + (result.Text.Length > 0 ? $" '{(result.Text.Length > 80 ? result.Text[..80] : result.Text)}'" : string.Empty));
@@ -14743,7 +14771,7 @@ internal sealed partial class AddInSession : IDisposable
             chosen = FilePicker.Save(
                 CodePaneTracker.MainWindow(),
                 $"Export {actualName} before removing",
-                [(label, $"*.{ext}"), ("All Files", "*.*")],
+                [(label, $"*.{ext}"), ("Text File", "*.txt"), ("All Files", "*.*")],
                 $"{actualName}.{ext}",
                 ext,
                 startAt);
@@ -14772,6 +14800,235 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         _editorSurface?.Notify($"Exported {actualName} to {Path.GetFileName(chosen)} and removed it.");
+    }
+
+    private readonly List<string> _dragStagingFolders = [];
+
+    private static (string Extension, string Label) ExportFilterForKind(int kind) => kind switch
+    {
+        2 => ("cls", "VBA Class Module"),
+        3 => ("frm", "VBA UserForm"),
+        DocumentComponent => ("cls", "VBA Document Module"),
+        _ => ("bas", "VBA Standard Module"),
+    };
+
+    private string? ResolveDefaultExportFolder(string? foundIn, string? projectId)
+    {
+        var ownerProjectId = foundIn ?? projectId ?? _shownProject ?? string.Empty;
+        var remembered = LoadSyncSettings().For(ownerProjectId).Folder;
+        if (remembered is { Length: > 0 } && Directory.Exists(remembered))
+        {
+            return remembered;
+        }
+
+        if (foundIn is { Length: > 0 } && Path.IsPathRooted(foundIn))
+        {
+            var bookDir = Path.GetDirectoryName(foundIn);
+            if (!string.IsNullOrEmpty(bookDir) && Directory.Exists(bookDir))
+            {
+                return bookDir;
+            }
+        }
+
+        return null;
+    }
+
+    private void ExportComponent(string component, string? projectName, bool asText)
+    {
+        if (string.IsNullOrWhiteSpace(component))
+        {
+            return;
+        }
+
+        _editorSurface?.FlushEdits();
+
+        try
+        {
+            var projectId = ProjectIdFromDisplay(projectName);
+            if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
+            {
+                _editorSurface?.Notify($"There is no open project named {projectName}.");
+                return;
+            }
+
+            using var target = FindComponent(component, projectId, out var foundIn);
+            if (target is null)
+            {
+                _editorSurface?.Notify($"There is no module named {component}"
+                    + (projectName is null ? "." : $" in {projectName}."));
+                return;
+            }
+
+            var actualName = target.GetString("Name") ?? component;
+            var kind = target.GetInt32("Type");
+            var (ext, label) = ExportFilterForKind(kind);
+            var startAt = ResolveDefaultExportFolder(foundIn, projectId);
+            IReadOnlyList<(string What, string Pattern)> filters = asText
+                ? [("Text File", "*.txt"), (label, $"*.{ext}"), ("All Files", "*.*")]
+                : [(label, $"*.{ext}"), ("Text File", "*.txt"), ("All Files", "*.*")];
+            var defaultExt = asText ? "txt" : ext;
+            var chosen = FilePicker.Save(
+                CodePaneTracker.MainWindow(),
+                asText ? $"Export {actualName} as text" : $"Export {actualName}",
+                filters,
+                $"{actualName}.{defaultExt}",
+                defaultExt,
+                startAt);
+
+            if (chosen is null)
+            {
+                Log.Info($"project: export cancelled for {actualName}");
+                return;
+            }
+
+            Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, chosen);
+            Log.Info($"project: exported {actualName} to {chosen}");
+            _editorSurface?.Notify($"Exported {actualName} to {Path.GetFileName(chosen)}.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"project: could not export {component}", ex);
+            _editorSurface?.Notify($"Could not export {component} ({ex.Message.Trim()}).");
+        }
+    }
+
+    internal string? ExportComponentToPath(
+        string component,
+        string? projectId,
+        string destinationPath,
+        out string actualName)
+    {
+        actualName = component;
+        if (string.IsNullOrWhiteSpace(component))
+        {
+            return "no module was named";
+        }
+
+        if (string.IsNullOrWhiteSpace(destinationPath))
+        {
+            return "no destination path was named";
+        }
+
+        _editorSurface?.FlushEdits();
+        using var target = FindComponent(component, projectId, out _);
+        if (target is null)
+        {
+            return $"'{component}' is not a component of this project";
+        }
+
+        actualName = target.GetString("Name") ?? component;
+        var kind = target.GetInt32("Type");
+        Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, destinationPath);
+        return null;
+    }
+
+    internal string? StageComponentForDrag(
+        string component,
+        string? projectId,
+        bool asText,
+        out string stagingFolder,
+        out List<string> stagedFiles,
+        out string actualName)
+    {
+        stagingFolder = string.Empty;
+        stagedFiles = [];
+        actualName = component;
+
+        if (string.IsNullOrWhiteSpace(component))
+        {
+            return "no module was named";
+        }
+
+        _editorSurface?.FlushEdits();
+        using var target = FindComponent(component, projectId, out _);
+        if (target is null)
+        {
+            return $"'{component}' is not a component of this project";
+        }
+
+        actualName = target.GetString("Name") ?? component;
+        var kind = target.GetInt32("Type");
+        var (ext, _) = ExportFilterForKind(kind);
+        var chosenExt = asText ? "txt" : ext;
+
+        Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
+        stagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
+        Directory.CreateDirectory(stagingFolder);
+        var primaryPath = Path.Combine(stagingFolder, $"{actualName}.{chosenExt}");
+        Sync.ModuleSyncService.ExportComponentToFile(target, actualName, kind, primaryPath);
+        stagedFiles.Add(primaryPath);
+
+        if (!asText && kind == 3)
+        {
+            var sidecarPath = Path.Combine(stagingFolder, $"{actualName}.frx");
+            if (File.Exists(sidecarPath))
+            {
+                stagedFiles.Add(sidecarPath);
+            }
+        }
+
+        return null;
+    }
+
+    private void StartComponentExternalDrag(string component, string? projectName, bool asText)
+    {
+        if (!Interop.ShellFileDrag.IsMouseButtonDown())
+        {
+            return;
+        }
+
+        var projectId = ProjectIdFromDisplay(projectName);
+        if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
+        {
+            return;
+        }
+
+        string stagingFolder = string.Empty;
+        try
+        {
+            if (StageComponentForDrag(component, projectId, asText, out stagingFolder, out var stagedFiles, out var actualName) is { } refused)
+            {
+                Log.Info($"drag-export: refused for {component} ({refused})");
+                TryDeleteDirectory(stagingFolder);
+                return;
+            }
+
+            var dropped = Interop.ShellFileDrag.TryDragFiles(CodePaneTracker.MainWindow(), stagedFiles, out _);
+            if (dropped)
+            {
+                _dragStagingFolders.Add(stagingFolder);
+                Log.Info($"drag-export: dropped {actualName} ({string.Join(", ", stagedFiles.Select(Path.GetFileName))})");
+            }
+            else
+            {
+                TryDeleteDirectory(stagingFolder);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"drag-export: failed for {component} ({ex.Message.Trim()})");
+            TryDeleteDirectory(stagingFolder);
+        }
+    }
+
+    private static void TryDeleteDirectory(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup.
+        }
     }
 
     private string? RemoveComponent(string component, string? projectName)
@@ -16138,8 +16395,20 @@ internal sealed partial class AddInSession : IDisposable
         // The repository watchers tap the surface, so they go before it does.
         RunCleanup("dispose scm watches", DisposeScmWatches);
 
+        RunCleanup("cleanup drag-export temp folders", () =>
+        {
+            foreach (var folder in _dragStagingFolders)
+            {
+                TryDeleteDirectory(folder);
+            }
+
+            _dragStagingFolders.Clear();
+            Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
+        });
+
         RunCleanup("dispose host app", () =>
         {
+            Interop.HostApplication.RememberEditor(null);
             _hostApp?.Dispose();
             _hostApp = null;
         });
@@ -16249,6 +16518,7 @@ internal sealed partial class AddInSession : IDisposable
 
         try
         {
+            Interop.HostApplication.RememberEditor(null);
             _editor.Dispose();
         }
         catch (Exception ex)

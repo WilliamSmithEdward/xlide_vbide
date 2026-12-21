@@ -14,10 +14,14 @@ const built = await build({
 });
 const encoded = Buffer.from(built.outputFiles[0].text, "utf8").toString("base64");
 const {
+  escapeMarkupQuoted,
   findControlHeaderLine,
   findElementEndLine,
   findTagClose,
+  indexControlHeaderLines,
+  readOpeningTagSpan,
   scanTagAttributes,
+  unescapeMarkupNumericEntities,
 } = await import(`data:text/javascript;base64,${encoded}`);
 
 let passed = 0;
@@ -152,6 +156,41 @@ check("findControlHeaderLine skips comments, honors quoted '>' and matches case-
     '</Form>',
   ];
   assert.equal(findControlHeaderLine(lines, "OkButton"), 5);
+});
+
+check("escapeMarkupQuoted and unescapeMarkupNumericEntities round-trip newlines, tabs, quotes, and '&#'", () => {
+  const cases = [
+    "Alle anwählen\r\n",
+    "Die Randabstände und die Elementgröße werden aus der Vorlagengeometrie übernommen.\r\n",
+    'C:\\temp\\new\t&OK & "quoted" &H8000000F&',
+    "Literal &#10; and &#x0A; stay literal",
+  ];
+  for (const sample of cases) {
+    const escaped = escapeMarkupQuoted(sample);
+    assert.ok(!escaped.includes("\r") && !escaped.includes("\n") && !escaped.includes("\t"));
+    const attrs = scanTagAttributes(`<Label Name="L1" Caption="${escaped}" Left="6" Top="126"`);
+    assert.equal(attrs.find((a) => a.name === "Caption")?.value, sample);
+  }
+  assert.equal(unescapeMarkupNumericEntities("A&#x0D;&#x0A;B &OK"), "A\r\nB &OK");
+});
+
+check("readOpeningTagSpan and header line lookup handle multi-line fragmented tags (#454)", () => {
+  const lines = [
+    '<Form Name="F" Width="360" Height="240">',
+    '    <CommandButton Caption="Alle anwählen',
+    '" Name="cmdAlle" Left="162" Top="180" Width="78" Height="18" />',
+    '    <Label Name="lblAfter" Left="6" Top="126" Width="378" Height="12" />',
+    '</Form>',
+  ];
+  const span = readOpeningTagSpan(lines, 1);
+  assert.ok(span);
+  assert.equal(span.endLineIndex, 2);
+  assert.ok(span.closeOffset > 0);
+  assert.equal(findControlHeaderLine(lines, "cmdAlle"), 2);
+  assert.equal(findControlHeaderLine(lines, "lblAfter"), 4);
+  const indexed = indexControlHeaderLines(lines);
+  assert.equal(indexed.get("cmdalle"), 2);
+  assert.equal(indexed.get("lblafter"), 4);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

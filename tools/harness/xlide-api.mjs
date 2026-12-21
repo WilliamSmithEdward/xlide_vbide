@@ -719,8 +719,8 @@ function clientFor(entry) {
      * editor normalises what it dislikes, and refuses some outright - `Circle` belongs to the
      * Excel object library.
      */
-    component: (action, { kind, name, newName, project } = {}) =>
-      call(`component${query({ action, kind, name, newName, project })}`, { method: "POST" }),
+    component: (action, { kind, name, newName, project, path, format } = {}) =>
+      call(`component${query({ action, kind, name, newName, project, path, format })}`, { method: "POST" }),
 
     /**
      * A UserForm's design as data: the form's own look, then every control with its identity,

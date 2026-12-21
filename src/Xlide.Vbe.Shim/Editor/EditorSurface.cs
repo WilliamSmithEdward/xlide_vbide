@@ -280,6 +280,17 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     public Action<string, string?, bool>? ComponentRemoveRequested { get; set; }
 
+    /// <summary>
+    /// Raised when the developer asks to export a single component to disk: (name, workbook, asText).
+    /// </summary>
+    public Action<string, string?, bool>? ComponentExportRequested { get; set; }
+
+    /// <summary>
+    /// Raised when a component row drag leaves the editor window toward an external drop target:
+    /// (name, workbook, asText).
+    /// </summary>
+    public Action<string, string?, bool>? ComponentDragExportRequested { get; set; }
+
     /// <summary>A host-performed fix or menu action the page chose: the command and its string arguments.</summary>
     public Action<string, string?[]>? HostActionRequested { get; set; }
 
@@ -3277,6 +3288,34 @@ internal sealed partial class EditorSurface : IDisposable
                             && exportFlag.ValueKind == JsonValueKind.True;
 
                         ComponentRemoveRequested?.Invoke(removing, owningProject, exportFirst);
+                    }
+
+                    break;
+
+                case "exportComponent":
+                    if (document.RootElement.TryGetProperty("name", out var exportNameProp)
+                        && exportNameProp.GetString() is { Length: > 0 } exportingName)
+                    {
+                        var exportProject = document.RootElement.TryGetProperty("project", out var exportProjProp)
+                            ? exportProjProp.GetString()
+                            : null;
+                        var asText = document.RootElement.TryGetProperty("asText", out var exportTextFlag)
+                            && exportTextFlag.ValueKind == JsonValueKind.True;
+                        ComponentExportRequested?.Invoke(exportingName, exportProject, asText);
+                    }
+
+                    break;
+
+                case "dragExportComponent":
+                    if (document.RootElement.TryGetProperty("name", out var dragExportProp)
+                        && dragExportProp.GetString() is { Length: > 0 } dragExportName)
+                    {
+                        var dragProject = document.RootElement.TryGetProperty("project", out var dragProjProp)
+                            ? dragProjProp.GetString()
+                            : null;
+                        var dragAsText = document.RootElement.TryGetProperty("asText", out var dragTextFlag)
+                            && dragTextFlag.ValueKind == JsonValueKind.True;
+                        ComponentDragExportRequested?.Invoke(dragExportName, dragProject, dragAsText);
                     }
 
                     break;

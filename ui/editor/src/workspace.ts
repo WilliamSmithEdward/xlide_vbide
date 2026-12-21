@@ -1744,7 +1744,7 @@ export class Workspace {
     id: DocumentId,
     label: string,
     start: PointerEvent,
-    hooks: { open: () => void; became?: () => void },
+    hooks: { open: () => void; became?: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
   ): void {
     if (start.button !== 0) {
       return;
@@ -1786,6 +1786,21 @@ export class Workspace {
         });
       }
 
+      if (hooks.leftWindow
+        && (during.clientX <= 0
+          || during.clientY <= 0
+          || during.clientX >= window.innerWidth
+          || during.clientY >= window.innerHeight)) {
+        if (!moved) {
+          moved = true;
+          hooks.became?.();
+        }
+        drop = null;
+        end(new Event("pointercancel"));
+        hooks.leftWindow({ shiftKey: during.shiftKey });
+        return;
+      }
+
       if (ghost) {
         ghost.style.left = `${during.clientX + 12}px`;
         ghost.style.top = `${during.clientY + 12}px`;
@@ -1796,6 +1811,26 @@ export class Workspace {
       const holder = this.groups.find((group) => group.holds(id));
       drop = this.landingAt(during, compass, null, (candidate) =>
         holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+    };
+
+    const onLeaveViewport = (leave: PointerEvent): void => {
+      if (leave.pointerId !== pointerId || (leave.buttons & 1) === 0 || !hooks.leftWindow) {
+        return;
+      }
+      const outside = leave.clientX <= 0
+        || leave.clientY <= 0
+        || leave.clientX >= window.innerWidth
+        || leave.clientY >= window.innerHeight;
+      if (!moved && !outside && Math.abs(leave.clientX - startX) < 4 && Math.abs(leave.clientY - startY) < 4) {
+        return;
+      }
+      if (!moved) {
+        moved = true;
+        hooks.became?.();
+      }
+      drop = null;
+      end(new Event("pointercancel"));
+      hooks.leftWindow({ shiftKey: leave.shiftKey });
     };
 
     const onBlur = (): void => {
@@ -1818,6 +1853,7 @@ export class Workspace {
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       window.removeEventListener("blur", onBlur);
+      document.documentElement.removeEventListener("pointerleave", onLeaveViewport);
       compass.end();
       this.clearDropIndicator();
       ghost?.remove();
@@ -1881,6 +1917,7 @@ export class Workspace {
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
     window.addEventListener("blur", onBlur);
+    document.documentElement.addEventListener("pointerleave", onLeaveViewport);
   }
 
   /* ------------------------------------------------------------------ strip wiring */

@@ -1094,7 +1094,8 @@ public sealed record DebugCloseReply(
 public sealed record DebugComponentReply(
     [property: JsonPropertyName("ok")] bool Ok,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("action")] string Action);
+    [property: JsonPropertyName("action")] string Action,
+    [property: JsonPropertyName("files"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Files = null);
 
 /// <summary>One component of a VBA project, as the object model has it.</summary>
 public sealed record DebugComponentRow(

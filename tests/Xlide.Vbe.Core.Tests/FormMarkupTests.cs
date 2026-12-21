@@ -578,4 +578,65 @@ public class FormMarkupTests
         Assert.Single(earlyFindings);
         Assert.Equal(3, earlyFindings[0].Line);
     }
+
+    [Fact]
+    public void MultiLineCaptionsAndControlCharactersPrintOnOneLineAndRoundTripLosslessly()
+    {
+        var spec = new FormSpec(
+            "ConnectorForm",
+            "Title\r\nSubtitle",
+            400,
+            240,
+            [Text("Tag", "C:\\temp\\new\t&OK\r\nLiteral &#10; here")],
+            [
+                Control(
+                    "CommandButton",
+                    "cmdAlleConnectorenAnwaehlen",
+                    "Alle anwählen\r\n",
+                    null,
+                    162,
+                    180,
+                    78,
+                    18),
+                Control(
+                    "Label",
+                    "lblPatternHint",
+                    "Die Randabstände und die Elementgröße werden aus der Vorlagengeometrie übernommen.\r\n",
+                    null,
+                    6,
+                    126,
+                    378,
+                    12,
+                    Text("ControlTipText", "Line 1\nLine 2 & \"quoted\"")),
+            ]);
+
+        var printed = FormMarkup.Print(spec);
+        var printedLines = printed.TrimEnd('\r', '\n').Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+
+        // <Form>, <CommandButton />, <Label />, </Form>: strictly 4 unfragmented lines (#454).
+        Assert.Equal(4, printedLines.Length);
+        Assert.Contains("Caption=\"Alle anwählen&#13;&#10;\"", printedLines[1]);
+        Assert.Contains("Left=\"162\" Top=\"180\" Width=\"78\" Height=\"18\" />", printedLines[1]);
+        Assert.Contains("&#13;&#10;\" Left=\"6\" Top=\"126\" Width=\"378\" Height=\"12\"", printedLines[2]);
+        Assert.Contains("&OK", printedLines[0]);
+        Assert.Contains("&#38;#10;", printedLines[0]);
+
+        var reparsed = FormMarkup.Parse(printed);
+        Assert.Equal("Title\r\nSubtitle", reparsed.Caption);
+        Assert.Equal("C:\\temp\\new\t&OK\r\nLiteral &#10; here", Assert.Single(reparsed.Properties).Value);
+        Assert.Equal("Alle anwählen\r\n", reparsed.Controls[0].Caption);
+        Assert.Equal(162, reparsed.Controls[0].Left);
+        Assert.Equal(
+            "Die Randabstände und die Elementgröße werden aus der Vorlagengeometrie übernommen.\r\n",
+            reparsed.Controls[1].Caption);
+        Assert.Equal("Line 1\nLine 2 & \"quoted\"", Assert.Single(reparsed.Controls[1].Properties).Value);
+        Assert.Equal(printed, FormMarkup.Print(reparsed));
+
+        // Hex character references (&#x0D;&#x0A;) also decode cleanly and canonicalize on Print.
+        var fromHex = FormMarkup.Parse(
+            "<Form Name=\"F\" Width=\"100\" Height=\"80\">\n"
+            + "    <Label Name=\"L1\" Caption=\"A&#x0D;&#x0A;B\" Left=\"1\" Top=\"2\" Width=\"10\" Height=\"10\" />\n"
+            + "</Form>\n");
+        Assert.Equal("A\r\nB", Assert.Single(fromHex.Controls).Caption);
+    }
 }
