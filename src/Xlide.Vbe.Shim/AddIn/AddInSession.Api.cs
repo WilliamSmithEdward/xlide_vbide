@@ -343,7 +343,7 @@ internal sealed partial class AddInSession
     {
         var fleet = new List<(int, string, string, int, string)>();
         var directory = Path.Combine(
-            PreferencesDataRoot(),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             Core.ProductIdentity.DataFolderName);
         if (!Directory.Exists(directory))
         {
