@@ -94,7 +94,7 @@ internal sealed partial class ImmediateEvaluator
     public Action? StoppedUnexpectedly { get; set; }
 
     /// <summary>The outcome of one line: what to show, and whether it went wrong.</summary>
-    public readonly record struct Result(string Text, bool Failed, bool HasOutput = false);
+    public readonly record struct Result(string Text, bool Failed, bool HasOutput = false, bool HostRunUnavailable = false);
 
     /// <summary>
     /// Runs one line.
@@ -199,6 +199,17 @@ internal sealed partial class ImmediateEvaluator
             return new Result("No project is open.", Failed: true);
         }
 
+        using var application = HostApplication.Find(_editor);
+        if (application is null)
+        {
+            return new Result("The host application could not be reached.", Failed: true, HostRunUnavailable: true);
+        }
+
+        if (Engine.HostApp.Name is "project" || application.GetDispId("Run") == DispId.Unknown)
+        {
+            return new Result("The host application does not expose Application.Run.", Failed: true, HostRunUnavailable: true);
+        }
+
         Remove(components);
 
         using var component = components.CallObject("Add", StandardModule);
@@ -214,12 +225,6 @@ internal sealed partial class ImmediateEvaluator
 
             using var module = component.GetObject("CodeModule");
             module?.Invoke("AddFromString", Compose(body, wantsValue));
-
-            using var application = HostApplication.Find();
-            if (application is null)
-            {
-                return new Result("The host application could not be reached.", Failed: true);
-            }
 
             /*
              * NAMED THE WAY THIS HOST NAMES A PROCEDURE, and the hosts do not agree - see

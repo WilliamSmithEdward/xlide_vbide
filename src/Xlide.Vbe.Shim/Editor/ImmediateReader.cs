@@ -256,7 +256,10 @@ internal sealed class ImmediateReader : IDisposable
     /// Pending output is delivered to XLIDE before replacing the native working buffer. Keeping
     /// that buffer short avoids stale accessibility offsets when VBE rolls its history over.
     /// </summary>
-    public ImmediateEvaluator.Result Evaluate(string line, Func<bool> stillPaused)
+    public ImmediateEvaluator.Result Evaluate(
+        string line,
+        Func<bool> stillPaused,
+        string modeChangedMessage = "The debugger is no longer paused; the line was not executed.")
     {
         if (_evaluating)
         {
@@ -284,7 +287,7 @@ internal sealed class ImmediateReader : IDisposable
         {
             if (!stillPaused())
             {
-                return new("The debugger is no longer paused; the line was not executed.", true);
+                return new(modeChangedMessage, true);
             }
 
             if (_text.Target.GetDocumentRange(out var pointer) < 0 || pointer == 0)

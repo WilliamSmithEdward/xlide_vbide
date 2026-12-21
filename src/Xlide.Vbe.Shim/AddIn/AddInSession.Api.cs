@@ -5096,8 +5096,81 @@ internal sealed partial class AddInSession
                                 DebugJsonContext.Default.DebugComponentReply);
                         }
 
+                        case "export":
+                        {
+                            if (componentName is not { Length: > 0 }
+                                || !request.Query.TryGetValue("path", out var exportPath)
+                                || exportPath.Length == 0)
+                            {
+                                return HostError("export needs name and path");
+                            }
+
+                            var exportRefused = ExportComponentToPath(componentName, componentOwner, exportPath, out var exportedName);
+                            if (exportRefused is not null)
+                            {
+                                return HostError(exportRefused);
+                            }
+
+                            return System.Text.Json.JsonSerializer.Serialize(
+                                new DebugComponentReply(true, exportedName, "export", [exportPath]),
+                                DebugJsonContext.Default.DebugComponentReply);
+                        }
+
+                        case "stageDrag":
+                        {
+                            if (componentName is not { Length: > 0 })
+                            {
+                                return HostError("stageDrag needs name");
+                            }
+
+                            request.Query.TryGetValue("format", out var dragFormat);
+                            var dragAsText = string.Equals(dragFormat, "txt", StringComparison.OrdinalIgnoreCase);
+                            var stageRefused = StageComponentForDrag(
+                                componentName,
+                                componentOwner,
+                                dragAsText,
+                                out var stageDir,
+                                out var stagedPaths,
+                                out var stagedName);
+                            if (stageRefused is not null)
+                            {
+                                TryDeleteDirectory(stageDir);
+                                return HostError(stageRefused);
+                            }
+
+                            try
+                            {
+                                var dataObj = Interop.ShellFileDrag.CreateFileDataObject(stagedPaths);
+                                if (dataObj == 0)
+                                {
+                                    return HostError("ShellFileDrag.CreateFileDataObject returned 0");
+                                }
+
+                                try
+                                {
+                                    if (!Interop.ShellFileDrag.HasCfHdrop(dataObj))
+                                    {
+                                        return HostError("staged IDataObject does not expose CF_HDROP");
+                                    }
+                                }
+                                finally
+                                {
+                                    Interop.ShellFileDrag.ReleaseComPointer(dataObj);
+                                }
+
+                                var fileNames = stagedPaths.Select(Path.GetFileName).Where(f => f is not null).Cast<string>().ToArray();
+                                return System.Text.Json.JsonSerializer.Serialize(
+                                    new DebugComponentReply(true, stagedName, "stageDrag", fileNames),
+                                    DebugJsonContext.Default.DebugComponentReply);
+                            }
+                            finally
+                            {
+                                TryDeleteDirectory(stageDir);
+                            }
+                        }
+
                         default:
-                            return HostError($"unknown action {componentAction}; use add, remove or rename");
+                            return HostError($"unknown action {componentAction}; use add, remove, rename, export or stageDrag");
                     }
                 }
                 catch (Exception ex)

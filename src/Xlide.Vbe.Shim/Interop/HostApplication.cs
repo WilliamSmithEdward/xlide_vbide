@@ -25,6 +25,22 @@ internal static class HostApplication
     /// <summary>IDispatch, which is what the call is asked to hand back.</summary>
     private static readonly Guid DispatchInterface = new("00020400-0000-0000-C000-000000000046");
 
+    private const int DocumentComponentType = 100;
+    private static DispatchObject? _editor;
+    private static int _editorThreadId;
+
+    /// <summary>
+    /// Remembers the live VBE automation object and its apartment thread so <see cref="Find(bool)"/>
+    /// can fall back to document component properties when no visible document window answers
+    /// <c>OBJID_NATIVEOM</c> (for example, an Excel <c>.xlam</c> add-in, a hidden workbook such as
+    /// <c>PERSONAL.XLSB</c>, Visio, Outlook, Project, or third-party VBA hosts).
+    /// </summary>
+    public static void RememberEditor(DispatchObject? editor)
+    {
+        _editor = editor;
+        _editorThreadId = editor is null ? 0 : Environment.CurrentManagedThreadId;
+    }
+
     /// <summary>
     /// The application object, or null when no window in this process answers with one.
     /// The caller owns the result.
@@ -39,7 +55,9 @@ internal static class HostApplication
     /// harness launcher needed the same day (lessons.md 85): an empty answer from COM is a
     /// failure to see, never a fact about the world.
     /// </summary>
-    public static DispatchObject? Find(bool quiet = false)
+    public static DispatchObject? Find(bool quiet = false) => Find(null, quiet);
+
+    public static DispatchObject? Find(DispatchObject? editor, bool quiet = false)
     {
         var tried = 0;
         var lastFailure = 0;
@@ -75,6 +93,17 @@ internal static class HostApplication
 
                 return application;
             }
+        }
+
+        // Fallback: ask document VBComponents (Type == 100, such as ThisWorkbook, ThisDocument,
+        // ThisDrawing, ThisProject, ThisOutlookSession) for Properties("Application").Object.
+        // This succeeds in-process even when zero document windows exist (for example, editing an
+        // .xlam add-in or hidden PERSONAL.XLSB in Excel) and in hosts without OBJID_NATIVEOM panes.
+        var vbe = editor ?? (Environment.CurrentManagedThreadId == _editorThreadId ? _editor : null);
+        if (vbe is not null && FindFromEditor(vbe) is { } fromEditor)
+        {
+            Log.Verbose("host: the object model came from a VBE document component's Application property");
+            return fromEditor;
         }
 
         // ONE LINE PER LOOKUP, naming what was tried. The old code logged an error per attempt
@@ -121,8 +150,102 @@ internal static class HostApplication
         // Access has no document window of its own worth walking to: its MDI children are forms
         // and reports, and a database with none open would then have no object model at all.
         "access" => ProcessFrames("OMain"),
+        "visio" => VisioDocumentWindows(),
         _ => [],
     };
+
+    private static DispatchObject? FindFromEditor(DispatchObject editor)
+    {
+        try
+        {
+            using (var active = editor.GetObject("ActiveVBProject"))
+            {
+                if (TryApplicationFromProject(active) is { } app)
+                {
+                    return app;
+                }
+            }
+
+            using var projects = editor.GetObject("VBProjects");
+            var count = projects?.GetInt32("Count") ?? 0;
+            for (var i = 1; i <= count; i++)
+            {
+                using var project = projects!.GetItem(i);
+                if (TryApplicationFromProject(project) is { } app)
+                {
+                    return app;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"host: VBE document component Application lookup failed ({ex.GetType().Name})");
+        }
+
+        return null;
+    }
+
+    private static DispatchObject? TryApplicationFromProject(DispatchObject? project)
+    {
+        if (project is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var components = project.GetObject("VBComponents");
+            var count = components?.GetInt32("Count") ?? 0;
+            for (var i = 1; i <= count; i++)
+            {
+                using var component = components!.GetItem(i);
+                if (component is null || component.GetInt32("Type") != DocumentComponentType)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using var properties = component.GetObject("Properties");
+                    using var appProp = properties?.CallObject("Item", "Application");
+                    var app = appProp?.GetObject("Object");
+                    if (app is not null)
+                    {
+                        return app;
+                    }
+                }
+                catch
+                {
+                    // Keep scanning remaining document components.
+                }
+            }
+        }
+        catch
+        {
+            // Protected/unexpanded projects may refuse VBComponents; skip them cleanly.
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<nint> VisioDocumentWindows()
+    {
+        var frames = new List<nint>();
+        nint frame = 0;
+        while ((frame = NextProcessFrame("VISIOA", frame)) != 0)
+        {
+            frames.Add(frame);
+            foreach (var drawing in DescendantsByClass(frame, "VISIOG", 0))
+            {
+                yield return drawing;
+            }
+        }
+
+        foreach (var bare in frames)
+        {
+            yield return bare;
+        }
+    }
 
     /// <summary>
     /// Word's document panes, every `_WwG` under every `OpusApp` frame of this process, then the

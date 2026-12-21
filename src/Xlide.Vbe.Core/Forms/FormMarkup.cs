@@ -345,7 +345,50 @@ public static class FormMarkup
             : null;
     }
 
-    private static string Quoted(string value) => $"\"{value.Replace("\"", "\"\"")}\"";
+    private static string Quoted(string value)
+    {
+        var needsEscape = false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (ch == '"' || ch < ' ' || ch == '\u007F' || (ch == '&' && i + 1 < value.Length && value[i + 1] == '#'))
+            {
+                needsEscape = true;
+                break;
+            }
+        }
+
+        if (!needsEscape)
+        {
+            return $"\"{value}\"";
+        }
+
+        var builder = new StringBuilder(value.Length + 12);
+        builder.Append('"');
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (ch == '"')
+            {
+                builder.Append("\"\"");
+            }
+            else if (ch == '&' && i + 1 < value.Length && value[i + 1] == '#')
+            {
+                builder.Append("&#38;");
+            }
+            else if (ch < ' ' || ch == '\u007F')
+            {
+                builder.Append("&#").Append(((int)ch).ToString(CultureInfo.InvariantCulture)).Append(';');
+            }
+            else
+            {
+                builder.Append(ch);
+            }
+        }
+
+        builder.Append('"');
+        return builder.ToString();
+    }
 
     private static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -1062,6 +1105,16 @@ public static class FormMarkup
                         break;
                     }
 
+                    if (rest[at] == '&' && at + 2 < rest.Length && rest[at + 1] == '#')
+                    {
+                        if (TryReadNumericEntity(rest, at, out var decoded, out var nextAt))
+                        {
+                            value.Append(decoded);
+                            at = nextAt;
+                            continue;
+                        }
+                    }
+
                     value.Append(rest[at]);
                     at++;
                 }
@@ -1085,6 +1138,44 @@ public static class FormMarkup
         }
 
         return new Tag(name, false, selfCloses, attributes, line, endLine);
+    }
+
+    private static bool TryReadNumericEntity(string text, int start, out string decoded, out int nextIndex)
+    {
+        decoded = string.Empty;
+        nextIndex = start;
+
+        var pos = start + 2;
+        var isHex = pos < text.Length && (text[pos] == 'x' || text[pos] == 'X');
+        if (isHex)
+        {
+            pos++;
+        }
+
+        var digitsStart = pos;
+        while (pos < text.Length && pos - digitsStart < 7 && (isHex ? Uri.IsHexDigit(text[pos]) : char.IsAsciiDigit(text[pos])))
+        {
+            pos++;
+        }
+
+        if (pos == digitsStart || pos >= text.Length || text[pos] != ';')
+        {
+            return false;
+        }
+
+        var span = text.AsSpan(digitsStart, pos - digitsStart);
+        var style = isHex ? NumberStyles.HexNumber : NumberStyles.None;
+        if (!int.TryParse(span, style, CultureInfo.InvariantCulture, out var codePoint)
+            || codePoint < 0
+            || codePoint > 0x10FFFF
+            || (codePoint >= 0xD800 && codePoint <= 0xDFFF))
+        {
+            return false;
+        }
+
+        decoded = char.ConvertFromUtf32(codePoint);
+        nextIndex = pos + 1;
+        return true;
     }
 }
 

@@ -158,6 +158,8 @@ export interface ShellHandlers {
   insertComponent(kind: number, project?: string): void;
   /** The developer confirmed removing a component; the project when the tree could say which. */
   removeComponent(name: string, project?: string, exportFirst?: boolean): void;
+  /** The developer asked to export a single component to disk (#453). */
+  exportComponent(name: string, project?: string, asText?: boolean): void;
   /** A module's procedures, for its unfolded node in the tree; null when no answer came. */
   requestOutline(module: string, project?: string): Promise<ExplorerProcedure[] | null>;
   /** A line for the host's log, from the corners only the log's data cadence explains. */
@@ -2817,9 +2819,11 @@ export class Shell {
     const items: ContextMenuItem[] = [
       // WITH THE PROJECT. Every call site outside this menu passed one and this one did not, so
       // a module named the same in two projects was renamed in whichever answered first.
-      { label: "Rename...", run: () => this.beginRename(name, project ?? null) },
+      { label: uiT("ui.vbide.common.renameMenu"), run: () => this.beginRename(name, project ?? null) },
+      { label: uiT("ui.vbide.explorer.exportFile"), run: () => this.handlers.exportComponent(name, project, false) },
+      { label: uiT("ui.vbide.explorer.exportTextFile"), run: () => this.handlers.exportComponent(name, project, true) },
       {
-        label: "Copy Module Name",
+        label: uiT("ui.vbide.explorer.copyModuleName"),
         run: () => { void navigator.clipboard?.writeText(name).catch(() => {}); },
       },
     ];
@@ -2827,14 +2831,14 @@ export class Shell {
     // A form's designer HAS no shorter gesture - the click opens the code-behind - so the
     // menu is exactly where it belongs by this menu's own rule.
     if (kind === ComponentKind.Form) {
-      items.unshift({ label: "Open Designer", run: () => this.handlers.openDesigner(name, project) }, {});
+      items.unshift({ label: uiT("ui.vbide.explorer.openDesigner"), run: () => this.handlers.openDesigner(name, project) }, {});
     }
 
     // A document module cannot be removed: ThisWorkbook and a sheet's code belong to the project
     // and the host refuses Remove on them. Left out rather than shown greyed, the way the rest of
     // this menu treats what does not apply.
     if (kind !== ComponentKind.Document) {
-      items.push({}, { label: "Remove...", run: () => this.confirmRemove(name, kind, project) });
+      items.push({}, { label: uiT("ui.vbide.explorer.removeComponent"), run: () => this.confirmRemove(name, kind, project) });
     }
 
     // The tree marked the row this menu is about, and that mark is part of the gesture. It comes

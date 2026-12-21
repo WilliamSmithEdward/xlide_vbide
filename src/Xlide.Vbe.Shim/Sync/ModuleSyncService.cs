@@ -635,9 +635,11 @@ internal static class ModuleSyncService
     /// module-level and member-level Attribute lines with the UTF-16 <paramref name="body"/>.
     /// </summary>
     /// <summary>
-    /// Exports a single component directly to a user-chosen file path. UserForms use the VBE's
-    /// native Export so the binary .frx designer sidecar is written beside the .frm; standard and
-    /// class modules merge all module/member attributes with the lossless UTF-16 code body.
+    /// Exports a single component directly to a user-chosen file path. When the destination ends in
+    /// <c>.txt</c>, writes clean UTF-8 (no BOM) VBA code suitable for plain-text tools and AI chat
+    /// attachments (#453). Otherwise UserForms use VBE's native Export so the binary <c>.frx</c>
+    /// designer sidecar is written beside the <c>.frm</c>, and standard, class, and document modules
+    /// merge all module/member attributes with the lossless UTF-16 code body.
     /// </summary>
     internal static void ExportComponentToFile(DispatchObject component, string name, int componentType, string destinationPath)
     {
@@ -645,6 +647,29 @@ internal static class ModuleSyncService
         if (!string.IsNullOrEmpty(dir))
         {
             Directory.CreateDirectory(dir);
+        }
+
+        if (string.Equals(Path.GetExtension(destinationPath), ".txt", StringComparison.OrdinalIgnoreCase))
+        {
+            var code = Engine.ProjectReader.ReadSource(component) ?? string.Empty;
+            var normalized = code.Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace('\r', '\n')
+                .Replace("\n", "\r\n", StringComparison.Ordinal);
+            var textPartial = Path.Combine(
+                string.IsNullOrEmpty(dir) ? "." : dir,
+                $".{Path.GetFileName(destinationPath)}.xlide-partial");
+            try
+            {
+                File.WriteAllText(textPartial, normalized, FileEncoding);
+                File.Move(textPartial, destinationPath, overwrite: true);
+            }
+            catch
+            {
+                TryDelete(textPartial);
+                throw;
+            }
+
+            return;
         }
 
         if (componentType == 3)
@@ -666,7 +691,7 @@ internal static class ModuleSyncService
             }
         }
 
-        var kind = componentType == 2 ? "class" : "standard";
+        var kind = componentType is 2 or 100 ? "class" : "standard";
         var source = ExportedFullSource(component, name, kind, body, out _);
         var partial = Path.Combine(
             string.IsNullOrEmpty(dir) ? "." : dir,

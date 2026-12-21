@@ -20,7 +20,13 @@
  * document's back.
  */
 
-import { findElementEndLine, findTagClose, indexControlHeaderLines, scanTagAttributes } from "./markupblock.js";
+import {
+  escapeMarkupQuoted,
+  findElementEndLine,
+  indexControlHeaderLines,
+  readOpeningTagSpan,
+  scanTagAttributes,
+} from "./markupblock.js";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import type { FormMarkupApplied, FormMarkupControl, FormMarkupDraft, FormMarkupKind, FormMarkupLintFinding, FormMarkupPayload } from "./bridge.js";
 import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
@@ -153,6 +159,7 @@ const NUDGE: Readonly<Record<string, { dx: number; dy: number }>> = {
  * rewrites. */
 interface HeaderLine {
   line: number;
+  endLine: number;
   /** The opening tag with its GEOMETRY attributes taken out and its closing removed, so a
    * gesture rebuilds the line as `head` + the geometry it wants + `close`. Geometry is removed
    * rather than left in place because the attributes can sit anywhere in the tag, and rewriting
@@ -1040,17 +1047,16 @@ export class DesignerView {
       return false;
     }
 
-    const text = this.model.getLineContent(line);
-    const open = text.indexOf("<");
-    if (open < 0) {
+    const lines = this.model.getLinesContent();
+    const span = readOpeningTagSpan(lines, line - 1);
+    if (!span || span.closeOffset < 0) {
       return false;
     }
 
-    // Quote-aware, honoring VBA doubled quotes (`""`) and `>` inside quoted attribute values.
-    const end = findTagClose(text, open);
-    if (end < 0) {
-      return false;
-    }
+    const text = span.text;
+    const open = span.openOffset;
+    const end = span.closeOffset;
+    const endLine = span.endLineIndex + 1;
 
     const body = text.slice(open, end);
     const selfClosing = body.trimEnd().endsWith("/");
@@ -1059,10 +1065,10 @@ export class DesignerView {
     // Omit default values when the last canonical projection already holds the default (keeping
     // draft edits clean and unspoken). When canonical currently spells a non-default value, keep
     // the explicit attribute in the draft so resetting back to default applies on Ctrl+S; canonical
-    // re-projection omits defaults once the live control holds them. Escape quotes using VBA
-    // doubled quotes (`""`).
+    // re-projection omits defaults once the live control holds them. Escape quotes and control
+    // characters using `escapeMarkupQuoted` so multi-line captions never split the tag (#454).
     const kind = target.toLowerCase() === this.id.module.toLowerCase() ? "Form" : this.kindOf(target);
-    const escaped = value.replace(/"/g, '""');
+    const escaped = escapeMarkupQuoted(value);
     const spelled = !this.canonicalSpells(target, property) && this.isDefaultFor(kind, property, value)
       ? ""
       : ` ${property}="${escaped}"`;
@@ -1080,7 +1086,7 @@ export class DesignerView {
 
     this.model.pushStackElement();
     this.model.pushEditOperations([], [{
-      range: new monaco.Range(line, 1, line, this.model.getLineMaxColumn(line)),
+      range: new monaco.Range(line, 1, endLine, this.model.getLineMaxColumn(endLine)),
       text: written,
     }], () => null);
 
@@ -1140,25 +1146,23 @@ export class DesignerView {
       return false;
     }
     const isForm = target.toLowerCase() === this.id.module.toLowerCase();
-    for (const rawLine of this.canonical.split(/\r?\n/)) {
-      const open = rawLine.indexOf("<");
-      if (open < 0 || rawLine[open + 1] === "/") {
+    const canonicalLines = this.canonical.split(/\r?\n/);
+    for (let idx = 0; idx < canonicalLines.length; idx += 1) {
+      const span = readOpeningTagSpan(canonicalLines, idx);
+      if (!span || span.closeOffset < 0 || span.text[span.openOffset + 1] === "/") {
         continue;
       }
-      const end = findTagClose(rawLine, open);
-      if (end < 0) {
-        continue;
-      }
-      const body = rawLine.slice(open, end);
+      const body = span.text.slice(span.openOffset, span.closeOffset);
       const inner = body.trimEnd().endsWith("/") ? body.slice(0, body.lastIndexOf("/")) : body;
       const attrs = scanTagAttributes(inner);
       const named = attrs.find((a) => a.name.toLowerCase() === "name")?.value;
       const matchesTarget = isForm
-        ? /^\s*<Form\b/i.test(rawLine)
+        ? /^\s*<Form\b/i.test(span.text)
         : named !== undefined && named.toLowerCase() === target.toLowerCase();
       if (matchesTarget) {
         return attrs.some((a) => a.name.toLowerCase() === property.toLowerCase());
       }
+      idx = span.endLineIndex;
     }
     return false;
   }
@@ -2466,20 +2470,20 @@ export class DesignerView {
     this.model.pushStackElement();
     if (host.close === "/>") {
       // Expand a self-closing MultiPage or TabStrip so the new child lands inside its body.
-      const opened = hostText.replace(/\s*\/>\s*$/, ">");
+      const opened = lines.slice(host.line - 1, host.endLine).join("\n").replace(/\s*\/>\s*$/, ">");
       const tagName = /^\s*<([A-Za-z_]\w*)/.exec(hostText)?.[1] ?? kind;
       this.model.pushEditOperations([], [{
-        range: new monaco.Range(host.line, 1, host.line, this.model.getLineMaxColumn(host.line)),
+        range: new monaco.Range(host.line, 1, host.endLine, this.model.getLineMaxColumn(host.endLine)),
         text: `${opened}\n${childLine}\n${" ".repeat(level)}</${tagName}>`,
       }], () => null);
     } else {
       const span = this.blockOf(container);
-      const closeLine = span && span.to > host.line ? span.to : 0;
+      const closeLine = span && span.to > host.endLine ? span.to : 0;
       let after: number;
       if (closeLine > 0 && /^\s*<\//.test(lines[closeLine - 1] ?? "")) {
         after = closeLine - 1;
       } else {
-        after = host.line;
+        after = host.endLine;
         while (after < lines.length && indent(lines[after] ?? "") > level) {
           after += 1;
         }
@@ -3008,24 +3012,26 @@ export class DesignerView {
     // move is a move, in a new box or the old one.
     const level = parent === "" ? 0 : indent(lines[host.line - 1] ?? "");
     const shift = (level + 4) - own;
-    const block = lines.slice(header.line - 1, last).map((line, at) => at === 0
-      ? `${" ".repeat(level + 4)}${header.head.trimStart()}`
-        + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
-        + (header.size !== null
-          ? ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}"`
-          : "")
-        + (header.close === "/>" ? " />" : ">")
-        + header.tail
-      : line.trim().length === 0
+    const rewrittenHeader = `${" ".repeat(level + 4)}${header.head.trimStart().replace(/\r?\n\s*/g, " ")}`
+      + ` Left="${Math.round(box.left)}" Top="${Math.round(box.top)}"`
+      + (header.size !== null
+        ? ` Width="${Math.round(box.width)}" Height="${Math.round(box.height)}"`
+        : "")
+      + (header.close === "/>" ? " />" : ">")
+      + header.tail;
+    const trailingChildren = lines.slice(header.endLine, last).map((line) =>
+      line.trim().length === 0
         ? ""
         : shift >= 0 ? " ".repeat(shift) + line : line.slice(Math.min(-shift, indent(line))));
+    const block = [rewrittenHeader, ...trailingChildren];
 
     // The whole document, spliced, as ONE edit: the block leaves and arrives in the same
     // operation, which is one undo step.
     const removedCount = last - (header.line - 1);
     const rest = [...lines.slice(0, header.line - 1), ...lines.slice(last)];
     const hostIndex = host.line > last ? (host.line - 1) - removedCount : host.line - 1;
-    const hostText = rest[hostIndex] ?? "";
+    const hostEndIndex = host.line > last ? (host.endLine - 1) - removedCount : host.endLine - 1;
+    const hostText = rest.slice(hostIndex, hostEndIndex + 1).join("\n");
 
     let nextLines: string[];
     if (host.close === "/>") {
@@ -3037,7 +3043,7 @@ export class DesignerView {
         opened,
         ...block,
         `${" ".repeat(level)}</${tagName}>`,
-        ...rest.slice(hostIndex + 1),
+        ...rest.slice(hostEndIndex + 1),
       ];
     } else {
       // Find the matching closing tag of the target container (including </Form> for root) and
@@ -3466,7 +3472,7 @@ export class DesignerView {
       // must not quietly pin a size the developer left to the control.
       const spellSize = move.sized || header.size !== null;
       edits.push({
-        range: new monaco.Range(header.line, 1, header.line, this.model.getLineMaxColumn(header.line)),
+        range: new monaco.Range(header.line, 1, header.endLine, this.model.getLineMaxColumn(header.endLine)),
         text: header.head
           + (header.form ? "" : ` Left="${box.left}" Top="${box.top}"`)
           + (spellSize ? ` Width="${box.width}" Height="${box.height}"` : "")
@@ -3585,15 +3591,15 @@ export class DesignerView {
 
     // Resolve the container's tag-balanced span via blockOf so multi-line tags and
     // out-of-indent children stay inside the container's closing tag.
-    const hostText = this.model.getLineContent(host.line);
-    const hostEmpty = where.parent !== "" && /\/>\s*$/.test(hostText);
-    let after = host.line;
+    const hostText = lines.slice(host.line - 1, host.endLine).join("\n");
+    const hostEmpty = where.parent !== "" && host.close === "/>";
+    let after = host.endLine;
     if (where.parent === "") {
       const closing = lines.findIndex((text) => /^\s*<\/Form\s*>/.test(text));
-      after = closing > 0 ? closing : Math.max(host.line, lines.length);
+      after = closing > 0 ? closing : Math.max(host.endLine, lines.length);
     } else if (!hostEmpty) {
       const span = this.blockOf(where.parent);
-      if (span && span.to > host.line && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
+      if (span && span.to > host.endLine && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
         after = span.to - 1;
       } else if (span) {
         after = span.to;
@@ -3608,7 +3614,7 @@ export class DesignerView {
     if (hostEmpty) {
       const opened = hostText.replace(/\s*\/>\s*$/, ">");
       this.model.pushEditOperations([], [{
-        range: new monaco.Range(host.line, 1, host.line, this.model.getLineMaxColumn(host.line)),
+        range: new monaco.Range(host.line, 1, host.endLine, this.model.getLineMaxColumn(host.endLine)),
         text: `${opened}\n${line}\n${" ".repeat(level)}</${this.kindOf(where.parent) || "Page"}>`,
       }], () => null);
     } else {
@@ -3869,18 +3875,18 @@ export class DesignerView {
 
       // A container written self-closing has no body to paste into; it has to be opened first,
       // the same courtesy the toolbox drop gives an empty page.
-      if (/\/>\s*$/.test(lines[header.line - 1] ?? "")) {
+      if (header.close === "/>") {
         return `${host} is empty. Add a control to it first, then paste.`;
       }
 
       level = indent(lines[header.line - 1] ?? "");
       const span = this.blockOf(host);
-      if (span && span.to > header.line && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
+      if (span && span.to > header.endLine && /^\s*<\//.test(lines[span.to - 1] ?? "")) {
         after = span.to - 1;
       } else if (span) {
         after = span.to;
       } else {
-        after = header.line;
+        after = header.endLine;
       }
 
       level += 4;
@@ -4444,8 +4450,13 @@ export class DesignerView {
       return null;
     }
 
-    const text = this.model.getLineContent(line);
-    const open = text.indexOf("<");
+    const span = readOpeningTagSpan(this.model.getLinesContent(), line - 1);
+    if (!span || span.closeOffset < 0) {
+      return null;
+    }
+
+    const text = span.text;
+    const open = span.openOffset;
     if (open < 0 || !/^<[A-Za-z_]\w*[\s/>]/.test(text.slice(open))) {
       return null;
     }
@@ -4456,12 +4467,8 @@ export class DesignerView {
       return null;
     }
 
-    const end = findTagClose(text, open);
-
-    // An unclosed tag or an unclosed value: not a line to rewrite.
-    if (end < 0) {
-      return null;
-    }
+    const end = span.closeOffset;
+    const endLine = span.endLineIndex + 1;
 
     const body = text.slice(open, end);
     const close = body.trimEnd().endsWith("/") ? "/>" : ">";
@@ -4500,6 +4507,7 @@ export class DesignerView {
 
     return {
       line,
+      endLine,
       head,
       close,
       tail,

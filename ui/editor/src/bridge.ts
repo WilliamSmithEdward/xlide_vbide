@@ -641,6 +641,8 @@ export type ClientMessage =
   | { type: "designerSelection"; module: string; project?: string; control?: string }
   | { type: "insertComponent"; kind: number; project?: string }
   | { type: "removeComponent"; name: string; project?: string; exportFirst?: boolean }
+  | { type: "exportComponent"; name: string; project?: string; asText?: boolean }
+  | { type: "dragExportComponent"; name: string; project?: string; asText?: boolean }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
@@ -1504,6 +1506,26 @@ export class EditorBridge {
       name,
       ...(project ? { project } : {}),
       ...(exportFirst ? { exportFirst: true } : {}),
+    });
+  }
+
+  /** Asks the host to export a single component to disk (#453). */
+  exportComponent(name: string, project?: string, asText = false): void {
+    this.transport.post({
+      type: "exportComponent",
+      name,
+      ...(project ? { project } : {}),
+      ...(asText ? { asText: true } : {}),
+    });
+  }
+
+  /** Hands off a component row drag that left the window to a native Windows Shell file drag (#453). */
+  dragExportComponent(name: string, project?: string, asText = false): void {
+    this.transport.post({
+      type: "dragExportComponent",
+      name,
+      ...(project ? { project } : {}),
+      ...(asText ? { asText: true } : {}),
     });
   }
 

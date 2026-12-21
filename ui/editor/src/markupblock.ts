@@ -178,6 +178,105 @@ export function findTagClose(text: string, open: number): number {
 }
 
 /**
+ * Escapes double quotes (`""`), control characters (`&#13;`, `&#10;`, `&#9;`, `&#N;`), and `&#`
+ * sequences (`&#38;#`) for single-line form markup quoted attributes, matching `FormMarkup.Quoted`.
+ */
+export function escapeMarkupQuoted(value: string): string {
+  let out = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i]!;
+    const code = value.charCodeAt(i);
+    if (ch === "\"") {
+      out += "\"\"";
+    } else if (ch === "&" && value[i + 1] === "#") {
+      out += "&#38;";
+    } else if (code < 0x20 || code === 0x7f) {
+      out += `&#${code};`;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+/**
+ * Decodes numeric character references (`&#10;`, `&#13;`, `&#x0A;`, `&#38;`) inside a scanned
+ * quoted attribute value, leaving non-matching `&` sequences (such as `&OK` or `&H8000000F&`) intact.
+ */
+export function unescapeMarkupNumericEntities(raw: string): string {
+  if (!raw.includes("&#")) {
+    return raw;
+  }
+  return raw.replace(/&#(?:([0-9]{1,7})|[xX]([0-9A-Fa-f]{1,6}));/g, (whole, dec?: string, hex?: string) => {
+    const cp = dec !== undefined ? Number.parseInt(dec, 10) : Number.parseInt(hex!, 16);
+    if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+      return whole;
+    }
+    return String.fromCodePoint(cp);
+  });
+}
+
+export interface OpeningTagSpan {
+  /** 0-based inclusive end line index where the opening tag's closing `>` sits. */
+  endLineIndex: number;
+  /** Joined `\n`-delimited text of lines `startLineIndex..endLineIndex`. */
+  text: string;
+  /** Offset of `<` inside `text`. */
+  openOffset: number;
+  /** Offset of closing `>` inside `text` (`-1` when unclosed). */
+  closeOffset: number;
+}
+
+/**
+ * Reads the opening tag beginning at `openCol` (or the first `<` on `startLineIndex`), joining
+ * continuation lines when attributes or multi-line quoted strings wrap across lines.
+ */
+export function readOpeningTagSpan(
+  lines: readonly string[],
+  startLineIndex: number,
+  openCol = 0,
+): OpeningTagSpan | null {
+  if (startLineIndex < 0 || startLineIndex >= lines.length) {
+    return null;
+  }
+  const first = lines[startLineIndex] ?? "";
+  const openOffset = first.indexOf("<", openCol);
+  if (openOffset < 0) {
+    return null;
+  }
+  const sameLineClose = findTagClose(first, openOffset);
+  if (sameLineClose >= 0) {
+    return {
+      endLineIndex: startLineIndex,
+      text: first,
+      openOffset,
+      closeOffset: sameLineClose,
+    };
+  }
+
+  let joined = first;
+  for (let idx = startLineIndex + 1; idx < lines.length; idx += 1) {
+    joined += `\n${lines[idx] ?? ""}`;
+    const close = findTagClose(joined, openOffset);
+    if (close >= 0) {
+      return {
+        endLineIndex: idx,
+        text: joined,
+        openOffset,
+        closeOffset: close,
+      };
+    }
+  }
+
+  return {
+    endLineIndex: startLineIndex,
+    text: first,
+    openOffset,
+    closeOffset: -1,
+  };
+}
+
+/**
  * Scans attributes from the inside of an opening tag (e.g. `<Label Name="L1" Caption="A ""B""">`,
  * passed without the trailing `>` or `/>`). Honors VBA doubled quotes so attribute-like substrings
  * inside quoted values are never misread as attributes.
@@ -195,7 +294,7 @@ export function scanTagAttributes(inner: string): TagAttribute[] {
 
   while (i < inner.length) {
     const fullStart = i;
-    while (i < inner.length && (inner[i] === " " || inner[i] === "\t" || inner[i] === "\r")) {
+    while (i < inner.length && /\s/.test(inner[i]!)) {
       i += 1;
     }
     if (i >= inner.length || inner[i] === "/") {
@@ -212,14 +311,14 @@ export function scanTagAttributes(inner: string): TagAttribute[] {
       continue;
     }
 
-    while (i < inner.length && (inner[i] === " " || inner[i] === "\t")) {
+    while (i < inner.length && /\s/.test(inner[i]!)) {
       i += 1;
     }
     if (inner[i] !== "=") {
       continue;
     }
     i += 1;
-    while (i < inner.length && (inner[i] === " " || inner[i] === "\t")) {
+    while (i < inner.length && /\s/.test(inner[i]!)) {
       i += 1;
     }
 
@@ -239,7 +338,13 @@ export function scanTagAttributes(inner: string): TagAttribute[] {
         value += inner[i];
         i += 1;
       }
-      attrs.push({ name, value, fullStart, start: nameStart, end: i });
+      attrs.push({
+        name,
+        value: unescapeMarkupNumericEntities(value),
+        fullStart,
+        start: nameStart,
+        end: i,
+      });
     } else {
       const valueStart = i;
       while (i < inner.length && !/[\s/>]/.test(inner[i]!)) {
@@ -271,7 +376,7 @@ export function indexControlHeaderLines(lines: readonly string[]): Map<string, n
   let inComment = false;
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-    const text = lines[lineIdx] ?? "";
+    let text = lines[lineIdx] ?? "";
     let col = 0;
 
     while (col < text.length) {
@@ -301,8 +406,10 @@ export function indexControlHeaderLines(lines: readonly string[]): Map<string, n
         continue;
       }
 
-      const close = findTagClose(text, open);
-      const rawBody = close >= 0 ? text.slice(open, close) : text.slice(open);
+      const span = readOpeningTagSpan(lines, lineIdx, open);
+      const spanText = span ? span.text : text;
+      const close = span ? span.closeOffset : -1;
+      const rawBody = close >= 0 ? spanText.slice(open, close) : spanText.slice(open);
       const inner = rawBody.trimEnd().endsWith("/")
         ? rawBody.slice(0, rawBody.lastIndexOf("/"))
         : rawBody;
@@ -315,7 +422,14 @@ export function indexControlHeaderLines(lines: readonly string[]): Map<string, n
         }
       }
 
-      col = close >= 0 ? close + 1 : text.length;
+      if (span && span.endLineIndex > lineIdx && close >= 0) {
+        const lastNewline = spanText.lastIndexOf("\n", close);
+        lineIdx = span.endLineIndex;
+        text = lines[lineIdx] ?? "";
+        col = lastNewline >= 0 ? close - lastNewline : text.length;
+      } else {
+        col = close >= 0 ? close + 1 : text.length;
+      }
     }
   }
 
@@ -327,7 +441,7 @@ export function findControlHeaderLine(lines: readonly string[], name: string): n
   let inComment = false;
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-    const text = lines[lineIdx] ?? "";
+    let text = lines[lineIdx] ?? "";
     let col = 0;
 
     while (col < text.length) {
@@ -357,8 +471,10 @@ export function findControlHeaderLine(lines: readonly string[], name: string): n
         continue;
       }
 
-      const close = findTagClose(text, open);
-      const rawBody = close >= 0 ? text.slice(open, close) : text.slice(open);
+      const span = readOpeningTagSpan(lines, lineIdx, open);
+      const spanText = span ? span.text : text;
+      const close = span ? span.closeOffset : -1;
+      const rawBody = close >= 0 ? spanText.slice(open, close) : spanText.slice(open);
       const inner = rawBody.trimEnd().endsWith("/")
         ? rawBody.slice(0, rawBody.lastIndexOf("/"))
         : rawBody;
@@ -367,7 +483,14 @@ export function findControlHeaderLine(lines: readonly string[], name: string): n
         return lineIdx + 1;
       }
 
-      col = close >= 0 ? close + 1 : text.length;
+      if (span && span.endLineIndex > lineIdx && close >= 0) {
+        const lastNewline = spanText.lastIndexOf("\n", close);
+        lineIdx = span.endLineIndex;
+        text = lines[lineIdx] ?? "";
+        col = lastNewline >= 0 ? close - lastNewline : text.length;
+      } else {
+        col = close >= 0 ? close + 1 : text.length;
+      }
     }
   }
 

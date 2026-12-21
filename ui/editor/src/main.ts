@@ -2388,6 +2388,12 @@ function boot(): void {
         start,
         {
           became,
+          ...(!isPq && payload.line === undefined
+            ? {
+              leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
+                bridge.dragExportComponent(payload.module, payload.project, shiftKey),
+            }
+            : {}),
           open: isPq
             ? () => {
               if (targetProj) {
@@ -2637,6 +2643,7 @@ function boot(): void {
     closeModule: (name, project, action) => bridge.closeModule(name, project, action),
     insertComponent: (kind, project) => bridge.insertComponent(kind, project),
     removeComponent: (name, project, exportFirst) => bridge.removeComponent(name, project, exportFirst),
+    exportComponent: (name, project, asText) => bridge.exportComponent(name, project, asText),
     requestOutline: (module, project) => bridge.requestOutline(module, project),
     trace: (text) => bridge.trace(text),
     testsShown: () => {
