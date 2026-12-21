@@ -62,7 +62,7 @@ async function toggle(expression, depth) {
   const clicked = await api.ask(`(() => {
     const row = [...document.querySelectorAll('#locals-table .locals-row:not(.locals-header)')].find((r) =>
       r.querySelector('.locals-toggle')?.getAttribute('aria-label')?.split(' ')[1] === ${JSON.stringify(expression)}
-      && r.querySelector('.locals-name')?.style.paddingLeft === '${depth * 14}px');
+      && (r.querySelector('.locals-name')?.style.paddingInlineStart || r.querySelector('.locals-name')?.style.paddingLeft) === '${depth * 14}px');
     const button = row?.querySelector('.locals-toggle');
     button?.click();
     return !!button;
