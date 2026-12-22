@@ -386,6 +386,11 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
         "menu.border": "#d9d9de",
         "menu.selectionBackground": "#cce8ff",
         "menu.selectionForeground": "#1b1b1f",
+        "menu.selectionBorder": "#3178b8",
+        "editorActionList.focusBackground": "#cce8ff",
+        "editorActionList.focusForeground": "#1b1b1f",
+        "list.focusBackground": "#cce8ff",
+        "list.focusForeground": "#1b1b1f",
         "scrollbarSlider.background": "#64646466",
         "scrollbarSlider.hoverBackground": "#64646499",
       }
@@ -400,6 +405,11 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
         "menu.border": "#3c3c3c",
         "menu.selectionBackground": "#094771",
         "menu.selectionForeground": "#ffffff",
+        "menu.selectionBorder": "#8ac8f5",
+        "editorActionList.focusBackground": "#094771",
+        "editorActionList.focusForeground": "#ffffff",
+        "list.focusBackground": "#094771",
+        "list.focusForeground": "#ffffff",
         "scrollbarSlider.background": "#4e4e4e66",
         "scrollbarSlider.hoverBackground": "#5a5a5a99",
       })

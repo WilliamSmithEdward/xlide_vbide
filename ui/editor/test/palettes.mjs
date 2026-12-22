@@ -111,6 +111,10 @@ try {
 
     holds(name, "a picked row's text", v["--vscode-list-activeSelectionForeground"], v["--vscode-list-activeSelectionBackground"], 4.5);
     holds(name, "a picked menu row's text", v["--vscode-menu-selectionForeground"], v["--vscode-menu-selectionBackground"], 4.5);
+    holds(name, "a Quick Fix row's text", editor.colors["editorActionList.focusForeground"], editor.colors["editorActionList.focusBackground"], 4.5);
+    holds(name, "a Quick Fix row's focus border", editor.colors["menu.selectionBorder"], v["--vscode-editorWidget-background"], edgeLeast);
+    assert.equal(editor.colors["editorActionList.focusBackground"], editor.colors["menu.selectionBackground"], `${name}: Quick Fix focus uses menu selection background`);
+    assert.equal(editor.colors["list.focusBackground"], editor.colors["menu.selectionBackground"], `${name}: list focus uses menu selection background`);
     holds(name, "a menu's text", v["--vscode-menu-foreground"], v["--vscode-menu-background"], 4.5);
     holds(name, "an input's text", v["--vscode-input-foreground"], v["--vscode-input-background"], 4.5);
     holds(name, "a button's text", v["--vscode-button-foreground"], v["--vscode-button-background"], 4.5);

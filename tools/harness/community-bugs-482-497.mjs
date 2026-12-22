@@ -35,6 +35,7 @@ const mod489 = `Mod489_${tag}`;
 const mod495 = `Mod495_${tag}`;
 const mod492 = `Mod492_${tag}`;
 const mod490 = `Mod490_${tag}`;
+const mod502 = `Mod502_${tag}`;
 const tests482 = `Tests482_${tag}`;
 const searchToken = `XLIDE_SEARCH_PROBE_495_${tag}`;
 
@@ -310,6 +311,88 @@ try {
   );
 
   await api.command("reset").catch(() => {});
+
+  // ---------------------------------------------------------------------------
+  // #502: Quick Fix Declare for For / For Each + high-contrast focus highlight
+  // ---------------------------------------------------------------------------
+  await addMod("module", mod502, [
+    "Option Explicit",
+    "",
+    "Public Sub Test502()",
+    "    Dim iii As Long",
+    "    iii = 1",
+    "    For jjj = 1 To 10",
+    "        iii = iii + jjj",
+    "    Next jjj",
+    "    For Each cellItem In Selection",
+    "        Debug.Print cellItem",
+    "    Next cellItem",
+    "End Sub",
+  ].join("\r\n"));
+
+  await openAndWait(mod502);
+  await waitFor("undeclared-variable diagnostics in Mod502", async () => {
+    const p = await api.problems();
+    const hits = (p.findings ?? []).filter((f) => f.module === mod502 && f.code === "undeclared-variable");
+    return hits.length >= 2 ? hits : null;
+  }, { budgetMs: 12000 });
+
+  await api.caret(6, { column: 10, module: mod502, project });
+  const fixesFor = await api.act("quickFixes", { line: 6, column: 10 });
+  const forDeclare = (fixesFor.data ?? []).find((a) => a.title === "Declare 'jjj' As Long in this procedure");
+  check(
+    "#502: For loop counter offers Declare 'jjj' As Long quick fix live",
+    Boolean(fixesFor.did && forDeclare?.isPreferred),
+    JSON.stringify(fixesFor.data ?? fixesFor),
+  );
+
+  await api.caret(9, { column: 15, module: mod502, project });
+  const fixesEach = await api.act("quickFixes", { line: 9, column: 15 });
+  const eachDeclare = (fixesEach.data ?? []).find((a) => a.title === "Declare 'cellItem' As Variant in this procedure");
+  check(
+    "#502: For Each loop variable offers Declare 'cellItem' As Variant quick fix live",
+    Boolean(fixesEach.did && eachDeclare?.isPreferred),
+    JSON.stringify(fixesEach.data ?? fixesEach),
+  );
+
+  // Verify the live .action-widget focus highlight in high-contrast-dark uses menu selection colors (#26424c + #6fc3df), not low-contrast #0d171b
+  const prevSettings = await api.settings();
+  const prevTheme = prevSettings?.theme ?? "system";
+  try {
+    await api.settings({ theme: "high-contrast-dark" });
+    await waitFor("high-contrast-dark palette applied", async () => {
+      const p = await api.ask(`(() => document.documentElement.dataset.palette ?? "")()`);
+      return p === "high-contrast-dark" ? p : null;
+    }, { budgetMs: 6000 });
+    // Probe the live CSS cascade inside .monaco-editor (including Monaco's injected .monaco-colors
+    // stylesheet) for .action-widget .monaco-list .monaco-list-row.action.focused under high-contrast-dark.
+    const focusStyle = await api.ask(`(() => {
+      const editorEl = document.querySelector(".monaco-editor");
+      if (!editorEl) return null;
+      const widget = document.createElement("div");
+      widget.className = "action-widget monaco-component";
+      const list = document.createElement("div");
+      list.className = "monaco-list keyboard-navigation";
+      const row = document.createElement("div");
+      row.className = "monaco-list-row action focused";
+      list.appendChild(row);
+      widget.appendChild(list);
+      editorEl.appendChild(widget);
+      try {
+        const cs = getComputedStyle(row);
+        return { bg: cs.backgroundColor, fg: cs.color, outlineColor: cs.outlineColor, outlineStyle: cs.outlineStyle };
+      } finally {
+        widget.remove();
+      }
+    })()`);
+    check(
+      "#502: Quick Fix focused row in high-contrast-dark has high-contrast selection background and focus ring",
+      focusStyle?.bg === "rgb(38, 66, 76)" && focusStyle?.outlineColor === "rgb(111, 195, 223)",
+      JSON.stringify(focusStyle),
+    );
+  } finally {
+    await api.settings({ theme: prevTheme }).catch(() => {});
+  }
 } finally {
   await api.command("reset").catch(() => {});
   if (installedXlideAssert) {

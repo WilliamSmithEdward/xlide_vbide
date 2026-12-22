@@ -1958,6 +1958,39 @@ body.live-resize .minimap {
     --vscode-list-hoverForeground: #1b1b1f;
 }
 
+/* Quick Fix / Code Action menu (.action-widget): Monaco styles the focused row with
+   --vscode-list-hoverBackground and --vscode-menu-selectionBorder / --vscode-contrastActiveBorder.
+   Mirror the menu selection tokens here so keyboard navigation is clearly highlighted across
+   Dark, Light, all colour/high-contrast palettes, and custom themes (#502). */
+:root .action-widget {
+  --vscode-strokeThickness: 1px;
+  --vscode-list-hoverBackground: #094771;
+  --vscode-list-hoverForeground: #ffffff;
+  --vscode-menu-selectionBorder: #8ac8f5;
+  --vscode-contrastActiveBorder: #8ac8f5;
+}
+
+:root[data-theme="light"] .action-widget {
+  --vscode-list-hoverBackground: #cce8ff;
+  --vscode-list-hoverForeground: #1b1b1f;
+  --vscode-menu-selectionBorder: #3178b8;
+  --vscode-contrastActiveBorder: #3178b8;
+}
+
+:root[data-palette][data-theme="dark"] .action-widget {
+  --vscode-list-hoverBackground: var(--xl-menu-selection, #094771);
+  --vscode-list-hoverForeground: var(--xl-menu-selection-text, #ffffff);
+  --vscode-menu-selectionBorder: var(--xl-menu-ring, #8ac8f5);
+  --vscode-contrastActiveBorder: var(--xl-menu-ring, #8ac8f5);
+}
+
+:root[data-palette][data-theme="light"] .action-widget {
+  --vscode-list-hoverBackground: var(--xl-menu-selection, #cce8ff);
+  --vscode-list-hoverForeground: var(--xl-menu-selection-text, #1b1b1f);
+  --vscode-menu-selectionBorder: var(--xl-menu-ring, #3178b8);
+  --vscode-contrastActiveBorder: var(--xl-menu-ring, #3178b8);
+}
+
 .menu-item {
   display: flex;
   align-items: center;
