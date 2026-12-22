@@ -1936,8 +1936,18 @@ export class Workspace {
       }
     };
 
-    const onLeaveViewport = (leave: PointerEvent): void => {
-      if (!matchesPointer(leave) || (leave.buttons & 1) === 0 || !hooks.leftWindow) {
+    const onLeaveViewport = (leave: MouseEvent | PointerEvent): void => {
+      if (leave instanceof PointerEvent && !matchesPointer(leave)) {
+        return;
+      }
+      if (leave.type === "mouseout" && leave.relatedTarget !== null) {
+        return;
+      }
+      // For a normal drag (started via pointerdown inside WebView2), require buttons & 1.
+      // For a resumed drag (after OLE DoDragDrop re-entered without a fresh pointerdown),
+      // Chromium may report buttons === 0 on viewport exit even while the physical button is
+      // still held; the host verifies GetAsyncKeyState(VK_LBUTTON) before re-starting OLE drag.
+      if ((!startImmediately && (leave.buttons & 1) === 0) || !hooks.leftWindow) {
         return;
       }
       const outside = leave.clientX <= 0
@@ -1988,6 +1998,8 @@ export class Workspace {
       window.removeEventListener("pointercancel", end);
       window.removeEventListener("blur", onBlur);
       document.documentElement.removeEventListener("pointerleave", onLeaveViewport);
+      document.documentElement.removeEventListener("mouseleave", onLeaveViewport);
+      window.removeEventListener("mouseout", onLeaveViewport);
       compass.end();
       this.clearDropIndicator();
       ghost?.remove();
@@ -2060,6 +2072,8 @@ export class Workspace {
     window.addEventListener("pointercancel", end);
     window.addEventListener("blur", onBlur);
     document.documentElement.addEventListener("pointerleave", onLeaveViewport);
+    document.documentElement.addEventListener("mouseleave", onLeaveViewport);
+    window.addEventListener("mouseout", onLeaveViewport);
     if (startImmediately) {
       activateVisuals(startX, startY);
       applyFrame();
