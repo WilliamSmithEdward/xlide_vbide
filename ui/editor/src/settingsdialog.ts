@@ -64,6 +64,7 @@ type SettingRowDefinition =
         | "immediateFreeEditMode"
         | "smartEnterOmitNextVariable"
         | "smartEnterAutoOnErrorGoto0"
+        | "autoAlignAsKeywords"
         | "outlineAutoExpand"
         | "codeLens"
         | "minimap"
@@ -212,6 +213,13 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.smartEnterAutoOnErrorGoto0.label"),
       description: uiT("ui.vbide.settings.smartEnterAutoOnErrorGoto0.description"),
+    },
+    {
+      key: "autoAlignAsKeywords",
+      category: "editor",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.autoAlignAsKeywords.label"),
+      description: uiT("ui.vbide.settings.autoAlignAsKeywords.description"),
     },
     {
       key: "continueCommentOnNewline",

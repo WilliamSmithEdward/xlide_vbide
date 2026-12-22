@@ -128,6 +128,7 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "editor.action.indentLines", target: "editor", icon: "arrow-right", label: "Indent (Tab)", labelKey: "ui.vbide.toolbar.cmd.indent", group: "lines" },
   { id: "editor.action.outdentLines", target: "editor", icon: "arrow-left", label: "Outdent (Shift+Tab)", labelKey: "ui.vbide.toolbar.cmd.outdent", group: "lines" },
   { id: "editor.action.formatDocument", target: "editor", icon: "symbol-namespace", label: "Format module", labelKey: "ui.vbide.toolbar.cmd.formatModule", group: "lines" },
+  { id: "xlide.alignAs", target: "editor", icon: "list-flat", label: "Align 'As' keywords", labelKey: "ui.vbide.toolbar.cmd.alignAs", group: "lines" },
 
   // The native Edit toolbar's bookmark four, which the surface hides with the rest of that bar
   // (#111). One button rather than four: the strip is wide already, and these are reached for

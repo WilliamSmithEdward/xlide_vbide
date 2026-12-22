@@ -5547,6 +5547,7 @@ internal sealed partial class AddInSession
                         ImmediateFreeEditMode = Flag("immediateFreeEditMode", settings.ImmediateFreeEditMode),
                         SmartEnterOmitNextVariable = Flag("smartEnterOmitNextVariable", settings.SmartEnterOmitNextVariable),
                         SmartEnterAutoOnErrorGoto0 = Flag("smartEnterAutoOnErrorGoto0", settings.SmartEnterAutoOnErrorGoto0),
+                        AutoAlignAsKeywords = Flag("autoAlignAsKeywords", settings.AutoAlignAsKeywords),
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
@@ -5603,6 +5604,7 @@ internal sealed partial class AddInSession
                         settings.ImmediateFreeEditMode,
                         settings.SmartEnterOmitNextVariable,
                         settings.SmartEnterAutoOnErrorGoto0,
+                        settings.AutoAlignAsKeywords,
                         settings.CustomThemes ?? new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal)),
                     DebugJsonContext.Default.DebugSettingsReply);
             }

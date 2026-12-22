@@ -220,6 +220,12 @@ public sealed record ProductSettings
     public bool SmartEnterAutoOnErrorGoto0 { get; set; }
 
     /// <summary>
+    /// Automatically aligns `As` keywords in declarations and multi-line parameter lists on line commit and Format Document (#468).
+    /// </summary>
+    [JsonPropertyName("format.autoAlignAsKeywords")]
+    public bool AutoAlignAsKeywords { get; set; }
+
+    /// <summary>
     /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
     /// </summary>
     [JsonPropertyName("explorer.pinPersonalToBottom")]

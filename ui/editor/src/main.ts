@@ -153,6 +153,7 @@ import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
 import { openReferenceMapDialog } from "./referencemapdialog.js";
+import { alignAsKeywords } from "./alignas.js";
 import { openThemeDialog } from "./themedialog.js";
 import {
   canRunCustomHotkeyInImmediate,
@@ -5537,6 +5538,33 @@ function registerHostActions(
   // lightbulb, so a developer coming from it looks at the right-click menu first. Offered
   // wherever the caret is - the refusal names what is wrong, and it teaches more than a greyed
   // entry that says nothing.
+  addAction({
+    id: "xlide.alignAs",
+    label: uiT("ui.vbide.toolbar.cmd.alignAs"),
+    contextMenuGroupId: "1_modification",
+    contextMenuOrder: 1.52,
+    precondition: "editorLangId == vba && !editorReadonly",
+    run: (target) => {
+      const model = target.getModel();
+      if (!model) {
+        return;
+      }
+      const source = model.getValue();
+      const selection = target.getSelection();
+      const hasMultiLineSelection = Boolean(selection && !selection.isEmpty() && selection.startLineNumber !== selection.endLineNumber);
+      const aligned = hasMultiLineSelection
+        ? alignAsKeywords(source, { startLine: selection!.startLineNumber, endLine: selection!.endLineNumber })
+        : alignAsKeywords(source);
+      if (aligned === source) {
+        return;
+      }
+      const fullRange = model.getFullModelRange();
+      target.pushUndoStop();
+      model.pushEditOperations(target.getSelections() ?? [], [{ range: fullRange, text: aligned }], () => target.getSelections() ?? []);
+      target.pushUndoStop();
+    },
+  });
+
   addAction({
     id: "xlide.implementInterface",
     label: "Implement Interface",

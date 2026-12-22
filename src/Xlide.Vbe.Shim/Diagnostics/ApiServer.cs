@@ -1387,6 +1387,8 @@ public sealed record DebugSettingsReply(
     [property: JsonPropertyName("smartEnterOmitNextVariable")] bool SmartEnterOmitNextVariable = false,
     /// <summary>Auto-inserts `On Error GoTo 0` after `On Error Resume Next` on Enter (#472).</summary>
     [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false,
+    /// <summary>Automatically aligns `As` keywords on line commit and Format Document (#468).</summary>
+    [property: JsonPropertyName("autoAlignAsKeywords")] bool AutoAlignAsKeywords = false,
     /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
     [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null);
 

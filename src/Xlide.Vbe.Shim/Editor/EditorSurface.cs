@@ -2197,6 +2197,7 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.ImmediateFreeEditMode,
                 settings.SmartEnterOmitNextVariable,
                 settings.SmartEnterAutoOnErrorGoto0,
+                settings.AutoAlignAsKeywords,
                 settings.CustomThemes ?? new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal)),
             EditorMessageContext.Default.SetSettingsMessage));
     }
@@ -3317,6 +3318,10 @@ internal sealed partial class EditorSurface : IDisposable
                         && autoGoto0Value.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? autoGoto0Value.GetBoolean()
                             : held.SmartEnterAutoOnErrorGoto0;
+                    var autoAlignAsKeywords = document.RootElement.TryGetProperty("autoAlignAsKeywords", out var autoAlignAsValue)
+                        && autoAlignAsValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? autoAlignAsValue.GetBoolean()
+                            : held.AutoAlignAsKeywords;
                     Dictionary<string, CustomThemeDefinition>? customThemes = held.CustomThemes;
                     if (document.RootElement.TryGetProperty("customThemes", out var customThemesValue)
                         && customThemesValue.ValueKind == JsonValueKind.Object)
@@ -3374,6 +3379,7 @@ internal sealed partial class EditorSurface : IDisposable
                         ImmediateFreeEditMode = immediateFreeEditMode,
                         SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
                         SmartEnterAutoOnErrorGoto0 = smartEnterAutoOnErrorGoto0,
+                        AutoAlignAsKeywords = autoAlignAsKeywords,
                         CustomThemes = customThemes,
                     }).Normalized());
                     break;

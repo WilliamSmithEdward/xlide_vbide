@@ -14,6 +14,8 @@ import { canonicalKeyword } from "xlide-spec/analyzer/lexer/keywordTable";
 import { isWsc } from "xlide-spec/analyzer/lexer/tokenKinds";
 import { tokenizeCached } from "xlide-spec/analyzer/lexer/tokenize";
 import { CANONICAL_KEYWORDS, VBA_LANGUAGE_ID } from "./vba.js";
+import { alignAsKeywords } from "./alignas.js";
+import { currentSettings } from "./settings.js";
 
 export interface FormatOptions {
   /** Spaces per indent level. */
@@ -568,7 +570,10 @@ export function registerFormatting(getOptions: () => FormatOptions): void {
   monaco.languages.registerDocumentFormattingEditProvider(VBA_LANGUAGE_ID, {
     provideDocumentFormattingEdits(model) {
       const text = model.getValue();
-      const formatted = formatVba(text, getOptions());
+      const baseFormatted = formatVba(text, getOptions());
+      const formatted = currentSettings().autoAlignAsKeywords
+        ? alignAsKeywords(baseFormatted)
+        : baseFormatted;
 
       return marked(
         model,

@@ -26,6 +26,7 @@ import { lexerStrippedLine, lexerStrippedLines } from "xlide-spec/analyzer/lexer
 import { smartTabShouldIndentLine } from "xlide-spec/vbaSmartTab";
 import type { EditorBridge, HostTextEdit } from "./bridge.js";
 import { currentSettings } from "./settings.js";
+import { alignAsBlockAtLine } from "./alignas.js";
 import {
   applyNextVariableOption,
   buildOnErrorGoto0Insertion,
@@ -503,6 +504,22 @@ class TypingAutomation {
             insertion.bodyText.length,
             insertion.bodyLineOffset);
           return;
+        }
+      }
+
+      // Optional auto-alignment of `As` keywords on line commit (#468): aligns only the
+      // declaration block or multi-line parameter list above the new line so the caret never
+      // jumps while typing.
+      if (settings.autoAlignAsKeywords && /\bAs\b/i.test(openerLine)) {
+        const patch = alignAsBlockAtLine(model.getValue(), openerLineNumber);
+        if (patch && patch.endLine < bodyLineNumber) {
+          const endCol = model.getLineMaxColumn(patch.endLine);
+          const selections = this.editor.getSelections() ?? [];
+          model.pushEditOperations(
+            selections,
+            [{ range: new monaco.Range(patch.startLine, 1, patch.endLine, endCol), text: patch.text }],
+            () => selections,
+          );
         }
       }
 

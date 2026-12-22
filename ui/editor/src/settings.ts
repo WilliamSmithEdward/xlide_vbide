@@ -120,6 +120,8 @@ export interface EditorSettings {
   smartEnterOmitNextVariable: boolean;
   /** When pressing Enter after On Error Resume Next, inserts a blank line + On Error GoTo 0 (#472). */
   smartEnterAutoOnErrorGoto0: boolean;
+  /** Automatically aligns `As` keywords on line commit and Format Document (#468). */
+  autoAlignAsKeywords: boolean;
   /** User-defined custom color themes keyed by slug id (#473). */
   customThemes: Record<string, CustomThemeDefinition>;
 }
@@ -302,6 +304,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   immediateFreeEditMode: false,
   smartEnterOmitNextVariable: false,
   smartEnterAutoOnErrorGoto0: false,
+  autoAlignAsKeywords: false,
   customThemes: {},
 };
 
@@ -418,6 +421,9 @@ export function applySettings(next: IncomingSettings): void {
     smartEnterAutoOnErrorGoto0: next.smartEnterAutoOnErrorGoto0 !== undefined
       ? next.smartEnterAutoOnErrorGoto0 === true
       : current.smartEnterAutoOnErrorGoto0,
+    autoAlignAsKeywords: next.autoAlignAsKeywords !== undefined
+      ? next.autoAlignAsKeywords === true
+      : current.autoAlignAsKeywords,
     customThemes: next.customThemes !== undefined && typeof next.customThemes === "object" && next.customThemes !== null
       ? { ...next.customThemes }
       : current.customThemes,

@@ -225,6 +225,7 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
   { id: "editor.action.indentLines", category: "editing", defaultKeys: "Tab", label: "Indent lines", editable: false },
   { id: "editor.action.outdentLines", category: "editing", defaultKeys: "Shift+Tab", label: "Outdent lines", editable: false },
   { id: "editor.action.formatDocument", category: "editing", defaultKeys: "Shift+Alt+F", label: "Format module", editable: true },
+  { id: "xlide.alignAs", category: "editing", defaultKeys: "", label: "Align 'As' keywords", editable: true },
   { id: "xlide.cutLine", category: "editing", defaultKeys: "Ctrl+Y", label: "Cut the current line", editable: true },
   { id: "xlide.toggleWordWrap", category: "editing", defaultKeys: "Alt+Z", label: "Toggle word wrap", editable: true },
   { id: "editor.action.insertCursorAbove", category: "editing", defaultKeys: "Ctrl+Alt+Up", label: "Multi-cursor: Add cursor above", editable: true },
