@@ -14912,9 +14912,10 @@ internal sealed partial class AddInSession : IDisposable
                     return;
                 }
 
-                if (asText)
+                if (!asText)
                 {
-                    // Shift + drag on a Sub/Function/Property stages it as a .txt file for Desktop / Explorer drop.
+                    // Default external drag on a Sub/Function/Property stages it as a .txt file;
+                    // holding Shift drags raw CF_UNICODETEXT directly into text editors or chats.
                     Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
                     procStagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
                     Directory.CreateDirectory(procStagingFolder);
