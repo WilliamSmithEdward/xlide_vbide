@@ -40,7 +40,18 @@ public sealed record EngineModule(
     /// states for the same reason: null is "the file cannot vouch for it", and the engine hides
     /// a class from a referencing project only on a vouched-for false.
     /// </summary>
-    [property: JsonPropertyName("exposed")] bool? Exposed = null);
+    [property: JsonPropertyName("exposed")] bool? Exposed = null,
+    /// <summary>
+    /// Member-level `Attribute &lt;Member&gt;.VB_UserMemId = &lt;id&gt;` metadata (e.g., `0` for the
+    /// default member, `-4` for the `For Each` enumerator) read from the saved project or live
+    /// annotations so the analyzer recognizes default members and custom enumerators (#497).
+    /// </summary>
+    [property: JsonPropertyName("userMemIds")] EngineUserMemId[]? UserMemIds = null);
+
+/// <summary>One member-level `VB_UserMemId` attribute carried on a class module (#497).</summary>
+public sealed record EngineUserMemId(
+    [property: JsonPropertyName("member")] string Member,
+    [property: JsonPropertyName("id")] int Id);
 
 /// <summary>
 /// One reference that is another VBA project rather than a type library: an .xlam, a Word
@@ -551,6 +562,8 @@ public sealed record EngineProjectOpened(
 [JsonSerializable(typeof(EngineModule[]))]
 [JsonSerializable(typeof(EngineImplicitMember))]
 [JsonSerializable(typeof(EngineImplicitMember[]))]
+[JsonSerializable(typeof(EngineUserMemId))]
+[JsonSerializable(typeof(EngineUserMemId[]))]
 [JsonSerializable(typeof(EngineDiagnostic))]
 [JsonSerializable(typeof(EngineDiagnostics))]
 [JsonSerializable(typeof(EngineAnalysisRule))]

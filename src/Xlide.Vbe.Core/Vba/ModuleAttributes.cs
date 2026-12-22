@@ -124,6 +124,7 @@ public static class ModuleAttributes
                     members[owner] = Member(owner) with { Description = StringValue(value) };
                     break;
                 case "VB_USERMEMID":
+                case "VB_VARUSERMEMID":
                     members[owner] = Member(owner) with
                     {
                         UserMemId = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : null,

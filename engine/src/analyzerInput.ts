@@ -44,10 +44,46 @@ export type AnalyzerModuleInput = VbaProjectModuleInput & WorkerSeedModule;
  * boundary, not a fix for a defect anybody has seen. It is here because the shim's serialiser
  * happens to omit nulls and a wire protocol should not rest on every host happening to agree.
  */
+const SAFE_VBA_IDENTIFIER = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+
+/**
+ * Appends synthetic trailing `Attribute <Member>.VB_UserMemId = <id>` lines for class members
+ * whose hidden attributes were read from `vbaProject.bin` or live annotations (#497).
+ * Appended at the END of the source (never prepended) so every symbol offset and line number
+ * in the module stays identical to the live editor text.
+ */
+export function appendUserMemIdAttributes(
+    source: string,
+    userMemIds?: readonly { member: string; id: number }[],
+): string {
+    if (!userMemIds || userMemIds.length === 0) {
+        return source;
+    }
+
+    const lines: string[] = [];
+    for (const entry of userMemIds) {
+        if (!entry || typeof entry.member !== 'string' || !Number.isInteger(entry.id)) {
+            continue;
+        }
+        const member = entry.member.trim();
+        if (!SAFE_VBA_IDENTIFIER.test(member)) {
+            continue;
+        }
+        lines.push(`Attribute ${member}.VB_UserMemId = ${entry.id}`);
+    }
+
+    if (lines.length === 0) {
+        return source;
+    }
+
+    const separator = source.endsWith('\n') || source.length === 0 ? '' : '\r\n';
+    return `${source}${separator}${lines.join('\r\n')}`;
+}
+
 export function analyzerInputFor(module: ModulePayload): AnalyzerModuleInput {
     return {
         moduleName: module.moduleName,
-        source: module.source,
+        source: appendUserMemIdAttributes(module.source, module.userMemIds),
         type: module.type ?? 'standard',
         documentType: module.documentType as EventHandlerDocumentType | undefined,
         implicitMembers: module.implicitMembers ?? undefined,

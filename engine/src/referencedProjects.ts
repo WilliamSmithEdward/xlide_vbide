@@ -17,6 +17,7 @@ import {
 } from '../../../xlide_vscode/src/analyzer/symbols/referencedProjects';
 import { moduleKindFromType } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import type { ModulePayload, ReferenceProjectPayload } from './protocol';
+import { appendUserMemIdAttributes } from './analyzerInput';
 
 /** What an analysis request is told about the projects its project references. */
 export interface ReferencedProjectFacts {
@@ -51,7 +52,8 @@ function sourceWithHeader(module: ModulePayload): string {
         header.push('Attribute VB_PredeclaredId = True');
     }
 
-    return header.length === 0 ? module.source : `${header.join('\r\n')}\r\n${module.source}`;
+    const body = appendUserMemIdAttributes(module.source, module.userMemIds);
+    return header.length === 0 ? body : `${header.join('\r\n')}\r\n${body}`;
 }
 
 /**

@@ -85,6 +85,11 @@ export interface ModulePayload {
      * hidden from a referencing project only on a vouched-for `false`.
      */
     exposed?: boolean;
+    /**
+     * Member-level `Attribute <Member>.VB_UserMemId = <id>` entries (e.g. `0` for default member,
+     * `-4` for `For Each` enumerator) extracted from the saved project or live annotations (#497).
+     */
+    userMemIds?: readonly { member: string; id: number }[];
 }
 
 /**
