@@ -15,6 +15,7 @@ import type { HostLocation } from "./bridge.js";
 import { uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { openModal } from "./modal.js";
+import { readUiPreference, watchUiPreference, writeUiPreference } from "./preferences.js";
 
 /** What the dialog needs of the world: where to go when a row is picked. */
 export interface ReferencesHandlers {
@@ -32,7 +33,11 @@ export const REFERENCES_MAX_SCALE = 2.0;
 export const REFERENCES_SCALE_STEP = 0.1;
 export const REFERENCES_MIN_WIDTH = 360;
 export const REFERENCES_MIN_HEIGHT = 220;
-const REFERENCES_LAYOUT_STORAGE_KEY = "xlide.referencesDialog.layout";
+
+// Ensure restoreUiPreferences hydrates the native per-user referencesDialog state on load.
+watchUiPreference("referencesDialog", () => {
+  // Consumed lazily via readUiPreference whenever the References dialog opens.
+});
 
 /** Clamps a References dialog text scale factor to `[0.8, 2.0]` rounded to 0.1 increments. */
 export function clampReferencesScale(raw: number): number {
@@ -60,7 +65,7 @@ export function clampReferencesSize(
 
 function loadReferencesLayout(): ReferencesDialogLayout {
   try {
-    const raw = window.localStorage?.getItem(REFERENCES_LAYOUT_STORAGE_KEY);
+    const raw = readUiPreference("referencesDialog");
     if (!raw) {
       return {};
     }
@@ -82,15 +87,15 @@ function loadReferencesLayout(): ReferencesDialogLayout {
 }
 
 function saveReferencesLayout(layout: ReferencesDialogLayout): void {
-  try {
-    if (layout.width === undefined && layout.height === undefined && (layout.scale === undefined || layout.scale === 1)) {
-      window.localStorage?.removeItem(REFERENCES_LAYOUT_STORAGE_KEY);
-      return;
-    }
-    window.localStorage?.setItem(REFERENCES_LAYOUT_STORAGE_KEY, JSON.stringify(layout));
-  } catch {
-    // Ignore storage quota / privacy mode errors.
+  const payload: ReferencesDialogLayout = {};
+  if (layout.width !== undefined && layout.height !== undefined) {
+    payload.width = layout.width;
+    payload.height = layout.height;
   }
+  if (layout.scale !== undefined && Math.abs(layout.scale - 1) >= 0.001) {
+    payload.scale = layout.scale;
+  }
+  writeUiPreference("referencesDialog", JSON.stringify(payload));
 }
 
 let open: { dismiss: () => void } | null = null;

@@ -81,16 +81,16 @@ internal sealed partial class AddInSession
 
     private static void ResetUiLayout()
     {
-        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups" })
+        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "referencesDialog" })
             UserPreferences.RemoveValue(UserStateStore.UiFile, key);
     }
     private static Dictionary<string, string> LoadUiState()
     {
         var values = new Dictionary<string, string>();
 
-        // The three layout keys, and the developer's code snippets (#256). The snippets ride
+        // The layout keys, and the developer's code snippets (#256). The snippets ride
         // the same store and are not layout: ResetUiLayout above leaves them alone.
-        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "snippets" })
+        foreach (var key in new[] { "paneLayout", "sourceControl", "editorGroups", "snippets", "referencesDialog" })
         {
             try
             {
