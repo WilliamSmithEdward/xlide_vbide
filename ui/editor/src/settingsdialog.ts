@@ -44,7 +44,7 @@ const SETTINGS_CATEGORIES: readonly { id: SettingsCategory | "all"; labelKey: st
 
 type SettingRowDefinition =
   | {
-      key: "language" | "theme" | "editorFontFamily" | "indentGuideStyle" | "blockLayout" | "syncEngine";
+      key: "language" | "theme" | "editorFontFamily" | "indentGuideStyle" | "blockLayout";
       category: SettingsCategory;
       kind: "choice";
       label: string;
@@ -331,23 +331,6 @@ function buildOptions(): SettingRowDefinition[] {
     },
 
     // Sync & Updates
-    {
-      key: "syncEngine",
-      category: "sync",
-      kind: "choice",
-      label: uiT("ui.vbide.settings.syncEngine.label"),
-      description: uiT("ui.vbide.settings.syncEngine.description"),
-      detail:
-        "Both do the same job, and both let you check the changes before anything is written.\n\n"
-        + "Shared with xlide for VS Code: this add-in and the VS Code extension behave identically, "
-        + "so the same folder works the same way in both. Needs xlide's engine running.\n\n"
-        + "Built into the add-in: works even if the engine stops.\n\n"
-        + "Not sure? Leave it as it is.",
-      choices: [
-        { value: "xlide", label: uiT("ui.vbide.settings.syncEngine.shared") },
-        { value: "builtIn", label: uiT("ui.vbide.settings.syncEngine.builtIn") },
-      ],
-    },
     {
       key: "applyAttributesOnSave",
       category: "sync",
