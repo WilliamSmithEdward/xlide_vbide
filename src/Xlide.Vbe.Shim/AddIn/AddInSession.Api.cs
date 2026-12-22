@@ -4367,7 +4367,9 @@ internal sealed partial class AddInSession
                         DevToolsPort: WebView.WebView2Surface.DevToolsPort,
                         CaretLine: _editorSurface?.CaretLine ?? 0,
                         ProcedureAtCaret: ProcedureAtPageCaret(),
-                        PaletteIcon: _browserPalette?.HasIcon ?? false),
+                        PaletteIcon: _browserPalette?.HasIcon ?? false,
+                        NativeVbeMode: _nativeVbeMode,
+                        NativeImmediateOpen: _nativeImmediateOpen),
                     DebugJsonContext.Default.DebugStateReply);
             }
 
@@ -5354,8 +5356,32 @@ internal sealed partial class AddInSession
                             DebugJsonContext.Default.DebugVisibilityReply);
                     }
 
+                    case "native":
+                        EnterNativeVbeMode();
+                        return System.Text.Json.JsonSerializer.Serialize(
+                            new DebugVisibilityReply(true, "switched to native VBE", _nativeVbeMode),
+                            DebugJsonContext.Default.DebugVisibilityReply);
+
+                    case "xlide":
+                        ExitNativeVbeMode();
+                        return System.Text.Json.JsonSerializer.Serialize(
+                            new DebugVisibilityReply(true, "returned to XLIDE", !_nativeVbeMode),
+                            DebugJsonContext.Default.DebugVisibilityReply);
+
+                    case "toggleNative":
+                        ToggleNativeVbeMode();
+                        return System.Text.Json.JsonSerializer.Serialize(
+                            new DebugVisibilityReply(true, _nativeVbeMode ? "switched to native VBE" : "returned to XLIDE", _nativeVbeMode),
+                            DebugJsonContext.Default.DebugVisibilityReply);
+
+                    case "toggleImmediate":
+                        ToggleNativeImmediate();
+                        return System.Text.Json.JsonSerializer.Serialize(
+                            new DebugVisibilityReply(true, _nativeImmediateOpen ? "opened native Immediate window" : "hid native Immediate window", _nativeImmediateOpen),
+                            DebugJsonContext.Default.DebugVisibilityReply);
+
                     default:
-                        return HostError($"unknown action {frameAction}; use close or show");
+                        return HostError($"unknown action {frameAction}; use close, show, native, xlide, toggleNative, or toggleImmediate");
                 }
             }
 

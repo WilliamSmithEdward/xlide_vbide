@@ -152,6 +152,8 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules", labelKey: "ui.vbide.toolbar.cmd.openAnalysisRules", group: "more" },
   { id: "openSnippets", target: "editor", icon: "symbol-snippet", label: "Code snippets", labelKey: "ui.vbide.toolbar.cmd.openSnippets", group: "more" },
   { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout", labelKey: "ui.vbide.toolbar.cmd.restorePaneDefaults", group: "more" },
+  { id: "switchToNativeVbe", target: "host", icon: "window", label: "Switch to native VBE", labelKey: "ui.vbide.toolbar.cmd.switchToNativeVbe", group: "more" },
+  { id: "toggleNativeImmediate", target: "host", icon: "terminal", label: "Toggle native Immediate window", labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate", group: "more" },
   { id: "checkUpdates", target: "editor", icon: "cloud-download", label: "Check for updates", labelKey: "ui.vbide.toolbar.cmd.checkUpdates", group: "more" },
   { id: "openHelp", target: "editor", icon: "question", label: "About xlide", labelKey: "ui.vbide.toolbar.cmd.openHelp", group: "more" },
   { id: "openSponsor", target: "editor", icon: "heart", label: "Support xlide", labelKey: "ui.vbide.toolbar.cmd.openSponsor", group: "more" },

@@ -834,7 +834,11 @@ public sealed record DebugStateReply(
     /// The palette stamps the editor's own icon onto itself when it opens, so a palette reading
     /// false here is one the taskbar and Alt+Tab show as a blank window. False while none exists.
     /// </summary>
-    [property: JsonPropertyName("paletteIcon")] bool PaletteIcon = false);
+    [property: JsonPropertyName("paletteIcon")] bool PaletteIcon = false,
+    /// <summary>Whether the developer temporarily switched out of XLIDE into the native VBE (#464).</summary>
+    [property: JsonPropertyName("nativeVbeMode")] bool NativeVbeMode = false,
+    /// <summary>Whether the floating native Immediate window toggle is currently open (#464).</summary>
+    [property: JsonPropertyName("nativeImmediateOpen")] bool NativeImmediateOpen = false);
 
 /// <summary>
 /// What a window action came to: whether the action itself TOOK, and what the window's

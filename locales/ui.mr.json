@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "की दाबा...",
   "ui.vbide.hotkeys.unbound": "सेट नाही",
   "ui.vbide.hotkeys.conflictWarning": "{key} आधीच {command} ला नियुक्त आहे.",
-  "ui.vbide.hotkeys.noMatches": "\"{query}\" शी जुळणारे कोणतेही शॉर्टकट नाहीत."
+  "ui.vbide.hotkeys.noMatches": "\"{query}\" शी जुळणारे कोणतेही शॉर्टकट नाहीत.",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "नेटिव्ह VBE वर स्विच करा",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "नेटिव्ह Immediate विंडो टॉगल करा"
 }

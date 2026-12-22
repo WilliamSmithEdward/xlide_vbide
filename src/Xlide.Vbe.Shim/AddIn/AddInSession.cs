@@ -11457,6 +11457,24 @@ internal sealed partial class AddInSession : IDisposable
             return;
         }
 
+        if (string.Equals(name, "switchToNativeVbe", StringComparison.Ordinal))
+        {
+            EnterNativeVbeMode();
+            return;
+        }
+
+        if (string.Equals(name, "returnToXlide", StringComparison.Ordinal))
+        {
+            ExitNativeVbeMode();
+            return;
+        }
+
+        if (string.Equals(name, "toggleNativeImmediate", StringComparison.Ordinal))
+        {
+            ToggleNativeImmediate();
+            return;
+        }
+
         /*
          * A DIALOG RAISED FROM A WORKBOOK'S ROW IS ABOUT THAT WORKBOOK.
          *
@@ -13255,7 +13273,10 @@ internal sealed partial class AddInSession : IDisposable
                     continue;
                 }
 
-                HideImmediateWindow(window);
+                if (!_nativeImmediateOpen)
+                {
+                    HideImmediateWindow(window);
+                }
             }
         }
         catch (Exception ex)
@@ -15251,6 +15272,12 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void PlaceSurfaceFast()
     {
+        if (_nativeVbeMode)
+        {
+            _nativeReturnBanner?.Follow(_frame, visible: _frame != 0 && Win32.IsWindowVisible(_frame));
+            return;
+        }
+
         if (_editorSurface is null || !_surfaceShown || _frame == 0 || _documentArea == 0
             || !Win32.IsWindowVisible(_frame))
         {
@@ -15341,11 +15368,20 @@ internal sealed partial class AddInSession : IDisposable
         {
             Log.Verbose("placement: the frame is not visible, hiding the surface with it");
             _editorSurface.Follow(default, visible: false);
+            _nativeReturnBanner?.Hide();
 
             // The palette is owned, and owned windows do not follow a hidden owner. Left
             // alone it floats over the workbook after the editor closes and greets the next
             // Alt+F11 uninvited; it returns only when summoned.
             _browserPalette?.Hide();
+            return;
+        }
+
+        if (_nativeVbeMode)
+        {
+            SetNativeChromeBands(visible: true);
+            _editorSurface.Follow(default, visible: false);
+            _nativeReturnBanner?.Follow(_frame, visible: true);
             return;
         }
 
@@ -15755,6 +15791,7 @@ internal sealed partial class AddInSession : IDisposable
         // The windows and toolbars this session hid come back, after the palettes are the
         // editor's again. A host shutting down saves its arrangement after this, so an editor
         // opened without the add-in is the one the developer had (#191).
+        RunCleanup("dispose native toggle", DisposeNativeToggle);
         RunCleanup("restore native layout", RestoreNativeLayout);
 
         RunCleanup("dispose type libraries", () =>

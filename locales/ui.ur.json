@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "کیز دبائیں...",
   "ui.vbide.hotkeys.unbound": "سیٹ نہیں",
   "ui.vbide.hotkeys.conflictWarning": "{key} کمانڈ {command} کے لیے بھی مقرر ہے۔",
-  "ui.vbide.hotkeys.noMatches": "\"{query}\" سے مماثل کوئی شارٹ کٹ نہیں۔"
+  "ui.vbide.hotkeys.noMatches": "\"{query}\" سے مماثل کوئی شارٹ کٹ نہیں۔",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "مقامی VBE پر سوئچ کریں",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "مقامی Immediate ونڈو ٹوگل کریں"
 }

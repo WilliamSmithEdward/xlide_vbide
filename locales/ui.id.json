@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "Tekan tombol...",
   "ui.vbide.hotkeys.unbound": "Belum diatur",
   "ui.vbide.hotkeys.conflictWarning": "{key} juga ditetapkan ke {command}.",
-  "ui.vbide.hotkeys.noMatches": "Tidak ada pintasan yang cocok dengan \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "Tidak ada pintasan yang cocok dengan \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Beralih ke VBE asli",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alihkan jendela Immediate asli"
 }

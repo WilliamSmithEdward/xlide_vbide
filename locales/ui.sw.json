@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "Bonyeza vitufe...",
   "ui.vbide.hotkeys.unbound": "Haijawekwa",
   "ui.vbide.hotkeys.conflictWarning": "{key} pia imepewa amri {command}.",
-  "ui.vbide.hotkeys.noMatches": "Hakuna mikato inayolingana na \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "Hakuna mikato inayolingana na \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Badili kwenda VBE ya asili",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Washa/zima dirisha la Immediate la asili"
 }
