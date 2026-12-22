@@ -26,7 +26,8 @@ internal sealed partial class AddInSession
     {
         var snapshot = _ghostReaders?.Locals;
         if (snapshot is null || index < 0 || index >= snapshot.Rows.Count
-            || snapshot.Context != context || snapshot.Rows[index].Expression != expression
+            || !string.Equals(snapshot.Context ?? string.Empty, context ?? string.Empty, StringComparison.Ordinal)
+            || snapshot.Rows[index].Expression != expression
             || snapshot.Rows[index].Depth != depth)
         {
             return;

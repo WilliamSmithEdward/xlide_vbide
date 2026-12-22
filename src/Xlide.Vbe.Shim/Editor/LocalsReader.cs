@@ -439,8 +439,22 @@ internal sealed class LocalsReader : GhostWindowReader
                 _ = scroll.Target.Scroll(UiAutomationIds.ScrollNoAmount, UiAutomationIds.ScrollSmallIncrement);
                 if (CurrentBounds(anchor.Target) is not { } row || double.IsInfinity(row.Y)) break;
 
-                var x = (int)(row.X - box.X + row.Width * 0.85);
-                var y = (int)(row.Y - box.Y + row.Height * 1.5);
+                var screenPt = new Point
+                {
+                    X = (int)(row.X + row.Width * 0.85),
+                    Y = (int)(row.Y + row.Height * 1.5),
+                };
+                int x, y;
+                if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
+                {
+                    x = screenPt.X;
+                    y = screenPt.Y;
+                }
+                else
+                {
+                    x = (int)(row.X - box.X + row.Width * 0.85);
+                    y = (int)(row.Y - box.Y + row.Height * 1.5);
+                }
                 if (x < 0 || y < 0 || x >= box.Width || y >= box.Height) break;
                 var point = (nint)((y << 16) | (x & 0xffff));
                 Win32.PostMessage(reading.ListWindow, 0x0201, 1, point);
@@ -569,8 +583,26 @@ internal sealed class LocalsReader : GhostWindowReader
         // while a top-level row's still landed, so only a member far down an object failed.
         var dpi = Win32.GetDpiForWindow(reading.ListWindow);
         var scale = dpi == 0 ? 1.0 : dpi / 96.0;
-        var x = row is { } at ? (int)(at.X - box.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale) : -1;
-        var y = row is { } on ? (int)(on.Y - box.Y + on.Height / 2) : -1;
+        var x = -1;
+        var y = -1;
+        if (row is { } at && !double.IsInfinity(at.Y))
+        {
+            var screenPt = new Point
+            {
+                X = (int)(at.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale),
+                Y = (int)(at.Y + at.Height / 2),
+            };
+            if (Win32.ScreenToClient(reading.ListWindow, ref screenPt))
+            {
+                x = screenPt.X;
+                y = screenPt.Y;
+            }
+            else
+            {
+                x = (int)(at.X - box.X + (6 + Math.Clamp(depth, 0, 10) * 14) * scale);
+                y = (int)(at.Y - box.Y + at.Height / 2);
+            }
+        }
         if (Log.VerboseEnabled)
         {
             var moved = before == row ? string.Empty : $" then {row?.ToString() ?? "none"}";
