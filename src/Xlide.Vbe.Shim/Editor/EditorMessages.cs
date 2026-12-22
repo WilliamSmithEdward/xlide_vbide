@@ -332,7 +332,7 @@ public sealed record SetSettingsMessage(
     /// <summary>Hides diagnostic problem count badges on Explorer rows (#470).</summary>
     [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
     /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
-    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = false);
+    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(

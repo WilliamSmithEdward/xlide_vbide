@@ -199,7 +199,7 @@ public sealed record ProductSettings
     /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
     /// </summary>
     [JsonPropertyName("explorer.pinPersonalToBottom")]
-    public bool ExplorerPinPersonalToBottom { get; set; }
+    public bool ExplorerPinPersonalToBottom { get; set; } = true;
 
     /// <summary>
     /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)

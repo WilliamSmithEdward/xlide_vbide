@@ -203,6 +203,8 @@ export interface ExplorerHandlers {
   changeView(view: ExplorerView): void;
   /** The developer picked another member order in the header: a settings change, echoed back. */
   changeSort(sort: ExplorerSort): void;
+  /** Right-click on a red diagnostic problem badge in Explorer (#470). */
+  badgeContext?(x: number, y: number): void;
   /** A line for the host's log, for the defects only the log's data cadence explains. */
   trace?(text: string): void;
 }
@@ -1039,6 +1041,14 @@ export class Explorer {
     });
 
     this.root.addEventListener("contextmenu", (event) => {
+      const badge = (event.target as HTMLElement).closest(".tree-badge") as HTMLElement | null;
+      if (badge && this.handlers.badgeContext) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.handlers.badgeContext(event.clientX, event.clientY);
+        return;
+      }
+
       const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
       if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
         event.preventDefault();

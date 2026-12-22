@@ -2462,6 +2462,7 @@ function boot(): void {
     // The layout is a setting: the same one-field post the dialog makes, echoed back.
     changeView: (view) => bridge.changeSetting("explorerView", view),
     changeSort: (sort) => bridge.changeSetting("explorerSort", sort),
+    hideExplorerProblemBadges: () => bridge.changeSetting("explorerHideProblemBadges", true),
     openDesigner: (name, project) => bridge.activateModule(name, project, "design"),
     navigate: (module, line, column, selectLine, project, face) => {
       if (face === POWER_QUERY_FACE) {

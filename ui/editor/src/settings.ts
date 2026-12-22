@@ -279,7 +279,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   editorKeybindings: {},
   indentGuideStyle: "solid",
   explorerHideProblemBadges: false,
-  explorerPinPersonalToBottom: false,
+  explorerPinPersonalToBottom: true,
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -381,7 +381,7 @@ export function applySettings(next: IncomingSettings): void {
       ? next.explorerHideProblemBadges === true
       : current.explorerHideProblemBadges,
     explorerPinPersonalToBottom: next.explorerPinPersonalToBottom !== undefined
-      ? next.explorerPinPersonalToBottom === true
+      ? next.explorerPinPersonalToBottom !== false
       : current.explorerPinPersonalToBottom,
   };
 

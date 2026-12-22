@@ -141,6 +141,8 @@ interface ShellHandlers {
   panelChanged(name: string, open: boolean): void;
   /** The developer selected a component in the explorer without opening it. */
   selectComponent(name: string, project?: string | null): void;
+  /** Hides Explorer diagnostic problem count badges via the badge context menu (#470). */
+  hideExplorerProblemBadges?(): void;
   /** The developer renamed a module, and everything that names it follows. */
   renameModule(name: string, project: string | null, newName: string): void;
   /** The developer opened a menu; the host is asked for its items. [] is the bar itself. */
@@ -454,6 +456,12 @@ export class Shell {
       changeSort: (sort) => handlers.changeSort(sort),
       open: (name, project) => handlers.activateModule(name, project),
       context: (name, kind, x, y, project) => this.componentMenu(name, kind, x, y, project),
+      badgeContext: (x, y) => showContextMenu(x, y, [
+        {
+          label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+          run: () => handlers.hideExplorerProblemBadges?.(),
+        },
+      ]),
       projectContext: (project, x, y) => this.projectMenu(project, x, y),
       projectAdd: (project, x, y) => showContextMenu(x, y, this.newComponentItems(project)),
       unlockProject: (project) => this.hostCommand("unlockProject", project),
