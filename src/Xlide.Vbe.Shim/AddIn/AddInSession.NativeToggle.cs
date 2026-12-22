@@ -305,6 +305,42 @@ internal sealed partial class AddInSession
         }
     }
 
+    /// <summary>
+    /// Saves bounds and hides the popped-out floating native Immediate window when XLIDE unloads
+    /// so it is never left orphaned on the desktop after disconnecting or closing Excel.
+    /// </summary>
+    private void CloseNativeImmediateOnStop()
+    {
+        if (!_nativeImmediateOpen)
+        {
+            return;
+        }
+
+        SaveNativeImmediateBounds();
+
+        try
+        {
+            using var windows = _editor.GetObject("Windows");
+            var count = windows?.GetInt32("Count") ?? 0;
+            for (var i = 1; i <= count; i++)
+            {
+                using var window = windows!.GetItem(i);
+                if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
+                {
+                    window.SetBool("Visible", false);
+                    break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"native immediate: hide on stop failed ({ex.GetType().Name})");
+        }
+
+        _nativeImmediateOpen = false;
+        _nativeImmediateHwnd = 0;
+    }
+
     private unsafe void SaveNativeImmediateBounds(string? knownCaption = null)
     {
         if (!_nativeImmediateOpen)

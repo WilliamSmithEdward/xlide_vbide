@@ -15955,6 +15955,7 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         RunCleanup("invalidate exported headers", () => Sync.ModuleSyncService.InvalidateExportedHeaders());
+        RunCleanup("close native immediate popup", CloseNativeImmediateOnStop);
         RunCleanup("capture frame preferences", () => _framePreferences?.Capture(_frame));
         Log.Info("session stopping");
 
