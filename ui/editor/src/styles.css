@@ -13169,7 +13169,7 @@ body.objbrowser-page #objbrowser-card {
   display: none;
 }
 
-:root[data-editor-hide-tab-problem-badges="true"] .tab-strip .tab-badge {
+:root[data-editor-hide-tab-problem-badges="true"] .group-tabs .tab-badge {
   display: none;
 }
 
