@@ -646,6 +646,7 @@ export type ClientMessage =
   | { type: "removeComponent"; name: string; project?: string; exportFirst?: boolean }
   | { type: "exportComponent"; name: string; project?: string }
   | { type: "dragExportComponent"; name: string; project?: string; asText?: boolean; line?: number; member?: string }
+  | { type: "copyComponentToProject"; name: string; sourceProject?: string; targetProject: string }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
@@ -1553,6 +1554,16 @@ export class EditorBridge {
     clientX: number;
     clientY: number;
   }) => void;
+
+  /** Copies an exportable module/class/form from one open project into another (#493). */
+  copyComponentToProject(name: string, sourceProject: string | undefined, targetProject: string): void {
+    this.transport.post({
+      type: "copyComponentToProject",
+      name,
+      ...(sourceProject ? { sourceProject } : {}),
+      targetProject,
+    });
+  }
 
   /** Hands off a component or procedure row drag that left the window to a native Windows OLE drag (#453). */
   dragExportComponent(name: string, project?: string, asText = false, line?: number, member?: string): void {

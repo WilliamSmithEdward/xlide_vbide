@@ -1772,7 +1772,16 @@ export class Workspace {
     id: DocumentId,
     label: string,
     start: PointerEvent,
-    hooks: { open: () => void; became?: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+    hooks: {
+      open: () => void;
+      became?: () => void;
+      leftWindow?: (options: { shiftKey: boolean }) => void;
+      customTarget?: {
+        hover: (x: number, y: number) => string | null;
+        drop: () => boolean;
+        clear: () => void;
+      };
+    },
   ): void {
     if (start.button !== 0) {
       return;
@@ -1789,7 +1798,15 @@ export class Workspace {
     label: string,
     clientX: number,
     clientY: number,
-    hooks: { open: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+    hooks: {
+      open: () => void;
+      leftWindow?: (options: { shiftKey: boolean }) => void;
+      customTarget?: {
+        hover: (x: number, y: number) => string | null;
+        drop: () => boolean;
+        clear: () => void;
+      };
+    },
   ): void {
     this.startDocumentDrag(id, label, clientX, clientY, null, true, hooks);
   }
@@ -1801,7 +1818,16 @@ export class Workspace {
     startY: number,
     pointerId: number | null,
     startImmediately: boolean,
-    hooks: { open: () => void; became?: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+    hooks: {
+      open: () => void;
+      became?: () => void;
+      leftWindow?: (options: { shiftKey: boolean }) => void;
+      customTarget?: {
+        hover: (x: number, y: number) => string | null;
+        drop: () => boolean;
+        clear: () => void;
+      };
+    },
   ): void {
     this.activeDragEnd?.();
     let moved = false;
@@ -1820,10 +1846,24 @@ export class Workspace {
         return;
       }
       hasPendingMove = false;
-      // Read layout in landingAt before writing the drag ghost's transform.
-      const holder = this.groups.find((group) => group.holds(id));
-      drop = this.landingAt(pendingX, pendingY, compass, null, (candidate) =>
-        holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+      const customHint = hooks.customTarget?.hover(pendingX, pendingY) ?? null;
+      if (customHint !== null) {
+        this.clearDropIndicator();
+        drop = null;
+        if (ghost) {
+          ghost.textContent = customHint;
+          ghost.classList.add("drag-ghost-copy");
+        }
+      } else {
+        // Read layout in landingAt before writing the drag ghost's transform.
+        const holder = this.groups.find((group) => group.holds(id));
+        drop = this.landingAt(pendingX, pendingY, compass, null, (candidate) =>
+          holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+        if (ghost) {
+          ghost.textContent = label;
+          ghost.classList.remove("drag-ghost-copy");
+        }
+      }
       if (ghost) {
         ghost.style.transform = `translate3d(${pendingX + 12}px, ${pendingY + 12}px, 0)`;
       }
@@ -1954,9 +1994,17 @@ export class Workspace {
       ghost = null;
 
       if (ended?.type === "pointercancel" || !moved) {
+        hooks.customTarget?.clear();
         drop = null;
         return;
       }
+
+      if (hooks.customTarget?.drop()) {
+        hooks.customTarget.clear();
+        drop = null;
+        return;
+      }
+      hooks.customTarget?.clear();
 
       const landing = drop;
       drop = null;

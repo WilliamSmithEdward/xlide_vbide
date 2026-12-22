@@ -293,6 +293,12 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     public Action<string, string?, bool, int?, string?>? ComponentDragExportRequested { get; set; }
 
+    /// <summary>
+    /// Raised when the developer drags an exportable component onto another open project in the
+    /// Project Explorer to copy it there: (componentName, sourceProject, targetProject) (#493).
+    /// </summary>
+    public Action<string, string?, string>? ComponentCopyToProjectRequested { get; set; }
+
     /// <summary>A host-performed fix or menu action the page chose: the command and its string arguments.</summary>
     public Action<string, string?[]>? HostActionRequested { get; set; }
 
@@ -3411,6 +3417,20 @@ internal sealed partial class EditorSurface : IDisposable
                             ? exportProjProp.GetString()
                             : null;
                         ComponentExportRequested?.Invoke(exportingName, exportProject);
+                    }
+
+                    break;
+
+                case "copyComponentToProject":
+                    if (document.RootElement.TryGetProperty("name", out var copyCompProp)
+                        && copyCompProp.GetString() is { Length: > 0 } copyCompName
+                        && document.RootElement.TryGetProperty("targetProject", out var copyTargetProp)
+                        && copyTargetProp.GetString() is { Length: > 0 } copyTargetProject)
+                    {
+                        var copySourceProject = document.RootElement.TryGetProperty("sourceProject", out var copySourceProp)
+                            ? copySourceProp.GetString()
+                            : null;
+                        ComponentCopyToProjectRequested?.Invoke(copyCompName, copySourceProject, copyTargetProject);
                     }
 
                     break;

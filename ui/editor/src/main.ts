@@ -2515,12 +2515,38 @@ function boot(): void {
     dragFromTree: (payload, start, became) => {
       const isPq = payload.face === POWER_QUERY_FACE;
       const targetProj = isPq && payload.project ? pqStore.canonicalProject(payload.project) : (payload.project ?? null);
+      const canCopyToProject = !isPq
+        && payload.line === undefined
+        && (payload.kind === 1 || payload.kind === 2 || payload.kind === 3);
+      let hoveredCopyTarget: string | null = null;
+      const customTarget = canCopyToProject
+        ? {
+          hover: (x: number, y: number): string | null => {
+            hoveredCopyTarget = shell?.highlightProjectDropTarget(x, y, targetProj) ?? null;
+            return hoveredCopyTarget ? `Copy ${payload.module} -> ${hoveredCopyTarget}` : null;
+          },
+          drop: (): boolean => {
+            if (!hoveredCopyTarget) {
+              return false;
+            }
+            const dest = hoveredCopyTarget;
+            hoveredCopyTarget = null;
+            bridge.copyComponentToProject(payload.module, payload.project, dest);
+            return true;
+          },
+          clear: (): void => {
+            hoveredCopyTarget = null;
+            shell?.clearProjectDropTarget();
+          },
+        }
+        : undefined;
       workspace.beginDocumentDrag(
         { module: payload.module, project: targetProj, ...(isPq ? { face: POWER_QUERY_FACE } : {}) },
         payload.member ? `${payload.module} - ${payload.member}` : (isPq ? `${payload.module} [PQ]` : payload.module),
         start,
         {
           became,
+          ...(customTarget ? { customTarget } : {}),
           ...(!isPq
             ? {
               leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>

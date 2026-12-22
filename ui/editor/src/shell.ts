@@ -107,7 +107,7 @@ interface ShellHandlers {
    * A tree row is being dragged toward the editor: a module, or a procedure with its line.
    * The workspace runs the gesture; `became` says the press turned into a real drag.
    */
-  dragFromTree(payload: { module: string; project?: string; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragFromTree(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
   /** The panel was shown or hidden, so the editor has to re-measure. */
   layoutChanged(): void;
   /** A toolbar command was chosen. */
@@ -2742,6 +2742,16 @@ export class Shell {
       ...(answer ? { answer } : {}),
     });
     this.showNextCloseConfirm();
+  }
+
+  /** Highlights an unlocked target project row during inter-project module drag (#493). */
+  highlightProjectDropTarget(clientX: number, clientY: number, sourceProject: string | null): string | null {
+    return this.explorer.highlightProjectDropTarget(clientX, clientY, sourceProject);
+  }
+
+  /** Clears any inter-project module drop highlight (#493). */
+  clearProjectDropTarget(): void {
+    this.explorer.clearProjectDropTarget();
   }
 
   /** Restores the live dock/pane arrangement immediately (used by Reset All Settings, #475). */

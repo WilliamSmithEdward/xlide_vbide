@@ -195,7 +195,7 @@ export interface ExplorerHandlers {
    * flag it sets is reset on the next pointerdown, not on a timer, so a drag ending outside
    * the tree cannot leave a click eaten later.
    */
-  dragRow(payload: { module: string; project?: string; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragRow(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
   /**
    * The developer pressed the other layout's tab. The layout is a SETTING, so this asks the host
    * to change it the way the dialog does; the tree redraws when the echo lands, and not before.
@@ -561,12 +561,18 @@ export class Explorer {
       const procedure = this.procedureAt(event);
       // The ghost chip wears the member's name as the row spells it; the row is in hand.
       const spelled = (target.closest("[data-proc-module]")?.textContent ?? "").trim();
-      const component = procedure ? null : this.componentAt(event);
+      const compRow = procedure ? null : target.closest<HTMLElement>("[data-component]");
+      const component = compRow?.dataset.component ?? null;
+      const compKind = compRow?.dataset.kind ? Number(compRow.dataset.kind) : undefined;
       const project = this.projectOf(event);
       const payload = procedure
         ? { ...procedure, ...(spelled ? { member: spelled } : {}) }
         : component
-          ? { module: component, ...(project ? { project } : {}) }
+          ? {
+            module: component,
+            ...(project ? { project } : {}),
+            ...(compKind !== undefined && Number.isFinite(compKind) ? { kind: compKind } : {}),
+          }
           : null;
 
       if (payload) {
@@ -1084,6 +1090,60 @@ export class Explorer {
         this.handlers.projectContext(project, event.clientX, event.clientY);
       }
     });
+  }
+
+  private dropTargetRow: HTMLElement | null = null;
+
+  /**
+   * Highlights the destination project header row when dragging an exportable component over
+   * another open, unlocked project in the Explorer (#493). Returns the target project name or null.
+   */
+  highlightProjectDropTarget(clientX: number, clientY: number, sourceProject: string | null): string | null {
+    const stack = document.elementsFromPoint(clientX, clientY);
+    let targetProject: string | null = null;
+    for (const el of stack) {
+      if (!(el instanceof HTMLElement) || !this.root.contains(el)) {
+        continue;
+      }
+      const proj = el.dataset.project
+        ?? el.dataset.inProject
+        ?? el.dataset.folderProject
+        ?? el.dataset.pqProject
+        ?? el.dataset.pqRoot
+        ?? null;
+      if (proj) {
+        targetProject = proj;
+        break;
+      }
+    }
+
+    if (!targetProject
+      || (sourceProject !== null && targetProject.toLowerCase() === sourceProject.toLowerCase())
+      || this.isProjectLocked(targetProject)) {
+      this.clearProjectDropTarget();
+      return null;
+    }
+
+    let headerRow: HTMLElement | null = null;
+    for (const candidate of this.root.querySelectorAll<HTMLElement>("[data-project]")) {
+      if (candidate.dataset.project?.toLowerCase() === targetProject.toLowerCase()) {
+        headerRow = candidate;
+        break;
+      }
+    }
+
+    if (this.dropTargetRow !== headerRow) {
+      this.dropTargetRow?.classList.remove("tree-drop-target");
+      this.dropTargetRow = headerRow;
+      this.dropTargetRow?.classList.add("tree-drop-target");
+    }
+    return targetProject;
+  }
+
+  /** Clears any active inter-project drop highlight in the Explorer (#493). */
+  clearProjectDropTarget(): void {
+    this.dropTargetRow?.classList.remove("tree-drop-target");
+    this.dropTargetRow = null;
   }
 
   private componentAt(event: Event): string | null {

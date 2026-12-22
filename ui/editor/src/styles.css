@@ -13566,6 +13566,18 @@ body.objbrowser-page #objbrowser-card {
   width: min(440px, calc(100vw - 32px));
 }
 
+/* Inter-project module drag-and-drop copy target highlight (#493) */
+.tree-drop-target {
+  outline: 1px solid var(--vscode-focusBorder, #0078d4);
+  outline-offset: -1px;
+  background: var(--vscode-list-activeSelectionBackground, rgba(0, 120, 212, 0.24)) !important;
+  border-radius: 3px;
+}
+
+.drag-ghost.drag-ghost-copy {
+  border-color: var(--vscode-focusBorder, #0078d4);
+}
+
 .theme-style-btn {
   width: 24px;
   height: 24px;

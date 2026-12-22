@@ -1697,6 +1697,8 @@ internal sealed partial class AddInSession : IDisposable
             _editorSurface?.RunOnHostThread(() => ExportComponent(component, project));
         _editorSurface.ComponentDragExportRequested = (component, project, asText, line, member) =>
             _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText, line, member));
+        _editorSurface.ComponentCopyToProjectRequested = (component, sourceProject, targetProject) =>
+            _editorSurface?.RunOnHostThread(() => CopyComponentToProject(component, sourceProject, targetProject));
         _editorSurface.CompletionRequested = OnCompletionRequested;
         _editorSurface.ImmediateQuestionAsked = OnImmediateQuestion;
         _editorSurface.SurfaceFocused = OnSurfaceFocused;
@@ -14455,6 +14457,156 @@ internal sealed partial class AddInSession : IDisposable
         {
             Log.Error($"project: could not export {component}", ex);
             _editorSurface?.Notify($"Could not export {component} ({ex.Message.Trim()}).");
+        }
+    }
+
+    /// <summary>
+    /// Copies an exportable VBA component (Standard Module, Class Module, or UserForm) from one
+    /// open project into another via a temporary export + VBComponents.Import (#493). VBE's
+    /// native importer preserves existing modules on name collision by auto-renaming the copy.
+    /// </summary>
+    private void CopyComponentToProject(string component, string? sourceProject, string targetProject)
+    {
+        if (string.IsNullOrWhiteSpace(component) || string.IsNullOrWhiteSpace(targetProject))
+        {
+            return;
+        }
+
+        _editorSurface?.FlushEdits();
+
+        string stagingFolder = string.Empty;
+        try
+        {
+            var sourceProjectId = ProjectIdFromDisplay(sourceProject);
+            if (!string.IsNullOrWhiteSpace(sourceProject) && sourceProjectId is null)
+            {
+                _editorSurface?.Notify($"There is no open project named {sourceProject}.");
+                return;
+            }
+
+            using var sourceComp = FindComponent(component, sourceProjectId, out _);
+            if (sourceComp is null)
+            {
+                _editorSurface?.Notify($"There is no module named {component}"
+                    + (sourceProject is null ? "." : $" in {sourceProject}."));
+                return;
+            }
+
+            var kind = sourceComp.GetInt32("Type");
+            if (kind is not (1 or 2 or 3))
+            {
+                _editorSurface?.Notify("Only standard modules, class modules, and UserForms can be copied between projects.");
+                return;
+            }
+
+            if (kind == 3 && !HostApp.CarriesMsForms)
+            {
+                _editorSurface?.Notify($"{HostApp.Name} VBA has no UserForms, so {component} cannot be copied.");
+                return;
+            }
+
+            using var destProj = FindProjectByDisplayName(targetProject);
+            if (destProj is null)
+            {
+                _editorSurface?.Notify($"There is no open project named {targetProject}.");
+                return;
+            }
+
+            if (destProj.GetInt32("Protection") == 1)
+            {
+                _editorSurface?.Notify($"{targetProject} is locked and cannot accept copied modules.");
+                return;
+            }
+
+            var actualName = sourceComp.GetString("Name") ?? component;
+            var destProjectId = ProjectReader.Identity(destProj).Id;
+            if (string.Equals(sourceProjectId, destProjectId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            using var destComponents = destProj.GetObject("VBComponents");
+            if (destComponents is null)
+            {
+                _editorSurface?.Notify($"Could not access components in {targetProject}.");
+                return;
+            }
+
+            // Snapshot existing names so we can identify the exact imported name (including VBE auto-rename).
+            var beforeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var beforeCount = destComponents.GetInt32("Count");
+            for (var i = 1; i <= beforeCount; i++)
+            {
+                using var existing = destComponents.GetItem(i);
+                var existingName = existing?.GetString("Name");
+                if (!string.IsNullOrEmpty(existingName))
+                {
+                    beforeNames.Add(existingName);
+                }
+            }
+
+            var (ext, _) = ExportFilterForKind(kind);
+            stagingFolder = Path.Combine(Path.GetTempPath(), $"xlide-copy-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingFolder);
+            var tempFile = Path.Combine(stagingFolder, $"{actualName}.{ext}");
+
+            Sync.ModuleSyncService.ExportComponentToFile(sourceComp, actualName, kind, tempFile);
+            destComponents.Invoke("Import", tempFile);
+
+            string? importedName = null;
+            string? importedSource = null;
+            var afterCount = destComponents.GetInt32("Count");
+            for (var i = 1; i <= afterCount; i++)
+            {
+                using var candidate = destComponents.GetItem(i);
+                var candidateName = candidate?.GetString("Name");
+                if (candidate is not null && !string.IsNullOrEmpty(candidateName) && !beforeNames.Contains(candidateName))
+                {
+                    importedName = candidateName;
+                    importedSource = ProjectReader.ReadSource(candidate) ?? string.Empty;
+                    break;
+                }
+            }
+
+            if (importedName is not null)
+            {
+                RecordChange(
+                    importedName, destProjectId,
+                    Core.Changes.ChangeKind.Added, null, importedSource ?? string.Empty,
+                    componentKind: ComponentKind(kind));
+            }
+
+            var destDisplay = DisplayFromProjectId(destProjectId) ?? targetProject;
+            InvalidateWorkbookSavedCache(destDisplay);
+            ComponentsChanged();
+
+            var label = importedName is not null && !string.Equals(importedName, actualName, StringComparison.OrdinalIgnoreCase)
+                ? $"Copied {actualName} to {destDisplay} as {importedName}."
+                : $"Copied {actualName} to {destDisplay}.";
+            Log.Info($"project: {label}");
+            _editorSurface?.Notify(label);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"project: could not copy {component} to {targetProject}", ex);
+            _editorSurface?.Notify($"Could not copy {component} to {targetProject} ({ex.Message.Trim()}).");
+        }
+        finally
+        {
+            if (stagingFolder.Length > 0)
+            {
+                try
+                {
+                    if (Directory.Exists(stagingFolder))
+                    {
+                        Directory.Delete(stagingFolder, recursive: true);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Best-effort temp cleanup.
+                }
+            }
         }
     }
 
