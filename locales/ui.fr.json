@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "Appuyez sur les touches...",
   "ui.vbide.hotkeys.unbound": "Non défini",
   "ui.vbide.hotkeys.conflictWarning": "{key} est aussi assigné à {command}.",
-  "ui.vbide.hotkeys.noMatches": "Aucun raccourci correspondant à \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "Aucun raccourci correspondant à \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Basculer vers le VBE natif",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Afficher/masquer la fenêtre Exécution native"
 }

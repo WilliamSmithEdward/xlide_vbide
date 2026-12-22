@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "Nhấn phím...",
   "ui.vbide.hotkeys.unbound": "Chưa đặt",
   "ui.vbide.hotkeys.conflictWarning": "{key} cũng đang được gán cho {command}.",
-  "ui.vbide.hotkeys.noMatches": "Không có phím tắt nào khớp với \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "Không có phím tắt nào khớp với \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Chuyển sang VBE gốc",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Bật/tắt cửa sổ Immediate gốc"
 }

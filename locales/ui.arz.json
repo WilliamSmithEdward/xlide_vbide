@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "دوس المفاتيح...",
   "ui.vbide.hotkeys.unbound": "مش متعين",
   "ui.vbide.hotkeys.conflictWarning": "{key} متعين كمان للأمر {command}.",
-  "ui.vbide.hotkeys.noMatches": "مفيش اختصارات مطابقة لـ \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "مفيش اختصارات مطابقة لـ \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "التحويل إلى VBE الأصلي",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "إظهار/إخفاء نافذة Immediate الأصلية"
 }

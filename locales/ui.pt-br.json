@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "Pressione as teclas...",
   "ui.vbide.hotkeys.unbound": "Não definido",
   "ui.vbide.hotkeys.conflictWarning": "{key} também está atribuído a {command}.",
-  "ui.vbide.hotkeys.noMatches": "Nenhum atalho correspondente a \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "Nenhum atalho correspondente a \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Alternar para o VBE nativo",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alternar janela Verificação Imediata nativa"
 }

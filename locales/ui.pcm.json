@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "Press keys...",
   "ui.vbide.hotkeys.unbound": "No set",
   "ui.vbide.hotkeys.conflictWarning": "{key} still dey for {command}.",
-  "ui.vbide.hotkeys.noMatches": "No shortcut match \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "No shortcut match \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Switch go native VBE",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window"
 }

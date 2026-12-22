@@ -1,0 +1,311 @@
+using Xlide.Vbe.Core.Editor;
+using Xlide.Vbe.Shim.Com;
+using Xlide.Vbe.Shim.Diagnostics;
+using Xlide.Vbe.Shim.Editor;
+using Xlide.Vbe.Shim.Interop;
+
+namespace Xlide.Vbe.Shim.AddIn;
+
+/// <summary>
+/// Temporary escape hatch between the XLIDE editing surface and the native VBE, plus a floating
+/// native Immediate window toggle that remembers its screen bounds (#464).
+/// </summary>
+internal sealed partial class AddInSession
+{
+    private const int ImmediateWindowType = 5;
+    private const string NativeImmediateBoundsKey = "nativeImmediateBounds";
+
+    private bool _nativeVbeMode;
+    private bool _nativeImmediateOpen;
+    private NativeReturnBanner? _nativeReturnBanner;
+
+    /// <summary>Temporarily hides the XLIDE surface and restores the native VBE frame and chrome.</summary>
+    private void EnterNativeVbeMode()
+    {
+        if (_nativeVbeMode)
+        {
+            return;
+        }
+
+        _nativeVbeMode = true;
+        _editorSurface?.Follow(default, visible: false);
+        _browserPalette?.Hide();
+        SetNativeChromeBands(visible: true);
+        ShowNativeChromeForToggle();
+
+        _nativeReturnBanner ??= new NativeReturnBanner { ReturnRequested = ExitNativeVbeMode };
+        _nativeReturnBanner.Follow(_frame, visible: _frame != 0 && Win32.IsWindowVisible(_frame));
+        Log.Info("native toggle: switched to native VBE");
+    }
+
+    /// <summary>Returns from the temporary native VBE view back to the XLIDE surface.</summary>
+    private void ExitNativeVbeMode()
+    {
+        if (!_nativeVbeMode)
+        {
+            return;
+        }
+
+        _nativeVbeMode = false;
+        _nativeReturnBanner?.Hide();
+
+        // Re-hide native windows and toolbars that XLIDE replaces (respecting _nativeImmediateOpen).
+        _windowsHidden = false;
+        HideReplacedWindows();
+        HideNativeToolbars();
+
+        RefreshSurfacePlacement();
+        PublishProjects();
+        Log.Info("native toggle: returned to XLIDE");
+    }
+
+    private void ToggleNativeVbeMode()
+    {
+        if (_nativeVbeMode)
+        {
+            ExitNativeVbeMode();
+        }
+        else
+        {
+            EnterNativeVbeMode();
+        }
+    }
+
+    /// <summary>
+    /// Shows the remembered native VBE windows and toolbars for a temporary switch without
+    /// consuming or marking <see cref="_nativeLayout"/> restored.
+    /// </summary>
+    private void ShowNativeChromeForToggle()
+    {
+        var layout = _nativeLayout;
+        try
+        {
+            using var windows = _editor.GetObject("Windows");
+            var count = windows?.GetInt32("Count") ?? 0;
+            var targets = layout is { Windows.Length: > 0 }
+                ? layout.Windows
+                : [NativeLayout.ProjectExplorer, NativeLayout.Properties, ImmediateWindowType];
+
+            for (var i = 1; i <= count; i++)
+            {
+                try
+                {
+                    using var window = windows!.GetItem(i);
+                    var type = window?.GetInt32("Type") ?? -1;
+                    if (window is not null && targets.Contains(type))
+                    {
+                        window.SetBool("Visible", true);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Verbose($"native toggle: window {i} could not be shown ({ex.GetType().Name})");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"native toggle: native windows could not be shown ({ex.GetType().Name})");
+        }
+
+        try
+        {
+            using var bars = _editor.GetObject("CommandBars");
+            var toolbars = layout is { Toolbars.Length: > 0 }
+                ? layout.Toolbars
+                : ["Standard"];
+
+            foreach (var name in toolbars)
+            {
+                try
+                {
+                    using var bar = bars?.GetItem(name);
+                    bar?.SetBool("Visible", true);
+                }
+                catch (Exception ex)
+                {
+                    Log.Verbose($"native toggle: toolbar '{name}' could not be shown ({ex.GetType().Name})");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"native toggle: native toolbars could not be shown ({ex.GetType().Name})");
+        }
+    }
+
+    /// <summary>
+    /// Toggles the native VBE Immediate window in a floating window while keeping XLIDE active,
+    /// remembering its screen position and size across toggles (#464).
+    /// </summary>
+    private void ToggleNativeImmediate(bool? show = null)
+    {
+        var wantShow = show ?? !_nativeImmediateOpen;
+        if (wantShow == _nativeImmediateOpen)
+        {
+            return;
+        }
+
+        try
+        {
+            using var windows = _editor.GetObject("Windows");
+            var count = windows?.GetInt32("Count") ?? 0;
+            DispatchObject? immediate = null;
+
+            for (var i = 1; i <= count; i++)
+            {
+                var candidate = windows!.GetItem(i);
+                if (candidate is not null && candidate.GetInt32("Type") == ImmediateWindowType)
+                {
+                    immediate = candidate;
+                    break;
+                }
+
+                candidate?.Dispose();
+            }
+
+            if (immediate is null)
+            {
+                Log.Info("native immediate: VBE Immediate window not found");
+                return;
+            }
+
+            using (immediate)
+            {
+                var caption = immediate.GetString("Caption") ?? string.Empty;
+                if (wantShow)
+                {
+                    // Undock if currently docked so it floats cleanly over XLIDE.
+                    if (IsDockedInMainWindow(immediate))
+                    {
+                        try
+                        {
+                            using var mainWindow = _editor.GetObject("MainWindow");
+                            using var linked = mainWindow?.GetObject("LinkedWindows");
+                            linked?.InvokeWithObject("Remove", immediate);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Verbose($"native immediate: could not undock ({ex.GetType().Name})");
+                        }
+                    }
+
+                    immediate.SetBool("Visible", true);
+                    _nativeImmediateOpen = true;
+
+                    var hwnd = caption.Length > 0 ? CodePaneTracker.FindTopLevelByCaption(caption) : 0;
+                    if (hwnd != 0)
+                    {
+                        RestoreNativeImmediateBounds(hwnd);
+                    }
+
+                    Log.Info("native immediate: opened floating Immediate window");
+                }
+                else
+                {
+                    SaveNativeImmediateBounds(caption);
+                    immediate.SetBool("Visible", false);
+                    _nativeImmediateOpen = false;
+                    Log.Info("native immediate: hid floating Immediate window");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("native immediate: toggle failed", ex);
+        }
+    }
+
+    private unsafe void SaveNativeImmediateBounds(string? knownCaption = null)
+    {
+        if (!_nativeImmediateOpen)
+        {
+            return;
+        }
+
+        try
+        {
+            var caption = knownCaption;
+            if (string.IsNullOrEmpty(caption))
+            {
+                using var windows = _editor.GetObject("Windows");
+                var count = windows?.GetInt32("Count") ?? 0;
+                for (var i = 1; i <= count; i++)
+                {
+                    using var window = windows!.GetItem(i);
+                    if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
+                    {
+                        caption = window.GetString("Caption");
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(caption))
+            {
+                return;
+            }
+
+            var hwnd = CodePaneTracker.FindTopLevelByCaption(caption);
+            if (hwnd == 0 || !Win32.IsWindowVisible(hwnd))
+            {
+                return;
+            }
+
+            Rect rect = default;
+            if (Win32.GetWindowRect(hwnd, &rect))
+            {
+                var width = rect.Right - rect.Left;
+                var height = rect.Bottom - rect.Top;
+                if (width >= 120 && height >= 60)
+                {
+                    UserPreferences.WriteValue(
+                        UserStateStore.UiFile,
+                        NativeImmediateBoundsKey,
+                        $"{rect.Left},{rect.Top},{width},{height}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"native immediate: could not save bounds ({ex.GetType().Name})");
+        }
+    }
+
+    private static void RestoreNativeImmediateBounds(nint hwnd)
+    {
+        try
+        {
+            var saved = UserPreferences.ReadValue(UserStateStore.UiFile, NativeImmediateBoundsKey);
+            if (string.IsNullOrWhiteSpace(saved))
+            {
+                return;
+            }
+
+            var parts = saved.Split(',');
+            if (parts.Length == 4
+                && int.TryParse(parts[0], out var left)
+                && int.TryParse(parts[1], out var top)
+                && int.TryParse(parts[2], out var width)
+                && int.TryParse(parts[3], out var height)
+                && width >= 120 && width <= 4000
+                && height >= 60 && height <= 3000)
+            {
+                Win32.SetWindowPos(hwnd, 0, left, top, width, height, Win32.SwpNoZOrder | Win32.SwpNoActivate);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"native immediate: could not restore bounds ({ex.GetType().Name})");
+        }
+    }
+
+    private void DisposeNativeToggle()
+    {
+        SaveNativeImmediateBounds();
+        _nativeReturnBanner?.Dispose();
+        _nativeReturnBanner = null;
+        _nativeVbeMode = false;
+        _nativeImmediateOpen = false;
+    }
+}

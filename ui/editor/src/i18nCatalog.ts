@@ -585,6 +585,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.edit.paste": "Paste",
   "ui.vbide.edit.selectAll": "Select All",
   "ui.vbide.toolbar.cmd.openHotkeys": "Keyboard shortcuts",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Switch to native VBE",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window",
   "ui.vbide.toolbar.tray.aria": "Custom toolbar",
   "ui.vbide.toolbar.tray.add": "Add command to toolbar",
   "ui.vbide.toolbar.tray.pickerTitle": "Add commands to toolbar",

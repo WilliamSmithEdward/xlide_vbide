@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "הקש מקשים...",
   "ui.vbide.hotkeys.unbound": "לא מוגדר",
   "ui.vbide.hotkeys.conflictWarning": "{key} מוקצה גם לפקודה {command}.",
-  "ui.vbide.hotkeys.noMatches": "אין קיצורים התואמים ל-\"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "אין קיצורים התואמים ל-\"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "עבור אל VBE המקורי",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "הצג/הסתר חלון Immediate מקורי"
 }

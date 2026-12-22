@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "Premi i tasti...",
   "ui.vbide.hotkeys.unbound": "Non impostata",
   "ui.vbide.hotkeys.conflictWarning": "{key} è assegnato anche a {command}.",
-  "ui.vbide.hotkeys.noMatches": "Nessuna scorciatoia corrispondente a \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "Nessuna scorciatoia corrispondente a \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "Passa al VBE nativo",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Attiva/disattiva finestra Immediata nativa"
 }

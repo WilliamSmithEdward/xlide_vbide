@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "اضغط المفاتيح...",
   "ui.vbide.hotkeys.unbound": "غير معين",
   "ui.vbide.hotkeys.conflictWarning": "الاختصار {key} معين أيضا للأمر {command}.",
-  "ui.vbide.hotkeys.noMatches": "لا توجد اختصارات تطابق \"{query}\"."
+  "ui.vbide.hotkeys.noMatches": "لا توجد اختصارات تطابق \"{query}\".",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "التبديل إلى VBE الأصلي",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "تبديل نافذة Immediate الأصلية"
 }

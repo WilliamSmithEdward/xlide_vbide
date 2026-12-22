@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "কী চাপুন...",
   "ui.vbide.hotkeys.unbound": "সেট করা হয়নি",
   "ui.vbide.hotkeys.conflictWarning": "{key} ইতিমধ্যে {command}-এ নির্ধারিত আছে।",
-  "ui.vbide.hotkeys.noMatches": "\"{query}\" এর সাথে মিলিত কোনো শর্টকাট নেই।"
+  "ui.vbide.hotkeys.noMatches": "\"{query}\" এর সাথে মিলিত কোনো শর্টকাট নেই।",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "নেটিভ VBE-তে যান",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "নেটিভ Immediate উইন্ডো টগল করুন"
 }

@@ -569,5 +569,7 @@
   "ui.vbide.hotkeys.recordingPrompt": "키를 누르세요...",
   "ui.vbide.hotkeys.unbound": "설정 안 됨",
   "ui.vbide.hotkeys.conflictWarning": "{key}은(는) {command}에도 할당되어 있습니다.",
-  "ui.vbide.hotkeys.noMatches": "\"{query}\"와(과) 일치하는 단축키가 없습니다."
+  "ui.vbide.hotkeys.noMatches": "\"{query}\"와(과) 일치하는 단축키가 없습니다.",
+  "ui.vbide.toolbar.cmd.switchToNativeVbe": "기본 VBE로 전환",
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "기본 직접 실행 창 전환"
 }
