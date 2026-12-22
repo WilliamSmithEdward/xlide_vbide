@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "حذف متغير الحلقة بعد Next",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "عندما يُغلق الإدخال الذكي حلقة For أو For Each، أدرج Next فقط بدلاً من Next <var>.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "إدراج On Error GoTo 0 تلقائياً",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "عند الضغط على Enter بعد On Error Resume Next، أدرج سطراً فارغاً متبوعاً بـ On Error GoTo 0 إذا لم يكن موجوداً أسفلها."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "عند الضغط على Enter بعد On Error Resume Next، أدرج سطراً فارغاً متبوعاً بـ On Error GoTo 0 إذا لم يكن موجوداً أسفلها.",
+  "ui.vbide.settings.resetAll.button": "إعادة تعيين جميع الإعدادات",
+  "ui.vbide.settings.resetAll.confirmTitle": "إعادة تعيين جميع الإعدادات؟",
+  "ui.vbide.settings.resetAll.confirmDetail": "سيؤدي هذا إلى إعادة تعيين جميع تفضيلات المحرر والسمة ومخططات الألوان المخصصة واختصارات لوحة المفاتيح المخصصة وتخصيصات شريط الأدوات وتخطيطات الأجزاء إلى إعدادات XLIDE الافتراضية. هل أنت متأكد؟"
 }

@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "השמטת משתנה הלולאה ב-Next",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "כאשר Smart Enter סוגר לולאת For או For Each, הוסף רק Next במקום Next <var>.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "הוספה אוטומטית של On Error GoTo 0",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "בעת לחיצה על Enter אחרי On Error Resume Next, הוסף שורה ריקה ואחריה On Error GoTo 0 אם אין כזו בהמשך."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "בעת לחיצה על Enter אחרי On Error Resume Next, הוסף שורה ריקה ואחריה On Error GoTo 0 אם אין כזו בהמשך.",
+  "ui.vbide.settings.resetAll.button": "איפוס כל ההגדרות",
+  "ui.vbide.settings.resetAll.confirmTitle": "לאפס את כל ההגדרות?",
+  "ui.vbide.settings.resetAll.confirmDetail": "פעולה זו תאפס את כל העדפות העורך, ערכת הנושא וערכות הצבעים המותאמות אישית, קיצורי המקשים המותאמים, התאמות סרגל הכלים ופריסות החלוניות לברירת המחדל של XLIDE. האם להמשיך?"
 }

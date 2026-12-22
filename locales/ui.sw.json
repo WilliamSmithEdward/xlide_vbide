@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Ondoa kigezo cha kitanzi kwenye Next",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter inapofunga kitanzi cha For au For Each, weka Next pekee badala ya Next <var>.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Weka On Error GoTo 0 kiotomatiki",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Unapobonyeza Enter baada ya On Error Resume Next, weka mstari tupu na On Error GoTo 0 ikiwa hakuna chini."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Unapobonyeza Enter baada ya On Error Resume Next, weka mstari tupu na On Error GoTo 0 ikiwa hakuna chini.",
+  "ui.vbide.settings.resetAll.button": "Weka upya mipangilio yote",
+  "ui.vbide.settings.resetAll.confirmTitle": "Weka upya mipangilio yote?",
+  "ui.vbide.settings.resetAll.confirmDetail": "Hii itarejesha mapendeleo yote ya kihariri, mandhari na mipango ya rangi maalum, njia za mkato maalum za kibodi, upau wa zana, na mpangilio wa paneli kuwa chaguomsingi za XLIDE. Una uhakika?"
 }

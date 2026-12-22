@@ -13513,6 +13513,34 @@ body.objbrowser-page #objbrowser-card {
   cursor: pointer;
 }
 
+.settings-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.settings-reset-all-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--vscode-input-border, rgba(128, 128, 128, 0.42));
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-reset-all-btn:hover {
+  opacity: 1;
+  border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
 .theme-style-btn {
   width: 24px;
   height: 24px;

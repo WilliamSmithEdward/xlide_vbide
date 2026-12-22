@@ -406,6 +406,9 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
 
   // Settings dialog (`settingsdialog.ts`)
   "ui.vbide.settings.title": "Settings",
+  "ui.vbide.settings.resetAll.button": "Reset all settings",
+  "ui.vbide.settings.resetAll.confirmTitle": "Reset all settings?",
+  "ui.vbide.settings.resetAll.confirmDetail": "This will reset all editor preferences, theme and custom color schemes, custom keyboard shortcuts, toolbar customizations, and pane layouts back to XLIDE's defaults. Are you sure?",
   "ui.vbide.settings.cat.all": "All",
   "ui.vbide.settings.cat.appearance": "Appearance",
   "ui.vbide.settings.cat.editor": "Editor",

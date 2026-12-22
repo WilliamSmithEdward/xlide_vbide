@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next वर लूप व्हेरिएबल वगळा",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter जेव्हा For किंवा For Each लूप बंद करते, तेव्हा Next <var> ऐवजी फक्त Next टाका.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "आपोआप On Error GoTo 0 टाका",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next नंतर Enter दाबल्यावर खाली नसल्यास रिकामी ओळ आणि On Error GoTo 0 टाका."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next नंतर Enter दाबल्यावर खाली नसल्यास रिकामी ओळ आणि On Error GoTo 0 टाका.",
+  "ui.vbide.settings.resetAll.button": "सर्व सेटिंग्ज रीसेट करा",
+  "ui.vbide.settings.resetAll.confirmTitle": "सर्व सेटिंग्ज रीसेट करायच्या?",
+  "ui.vbide.settings.resetAll.confirmDetail": "यामुळे सर्व एडिटर प्राधान्ये, थीम आणि कस्टम रंग योजना, कस्टम कीबोर्ड शॉर्टकट, टूलबार बदल आणि पेन लेआउट XLIDE च्या डीफॉल्टवर परत येतील. तुम्हाला खात्री आहे का?"
 }

@@ -644,5 +644,8 @@
   "ui.vbide.themes.color.executionLine": "Dòng thực thi (ngắt)",
   "ui.vbide.themes.color.breakpoint": "Điểm ngắt",
   "ui.vbide.themes.color.indentGuide": "Đường dẫn thụt lề",
-  "ui.vbide.themes.color.indentGuideActive": "Đường dẫn thụt lề đang chọn"
+  "ui.vbide.themes.color.indentGuideActive": "Đường dẫn thụt lề đang chọn",
+  "ui.vbide.settings.resetAll.button": "Đặt lại tất cả cài đặt",
+  "ui.vbide.settings.resetAll.confirmTitle": "Đặt lại tất cả cài đặt?",
+  "ui.vbide.settings.resetAll.confirmDetail": "Thao tác này sẽ khôi phục toàn bộ tùy chọn trình soạn thảo, giao diện và bảng màu tùy chỉnh, phím tắt tùy chỉnh, thanh công cụ và bố cục ngăn về mặc định của XLIDE. Bạn có chắc chắn không?"
 }

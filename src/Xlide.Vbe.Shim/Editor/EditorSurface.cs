@@ -259,6 +259,7 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>Raised when the developer changed a setting in the page's dialog.</summary>
     public Action<ProductSettings>? SettingsChangeRequested { get; set; }
+    public Action? ResetAllSettingsRequested { get; set; }
     public Action<string, string>? UiStateChangeRequested { get; set; }
     public Action<bool>? HotkeyRecordingChanged { get; set; }
 
@@ -2601,6 +2602,9 @@ internal sealed partial class EditorSurface : IDisposable
 
             switch (type.GetString())
             {
+                case "resetAllSettings":
+                    ResetAllSettingsRequested?.Invoke();
+                    break;
                 case "hotkeyRecording":
                     if (document.RootElement.TryGetProperty("active", out var recordingValue)
                         && recordingValue.ValueKind is JsonValueKind.True or JsonValueKind.False)

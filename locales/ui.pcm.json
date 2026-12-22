@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Comot loop variable for Next",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "When Smart Enter close For or For Each loop, put only Next instead of Next <var>.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Put On Error GoTo 0 automatically",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "When you press Enter after On Error Resume Next, add empty line and On Error GoTo 0 if e never dey down."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "When you press Enter after On Error Resume Next, add empty line and On Error GoTo 0 if e never dey down.",
+  "ui.vbide.settings.resetAll.button": "Reset all settings",
+  "ui.vbide.settings.resetAll.confirmTitle": "Reset all settings?",
+  "ui.vbide.settings.resetAll.confirmDetail": "Dis go reset all editor settings, theme and custom color schemes, custom keyboard shortcuts, toolbar pins, and pane layout back to XLIDE default. You sure?"
 }

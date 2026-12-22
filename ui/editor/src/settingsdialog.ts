@@ -467,6 +467,7 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
 export function openSettingsDialog(
   update: <K extends keyof EditorSettings>(key: K, value: EditorSettings[K]) => void,
   closed: () => void,
+  onResetAll?: () => void,
 ): void {
   if (document.getElementById("settings-backdrop")) {
     (document.querySelector("#settings-card select, #settings-card input") as HTMLElement | null)?.focus();
@@ -493,12 +494,73 @@ export function openSettingsDialog(
 
   const title = document.createElement("span");
 
+  const headActions = document.createElement("div");
+  headActions.className = "settings-head-actions";
+
+  let resetAllBtn: HTMLButtonElement | null = null;
+  if (onResetAll) {
+    resetAllBtn = document.createElement("button");
+    resetAllBtn.type = "button";
+    resetAllBtn.id = "settings-reset-all";
+    resetAllBtn.className = "settings-reset-all-btn";
+    resetAllBtn.addEventListener("click", () => {
+      if (document.getElementById("reset-all-settings-backdrop")) {
+        return;
+      }
+      let confirmed = false;
+      const { card: confirmCard, dismiss: dismissConfirm } = openModal({
+        backdropId: "reset-all-settings-backdrop",
+        cardId: "reset-all-settings-card",
+        label: uiT("ui.vbide.settings.resetAll.confirmTitle"),
+        role: "alertdialog",
+        closed: () => {
+          if (confirmed) {
+            onResetAll();
+          }
+          resetAllBtn?.focus();
+        },
+      });
+
+      const confirmTitle = document.createElement("div");
+      confirmTitle.className = "modal-title";
+      confirmTitle.textContent = uiT("ui.vbide.settings.resetAll.confirmTitle");
+
+      const confirmDetail = document.createElement("div");
+      confirmDetail.className = "modal-detail";
+      confirmDetail.textContent = uiT("ui.vbide.settings.resetAll.confirmDetail");
+
+      const confirmActions = document.createElement("div");
+      confirmActions.className = "modal-actions";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "modal-button";
+      cancelBtn.textContent = uiT("ui.vbide.confirm.cancel");
+      cancelBtn.addEventListener("click", dismissConfirm);
+
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "modal-button danger";
+      okBtn.textContent = uiT("ui.vbide.settings.resetAll.button");
+      okBtn.addEventListener("click", () => {
+        confirmed = true;
+        dismissConfirm();
+      });
+
+      confirmActions.append(cancelBtn, okBtn);
+      confirmCard.append(confirmTitle, confirmDetail, confirmActions);
+      cancelBtn.focus();
+    });
+    headActions.appendChild(resetAllBtn);
+  }
+
   const close = document.createElement("button");
   close.type = "button";
   close.id = "settings-close";
   close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
 
-  head.append(title, close);
+  headActions.appendChild(close);
+  head.append(title, headActions);
   card.appendChild(head);
 
   const controls = document.createElement("div");
@@ -592,6 +654,10 @@ export function openSettingsDialog(
   const syncHeaderCopy = (): void => {
     card.setAttribute("aria-label", uiT("ui.vbide.settings.title"));
     title.textContent = uiT("ui.vbide.settings.title");
+    if (resetAllBtn) {
+      resetAllBtn.textContent = uiT("ui.vbide.settings.resetAll.button");
+      resetAllBtn.title = uiT("ui.vbide.settings.resetAll.button");
+    }
     close.title = uiT("ui.vbide.settings.closeEsc");
     close.setAttribute("aria-label", uiT("ui.vbide.settings.closeAria"));
     filterInput.placeholder = uiT("ui.webviews.globalSettings.searchPlaceholder");

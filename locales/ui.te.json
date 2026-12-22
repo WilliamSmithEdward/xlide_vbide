@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next వద్ద లూప్ వేరియబుల్ వదిలివేయి",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter For లేదా For Each లూప్ మూసివేసినప్పుడు Next <var> బదులుగా కేవలం Next చేర్చండి.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "స్వయంచాలకంగా On Error GoTo 0 చేర్చండి",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next తర్వాత Enter నొక్కినప్పుడు కింద లేకపోతే ఖాళీ లైన్ మరియు On Error GoTo 0 చేర్చండి."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next తర్వాత Enter నొక్కినప్పుడు కింద లేకపోతే ఖాళీ లైన్ మరియు On Error GoTo 0 చేర్చండి.",
+  "ui.vbide.settings.resetAll.button": "అన్ని సెట్టింగ్లను రీసెట్ చేయండి",
+  "ui.vbide.settings.resetAll.confirmTitle": "అన్ని సెట్టింగ్లను రీసెట్ చేయాలా?",
+  "ui.vbide.settings.resetAll.confirmDetail": "ఇది అన్ని ఎడిటర్ ప్రాధాన్యతలు, థీమ్ మరియు కస్టమ్ రంగు పథకాలు, కస్టమ్ కీబోర్డ్ షార్ట్కట్లు, టూల్బార్ మార్పులు మరియు పేన్ లేఅవుట్లను XLIDE డిఫాల్ట్లకు మారుస్తుంది. మీరు ఖచ్చితంగా ఉన్నారా?"
 }

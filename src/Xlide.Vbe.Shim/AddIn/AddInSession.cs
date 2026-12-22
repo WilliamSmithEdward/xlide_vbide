@@ -1030,6 +1030,15 @@ internal sealed partial class AddInSession : IDisposable
     /// A change from the page's dialog: adopted, written through, and echoed back - the echo is
     /// the page's confirmation that the choice will survive the session.
     /// </summary>
+    private void OnResetAllSettings()
+    {
+        ResetUiLayout();
+        OnSettingsChanged(ProductSettings.Default with
+        {
+            LanguageWelcomeDismissed = _settings.LanguageWelcomeDismissed,
+        });
+    }
+
     private void OnSettingsChanged(ProductSettings updated)
     {
         var previousIgnored = _settings.IgnoredProjects;
@@ -1777,6 +1786,7 @@ internal sealed partial class AddInSession : IDisposable
         _analysis?.UseLocale(_settings.EffectiveLanguage);
         ScaleInterface();
         _editorSurface.SettingsChangeRequested = OnSettingsChanged;
+        _editorSurface.ResetAllSettingsRequested = OnResetAllSettings;
         _editorSurface.UiStateChangeRequested = SaveUiState;
         _editorSurface.HotkeyRecordingChanged = active => _hotkeyRecording = active;
         _editorSurface.ThemeShown = OnPageThemeShown;

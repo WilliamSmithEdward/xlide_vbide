@@ -902,6 +902,17 @@ function boot(): void {
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
 
+  const openSettings = (): void => {
+    openSettingsDialog(
+      (key, value) => bridge.changeSetting(key, value),
+      () => workspace.activeEditor().focus(),
+      () => {
+        bridge.resetAllSettings();
+        shell?.restorePaneDefaultsNow();
+      },
+    );
+  };
+
   const openHotkeys = (): void => {
     openHotkeysDialog(
       (next) => bridge.changeSetting("editorKeybindings", next),
@@ -2574,7 +2585,7 @@ function boot(): void {
     command: (command) => {
       // The settings dialog is the page's own, not a Monaco action and not the host's.
       if (command.id === "openSettings") {
-        openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
+        openSettings();
         return;
       }
 
@@ -3653,7 +3664,7 @@ function boot(): void {
     const toolbarCmd = COMMANDS.find((cmd) => cmd.id === commandId);
     if (toolbarCmd) {
       if (toolbarCmd.id === "openSettings") {
-        openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
+        openSettings();
         return true;
       }
       if (toolbarCmd.id === "openHotkeys") {
@@ -3820,8 +3831,7 @@ function boot(): void {
 
   // Tools > Options routes here from the host: the native Options dialog is superseded, and
   // the product's settings are where the choices that matter live.
-  bridge.openSettings = () =>
-    openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
+  bridge.openSettings = () => openSettings();
 
   // The update dialog's one way out: its buttons post to the host through here.
   installUpdateHandlers({ act: (action) => bridge.update(action) });

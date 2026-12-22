@@ -14,7 +14,7 @@ import type { SearchWidget } from "./searchwidget.js";
 import type { ToolbarCommand } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 import { markNotTyped, takeFormattingMark } from "./format.js";
-import { applySettings, currentSettings, type EditorSettings, type IncomingSettings } from "./settings.js";
+import { applySettings, currentSettings, DEFAULT_SETTINGS, type EditorSettings, type IncomingSettings } from "./settings.js";
 import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
 import { visualColumnAt } from "./visualcolumn.js";
 import { widenIfEmpty } from "./markerspan.js";
@@ -695,6 +695,7 @@ export type ClientMessage =
   // setting that could not be changed but a setting that got RESET: every other change posted a
   // payload with no syncEngine in it, and the host read the absence as the default.
   | ({ type: "updateSettings" } & Partial<EditorSettings>)
+  | { type: "resetAllSettings" }
   | { type: "uiStateChanged"; key: string; value: string }
   | { type: "themeShown"; light: boolean; theme: string; ground: string | null }
   | { type: "analysisRules"; id: number }
@@ -1505,6 +1506,11 @@ export class EditorBridge {
   /** Posts multiple setting fields atomically in one `updateSettings` message (for example language + welcome dismissal). */
   changeSettings(patch: Partial<EditorSettings>): void {
     this.transport.post({ type: "updateSettings", ...patch });
+  }
+
+  /** Restores all settings, custom themes, hotkeys, toolbar pins, and pane layouts to defaults (#475). */
+  resetAllSettings(): void {
+    this.transport.post({ type: "resetAllSettings" });
   }
 
   /**
@@ -4802,6 +4808,13 @@ export function demoTransport(): HostTransport {
         // As the host does it: a field that was not sent stays as it is.
         const { type: _sent, ...changed } = message;
         send({ ...currentSettings(), ...changed, type: "setSettings" });
+      }
+      if (message.type === "resetAllSettings") {
+        send({
+          ...DEFAULT_SETTINGS,
+          languageWelcomeDismissed: currentSettings().languageWelcomeDismissed,
+          type: "setSettings",
+        });
       }
       if (message.type === "openExternal") {
         console.info("[xlide demo] openExternal:", message.url);

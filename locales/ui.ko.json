@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next에서 루프 변수 생략",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter가 For 또는 For Each 루프를 닫을 때 Next <var> 대신 Next만 삽입합니다.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "On Error GoTo 0 자동 삽입",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next 뒤에서 Enter를 누르면 아래에 없는 경우 빈 줄과 On Error GoTo 0을 삽입합니다."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next 뒤에서 Enter를 누르면 아래에 없는 경우 빈 줄과 On Error GoTo 0을 삽입합니다.",
+  "ui.vbide.settings.resetAll.button": "모든 설정 초기화",
+  "ui.vbide.settings.resetAll.confirmTitle": "모든 설정을 초기화할까요?",
+  "ui.vbide.settings.resetAll.confirmDetail": "모든 편집기 환경설정, 테마 및 사용자 지정 색 구성표, 사용자 지정 단축키, 도구 모음 설정, 창 레이아웃을 XLIDE 기본값으로 되돌립니다. 계속할까요?"
 }

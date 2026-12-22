@@ -644,5 +644,8 @@
   "ui.vbide.themes.color.executionLine": "Baris eksekusi (jeda)",
   "ui.vbide.themes.color.breakpoint": "Titik henti",
   "ui.vbide.themes.color.indentGuide": "Panduan indentasi",
-  "ui.vbide.themes.color.indentGuideActive": "Panduan indentasi aktif"
+  "ui.vbide.themes.color.indentGuideActive": "Panduan indentasi aktif",
+  "ui.vbide.settings.resetAll.button": "Atur ulang semua pengaturan",
+  "ui.vbide.settings.resetAll.confirmTitle": "Atur ulang semua pengaturan?",
+  "ui.vbide.settings.resetAll.confirmDetail": "Ini akan mengembalikan semua preferensi editor, tema dan skema warna kustom, pintasan keyboard kustom, kustomisasi bilah alat, dan tata letak panel ke default XLIDE. Apakah Anda yakin?"
 }

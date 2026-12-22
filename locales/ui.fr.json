@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Omettre la variable de boucle dans Next",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "Lorsque Smart Enter ferme une boucle For ou For Each, insérer Next seul au lieu de Next <var>.",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Insérer On Error GoTo 0 automatiquement",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "En appuyant sur Entrée après On Error Resume Next, insérer une ligne vide suivie de On Error GoTo 0 s'il n'y en a pas en dessous."
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "En appuyant sur Entrée après On Error Resume Next, insérer une ligne vide suivie de On Error GoTo 0 s'il n'y en a pas en dessous.",
+  "ui.vbide.settings.resetAll.button": "Réinitialiser tous les paramètres",
+  "ui.vbide.settings.resetAll.confirmTitle": "Réinitialiser tous les paramètres ?",
+  "ui.vbide.settings.resetAll.confirmDetail": "Cela réinitialisera toutes les préférences de l'éditeur, le thème et les schémas de couleurs personnalisés, les raccourcis clavier personnalisés, la barre d'outils et la disposition des volets aux valeurs par défaut de XLIDE. Voulez-vous continuer ?"
 }

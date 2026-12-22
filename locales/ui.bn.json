@@ -644,5 +644,8 @@
   "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next-এ লুপ ভেরিয়েবল বাদ দিন",
   "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter যখন For বা For Each লুপ বন্ধ করে, তখন Next <var>-এর বদলে শুধু Next যোগ করে।",
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "স্বয়ংক্রিয়ভাবে On Error GoTo 0 যোগ করুন",
-  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next-এর পর Enter চাপলে নিচে না থাকলে একটি ফাঁকা লাইন ও On Error GoTo 0 যোগ করে।"
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next-এর পর Enter চাপলে নিচে না থাকলে একটি ফাঁকা লাইন ও On Error GoTo 0 যোগ করে।",
+  "ui.vbide.settings.resetAll.button": "সব সেটিংস রিসেট করুন",
+  "ui.vbide.settings.resetAll.confirmTitle": "সব সেটিংস রিসেট করবেন?",
+  "ui.vbide.settings.resetAll.confirmDetail": "এটি সব এডিটর পছন্দ, থিম ও কাস্টম রঙের স্কিম, কাস্টম কীবোর্ড শর্টকাট, টুলবার কাস্টমাইজেশন এবং প্যান লেআউট XLIDE-এর ডিফল্টে ফিরিয়ে দেবে। আপনি কি নিশ্চিত?"
 }

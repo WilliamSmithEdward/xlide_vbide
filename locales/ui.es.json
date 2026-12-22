@@ -644,5 +644,8 @@
   "ui.vbide.themes.color.executionLine": "Línea de ejecución (interrupción)",
   "ui.vbide.themes.color.breakpoint": "Punto de interrupción",
   "ui.vbide.themes.color.indentGuide": "Guía de sangría",
-  "ui.vbide.themes.color.indentGuideActive": "Guía de sangría activa"
+  "ui.vbide.themes.color.indentGuideActive": "Guía de sangría activa",
+  "ui.vbide.settings.resetAll.button": "Restablecer toda la configuración",
+  "ui.vbide.settings.resetAll.confirmTitle": "¿Restablecer toda la configuración?",
+  "ui.vbide.settings.resetAll.confirmDetail": "Esto restablecerá todas las preferencias del editor, el tema y esquemas de color personalizados, los atajos de teclado personalizados, la barra de herramientas y el diseño de paneles a los valores predeterminados de XLIDE. ¿Está seguro?"
 }

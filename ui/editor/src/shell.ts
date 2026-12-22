@@ -2684,6 +2684,11 @@ export class Shell {
     this.showNextCloseConfirm();
   }
 
+  /** Restores the live dock/pane arrangement immediately (used by Reset All Settings, #475). */
+  restorePaneDefaultsNow(): void {
+    this.docks.restoreDefaults();
+  }
+
   /** Ask before replacing the shared pane arrangement with its first-run defaults. */
   confirmRestorePaneDefaults(): void {
     if (document.getElementById("restore-panes-backdrop")) { return; }

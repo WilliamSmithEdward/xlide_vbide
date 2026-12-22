@@ -644,5 +644,8 @@
   "ui.vbide.themes.color.executionLine": "Riga di esecuzione (interruzione)",
   "ui.vbide.themes.color.breakpoint": "Punto di interruzione",
   "ui.vbide.themes.color.indentGuide": "Guida di rientro",
-  "ui.vbide.themes.color.indentGuideActive": "Guida di rientro attiva"
+  "ui.vbide.themes.color.indentGuideActive": "Guida di rientro attiva",
+  "ui.vbide.settings.resetAll.button": "Ripristina tutte le impostazioni",
+  "ui.vbide.settings.resetAll.confirmTitle": "Ripristinare tutte le impostazioni?",
+  "ui.vbide.settings.resetAll.confirmDetail": "Questa operazione ripristinerà tutte le preferenze dell'editor, il tema e gli schemi di colori personalizzati, le scorciatoie da tastiera personalizzate, la barra degli strumenti e il layout dei riquadri ai valori predefiniti di XLIDE. Continuare?"
 }
