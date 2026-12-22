@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Durchgezogen (Standard)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Gestrichelt (aktiv durchgezogen)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Gepunktet (aktiv durchgezogen)",
-  "ui.vbide.settings.indentGuideStyle.off": "Aus"
+  "ui.vbide.settings.indentGuideStyle.off": "Aus",
+  "ui.vbide.hotkeys.sectionReadonly": "Integrierte Tastenkombinationen (schreibgeschützt)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Integrierte Tastenkombination (nicht änderbar)"
 }

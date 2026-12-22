@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Solid (default)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Dashed (solid active)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Dotted (solid active)",
-  "ui.vbide.settings.indentGuideStyle.off": "Off"
+  "ui.vbide.settings.indentGuideStyle.off": "Off",
+  "ui.vbide.hotkeys.sectionReadonly": "Built-in shortcuts (read-only)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Built-in shortcut (no fit change am)"
 }

@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "实线 (默认)",
   "ui.vbide.settings.indentGuideStyle.dashed": "虚线 (活动块实线)",
   "ui.vbide.settings.indentGuideStyle.dotted": "点线 (活动块实线)",
-  "ui.vbide.settings.indentGuideStyle.off": "关闭"
+  "ui.vbide.settings.indentGuideStyle.off": "关闭",
+  "ui.vbide.hotkeys.sectionReadonly": "内置快捷键 (只读)",
+  "ui.vbide.hotkeys.readonlyTooltip": "内置快捷键 (无法更改)"
 }

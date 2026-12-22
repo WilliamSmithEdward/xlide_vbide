@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Nét liền (mặc định)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Nét đứt (khối chọn nét liền)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Nét chấm (khối chọn nét liền)",
-  "ui.vbide.settings.indentGuideStyle.off": "Tắt"
+  "ui.vbide.settings.indentGuideStyle.off": "Tắt",
+  "ui.vbide.hotkeys.sectionReadonly": "Phím tắt tích hợp (chỉ đọc)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Phím tắt tích hợp (không thể thay đổi)"
 }

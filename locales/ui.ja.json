@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "実線 (既定)",
   "ui.vbide.settings.indentGuideStyle.dashed": "破線 (アクティブは実線)",
   "ui.vbide.settings.indentGuideStyle.dotted": "点線 (アクティブは実線)",
-  "ui.vbide.settings.indentGuideStyle.off": "オフ"
+  "ui.vbide.settings.indentGuideStyle.off": "オフ",
+  "ui.vbide.hotkeys.sectionReadonly": "組み込みショートカット (変更不可)",
+  "ui.vbide.hotkeys.readonlyTooltip": "組み込みショートカット (変更できません)"
 }

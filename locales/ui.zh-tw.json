@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "實線 (預設)",
   "ui.vbide.settings.indentGuideStyle.dashed": "虛線 (作用中實線)",
   "ui.vbide.settings.indentGuideStyle.dotted": "點線 (作用中實線)",
-  "ui.vbide.settings.indentGuideStyle.off": "關閉"
+  "ui.vbide.settings.indentGuideStyle.off": "關閉",
+  "ui.vbide.hotkeys.sectionReadonly": "內建快速鍵 (唯讀)",
+  "ui.vbide.hotkeys.readonlyTooltip": "內建快速鍵 (無法變更)"
 }

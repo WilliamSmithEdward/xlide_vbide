@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Continua (predeterminada)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Discontinua (activa continua)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Punteada (activa continua)",
-  "ui.vbide.settings.indentGuideStyle.off": "Desactivadas"
+  "ui.vbide.settings.indentGuideStyle.off": "Desactivadas",
+  "ui.vbide.hotkeys.sectionReadonly": "Atajos integrados (solo lectura)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Atajo integrado (no se puede cambiar)"
 }

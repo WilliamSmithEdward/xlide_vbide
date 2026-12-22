@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Plein (par défaut)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Tireté (actif plein)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Pointillé (actif plein)",
-  "ui.vbide.settings.indentGuideStyle.off": "Désactivé"
+  "ui.vbide.settings.indentGuideStyle.off": "Désactivé",
+  "ui.vbide.hotkeys.sectionReadonly": "Raccourcis intégrés (lecture seule)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Raccourci intégré (non modifiable)"
 }

@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Madaidaici (tsoho)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Yanke (mai aiki madaidaici)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Dige-dige (mai aiki madaidaici)",
-  "ui.vbide.settings.indentGuideStyle.off": "Kashe"
+  "ui.vbide.settings.indentGuideStyle.off": "Kashe",
+  "ui.vbide.hotkeys.sectionReadonly": "Gajerun hanyoyi na asali (karatu kawai)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Gajeriyar hanya ta asali (ba za a iya canza ta ba)"
 }

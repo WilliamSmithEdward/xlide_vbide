@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "רציף (ברירת מחדל)",
   "ui.vbide.settings.indentGuideStyle.dashed": "מקווקו (פעיל רציף)",
   "ui.vbide.settings.indentGuideStyle.dotted": "מנוקד (פעיל רציף)",
-  "ui.vbide.settings.indentGuideStyle.off": "כבוי"
+  "ui.vbide.settings.indentGuideStyle.off": "כבוי",
+  "ui.vbide.hotkeys.sectionReadonly": "קיצורים מובנים (לקריאה בלבד)",
+  "ui.vbide.hotkeys.readonlyTooltip": "קיצור מובנה (לא ניתן לשינוי)"
 }

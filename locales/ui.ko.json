@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "실선 (기본값)",
   "ui.vbide.settings.indentGuideStyle.dashed": "파선 (활성 실선)",
   "ui.vbide.settings.indentGuideStyle.dotted": "점선 (활성 실선)",
-  "ui.vbide.settings.indentGuideStyle.off": "끄기"
+  "ui.vbide.settings.indentGuideStyle.off": "끄기",
+  "ui.vbide.hotkeys.sectionReadonly": "기본 제공 단축키 (읽기 전용)",
+  "ui.vbide.hotkeys.readonlyTooltip": "기본 제공 단축키 (변경할 수 없음)"
 }
