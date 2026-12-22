@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Keluarga font monospace untuk editor kode. Biarkan pada Default untuk Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Font monospace terpasang",
   "ui.vbide.settings.editorFontFamily.label": "Font editor",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Sembunyikan lencana jumlah masalah berwarna merah pada tab editor yang terbuka sambil tetap menjaga panel Masalah aktif.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Sembunyikan lencana masalah pada tab editor",
   "ui.vbide.settings.editorZoom.description": "Ukuran teks kode dalam persentase. Berlaku untuk editor kode dan markup desainer formulir. Ctrl+roda mouse, Ctrl+=, dan Ctrl+- mengubahnya dari editor, Ctrl+0 kembali ke 100, dan bilah status menampilkannya.",
   "ui.vbide.settings.editorZoom.label": "Zoom editor",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Sembunyikan lencana jumlah masalah berwarna merah pada baris Explorer sambil tetap menjaga panel Masalah aktif.",

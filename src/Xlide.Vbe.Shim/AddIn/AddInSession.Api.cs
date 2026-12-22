@@ -5543,6 +5543,7 @@ internal sealed partial class AddInSession
                             : settings.IndentGuideStyle,
                         ExplorerHideProblemBadges = Flag("explorerHideProblemBadges", settings.ExplorerHideProblemBadges),
                         ExplorerPinPersonalToBottom = Flag("explorerPinPersonalToBottom", settings.ExplorerPinPersonalToBottom),
+                        EditorHideTabProblemBadges = Flag("editorHideTabProblemBadges", settings.EditorHideTabProblemBadges),
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
@@ -5594,7 +5595,8 @@ internal sealed partial class AddInSession
                         settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
                         settings.IndentGuideStyle,
                         settings.ExplorerHideProblemBadges,
-                        settings.ExplorerPinPersonalToBottom),
+                        settings.ExplorerPinPersonalToBottom,
+                        settings.EditorHideTabProblemBadges),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

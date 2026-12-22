@@ -2150,7 +2150,8 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
                 settings.IndentGuideStyle,
                 settings.ExplorerHideProblemBadges,
-                settings.ExplorerPinPersonalToBottom),
+                settings.ExplorerPinPersonalToBottom,
+                settings.EditorHideTabProblemBadges),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3243,6 +3244,10 @@ internal sealed partial class EditorSurface : IDisposable
                         && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? pinPersonalValue.GetBoolean()
                             : held.ExplorerPinPersonalToBottom;
+                    var editorHideTabProblemBadges = document.RootElement.TryGetProperty("editorHideTabProblemBadges", out var hideTabBadgesValue)
+                        && hideTabBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? hideTabBadgesValue.GetBoolean()
+                            : held.EditorHideTabProblemBadges;
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -3281,6 +3286,7 @@ internal sealed partial class EditorSurface : IDisposable
                         IndentGuideStyle = indentGuideStyle,
                         ExplorerHideProblemBadges = explorerHideProblemBadges,
                         ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
+                        EditorHideTabProblemBadges = editorHideTabProblemBadges,
                     }).Normalized());
                     break;
                 }

@@ -13053,7 +13053,11 @@ body.objbrowser-page #objbrowser-card {
   border-left: none;
 }
 
-/* Explorer option: hide red diagnostic problem count badges on tree rows (#470). */
+/* Explorer & editor tab options: hide red diagnostic problem count badges (#470). */
 :root[data-explorer-hide-problem-badges="true"] .tree-badge {
+  display: none;
+}
+
+:root[data-editor-hide-tab-problem-badges="true"] .tab-strip .tab-badge {
   display: none;
 }

@@ -601,6 +601,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.indentGuideStyle.off": "Off",
   "ui.vbide.settings.explorerHideProblemBadges.label": "Hide problem badges in Explorer",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Hide the red problem count badges on Explorer rows while keeping the Problems pane active.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Hide problem badges on editor tabs",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Hide the red problem count badges on open editor tabs while keeping the Problems pane active.",
   "ui.vbide.settings.explorerPinPersonalToBottom.label": "Pin PERSONAL.XLSB to bottom",
   "ui.vbide.settings.explorerPinPersonalToBottom.description": "Always list PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top.",
   "ui.vbide.toolbar.tray.aria": "Custom toolbar",

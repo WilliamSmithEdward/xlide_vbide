@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "コードエディターで使用する等幅フォント。既定のままにすると Cascadia Mono / Consolas を使用します。",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "インストール済みの等幅フォント",
   "ui.vbide.settings.editorFontFamily.label": "エディターフォント",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "問題ペインを有効にしたまま、開いているエディタータブの赤い問題件数バッジを非表示にします。",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "エディタータブの問題バッジを非表示",
   "ui.vbide.settings.editorZoom.description": "コード文字列のサイズ (パーセント) です。コード エディターおよびフォーム デザイナーのマークアップに適用されます。エディター上で Ctrl+マウス ホイール、Ctrl+=、Ctrl+- で変更でき、Ctrl+0 で 100 に戻ります。現在の倍率はステータス バーに表示されます。",
   "ui.vbide.settings.editorZoom.label": "エディターのズーム",
   "ui.vbide.settings.explorerHideProblemBadges.description": "問題ペインを有効にしたまま、エクスプローラー行の赤い問題件数バッジを非表示にします。",

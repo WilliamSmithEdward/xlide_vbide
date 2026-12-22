@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Famiglia di caratteri a spaziatura fissa per gli editor di codice. Lascia su Predefinito per Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Caratteri a spaziatura fissa installati",
   "ui.vbide.settings.editorFontFamily.label": "Carattere dell'editor",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Nasconde i badge rossi con il conteggio dei problemi sulle schede aperte dell'editor mantenendo attivo il riquadro Problemi.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Nascondi badge dei problemi sulle schede dell'editor",
   "ui.vbide.settings.editorZoom.description": "La dimensione del testo del codice, espressa in percentuale. Si applica agli editor di codice e al markup del designer dei form. Ctrl+rotellina del mouse, Ctrl+= e Ctrl+- la modificano dall'editor, Ctrl+0 riporta a 100 e la barra di stato la mostra.",
   "ui.vbide.settings.editorZoom.label": "Zoom dell'editor",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Nasconde i badge rossi con il conteggio dei problemi sulle righe di Esplora mantenendo attivo il riquadro Problemi.",

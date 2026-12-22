@@ -196,6 +196,12 @@ public sealed record ProductSettings
     public bool ExplorerHideProblemBadges { get; set; }
 
     /// <summary>
+    /// Hides the red diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470).
+    /// </summary>
+    [JsonPropertyName("editor.hideTabProblemBadges")]
+    public bool EditorHideTabProblemBadges { get; set; }
+
+    /// <summary>
     /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
     /// </summary>
     [JsonPropertyName("explorer.pinPersonalToBottom")]

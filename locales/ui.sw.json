@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Familia ya fonti ya nafasi sawa kwa vihariri vya msimbo. Acha kwenye Chaguomsingi kwa Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Fonti za nafasi sawa zilizosakinishwa",
   "ui.vbide.settings.editorFontFamily.label": "Fonti ya kihariri",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Ficha beji nyekundu za idadi ya matatizo kwenye vichupo wazi vya kihariri huku kidirisha cha Matatizo kikiendelea kufanya kazi.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Ficha beji za matatizo kwenye vichupo vya kihariri",
   "ui.vbide.settings.editorZoom.description": "Ukubwa wa maandishi ya msimbo kwa asilimia. Hutumika kwa vihariri vya msimbo na msimbo wa alama wa kiundaji cha fomu. Ctrl+gurudumu la kipanya, Ctrl+= na Ctrl+- huubadilisha kutoka kwenye kihariri, Ctrl+0 hurudisha 100, na upau wa hali huuonyesha.",
   "ui.vbide.settings.editorZoom.label": "Ukuzaji wa kihariri",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Ficha beji nyekundu za idadi ya matatizo kwenye safu za Kivinjari huku kidirisha cha Matatizo kikiendelea kufanya kazi.",

@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Моноширинный шрифт для редакторов кода. Оставьте «По умолчанию» для Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Установленные моноширинные шрифты",
   "ui.vbide.settings.editorFontFamily.label": "Шрифт редактора",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Скрывает красные значки количества проблем на открытых вкладках редактора, оставляя панель «Проблемы» активной.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Скрывать значки проблем на вкладках редактора",
   "ui.vbide.settings.editorZoom.description": "Размер текста кода в процентах. Применяется к редакторам кода и разметке конструктора форм. Ctrl+колесо мыши, Ctrl+= и Ctrl+- изменяют его в редакторе, Ctrl+0 возвращает 100%, а строка состояния показывает текущее значение.",
   "ui.vbide.settings.editorZoom.label": "Масштаб редактора",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Скрывает красные значки количества проблем в строках проводника, оставляя панель «Проблемы» активной.",

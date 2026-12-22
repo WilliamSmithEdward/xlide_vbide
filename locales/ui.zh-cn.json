@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "代码编辑器使用的等宽字体。保持默认将使用 Cascadia Mono / Consolas。",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "已安装的等宽字体",
   "ui.vbide.settings.editorFontFamily.label": "编辑器字体",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "隐藏打开的编辑器选项卡上的红色问题计数徽章，同时保持“问题”面板正常可用。",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "在编辑器选项卡上隐藏问题徽章",
   "ui.vbide.settings.editorZoom.description": "代码文字的百分比缩放比例，适用于代码编辑器和窗体设计器标记视图。在编辑器中可通过 Ctrl+鼠标滚轮、Ctrl+= 和 Ctrl+- 调整，按 Ctrl+0 恢复为 100，当前比例显示在状态栏中。",
   "ui.vbide.settings.editorZoom.label": "编辑器缩放",
   "ui.vbide.settings.explorerHideProblemBadges.description": "隐藏资源管理器行上的红色问题计数徽章，同时保持“问题”面板正常可用。",

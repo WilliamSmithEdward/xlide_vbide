@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Salon rubutu mai faɗi ɗaya don editan lamba. Bar shi kan Tsoho don Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Salon rubutu masu faɗi ɗaya da aka girka",
   "ui.vbide.settings.editorFontFamily.label": "Rubutun edita",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Ɓoye jajayen alamomin adadin matsala a buɗaɗɗun shafukan edita yayin da bangaren Matsaloli ke ci gaba da aiki.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Ɓoye alamomin matsala a shafukan edita",
   "ui.vbide.settings.editorZoom.description": "Girman rubutun lamba, a matsayin kashi. Yana aiki a editocin lamba da lambar markup ta mai zana form. Ctrl+tegeren linzami, Ctrl+= da Ctrl+- suna canja shi daga edita, Ctrl+0 yana mayarwa zuwa 100, kuma sandar matsayi tana nuna shi.",
   "ui.vbide.settings.editorZoom.label": "Zuƙowar edita",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Ɓoye jajayen alamomin adadin matsala a layukan Explorer yayin da bangaren Matsaloli ke ci gaba da aiki.",

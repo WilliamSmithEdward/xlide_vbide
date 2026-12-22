@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "عائلة الخط أحادي العرض لمحررات الشيفرة. اتركه على الافتراضي لاستخدام Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "الخطوط أحادية العرض المثبتة",
   "ui.vbide.settings.editorFontFamily.label": "خط المحرر",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "إخفاء شارات عدد المشكلات الحمراء على علامات تبويب المحرر المفتوحة مع إبقاء جزء المشكلات نشطًا.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "إخفاء شارات المشكلات على علامات تبويب المحرر",
   "ui.vbide.settings.editorZoom.description": "حجم نص الشيفرة كنسبة مئوية. ينطبق على محررات الشيفرة وتوصيف مصمم النماذج. يغيّره Ctrl+عجلة الماوس وCtrl+= وCtrl+- من المحرر، ويعيده Ctrl+0 إلى 100، ويعرضه شريط الحالة.",
   "ui.vbide.settings.editorZoom.label": "تكبير المحرر",
   "ui.vbide.settings.explorerHideProblemBadges.description": "إخفاء شارات عدد المشكلات الحمراء في صفوف المستكشف مع إبقاء جزء المشكلات نشطًا.",

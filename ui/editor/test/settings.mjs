@@ -71,13 +71,15 @@ try {
   assert.equal(settings.currentSettings().indentGuideStyle, "solid");
   console.log("ok   applySettings normalizes indentGuideStyle across solid/dashed/dotted/off");
 
-  settings.applySettings({ explorerHideProblemBadges: true, explorerPinPersonalToBottom: true });
+  settings.applySettings({ explorerHideProblemBadges: true, editorHideTabProblemBadges: true, explorerPinPersonalToBottom: true });
   assert.equal(settings.currentSettings().explorerHideProblemBadges, true);
+  assert.equal(settings.currentSettings().editorHideTabProblemBadges, true);
   assert.equal(settings.currentSettings().explorerPinPersonalToBottom, true);
-  settings.applySettings({ explorerHideProblemBadges: false, explorerPinPersonalToBottom: false });
+  settings.applySettings({ explorerHideProblemBadges: false, editorHideTabProblemBadges: false, explorerPinPersonalToBottom: false });
   assert.equal(settings.currentSettings().explorerHideProblemBadges, false);
+  assert.equal(settings.currentSettings().editorHideTabProblemBadges, false);
   assert.equal(settings.currentSettings().explorerPinPersonalToBottom, false);
-  console.log("ok   applySettings toggles explorerHideProblemBadges and explorerPinPersonalToBottom (#470)");
+  console.log("ok   applySettings toggles explorerHideProblemBadges, editorHideTabProblemBadges, and explorerPinPersonalToBottom (#470)");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Festbreitenschriftart für Code-Editoren. Auf Standard belassen für Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Installierte Festbreitenschriftarten",
   "ui.vbide.settings.editorFontFamily.label": "Editor-Schriftart",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Blendet die roten Problemzähler-Badges auf geöffneten Editor-Tabs aus, während der Bereich „Probleme“ aktiv bleibt.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Problem-Badges auf Editor-Tabs ausblenden",
   "ui.vbide.settings.editorZoom.description": "Die Schriftgröße des Codes in Prozent. Gilt für die Code-Editoren und das Markup des Formulardesigners. Ctrl+Mausrad, Ctrl+= und Ctrl+- ändern den Wert im Editor, Ctrl+0 setzt ihn auf 100 zurück und die Statusleiste zeigt ihn an.",
   "ui.vbide.settings.editorZoom.label": "Editor-Zoom",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Blendet die roten Problemzähler-Badges in Explorer-Zeilen aus, während der Bereich „Probleme“ aktiv bleibt.",

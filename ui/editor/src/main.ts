@@ -783,10 +783,14 @@ function boot(): void {
   const applyExplorerBadgeVisibility = (hide: boolean): void => {
     document.documentElement.dataset.explorerHideProblemBadges = hide ? "true" : "false";
   };
+  const applyTabBadgeVisibility = (hide: boolean): void => {
+    document.documentElement.dataset.editorHideTabProblemBadges = hide ? "true" : "false";
+  };
   let appliedFontCss = editorFontFamilyCss(currentSettings());
   applyCodeFontCssVars(appliedFontCss);
   applyIndentGuideStyle(currentSettings().indentGuideStyle);
   applyExplorerBadgeVisibility(currentSettings().explorerHideProblemBadges);
+  applyTabBadgeVisibility(currentSettings().editorHideTabProblemBadges);
 
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
@@ -796,6 +800,7 @@ function boot(): void {
     applyCodeFontCssVars(nextFontCss);
     applyIndentGuideStyle(next.indentGuideStyle);
     applyExplorerBadgeVisibility(next.explorerHideProblemBadges);
+    applyTabBadgeVisibility(next.editorHideTabProblemBadges);
 
     const guidesOption = {
       indentation: next.indentGuideStyle !== "off",
@@ -2111,6 +2116,7 @@ function boot(): void {
       return editor;
     },
     activate: (id, fallback) => bridge.activateModule(id.module, id.project ?? undefined, id.face, fallback),
+    hideTabProblemBadges: () => bridge.changeSetting("editorHideTabProblemBadges", true),
     // The native code window's Object and Procedure lists over each editor (#101).
     codeBar: (editor) => new CodeBar(editor, {
       objects: (id, text) => bridge.requestCodeObjects(id.module, id.project ?? undefined, text),

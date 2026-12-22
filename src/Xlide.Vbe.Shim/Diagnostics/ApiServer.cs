@@ -1377,7 +1377,9 @@ public sealed record DebugSettingsReply(
     /// <summary>Hides diagnostic problem count badges on Explorer rows (#470).</summary>
     [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
     /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
-    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true);
+    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true,
+    /// <summary>Hides diagnostic problem count badges on editor tabs (#470).</summary>
+    [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(

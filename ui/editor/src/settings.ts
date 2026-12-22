@@ -102,6 +102,8 @@ export interface EditorSettings {
   indentGuideStyle: "solid" | "dashed" | "dotted" | "off";
   /** Hides diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470). */
   explorerHideProblemBadges: boolean;
+  /** Hides diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). */
+  editorHideTabProblemBadges: boolean;
   /** Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree (#470). */
   explorerPinPersonalToBottom: boolean;
 }
@@ -279,6 +281,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   editorKeybindings: {},
   indentGuideStyle: "solid",
   explorerHideProblemBadges: false,
+  editorHideTabProblemBadges: false,
   explorerPinPersonalToBottom: true,
 };
 
@@ -380,6 +383,9 @@ export function applySettings(next: IncomingSettings): void {
     explorerHideProblemBadges: next.explorerHideProblemBadges !== undefined
       ? next.explorerHideProblemBadges === true
       : current.explorerHideProblemBadges,
+    editorHideTabProblemBadges: next.editorHideTabProblemBadges !== undefined
+      ? next.editorHideTabProblemBadges === true
+      : current.editorHideTabProblemBadges,
     explorerPinPersonalToBottom: next.explorerPinPersonalToBottom !== undefined
       ? next.explorerPinPersonalToBottom !== false
       : current.explorerPinPersonalToBottom,

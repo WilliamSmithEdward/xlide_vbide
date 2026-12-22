@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "程式碼編輯器使用的等寬字型。保持預設將使用 Cascadia Mono / Consolas。",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "已安裝的等寬字型",
   "ui.vbide.settings.editorFontFamily.label": "編輯器字型",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "隱藏開啟的編輯器索引標籤上的紅色問題計數徽章，同時保持「問題」窗格正常運作。",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "在編輯器索引標籤上隱藏問題徽章",
   "ui.vbide.settings.editorZoom.description": "程式碼文字的百分比縮放比例，套用至程式碼編輯器與表單設計工具標記檢視。在編輯器中可透過 Ctrl+滑鼠滾輪、Ctrl+= 與 Ctrl+- 調整，按 Ctrl+0 恢復為 100，目前比例會顯示在狀態列。",
   "ui.vbide.settings.editorZoom.label": "編輯器縮放",
   "ui.vbide.settings.explorerHideProblemBadges.description": "隱藏檔案總管列上的紅色問題計數徽章，同時保持「問題」窗格正常運作。",

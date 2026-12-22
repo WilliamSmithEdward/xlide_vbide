@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "خط أحادي العرض لمحررات الكود. سيبه على الافتراضي عشان يستخدم Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "الخطوط أحادية العرض المتثبتة",
   "ui.vbide.settings.editorFontFamily.label": "خط المحرر",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "إخفاء الشارات الحمراء لعدد المشاكل على تبويبات المحرر المفتوحة مع إبقاء لوحة المشاكل شغالة.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "إخفاء شارات المشاكل على تبويبات المحرر",
   "ui.vbide.settings.editorZoom.description": "حجم خط الكود كنسبة مئوية. بيطبق على محررات الكود وكود مصمم النماذج. تقدر تغيّره من المحرر بـ Ctrl+بكرة الماوس وCtrl+= وCtrl+-، وCtrl+0 بيرجّعه لـ 100، وشريط الحالة بيعرضه.",
   "ui.vbide.settings.editorZoom.label": "زوم المحرر",
   "ui.vbide.settings.explorerHideProblemBadges.description": "إخفاء الشارات الحمراء لعدد المشاكل على صفوف المستكشف مع إبقاء لوحة المشاكل شغالة.",

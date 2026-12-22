@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "कोड एडिटरसाठी मोनोस्पेस फॉन्ट. Cascadia Mono / Consolas साठी डीफॉल्टवर ठेवा.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "इंस्टॉल केलेले मोनोस्पेस फॉन्ट",
   "ui.vbide.settings.editorFontFamily.label": "एडिटर फॉन्ट",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "समस्या पॅन सक्रिय ठेवून उघड्या एडिटर टॅबवरील लाल समस्या संख्या बॅज लपवा.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "एडिटर टॅबवरील समस्या बॅज लपवा",
   "ui.vbide.settings.editorZoom.description": "कोड मजकुराचा आकार, टक्केवारीत. कोड एडिटर्स आणि फॉर्म डिझायनरच्या मार्कअपला लागू होते. Ctrl+माउस व्हील, Ctrl+= आणि Ctrl+- एडिटरमधून हे बदलतात, Ctrl+0 ने 100 वर परत येते आणि स्टेटस बार ते दाखवतो.",
   "ui.vbide.settings.editorZoom.label": "एडिटर झूम",
   "ui.vbide.settings.explorerHideProblemBadges.description": "समस्या पॅन सक्रिय ठेवून एक्सप्लोरर ओळींवरील लाल समस्या संख्या बॅज लपवा.",

@@ -48,6 +48,7 @@ type SettingRowDefinition =
         | "insertOptionExplicit"
         | "treeFollowsEditor"
         | "explorerHideProblemBadges"
+        | "editorHideTabProblemBadges"
         | "explorerPinPersonalToBottom"
         | "outlineAutoExpand"
         | "codeLens"
@@ -191,6 +192,12 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
       description: uiT("ui.vbide.settings.explorerHideProblemBadges.description"),
+    },
+    {
+      key: "editorHideTabProblemBadges",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
+      description: uiT("ui.vbide.settings.editorHideTabProblemBadges.description"),
     },
     {
       key: "explorerPinPersonalToBottom",

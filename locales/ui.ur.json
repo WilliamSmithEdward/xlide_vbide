@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "کوڈ ایڈیٹرز کے لیے مونو اسپیس فونٹ فیملی۔ Cascadia Mono / Consolas کے لیے ڈیفالٹ پر رہنے دیں۔",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "انسٹال شدہ مونو اسپیس فونٹس",
   "ui.vbide.settings.editorFontFamily.label": "ایڈیٹر فونٹ",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "مسائل پین کو فعال رکھتے ہوئے کھلے ایڈیٹر ٹیبز پر سرخ مسائل کی گنتی کے بیجز چھپائیں۔",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "ایڈیٹر ٹیبز پر مسائل کے بیجز چھپائیں",
   "ui.vbide.settings.editorZoom.description": "کوڈ کے متن کا سائز، فیصد میں۔ کوڈ ایڈیٹرز اور فارم ڈیزائنر کے مارک اپ پر لاگو ہوتا ہے۔ ایڈیٹر سے Ctrl+ماؤس وہیل، Ctrl+= اور Ctrl+- اسے بدلتے ہیں، Ctrl+0 اسے 100 پر واپس لاتا ہے، اور اسٹیٹس بار اسے دکھاتی ہے۔",
   "ui.vbide.settings.editorZoom.label": "ایڈیٹر زوم",
   "ui.vbide.settings.explorerHideProblemBadges.description": "مسائل پین کو فعال رکھتے ہوئے ایکسپلورر کی قطاروں پر سرخ مسائل کی گنتی کے بیجز چھپائیں۔",

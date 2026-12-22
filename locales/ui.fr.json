@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Police à chasse fixe pour les éditeurs de code. Laissez sur Par défaut pour Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Polices à chasse fixe installées",
   "ui.vbide.settings.editorFontFamily.label": "Police de l'éditeur",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Masque les badges rouges du nombre de problèmes sur les onglets ouverts de l'éditeur tout en gardant le volet Problèmes actif.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Masquer les badges de problèmes sur les onglets de l'éditeur",
   "ui.vbide.settings.editorZoom.description": "La taille du texte du code, en pourcentage. S'applique aux éditeurs de code et au balisage du concepteur de formulaire. Ctrl+molette, Ctrl+= et Ctrl+- le modifient depuis l'éditeur, Ctrl+0 revient à 100, et la barre d'état l'affiche.",
   "ui.vbide.settings.editorZoom.label": "Zoom de l'éditeur",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Masque les badges rouges du nombre de problèmes dans les lignes de l'Explorateur tout en gardant le volet Problèmes actif.",

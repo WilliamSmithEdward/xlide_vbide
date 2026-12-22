@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "משפחת גופן ברוחב קבוע לעורכי קוד. השאר בברירת מחדל עבור Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "גופנים ברוחב קבוע מותקנים",
   "ui.vbide.settings.editorFontFamily.label": "גופן עורך",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "הסתר את תגי ספירת הבעיות האדומים בלשוניות העורך הפתוחות תוך השארת חלונית הבעיות פעילה.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "הסתר תגי בעיות בלשוניות העורך",
   "ui.vbide.settings.editorZoom.description": "גודל טקסט הקוד באחוזים. חל על עורכי הקוד ועל קוד הסימון של מעצב הטפסים. Ctrl+גלגלת העכבר, Ctrl+= ו-Ctrl+- משנים אותו מהעורך, Ctrl+0 מחזיר ל-100, ושורת המצב מציגה אותו.",
   "ui.vbide.settings.editorZoom.label": "זום עורך",
   "ui.vbide.settings.explorerHideProblemBadges.description": "הסתר את תגי ספירת הבעיות האדומים בשורות הסייר תוך השארת חלונית הבעיות פעילה.",

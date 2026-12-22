@@ -308,6 +308,8 @@
   "ui.vbide.settings.editorFontFamily.description": "Familia de fuente monoespaciada para los editores de código. Déjelo en Predeterminado para Cascadia Mono / Consolas.",
   "ui.vbide.settings.editorFontFamily.groupInstalled": "Fuentes monoespaciadas instaladas",
   "ui.vbide.settings.editorFontFamily.label": "Fuente del editor",
+  "ui.vbide.settings.editorHideTabProblemBadges.description": "Oculta las insignias rojas de recuento de problemas en las pestañas abiertas del editor manteniendo activo el panel Problemas.",
+  "ui.vbide.settings.editorHideTabProblemBadges.label": "Ocultar insignias de problemas en pestañas del editor",
   "ui.vbide.settings.editorZoom.description": "El tamaño del texto del código, como porcentaje. Se aplica a los editores de código y al marcado del diseñador de formularios. Ctrl+rueda del ratón, Ctrl+= y Ctrl+- lo cambian desde el editor, Ctrl+0 vuelve a 100 y la barra de estado lo muestra.",
   "ui.vbide.settings.editorZoom.label": "Zoom del editor",
   "ui.vbide.settings.explorerHideProblemBadges.description": "Oculta las insignias rojas de recuento de problemas en las filas del Explorador manteniendo activo el panel Problemas.",

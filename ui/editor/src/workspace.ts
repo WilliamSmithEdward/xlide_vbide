@@ -77,6 +77,8 @@ interface WorkspaceHandlers {
   isFaceDirty?(id: DocumentId): boolean;
   /** Returns false to skip a closed tab whose underlying query or module no longer exists. */
   canReopenTab?(id: DocumentId): boolean;
+  /** Hides red diagnostic problem count badges on editor tabs via the badge context menu (#470). */
+  hideTabProblemBadges?(): void;
 }
 
 /** What the strip and the api call a tab: the face said the same way in both places. */
@@ -2121,6 +2123,19 @@ export class Workspace {
     });
 
     strip.addEventListener("contextmenu", (event) => {
+      const badge = (event.target as HTMLElement).closest(".tab-badge") as HTMLElement | null;
+      if (badge && this.handlers.hideTabProblemBadges) {
+        event.preventDefault();
+        event.stopPropagation();
+        showContextMenu(event.clientX, event.clientY, [
+          {
+            label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
+            run: () => this.handlers.hideTabProblemBadges?.(),
+          },
+        ]);
+        return;
+      }
+
       const id = tabIdOf(event.target as HTMLElement);
 
       /*
