@@ -3083,7 +3083,7 @@ export class EditorBridge {
     }
 
     if (id === "xlide.panel.immediate") {
-      this.shell?.showImmediate();
+      this.shell?.toggleImmediateFocus();
       return;
     }
 
