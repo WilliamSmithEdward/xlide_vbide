@@ -82,6 +82,16 @@ public sealed record ProductSettings
     public bool Minimap { get; set; } = true;
 
     /// <summary>
+    /// Custom monospace font family for code editors (#462). Empty uses XLIDE's default stack
+    /// ("Cascadia Mono", Consolas, "Courier New", monospace).
+    /// </summary>
+    [JsonPropertyName("editor.fontFamily")]
+    public string EditorFontFamily { get; set; } = string.Empty;
+
+    /// <summary>Maximum length accepted for <see cref="EditorFontFamily"/>.</summary>
+    public const int MaximumFontFamilyLength = 128;
+
+    /// <summary>
     /// The size of the code text, as a percentage (#184, #201): the code editors and the
     /// designer's markup. 100 is the 13 pixels the editor was fixed at before there was a
     /// setting. A percentage and not a pixel count because that is how the size is changed -
@@ -445,6 +455,7 @@ public sealed record ProductSettings
         FormatIndentSize = Math.Clamp(FormatIndentSize, 1, 8),
         // Zero is a settings file that names the key with nothing usable in it, not a request
         // for invisible text.
+        EditorFontFamily = NormalizeFontFamily(EditorFontFamily),
         EditorZoom = EditorZoom <= 0
             ? DefaultEditorZoom
             : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
@@ -590,6 +601,37 @@ public sealed record ProductSettings
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Sanitizes a configured editor font family name so persisted values stay safe for CSS
+    /// interpolation: strips quotes, CSS delimiters, and control characters, trims, and bounds length.
+    /// </summary>
+    public static string NormalizeFontFamily(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var buffer = new char[Math.Min(value.Length, MaximumFontFamilyLength)];
+        var count = 0;
+        foreach (var ch in value)
+        {
+            if (char.IsControl(ch) || ch is '"' or '\'' or ';' or '{' or '}' or '\\' or '<' or '>')
+            {
+                continue;
+            }
+
+            if (count >= buffer.Length)
+            {
+                break;
+            }
+
+            buffer[count++] = ch;
+        }
+
+        return new string(buffer, 0, count).Trim();
     }
 
     private static List<string>? NormalizeIgnoredProjects(IEnumerable<string>? entries)

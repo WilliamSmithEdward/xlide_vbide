@@ -5499,6 +5499,9 @@ internal sealed partial class AddInSession
                         UpdateCheckOnStart = Flag("updateCheckOnStart", settings.UpdateCheckOnStart),
                         CodeLens = Flag("codeLens", settings.CodeLens),
                         VimMode = Flag("vimMode", settings.VimMode),
+                        EditorFontFamily = request.Query.TryGetValue("editorFontFamily", out var fontFamily)
+                            ? fontFamily
+                            : settings.EditorFontFamily,
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
@@ -5543,7 +5546,9 @@ internal sealed partial class AddInSession
                         settings.OutlineAutoExpand,
                         settings.Language,
                         settings.LanguageWelcomeDismissed,
-                        DetectHostUiLanguage()),
+                        DetectHostUiLanguage(),
+                        settings.EditorFontFamily,
+                        Interop.SystemFonts.InstalledMonospace()),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

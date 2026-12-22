@@ -38,7 +38,7 @@ import {
   markupVocabulary, registerMarkupLanguage, setMarkupVocabulary,
 } from "./formmarkuplang.js";
 import { installSplitterDrag } from "./livedrag.js";
-import { currentSettings, editorFontPixels, interfaceScale, onSettingsApplied } from "./settings.js";
+import { currentSettings, editorFontFamilyCss, editorFontPixels, interfaceScale, onSettingsApplied } from "./settings.js";
 import { addZoomActions } from "./editorzoom.js";
 import {
   dressWithPicture, paintPictureSurface, pictureLayer,
@@ -775,6 +775,7 @@ export class DesignerView {
       // creation-time measure is zero. The observer picks up the real box on mount, on group
       // moves, and on the splitter, the same way the group editors track their containers.
       automaticLayout: true,
+      fontFamily: editorFontFamilyCss(currentSettings()),
       fontSize: editorFontPixels(currentSettings()),
       // The language's own unit: four spaces per level, the printer's and the parser's.
       tabSize: 4,
@@ -910,7 +911,10 @@ export class DesignerView {
     // settings dialog, the api, another designer tab. One fact, several views of it.
     this.unwatchSettings = onSettingsApplied((next) => {
       this.showGrid();
-      this.editor.updateOptions({ fontSize: editorFontPixels(next) });
+      this.editor.updateOptions({
+        fontFamily: editorFontFamilyCss(next),
+        fontSize: editorFontPixels(next),
+      });
       // The interface text size may be what changed: the form keeps its size against it.
       this.applyZoom();
     });

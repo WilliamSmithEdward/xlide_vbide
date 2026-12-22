@@ -31,7 +31,7 @@ interface SettingChoiceItem {
 
 type SettingRowDefinition =
   | {
-      key: "language" | "theme" | "blockLayout" | "syncEngine";
+      key: "language" | "theme" | "editorFontFamily" | "blockLayout" | "syncEngine";
       kind: "choice";
       label: string;
       description: string;
@@ -64,6 +64,27 @@ type SettingRowDefinition =
       min: number;
       max: number;
     };
+
+function buildEditorFontChoices(): SettingChoiceItem[] {
+  const settings = currentSettings();
+  const installed = settings.installedMonospaceFonts;
+  const groupInstalled = uiT("ui.vbide.settings.editorFontFamily.groupInstalled");
+  const choices: SettingChoiceItem[] = [
+    { value: "", label: uiT("ui.vbide.settings.editorFontFamily.default") },
+  ];
+
+  const configured = settings.editorFontFamily;
+  if (configured.length > 0
+    && !installed.some((font) => font.toLowerCase() === configured.toLowerCase())) {
+    choices.push({ value: configured, label: configured });
+  }
+
+  for (const font of installed) {
+    choices.push({ value: font, label: font, group: groupInstalled });
+  }
+
+  return choices;
+}
 
 /** Builds the localized settings row definitions in display order. */
 function buildOptions(): SettingRowDefinition[] {
@@ -204,6 +225,13 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.updateCheck.label"),
       description: uiT("ui.vbide.settings.updateCheck.description"),
+    },
+    {
+      key: "editorFontFamily",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.editorFontFamily.label"),
+      description: uiT("ui.vbide.settings.editorFontFamily.description"),
+      choices: buildEditorFontChoices(),
     },
     {
       key: "editorZoom",
@@ -616,9 +644,34 @@ export function openSettingsDialog(
         update(option.key, select.value as never);
       });
 
+      let lastInstalledFontsKey =
+        option.key === "editorFontFamily" ? currentSettings().installedMonospaceFonts.join("\0") : "";
       refreshers.push(() => {
         if (option.key === "language") {
           select.value = currentSettings().language || getActiveUiLanguage();
+        } else if (option.key === "editorFontFamily") {
+          const latest = currentSettings();
+          const desired = latest.editorFontFamily;
+          const installedKey = latest.installedMonospaceFonts.join("\0");
+          const resolveOptionValue = (): string | null => {
+            if (desired.length === 0) {
+              return "";
+            }
+            const exact = Array.from(select.options).find((entry) => entry.value === desired);
+            if (exact) {
+              return exact.value;
+            }
+            const folded = desired.toLowerCase();
+            const matched = Array.from(select.options).find((entry) => entry.value.toLowerCase() === folded);
+            return matched ? matched.value : null;
+          };
+          let matchedValue = resolveOptionValue();
+          if (installedKey !== lastInstalledFontsKey || matchedValue === null) {
+            lastInstalledFontsKey = installedKey;
+            populateSelectChoices(select, { ...option, choices: buildEditorFontChoices() });
+            matchedValue = resolveOptionValue();
+          }
+          select.value = matchedValue ?? desired;
         } else {
           select.value = String(currentSettings()[option.key]);
         }

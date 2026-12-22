@@ -2,7 +2,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import { installSplitterDrag } from "../livedrag.js";
 import { memberGlyphElement, pqQueryGlyphClass } from "../membericons.js";
 import { openModal, type OpenModal } from "../modal.js";
-import { currentSettings, editorFontPixels, onSettingsApplied } from "../settings.js";
+import { currentSettings, editorFontFamilyCss, editorFontPixels, onSettingsApplied } from "../settings.js";
 import { effectiveTheme } from "../theme.js";
 import { escapeMStringLiteral } from "./mCatalog.js";
 import { formatMDocument } from "./mFormat.js";
@@ -2752,6 +2752,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
       language: POWER_QUERY_LANGUAGE_ID,
       theme: effectiveTheme(settings.theme),
       automaticLayout: true,
+      fontFamily: editorFontFamilyCss(settings),
       fontSize: editorFontPixels(settings),
       tabSize: settings.formatIndentSize,
       insertSpaces: true,
@@ -2768,6 +2769,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
 
     unsubSettings = onSettingsApplied((next) => {
       editor?.updateOptions({
+        fontFamily: editorFontFamilyCss(next),
         fontSize: editorFontPixels(next),
         tabSize: next.formatIndentSize,
       });

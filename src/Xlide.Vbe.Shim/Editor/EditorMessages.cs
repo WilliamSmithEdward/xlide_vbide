@@ -318,7 +318,11 @@ public sealed record SetSettingsMessage(
     /// <summary>Detected Office or Windows display language tag (BCP-47, e.g. "ja-JP").</summary>
     [property: JsonPropertyName("detectedLanguage")] string DetectedLanguage = "en-US",
     /// <summary>True under isolated automated harness runs unless explicitly testing the welcome popup.</summary>
-    [property: JsonPropertyName("suppressLanguageWelcome")] bool SuppressLanguageWelcome = false);
+    [property: JsonPropertyName("suppressLanguageWelcome")] bool SuppressLanguageWelcome = false,
+    /// <summary>Configured monospace font family for code editors, or empty for default (#462).</summary>
+    [property: JsonPropertyName("editorFontFamily")] string EditorFontFamily = "",
+    /// <summary>Installed Windows TrueType/OpenType monospace font families for the font picker (#462).</summary>
+    [property: JsonPropertyName("installedMonospaceFonts")] string[]? InstalledMonospaceFonts = null);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(

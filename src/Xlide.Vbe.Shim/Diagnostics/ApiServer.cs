@@ -1359,7 +1359,11 @@ public sealed record DebugSettingsReply(
     /// <summary>Whether the startup language welcome popup has been dismissed.</summary>
     [property: JsonPropertyName("languageWelcomeDismissed")] bool LanguageWelcomeDismissed = false,
     /// <summary>Detected Office or Windows display language tag (BCP-47).</summary>
-    [property: JsonPropertyName("detectedLanguage")] string DetectedLanguage = "en-US");
+    [property: JsonPropertyName("detectedLanguage")] string DetectedLanguage = "en-US",
+    /// <summary>Configured monospace font family for code editors, or empty for default (#462).</summary>
+    [property: JsonPropertyName("editorFontFamily")] string EditorFontFamily = "",
+    /// <summary>Installed Windows TrueType/OpenType monospace font families (#462).</summary>
+    [property: JsonPropertyName("installedMonospaceFonts")] string[]? InstalledMonospaceFonts = null);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(
