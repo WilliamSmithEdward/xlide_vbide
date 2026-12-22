@@ -31,9 +31,21 @@ interface SettingChoiceItem {
   group?: string;
 }
 
+type SettingsCategory = "appearance" | "editor" | "explorer" | "designer" | "sync";
+
+const SETTINGS_CATEGORIES: readonly { id: SettingsCategory | "all"; labelKey: string }[] = [
+  { id: "all", labelKey: "ui.vbide.settings.cat.all" },
+  { id: "appearance", labelKey: "ui.vbide.settings.cat.appearance" },
+  { id: "editor", labelKey: "ui.vbide.settings.cat.editor" },
+  { id: "explorer", labelKey: "ui.vbide.settings.cat.explorer" },
+  { id: "designer", labelKey: "ui.vbide.settings.cat.designer" },
+  { id: "sync", labelKey: "ui.vbide.settings.cat.sync" },
+];
+
 type SettingRowDefinition =
   | {
       key: "language" | "theme" | "editorFontFamily" | "indentGuideStyle" | "blockLayout" | "syncEngine";
+      category: SettingsCategory;
       kind: "choice";
       label: string;
       description: string;
@@ -56,6 +68,7 @@ type SettingRowDefinition =
         | "vimMode"
         | "applyAttributesOnSave"
         | "updateCheckOnStart";
+      category: SettingsCategory;
       kind: "toggle";
       label: string;
       description: string;
@@ -63,6 +76,7 @@ type SettingRowDefinition =
     }
   | {
       key: "editorZoom" | "uiFontSize" | "formatIndentSize" | "designerGridSize";
+      category: SettingsCategory;
       kind: "number";
       label: string;
       description: string;
@@ -91,15 +105,17 @@ function buildEditorFontChoices(): SettingChoiceItem[] {
   return choices;
 }
 
-/** Builds the localized settings row definitions in display order. */
+/** Builds the localized settings row definitions grouped logically by category. */
 function buildOptions(): SettingRowDefinition[] {
   const highContrastGroup = uiT("ui.vbide.settings.theme.groupHighContrast");
   const pairGroup = uiT("ui.vbide.settings.theme.groupPair");
   const colorGroup = uiT("ui.vbide.settings.theme.groupColor");
 
   return [
+    // Appearance
     {
       key: "language",
+      category: "appearance",
       kind: "choice",
       label: uiT("ui.views.sidebar.language"),
       description: uiT("ui.vbide.settings.language.description"),
@@ -112,6 +128,7 @@ function buildOptions(): SettingRowDefinition[] {
     },
     {
       key: "theme",
+      category: "appearance",
       kind: "choice",
       label: uiT("ui.vbide.settings.theme.label"),
       description: uiT("ui.vbide.settings.theme.description"),
@@ -154,7 +171,72 @@ function buildOptions(): SettingRowDefinition[] {
       ],
     },
     {
+      key: "uiFontSize",
+      category: "appearance",
+      kind: "number",
+      label: uiT("ui.vbide.settings.uiFontSize.label"),
+      description: uiT("ui.vbide.settings.uiFontSize.description"),
+      min: MIN_UI_FONT_SIZE,
+      max: MAX_UI_FONT_SIZE,
+    },
+    {
+      key: "editorFontFamily",
+      category: "appearance",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.editorFontFamily.label"),
+      description: uiT("ui.vbide.settings.editorFontFamily.description"),
+      choices: buildEditorFontChoices(),
+    },
+    {
+      key: "editorZoom",
+      category: "appearance",
+      kind: "number",
+      label: uiT("ui.vbide.settings.editorZoom.label"),
+      description: uiT("ui.vbide.settings.editorZoom.description"),
+      min: MIN_EDITOR_ZOOM,
+      max: MAX_EDITOR_ZOOM,
+    },
+    {
+      key: "indentGuideStyle",
+      category: "appearance",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.indentGuideStyle.label"),
+      description: uiT("ui.vbide.settings.indentGuideStyle.description"),
+      choices: [
+        { value: "solid", label: uiT("ui.vbide.settings.indentGuideStyle.solid") },
+        { value: "dashed", label: uiT("ui.vbide.settings.indentGuideStyle.dashed") },
+        { value: "dotted", label: uiT("ui.vbide.settings.indentGuideStyle.dotted") },
+        { value: "off", label: uiT("ui.vbide.settings.indentGuideStyle.off") },
+      ],
+    },
+    {
+      key: "minimap",
+      category: "appearance",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.minimap.label"),
+      description: uiT("ui.vbide.settings.minimap.description"),
+    },
+    {
+      key: "codeLens",
+      category: "appearance",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.codeLens.label"),
+      description: uiT("ui.vbide.settings.codeLens.description"),
+    },
+
+    // Editor
+    {
+      key: "formatIndentSize",
+      category: "editor",
+      kind: "number",
+      label: uiT("ui.vbide.settings.indentSize.label"),
+      description: uiT("ui.vbide.settings.indentSize.description"),
+      min: 1,
+      max: 8,
+    },
+    {
       key: "blockLayout",
+      category: "editor",
       kind: "choice",
       label: uiT("ui.vbide.settings.blockLayout.label"),
       description: uiT("ui.vbide.settings.blockLayout.description"),
@@ -165,66 +247,28 @@ function buildOptions(): SettingRowDefinition[] {
     },
     {
       key: "continueCommentOnNewline",
+      category: "editor",
       kind: "toggle",
       label: uiT("ui.vbide.settings.continueComment.label"),
       description: uiT("ui.vbide.settings.continueComment.description"),
     },
     {
       key: "mirrorCommentSpacing",
+      category: "editor",
       kind: "toggle",
       label: uiT("ui.vbide.settings.mirrorComment.label"),
       description: uiT("ui.vbide.settings.mirrorComment.description"),
     },
     {
       key: "insertOptionExplicit",
+      category: "editor",
       kind: "toggle",
       label: uiT("ui.vbide.settings.optionExplicit.label"),
       description: uiT("ui.vbide.settings.optionExplicit.description"),
     },
     {
-      key: "treeFollowsEditor",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.treeFollows.label"),
-      description: uiT("ui.vbide.settings.treeFollows.description"),
-    },
-    {
-      key: "explorerHideProblemBadges",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
-      description: uiT("ui.vbide.settings.explorerHideProblemBadges.description"),
-    },
-    {
-      key: "editorHideTabProblemBadges",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
-      description: uiT("ui.vbide.settings.editorHideTabProblemBadges.description"),
-    },
-    {
-      key: "explorerPinPersonalToBottom",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.explorerPinPersonalToBottom.label"),
-      description: uiT("ui.vbide.settings.explorerPinPersonalToBottom.description"),
-    },
-    {
-      key: "outlineAutoExpand",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.outlineAutoExpand.label"),
-      description: uiT("ui.vbide.settings.outlineAutoExpand.description"),
-    },
-    {
-      key: "codeLens",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.codeLens.label"),
-      description: uiT("ui.vbide.settings.codeLens.description"),
-    },
-    {
-      key: "minimap",
-      kind: "toggle",
-      label: uiT("ui.vbide.settings.minimap.label"),
-      description: uiT("ui.vbide.settings.minimap.description"),
-    },
-    {
       key: "vimMode",
+      category: "editor",
       kind: "toggle",
       label: uiT("ui.vbide.settings.vimMode.label"),
       description: uiT("ui.vbide.settings.vimMode.description"),
@@ -237,71 +281,59 @@ function buildOptions(): SettingRowDefinition[] {
         + "page. Redo is :redo or Ctrl+Shift+Z, because Ctrl+R opens the Project Explorer.\n\n"
         + "Yank and put use Vim's own registers. Ctrl+C and Ctrl+V use the Windows clipboard.",
     },
+
+    // Explorer & Tabs
     {
-      key: "applyAttributesOnSave",
+      key: "treeFollowsEditor",
+      category: "explorer",
       kind: "toggle",
-      label: uiT("ui.vbide.settings.applyAttributes.label"),
-      description: uiT("ui.vbide.settings.applyAttributes.description"),
+      label: uiT("ui.vbide.settings.treeFollows.label"),
+      description: uiT("ui.vbide.settings.treeFollows.description"),
     },
     {
-      key: "updateCheckOnStart",
+      key: "explorerPinPersonalToBottom",
+      category: "explorer",
       kind: "toggle",
-      label: uiT("ui.vbide.settings.updateCheck.label"),
-      description: uiT("ui.vbide.settings.updateCheck.description"),
+      label: uiT("ui.vbide.settings.explorerPinPersonalToBottom.label"),
+      description: uiT("ui.vbide.settings.explorerPinPersonalToBottom.description"),
     },
     {
-      key: "editorFontFamily",
-      kind: "choice",
-      label: uiT("ui.vbide.settings.editorFontFamily.label"),
-      description: uiT("ui.vbide.settings.editorFontFamily.description"),
-      choices: buildEditorFontChoices(),
+      key: "explorerHideProblemBadges",
+      category: "explorer",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+      description: uiT("ui.vbide.settings.explorerHideProblemBadges.description"),
     },
     {
-      key: "indentGuideStyle",
-      kind: "choice",
-      label: uiT("ui.vbide.settings.indentGuideStyle.label"),
-      description: uiT("ui.vbide.settings.indentGuideStyle.description"),
-      choices: [
-        { value: "solid", label: uiT("ui.vbide.settings.indentGuideStyle.solid") },
-        { value: "dashed", label: uiT("ui.vbide.settings.indentGuideStyle.dashed") },
-        { value: "dotted", label: uiT("ui.vbide.settings.indentGuideStyle.dotted") },
-        { value: "off", label: uiT("ui.vbide.settings.indentGuideStyle.off") },
-      ],
+      key: "editorHideTabProblemBadges",
+      category: "explorer",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
+      description: uiT("ui.vbide.settings.editorHideTabProblemBadges.description"),
     },
     {
-      key: "editorZoom",
-      kind: "number",
-      label: uiT("ui.vbide.settings.editorZoom.label"),
-      description: uiT("ui.vbide.settings.editorZoom.description"),
-      min: MIN_EDITOR_ZOOM,
-      max: MAX_EDITOR_ZOOM,
+      key: "outlineAutoExpand",
+      category: "explorer",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.outlineAutoExpand.label"),
+      description: uiT("ui.vbide.settings.outlineAutoExpand.description"),
     },
-    {
-      key: "uiFontSize",
-      kind: "number",
-      label: uiT("ui.vbide.settings.uiFontSize.label"),
-      description: uiT("ui.vbide.settings.uiFontSize.description"),
-      min: MIN_UI_FONT_SIZE,
-      max: MAX_UI_FONT_SIZE,
-    },
-    {
-      key: "formatIndentSize",
-      kind: "number",
-      label: uiT("ui.vbide.settings.indentSize.label"),
-      description: uiT("ui.vbide.settings.indentSize.description"),
-      min: 1,
-      max: 8,
-    },
+
+    // Designer
     {
       key: "designerGridSize",
+      category: "designer",
       kind: "number",
       label: uiT("ui.vbide.settings.gridSize.label"),
       description: uiT("ui.vbide.settings.gridSize.description"),
       min: 2,
       max: 24,
     },
+
+    // Sync & Updates
     {
       key: "syncEngine",
+      category: "sync",
       kind: "choice",
       label: uiT("ui.vbide.settings.syncEngine.label"),
       description: uiT("ui.vbide.settings.syncEngine.description"),
@@ -315,6 +347,20 @@ function buildOptions(): SettingRowDefinition[] {
         { value: "xlide", label: uiT("ui.vbide.settings.syncEngine.shared") },
         { value: "builtIn", label: uiT("ui.vbide.settings.syncEngine.builtIn") },
       ],
+    },
+    {
+      key: "applyAttributesOnSave",
+      category: "sync",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.applyAttributes.label"),
+      description: uiT("ui.vbide.settings.applyAttributes.description"),
+    },
+    {
+      key: "updateCheckOnStart",
+      category: "sync",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.updateCheck.label"),
+      description: uiT("ui.vbide.settings.updateCheck.description"),
     },
   ];
 }
@@ -497,6 +543,9 @@ export function openSettingsDialog(
   head.append(title, close);
   card.appendChild(head);
 
+  const controls = document.createElement("div");
+  controls.className = "settings-controls";
+
   const filterRow = document.createElement("div");
   filterRow.className = "settings-filter-row";
   const filterInput = document.createElement("input");
@@ -505,7 +554,36 @@ export function openSettingsDialog(
   filterInput.className = "settings-filter-input";
   filterInput.dataset.escapeClear = "true";
   filterRow.appendChild(filterInput);
-  card.appendChild(filterRow);
+
+  let activeCategory: SettingsCategory | "all" = "all";
+  const tabsRow = document.createElement("div");
+  tabsRow.className = "settings-tabs";
+  tabsRow.setAttribute("role", "tablist");
+  const tabButtons: { id: SettingsCategory | "all"; labelKey: string; btn: HTMLButtonElement }[] = [];
+  for (const cat of SETTINGS_CATEGORIES) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "settings-tab" + (cat.id === activeCategory ? " active" : "");
+    btn.dataset.settingsCategory = cat.id;
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(cat.id === activeCategory));
+    btn.textContent = uiT(cat.labelKey);
+    btn.addEventListener("click", () => {
+      activeCategory = cat.id;
+      for (const entry of tabButtons) {
+        const isCurrent = entry.id === activeCategory;
+        entry.btn.classList.toggle("active", isCurrent);
+        entry.btn.setAttribute("aria-selected", String(isCurrent));
+      }
+      applyFilter();
+      rowsHost.scrollTop = 0;
+    });
+    tabButtons.push({ id: cat.id, labelKey: cat.labelKey, btn });
+    tabsRow.appendChild(btn);
+  }
+
+  controls.append(filterRow, tabsRow);
+  card.appendChild(controls);
 
   const rowsHost = document.createElement("div");
   rowsHost.id = "settings-rows";
@@ -518,15 +596,26 @@ export function openSettingsDialog(
 
   const refreshers: (() => void)[] = [];
   const copyUpdaters: ((optionsByKey: ReadonlyMap<string, SettingRowDefinition>) => void)[] = [];
-  const optionRows: { row: HTMLElement; text: string }[] = [];
+  const optionRows: { row: HTMLElement; category: SettingsCategory; text: string }[] = [];
+  const sectionHeaders = new Map<SettingsCategory, { el: HTMLElement; labelKey: string }>();
 
   const applyFilter = (): void => {
     const needle = filterInput.value.trim().toLowerCase();
+    const visibleByCategory = new Map<SettingsCategory, number>();
     let visibleCount = 0;
     for (const entry of optionRows) {
-      const hide = needle.length > 0 && !entry.text.includes(needle);
+      const catMatch = activeCategory === "all" || entry.category === activeCategory;
+      const textMatch = needle.length === 0 || entry.text.includes(needle);
+      const hide = !catMatch || !textMatch;
       entry.row.hidden = hide;
-      if (!hide) visibleCount++;
+      if (!hide) {
+        visibleCount++;
+        visibleByCategory.set(entry.category, (visibleByCategory.get(entry.category) ?? 0) + 1);
+      }
+    }
+    for (const [cat, header] of sectionHeaders) {
+      const count = visibleByCategory.get(cat) ?? 0;
+      header.el.hidden = count === 0 || activeCategory !== "all";
     }
     emptyFilter.hidden = visibleCount > 0;
     if (visibleCount === 0) {
@@ -549,6 +638,12 @@ export function openSettingsDialog(
     close.setAttribute("aria-label", uiT("ui.vbide.settings.closeAria"));
     filterInput.placeholder = uiT("ui.webviews.globalSettings.searchPlaceholder");
     filterInput.setAttribute("aria-label", uiT("ui.vbide.settings.filterAria"));
+    for (const tab of tabButtons) {
+      tab.btn.textContent = uiT(tab.labelKey);
+    }
+    for (const header of sectionHeaders.values()) {
+      header.el.textContent = uiT(header.labelKey);
+    }
   };
 
   const populateSelectChoices = (
@@ -584,10 +679,29 @@ export function openSettingsDialog(
 
   syncHeaderCopy();
 
+  const ensureSectionHeader = (category: SettingsCategory): void => {
+    if (sectionHeaders.has(category)) {
+      return;
+    }
+    const def = SETTINGS_CATEGORIES.find((entry) => entry.id === category);
+    const labelKey = def?.labelKey ?? "ui.vbide.settings.cat.all";
+    const heading = document.createElement("div");
+    heading.className = "settings-section-head";
+    heading.dataset.settingsSection = category;
+    heading.textContent = uiT(labelKey);
+    sectionHeaders.set(category, { el: heading, labelKey });
+    rowsHost.appendChild(heading);
+  };
+
   for (const option of buildOptions()) {
+    ensureSectionHeader(option.category);
     const row = document.createElement("div");
     row.className = "settings-row";
-    const rowEntry = { row, text: `${option.key} ${option.label} ${option.description}`.toLowerCase() };
+    const rowEntry = {
+      row,
+      category: option.category,
+      text: `${option.key} ${option.category} ${option.label} ${option.description}`.toLowerCase(),
+    };
     optionRows.push(rowEntry);
 
     const text = document.createElement("div");
@@ -842,6 +956,7 @@ export function openSettingsDialog(
   // Ignored projects (#344): a list of project paths or file names excluded from Problems,
   // linting, and the Tests pane.
   {
+    ensureSectionHeader("sync");
     const row = document.createElement("div");
     row.className = "settings-row settings-row-stack";
 
@@ -940,7 +1055,8 @@ export function openSettingsDialog(
     row.append(text, addRow, list);
     const ignoredEntry = {
       row,
-      text: `ignored projects exclude linting problems tests ${label.textContent} ${description.textContent}`.toLowerCase(),
+      category: "sync" as SettingsCategory,
+      text: `sync ignored projects exclude linting problems tests ${label.textContent} ${description.textContent}`.toLowerCase(),
     };
     optionRows.push(ignoredEntry);
     copyUpdaters.push(() => {

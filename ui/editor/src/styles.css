@@ -2900,7 +2900,88 @@ body.live-resize .minimap {
 }
 
 #settings-card {
-  width: 460px;
+  width: 640px;
+  max-width: calc(100vw - 24px);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-controls {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.2));
+}
+
+.settings-controls .settings-filter-row {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.settings-tab {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 190px;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.16));
+}
+
+.settings-tab.active {
+  opacity: 1;
+  border-color: var(--vscode-focusBorder, #0078d4);
+  background: rgba(0, 120, 212, 0.15);
+}
+
+#settings-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-section-head {
+  padding: 9px 14px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  opacity: 0.72;
+  background: rgba(128, 128, 128, 0.08);
+  border-top: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.22));
+  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-section-head:first-child {
+  border-top: 0;
+}
+
+.settings-section-head[hidden] {
+  display: none;
 }
 
 #settings-head,
@@ -2935,8 +3016,35 @@ body.live-resize .minimap {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 10px 14px;
+  gap: 20px;
+  padding: 10px 16px;
+}
+
+.settings-row:hover {
+  background: rgba(128, 128, 128, 0.05);
+}
+
+.settings-row select {
+  min-width: 196px;
+  max-width: 240px;
+}
+
+.settings-row input[type="number"] {
+  width: 76px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .settings-row:not(.settings-row-stack) {
+    gap: 12px;
+    padding: 9px 12px;
+  }
+
+  .settings-row select {
+    min-width: 132px;
+    max-width: 180px;
+  }
 }
 
 .settings-row[hidden] {

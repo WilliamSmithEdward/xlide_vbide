@@ -406,6 +406,12 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
 
   // Settings dialog (`settingsdialog.ts`)
   "ui.vbide.settings.title": "Settings",
+  "ui.vbide.settings.cat.all": "All",
+  "ui.vbide.settings.cat.appearance": "Appearance",
+  "ui.vbide.settings.cat.editor": "Editor",
+  "ui.vbide.settings.cat.explorer": "Explorer & Tabs",
+  "ui.vbide.settings.cat.designer": "Designer",
+  "ui.vbide.settings.cat.sync": "Sync & Updates",
   "ui.vbide.settings.closeEsc": "Close (Esc)",
   "ui.vbide.settings.closeAria": "Close settings",
   "ui.webviews.globalSettings.searchPlaceholder": "Filter settings...",

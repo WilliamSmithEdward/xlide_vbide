@@ -273,7 +273,7 @@ check("repository root has zero loose localization files and locales/ holds all 
 check("all 23 UI packs and 23 analyzer packs pass UTF-8 no-BOM, key parity, placeholder, token, script, and character hygiene checks", () => {
   const canonical = i18n.CANONICAL_VBIDE_UI_MESSAGES;
   const canonicalKeys = Object.keys(canonical);
-  assert.equal(canonicalKeys.length, 593, `expected 593 canonical UI keys, got ${canonicalKeys.length}`);
+  assert.equal(canonicalKeys.length, 599, `expected 599 canonical UI keys, got ${canonicalKeys.length}`);
 
   for (const rel of ["locales/README.md", "ui/editor/src/i18n.ts", "ui/editor/src/i18nCatalog.ts"]) {
     const raw = readFileSync(path.join(repoRoot, rel));
