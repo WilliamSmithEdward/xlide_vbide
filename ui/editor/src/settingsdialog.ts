@@ -530,7 +530,7 @@ export function openSettingsDialog(
       confirmDetail.textContent = uiT("ui.vbide.settings.resetAll.confirmDetail");
 
       const confirmActions = document.createElement("div");
-      confirmActions.className = "modal-actions";
+      confirmActions.className = "modal-buttons";
 
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";

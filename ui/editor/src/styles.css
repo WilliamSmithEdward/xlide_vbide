@@ -13541,6 +13541,10 @@ body.objbrowser-page #objbrowser-card {
   color: var(--vscode-errorForeground, #f14c4c);
 }
 
+#reset-all-settings-card {
+  width: min(440px, calc(100vw - 32px));
+}
+
 .theme-style-btn {
   width: 24px;
   height: 24px;
