@@ -3267,9 +3267,9 @@ body.live-resize .minimap {
 
 .settings-row select {
   box-sizing: border-box;
-  flex: 0 0 236px;
-  width: 236px;
-  max-width: 50%;
+  flex: 0 0 196px;
+  width: 196px;
+  max-width: 48%;
   height: 28px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8730,11 +8730,11 @@ body.objbrowser-page #objbrowser-card {
 /* A number in Settings is drawn as the dropdown beside it is, not as the browser's own field. */
 .settings-row input[type="number"] {
   box-sizing: border-box;
-  flex: 0 0 84px;
-  width: 84px;
+  flex: 0 0 68px;
+  width: 68px;
   height: 28px;
   padding-block: 3px;
-  padding-inline: 10px 6px;
+  padding-inline: 8px 4px;
   border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
   border-radius: 3px;
   background: var(--vscode-dropdown-background, #3c3c3c);
@@ -8746,7 +8746,7 @@ body.objbrowser-page #objbrowser-card {
 
 .settings-row input[type="number"]::-webkit-inner-spin-button,
 .settings-row input[type="number"]::-webkit-outer-spin-button {
-  margin-inline-start: 6px;
+  margin-inline-start: 4px;
   opacity: 0.75;
 }
 
@@ -8757,8 +8757,8 @@ body.objbrowser-page #objbrowser-card {
   }
 
   .settings-row select {
-    flex: 0 0 164px;
-    width: 164px;
+    flex: 0 0 156px;
+    width: 156px;
   }
 }
 
