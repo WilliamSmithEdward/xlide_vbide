@@ -4,6 +4,7 @@
  * writes each change through and echoes it back, and the dialog shows the echo.
  */
 
+import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import "./i18nCatalog.js";
 import {
   XLIDE_LANGUAGE_OPTIONS,
@@ -11,8 +12,9 @@ import {
   onDidChangeUiLanguage,
   uiT,
 } from "./i18n.js";
-import { openModal } from "./modal.js";
+import { openModal, registerModalBeforeOpen } from "./modal.js";
 import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
+import { positionAnchoredPopup } from "./popupPosition.js";
 import {
   currentSettings,
   onSettingsApplied,
@@ -310,11 +312,15 @@ export interface PaneVisibilityControl {
 /** Closes the Panes menu that is open, listeners and all; null while none is. */
 let closePanesMenu: (() => void) | null = null;
 
+registerPopupDisposer("panes-menu", () => closePanesMenu?.());
+registerModalBeforeOpen(() => closePanesMenu?.());
+
 export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement): void {
   if (closePanesMenu !== null) {
     closePanesMenu();
     return;
   }
+  dismissPopups("panes-menu");
 
   const menu = document.createElement("div");
   menu.id = "panes-menu";
@@ -408,10 +414,17 @@ export function openPanesMenu(panes: PaneVisibilityControl, anchor: HTMLElement)
   document.body.appendChild(menu);
 
   const box = anchor.getBoundingClientRect();
-  const width = menu.offsetWidth;
-  const rawLeft = document.documentElement.dir === "rtl" ? box.right - width : box.left;
-  menu.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - width - 4))}px`;
-  menu.style.top = `${box.bottom + 2}px`;
+  const pos = positionAnchoredPopup(
+    box,
+    { width: menu.offsetWidth, height: menu.offsetHeight },
+    { width: window.innerWidth, height: window.innerHeight },
+    { align: "start", rtl: document.documentElement.dir === "rtl", gap: 4, margin: 4 },
+  );
+  menu.style.left = `${pos.left}px`;
+  menu.style.top = `${pos.top}px`;
+  if (pos.maxHeight !== undefined) {
+    menu.style.maxHeight = `${pos.maxHeight}px`;
+  }
 
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKey, true);
@@ -599,18 +612,55 @@ export function openSettingsDialog(
       detail.textContent = option.detail;
       detailEl = detail;
 
+      let hideTimer = 0;
+      const cancelHide = (): void => {
+        if (hideTimer !== 0) {
+          window.clearTimeout(hideTimer);
+          hideTimer = 0;
+        }
+      };
+
       const show = (open: boolean): void => {
+        cancelHide();
         more.setAttribute("aria-expanded", String(open));
         detail.classList.remove("above");
+        detail.style.transform = "";
         detail.classList.toggle("shown", open);
 
-        const limitBottom = Math.min(window.innerHeight, card.getBoundingClientRect().bottom) - 8;
-        if (open && detail.getBoundingClientRect().bottom > limitBottom) {
+        if (!open) {
+          return;
+        }
+
+        const cardRect = card.getBoundingClientRect();
+        const limitBottom = Math.min(window.innerHeight, cardRect.bottom) - 8;
+        const limitTop = Math.max(8, cardRect.top + 8);
+        let detailRect = detail.getBoundingClientRect();
+        if (detailRect.bottom > limitBottom) {
           detail.classList.add("above");
+          detailRect = detail.getBoundingClientRect();
+          if (detailRect.top < limitTop) {
+            detail.classList.remove("above");
+            detailRect = detail.getBoundingClientRect();
+          }
+        }
+
+        // Clamp horizontally within the card and viewport so narrow windows never clip the tooltip.
+        const minLeft = Math.max(8, cardRect.left + 8);
+        const maxRight = Math.min(window.innerWidth - 8, cardRect.right - 8);
+        let shiftX = 0;
+        if (detailRect.right > maxRight) {
+          shiftX = maxRight - detailRect.right;
+        }
+        if (detailRect.left + shiftX < minLeft) {
+          shiftX = minLeft - detailRect.left;
+        }
+        if (shiftX !== 0) {
+          detail.style.transform = `translateX(${Math.round(shiftX)}px)`;
         }
       };
 
       more.addEventListener("pointerenter", () => show(true));
+      detail.addEventListener("pointerenter", cancelHide);
       more.addEventListener("focus", () => show(true));
       more.addEventListener("blur", () => show(false));
       more.addEventListener("click", () => show(more.getAttribute("aria-expanded") !== "true"));
@@ -619,7 +669,14 @@ export function openSettingsDialog(
         const to = event.relatedTarget;
         if (!(to instanceof Node) || (!more.contains(to) && !detail.contains(to))) {
           if (document.activeElement !== more) {
-            show(false);
+            cancelHide();
+            // Short grace window so crossing the vertical gap into the tooltip does not dismiss it.
+            hideTimer = window.setTimeout(() => {
+              hideTimer = 0;
+              if (document.activeElement !== more && !more.matches(":hover") && !detail.matches(":hover")) {
+                show(false);
+              }
+            }, 120);
           }
         }
       };

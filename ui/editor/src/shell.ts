@@ -10,12 +10,13 @@
  */
 
 import { closeColourPicker, colourPickerState, onColourPickerClosed, openColourPicker } from "./colourpicker.js";
-import { showContextMenu, type ContextMenuItem } from "./contextmenu.js";
+import { dismissPopups, registerPopupDisposer, showContextMenu, type ContextMenuItem } from "./contextmenu.js";
 import { ComponentKind, Explorer, problemCountKey, type ExplorerPowerQueryHandlers, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import { ImmediateEntry } from "./immediateentry.js";
 import { Menubar, type MenuItem } from "./menubar.js";
-import { openModal } from "./modal.js";
+import { openModal, registerModalBeforeOpen } from "./modal.js";
+import { positionAnchoredPopup } from "./popupPosition.js";
 import { OutlinePane } from "./outlinepane.js";
 import { PanelDocks, type PanelSeat } from "./paneldocks.js";
 import { ScopeSelect, type ScopeEntry } from "./scopeselect.js";
@@ -509,6 +510,8 @@ export class Shell {
     });
     window.addEventListener("blur", closeOptionLists);
     window.addEventListener("resize", closeOptionLists);
+    registerPopupDisposer("prop-options", closeOptionLists);
+    registerModalBeforeOpen(closeOptionLists);
 
     // The republish a colour picker held back paints the moment the picker closes - by a
     // pick, an Escape, a click outside, or the scroll underneath - so the panel never shows
@@ -1665,14 +1668,17 @@ export class Shell {
       list.style.minWidth = `${box.width}px`;
       const width = Math.max(list.offsetWidth, box.width);
       const height = list.offsetHeight;
-      const margin = 4;
-      const left = Math.max(margin, Math.min(box.left, window.innerWidth - width - margin));
-      const below = box.bottom + 1;
-      const top = below + height + margin <= window.innerHeight
-        ? below
-        : Math.max(margin, box.top - height - 1);
-      list.style.left = `${left}px`;
-      list.style.top = `${top}px`;
+      const pos = positionAnchoredPopup(
+        box,
+        { width, height },
+        { width: window.innerWidth, height: window.innerHeight },
+        { align: "start", rtl: document.documentElement.dir === "rtl", gap: 2, margin: 4 },
+      );
+      list.style.left = `${pos.left}px`;
+      list.style.top = `${pos.top}px`;
+      if (pos.maxHeight !== undefined) {
+        list.style.maxHeight = `${pos.maxHeight}px`;
+      }
     };
 
     let removeOutsidePointerDown: (() => void) | null = null;
@@ -1685,6 +1691,7 @@ export class Shell {
     };
 
     const open = (filter = ""): void => {
+      dismissPopups("prop-options");
       for (const closeOther of this.optionListClosers) {
         if (closeOther !== close) {
           closeOther();
@@ -1705,9 +1712,19 @@ export class Shell {
           close();
           this.flushDeferredProperties();
         };
+        const onDismiss = (): void => {
+          close();
+          this.flushDeferredProperties();
+        };
         document.addEventListener("pointerdown", onDocPointerDown, true);
+        window.addEventListener("resize", onDismiss);
+        window.addEventListener("blur", onDismiss);
+        this.propertiesList.addEventListener("scroll", onDismiss, { passive: true });
         removeOutsidePointerDown = () => {
           document.removeEventListener("pointerdown", onDocPointerDown, true);
+          window.removeEventListener("resize", onDismiss);
+          window.removeEventListener("blur", onDismiss);
+          this.propertiesList.removeEventListener("scroll", onDismiss);
           removeOutsidePointerDown = null;
         };
       }

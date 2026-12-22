@@ -2436,6 +2436,22 @@ function boot(): void {
   let quickFixAtSeq = 0;
   let quickFixAtTimer: number | undefined;
 
+  bridge.onResumeDocumentDrag = (payload) => {
+    workspace.resumeDocumentDrag(
+      { module: payload.module, project: payload.project ?? null },
+      payload.member ? `${payload.module} - ${payload.member}` : payload.module,
+      payload.clientX,
+      payload.clientY,
+      {
+        leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
+          bridge.dragExportComponent(payload.module, payload.project, shiftKey, payload.line, payload.member),
+        open: payload.line === undefined
+          ? () => bridge.activateModule(payload.module, payload.project)
+          : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+      },
+    );
+  };
+
   shell = new Shell(document.body, {
     activateModule: (name, project) => bridge.activateModule(name, project),
     // The layout is a setting: the same one-field post the dialog makes, echoed back.
@@ -2465,10 +2481,10 @@ function boot(): void {
         start,
         {
           became,
-          ...(!isPq && payload.line === undefined
+          ...(!isPq
             ? {
               leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
-                bridge.dragExportComponent(payload.module, payload.project, shiftKey),
+                bridge.dragExportComponent(payload.module, payload.project, shiftKey, payload.line, payload.member),
             }
             : {}),
           open: isPq

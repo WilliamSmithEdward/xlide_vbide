@@ -7,6 +7,8 @@
  * class is left out rather than shown disabled.
  */
 
+import { positionPointerPopup } from "./popupPosition.js";
+
 export interface ContextMenuItem {
   /** Absent on a separator. */
   label?: string;
@@ -174,11 +176,23 @@ export function showContextMenu(
 
   document.body.appendChild(menu);
 
-  // Clamped after it has a size, so it never opens half off screen.
-  const rawLeft = document.documentElement.dir === "rtl" ? x - menu.offsetWidth : x;
-  menu.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - menu.offsetWidth - 4))}px`;
-  const top = placement === "above" ? y - menu.offsetHeight : y;
-  menu.style.top = `${Math.max(4, Math.min(top, window.innerHeight - menu.offsetHeight - 4))}px`;
+  // Positioned with cursor clearance and flip-above/flip-left near viewport edges so the menu
+  // never opens directly underneath the mouse pointer (#466).
+  const pos = positionPointerPopup(
+    x,
+    y,
+    { width: menu.offsetWidth, height: menu.offsetHeight },
+    { width: window.innerWidth, height: window.innerHeight },
+    {
+      placement,
+      rtl: document.documentElement.dir === "rtl",
+      offsetX: 4,
+      offsetY: 4,
+      margin: 4,
+    },
+  );
+  menu.style.left = `${pos.left}px`;
+  menu.style.top = `${pos.top}px`;
 
   openMenu = menu;
 

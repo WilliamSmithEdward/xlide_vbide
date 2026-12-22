@@ -1775,11 +1775,33 @@ export class Workspace {
     if (start.button !== 0) {
       return;
     }
+    this.startDocumentDrag(id, label, start.clientX, start.clientY, start.pointerId, false, hooks);
+  }
 
+  /**
+   * Resumes an internal XLIDE drag-and-drop gesture immediately when an external Windows OLE drag
+   * re-enters the XLIDE viewport with the left mouse button still held down.
+   */
+  resumeDocumentDrag(
+    id: DocumentId,
+    label: string,
+    clientX: number,
+    clientY: number,
+    hooks: { open: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+  ): void {
+    this.startDocumentDrag(id, label, clientX, clientY, null, true, hooks);
+  }
+
+  private startDocumentDrag(
+    id: DocumentId,
+    label: string,
+    startX: number,
+    startY: number,
+    pointerId: number | null,
+    startImmediately: boolean,
+    hooks: { open: () => void; became?: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+  ): void {
     this.activeDragEnd?.();
-    const startX = start.clientX;
-    const startY = start.clientY;
-    const pointerId = start.pointerId;
     let moved = false;
     let dragEnded = false;
     let drop: { strip: EditorGroup; index: number } | { group: EditorGroup; zone: DropZone } | null = null;
@@ -1805,13 +1827,40 @@ export class Workspace {
       }
     };
 
+    const activateVisuals = (x: number, y: number): void => {
+      if (moved) {
+        return;
+      }
+      moved = true;
+      hooks.became?.();
+      ghost = document.createElement("div");
+      ghost.className = "drag-ghost";
+      ghost.textContent = label;
+      ghost.style.transform = `translate3d(${x + 12}px, ${y + 12}px, 0)`;
+      document.body.appendChild(ghost);
+      compass.begin(() => {
+        drop = null;
+        end();
+      });
+    };
+
+    const matchesPointer = (event: PointerEvent): boolean =>
+      pointerId === null || event.pointerId === pointerId;
+
     const move = (during: PointerEvent): void => {
-      if (during.pointerId !== pointerId) {
+      if (!matchesPointer(during)) {
         return;
       }
       if ((during.buttons & 1) === 0) {
-        drop = null;
-        end(new Event("pointercancel"));
+        if (startImmediately) {
+          pendingX = during.clientX;
+          pendingY = during.clientY;
+          hasPendingMove = true;
+          end(during);
+        } else {
+          drop = null;
+          end(new Event("pointercancel"));
+        }
         return;
       }
       if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
@@ -1834,17 +1883,7 @@ export class Workspace {
       }
 
       if (!moved) {
-        moved = true;
-        hooks.became?.();
-        ghost = document.createElement("div");
-        ghost.className = "drag-ghost";
-        ghost.textContent = label;
-        ghost.style.transform = `translate3d(${during.clientX + 12}px, ${during.clientY + 12}px, 0)`;
-        document.body.appendChild(ghost);
-        compass.begin(() => {
-          drop = null;
-          end();
-        });
+        activateVisuals(during.clientX, during.clientY);
       }
 
       pendingX = during.clientX;
@@ -1856,7 +1895,7 @@ export class Workspace {
     };
 
     const onLeaveViewport = (leave: PointerEvent): void => {
-      if (leave.pointerId !== pointerId || (leave.buttons & 1) === 0 || !hooks.leftWindow) {
+      if (!matchesPointer(leave) || (leave.buttons & 1) === 0 || !hooks.leftWindow) {
         return;
       }
       const outside = leave.clientX <= 0
@@ -1881,7 +1920,7 @@ export class Workspace {
     };
 
     const end = (ended?: Event): void => {
-      if (ended instanceof PointerEvent && ended.pointerId !== pointerId) {
+      if (ended instanceof PointerEvent && !matchesPointer(ended)) {
         return;
       }
       if (dragEnded) {
@@ -1971,6 +2010,10 @@ export class Workspace {
     window.addEventListener("pointercancel", end);
     window.addEventListener("blur", onBlur);
     document.documentElement.addEventListener("pointerleave", onLeaveViewport);
+    if (startImmediately) {
+      activateVisuals(startX, startY);
+      applyFrame();
+    }
   }
 
   /* ------------------------------------------------------------------ strip wiring */

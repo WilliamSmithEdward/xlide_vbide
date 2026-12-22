@@ -14,9 +14,11 @@
  * hidden filter is how a pane lies about an empty list.
  */
 
+import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import { getActiveUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
 import "./i18nCatalog.js";
 import { registerModalBeforeOpen } from "./modal.js";
+import { positionAnchoredPopup } from "./popupPosition.js";
 
 /** One tag the facet can press, with how many scoped tests wear it right now. */
 export interface TagEntry {
@@ -95,6 +97,7 @@ export class TagSelect {
     window.addEventListener("resize", closeIfOpen);
     window.addEventListener("blur", closeIfOpen);
     registerModalBeforeOpen(closeIfOpen);
+    registerPopupDisposer("tag-select", closeIfOpen);
 
     this.element.append(this.button, this.popup);
     this.setEntries([], 0);
@@ -212,27 +215,24 @@ export class TagSelect {
   }
 
   private setOpen(open: boolean): void {
+    if (open) {
+      dismissPopups("tag-select");
+    }
     this.popup.hidden = !open;
     this.button.setAttribute("aria-expanded", String(open));
     if (open) {
       const rect = this.button.getBoundingClientRect();
-      const below = window.innerHeight - rect.bottom - 8;
-      const above = rect.top - 8;
       const desired = Math.min(260, Math.max(this.popup.scrollHeight + 10, 80));
-      let top: number;
-      let maxHeight: number;
-      if (below >= desired || below >= above) {
-        top = rect.bottom + 4;
-        maxHeight = Math.max(80, Math.min(260, below));
-      } else {
-        maxHeight = Math.max(80, Math.min(260, above));
-        top = Math.max(4, rect.top - 4 - Math.min(desired, maxHeight));
-      }
       const width = this.popup.offsetWidth || 180;
-      const left = Math.max(4, Math.min(rect.left, window.innerWidth - width - 4));
-      this.popup.style.left = `${Math.round(left)}px`;
-      this.popup.style.top = `${Math.round(top)}px`;
-      this.popup.style.maxHeight = `${Math.round(maxHeight)}px`;
+      const pos = positionAnchoredPopup(
+        rect,
+        { width, height: desired },
+        { width: window.innerWidth, height: window.innerHeight },
+        { align: "start", rtl: document.documentElement.dir === "rtl", gap: 4, margin: 4, minHeight: 80 },
+      );
+      this.popup.style.left = `${pos.left}px`;
+      this.popup.style.top = `${pos.top}px`;
+      this.popup.style.maxHeight = `${Math.min(260, pos.maxHeight ?? 260)}px`;
       this.popup.querySelector("input")?.focus();
     }
   }

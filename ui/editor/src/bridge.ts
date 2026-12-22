@@ -97,6 +97,7 @@ export type HostMessage =
   | { type: "setMenu"; path: number[]; items: MenuItem[] }
   | { type: "setChrome"; menuBar: boolean }
   | { type: "setNativeImmediate"; open: boolean }
+  | { type: "resumeDocumentDrag"; module: string; project?: string | null; line?: number | null; member?: string | null; clientX: number; clientY: number }
   | { type: "setInstallPath"; path: string | null }
   | { type: "setSystemColours"; colours: SystemColour[] }
   | { type: "setProperties"; component: string; kind: string; properties: ShellProperty[] }
@@ -643,7 +644,7 @@ export type ClientMessage =
   | { type: "insertComponent"; kind: number; project?: string }
   | { type: "removeComponent"; name: string; project?: string; exportFirst?: boolean }
   | { type: "exportComponent"; name: string; project?: string }
-  | { type: "dragExportComponent"; name: string; project?: string; asText?: boolean }
+  | { type: "dragExportComponent"; name: string; project?: string; asText?: boolean; line?: number; member?: string }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
@@ -1534,13 +1535,25 @@ export class EditorBridge {
     });
   }
 
-  /** Hands off a component row drag that left the window to a native Windows Shell file drag (#453). */
-  dragExportComponent(name: string, project?: string, asText = false): void {
+  /** Called when an external OLE drag re-enters the XLIDE window while the mouse button is still held. */
+  onResumeDocumentDrag?: (payload: {
+    module: string;
+    project?: string;
+    line?: number;
+    member?: string;
+    clientX: number;
+    clientY: number;
+  }) => void;
+
+  /** Hands off a component or procedure row drag that left the window to a native Windows OLE drag (#453). */
+  dragExportComponent(name: string, project?: string, asText = false, line?: number, member?: string): void {
     this.transport.post({
       type: "dragExportComponent",
       name,
       ...(project ? { project } : {}),
       ...(asText ? { asText: true } : {}),
+      ...(line !== undefined ? { line } : {}),
+      ...(member ? { member } : {}),
     });
   }
 
@@ -2717,6 +2730,16 @@ export class EditorBridge {
         return;
       case "setNativeImmediate":
         this.shell?.setNativeImmediateOpen(message.open);
+        return;
+      case "resumeDocumentDrag":
+        this.onResumeDocumentDrag?.({
+          module: message.module,
+          ...(message.project ? { project: message.project } : {}),
+          ...(typeof message.line === "number" ? { line: message.line } : {}),
+          ...(message.member ? { member: message.member } : {}),
+          clientX: message.clientX,
+          clientY: message.clientY,
+        });
         return;
       case "setInstallPath":
         setInstallPath(message.path);

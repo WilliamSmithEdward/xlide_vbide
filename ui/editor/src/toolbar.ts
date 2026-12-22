@@ -15,6 +15,7 @@ import { effectiveHotkeyFor } from "./hotkeys.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
+import { positionAnchoredPopup } from "./popupPosition.js";
 import { currentSettings } from "./settings.js";
 
 export type CommandTarget = "host" | "editor";
@@ -243,7 +244,7 @@ export function buildToolbar(
 
     if (command.group !== undefined) {
       group = { name: command.group, items: [command] };
-      strip.appendChild(buildGroup(group.name, group.items, run));
+      strip.appendChild(buildGroup(group.name, group.items, run, Boolean(trayOptions)));
       continue;
     }
     group = null;
@@ -269,6 +270,9 @@ export function buildToolbar(
 
     button.appendChild(icon);
     button.addEventListener("click", () => run(command));
+    if (trayOptions) {
+      attachCommandDragSource(button, command.id);
+    }
     strip.appendChild(button);
   }
 
@@ -322,7 +326,54 @@ const OPEN_DELAY_MS = 150;
 const CLOSE_DELAY_MS = 300;
 
 /** Each group button's commands and runner, read when it opens. */
-const groups = new WeakMap<HTMLButtonElement, { name: string; items: ToolbarCommand[]; run: (command: ToolbarCommand) => void }>();
+const groups = new WeakMap<HTMLButtonElement, { name: string; items: ToolbarCommand[]; run: (command: ToolbarCommand) => void; allowDragToTray: boolean }>();
+
+/** Active drag from any toolbar button, flyout row, or custom tray item. */
+let activeToolbarDrag: { commandId: string; fromTray: boolean; sourceFlyout?: HTMLElement } | null = null;
+
+function setTrayDropActive(active: boolean): void {
+  const tray = document.getElementById("toolbar-custom-tray");
+  if (!tray) {
+    return;
+  }
+  tray.classList.toggle("tray-drop-active", active);
+  if (!active) {
+    tray.classList.remove("tray-drop-over");
+    for (const el of tray.querySelectorAll(".drop-before, .drop-after")) {
+      el.classList.remove("drop-before", "drop-after");
+    }
+  }
+}
+
+function attachCommandDragSource(
+  element: HTMLElement,
+  commandId: string,
+  sourceFlyout?: HTMLElement,
+): void {
+  element.draggable = true;
+  element.addEventListener("dragstart", (event) => {
+    activeToolbarDrag = { commandId, fromTray: false, ...(sourceFlyout ? { sourceFlyout } : {}) };
+    element.classList.add("dragging");
+    if (sourceFlyout) {
+      sourceFlyout.classList.add("dragging-source");
+    }
+    setTrayDropActive(true);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "copyMove";
+      event.dataTransfer.setData("text/plain", commandId);
+    }
+  });
+  element.addEventListener("dragend", () => {
+    const flyout = activeToolbarDrag?.sourceFlyout;
+    activeToolbarDrag = null;
+    element.classList.remove("dragging");
+    setTrayDropActive(false);
+    if (flyout) {
+      flyout.classList.remove("dragging-source");
+      closeGroup();
+    }
+  });
+}
 
 /** The open group, if any: one at a time. */
 let openGroupState: { button: HTMLButtonElement; flyout: HTMLElement; dispose: () => void } | null = null;
@@ -368,8 +419,6 @@ function buildCustomTray(
     return cmd !== undefined && (cmd.target !== "editor" || available(cmd));
   });
 
-  let draggedId: string | null = null;
-
   const moveItem = (id: string, delta: -1 | 1): void => {
     const next = [...pinned];
     const index = next.indexOf(id);
@@ -384,6 +433,29 @@ function buildCustomTray(
 
   const removeItem = (id: string): void => {
     options.onChangePinned(pinned.filter((entry) => entry !== id));
+  };
+
+  const isValidCommandId = (id: string): boolean => {
+    const cmd = byId.get(id);
+    return cmd !== undefined && (cmd.target !== "editor" || available(cmd));
+  };
+
+  const dropCommandAt = (sourceId: string, targetId?: string, before?: boolean): void => {
+    if (!isValidCommandId(sourceId)) {
+      return;
+    }
+    const next = pinned.filter((entry) => entry !== sourceId);
+    if (targetId && targetId !== sourceId) {
+      const targetIdx = next.indexOf(targetId);
+      if (targetIdx >= 0) {
+        next.splice(before ? targetIdx : targetIdx + 1, 0, sourceId);
+      } else {
+        next.push(sourceId);
+      }
+    } else {
+      next.push(sourceId);
+    }
+    options.onChangePinned(next);
   };
 
   for (let idx = 0; idx < pinned.length; idx++) {
@@ -439,8 +511,9 @@ function buildCustomTray(
     });
 
     button.addEventListener("dragstart", (event) => {
-      draggedId = id;
+      activeToolbarDrag = { commandId: id, fromTray: true };
       button.classList.add("dragging");
+      setTrayDropActive(true);
       if (event.dataTransfer) {
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("text/plain", id);
@@ -448,12 +521,15 @@ function buildCustomTray(
     });
 
     button.addEventListener("dragover", (event) => {
-      if (!draggedId || draggedId === id) {
+      const sourceId = activeToolbarDrag?.commandId ?? "";
+      if (!sourceId || sourceId === id) {
         return;
       }
       event.preventDefault();
+      event.stopPropagation();
+      tray.classList.remove("tray-drop-over");
       if (event.dataTransfer) {
-        event.dataTransfer.dropEffect = "move";
+        event.dataTransfer.dropEffect = activeToolbarDrag?.fromTray ? "move" : "copy";
       }
       const rect = button.getBoundingClientRect();
       const before = event.clientX < rect.left + rect.width / 2;
@@ -467,32 +543,66 @@ function buildCustomTray(
 
     button.addEventListener("drop", (event) => {
       event.preventDefault();
-      const sourceId = draggedId ?? event.dataTransfer?.getData("text/plain") ?? "";
-      button.classList.remove("drop-before", "drop-after");
-      if (!sourceId || sourceId === id) {
-        return;
+      event.stopPropagation();
+      const sourceId = activeToolbarDrag?.commandId ?? event.dataTransfer?.getData("text/plain") ?? "";
+      const flyout = activeToolbarDrag?.sourceFlyout;
+      activeToolbarDrag = null;
+      setTrayDropActive(false);
+      if (flyout) {
+        flyout.classList.remove("dragging-source");
+        closeGroup();
       }
-      const next = pinned.filter((entry) => entry !== sourceId);
-      const targetIdx = next.indexOf(id);
-      if (targetIdx < 0) {
+      if (!sourceId || sourceId === id) {
         return;
       }
       const rect = button.getBoundingClientRect();
       const before = event.clientX < rect.left + rect.width / 2;
-      next.splice(before ? targetIdx : targetIdx + 1, 0, sourceId);
-      options.onChangePinned(next);
+      dropCommandAt(sourceId, id, before);
     });
 
     button.addEventListener("dragend", () => {
-      draggedId = null;
+      activeToolbarDrag = null;
       button.classList.remove("dragging", "drop-before", "drop-after");
-      for (const el of tray.querySelectorAll(".drop-before, .drop-after")) {
-        el.classList.remove("drop-before", "drop-after");
-      }
+      setTrayDropActive(false);
     });
 
     tray.appendChild(button);
   }
+
+  tray.addEventListener("dragover", (event) => {
+    const sourceId = activeToolbarDrag?.commandId ?? "";
+    if (!sourceId) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = activeToolbarDrag?.fromTray ? "move" : "copy";
+    }
+    tray.classList.add("tray-drop-over");
+  });
+
+  tray.addEventListener("dragleave", (event) => {
+    const related = event.relatedTarget as Node | null;
+    if (!related || !tray.contains(related)) {
+      tray.classList.remove("tray-drop-over");
+    }
+  });
+
+  tray.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const sourceId = activeToolbarDrag?.commandId ?? event.dataTransfer?.getData("text/plain") ?? "";
+    const flyout = activeToolbarDrag?.sourceFlyout;
+    activeToolbarDrag = null;
+    setTrayDropActive(false);
+    if (flyout) {
+      flyout.classList.remove("dragging-source");
+      closeGroup();
+    }
+    if (!sourceId) {
+      return;
+    }
+    dropCommandAt(sourceId);
+  });
 
   const addButton = document.createElement("button");
   addButton.type = "button";
@@ -683,14 +793,22 @@ function openTrayPicker(
   anchor.setAttribute("aria-expanded", "true");
 
   const rect = anchor.getBoundingClientRect();
-  const width = popover.offsetWidth;
-  const rawLeft = document.documentElement.dir === "rtl" ? rect.left : rect.right - width;
-  popover.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - width - 4))}px`;
-  popover.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - popover.offsetHeight - 4)}px`;
+  const pos = positionAnchoredPopup(
+    rect,
+    { width: popover.offsetWidth, height: popover.offsetHeight },
+    { width: window.innerWidth, height: window.innerHeight },
+    { align: "end", rtl: document.documentElement.dir === "rtl", gap: 4, margin: 4 },
+  );
+  popover.style.left = `${pos.left}px`;
+  popover.style.top = `${pos.top}px`;
+  if (pos.maxHeight !== undefined) {
+    popover.style.maxHeight = `${pos.maxHeight}px`;
+  }
 
   document.addEventListener("pointerdown", onPointerDown, true);
   popover.addEventListener("keydown", onKeyDown);
   window.addEventListener("resize", closeTrayPicker);
+  window.addEventListener("blur", closeTrayPicker);
 
   openTrayPickerState = {
     button: anchor,
@@ -701,13 +819,14 @@ function openTrayPicker(
       document.removeEventListener("pointerdown", onPointerDown, true);
       popover.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", closeTrayPicker);
+      window.removeEventListener("blur", closeTrayPicker);
     },
   };
 
   search.focus();
 }
 
-function buildGroup(name: string, items: ToolbarCommand[], run: (command: ToolbarCommand) => void): HTMLButtonElement {
+function buildGroup(name: string, items: ToolbarCommand[], run: (command: ToolbarCommand) => void, allowDragToTray = false): HTMLButtonElement {
   const face = GROUPS[name] ?? { icon: items[0]?.icon ?? "ellipsis", label: name };
   const faceLabel = face.labelKey ? uiT(face.labelKey) : face.label;
 
@@ -725,7 +844,7 @@ function buildGroup(name: string, items: ToolbarCommand[], run: (command: Toolba
   icon.setAttribute("aria-hidden", "true");
   button.appendChild(icon);
 
-  groups.set(button, { name, items, run });
+  groups.set(button, { name, items, run, allowDragToTray });
 
   button.addEventListener("pointerenter", (event) => {
     if (event.pointerType === "touch") {
@@ -810,6 +929,7 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
   }
   closeGroup();
 
+  const priorFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const flyout = document.createElement("div");
   flyout.className = "menu-dropdown toolbar-flyout";
   flyout.dataset.group = group.name;
@@ -859,20 +979,26 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
         markRow(row);
       }
     });
-    // A press on a row leaves the focus where it was, so a command about the caret (a bookmark,
-    // a comment, a fold) runs with the caret still in the editor.
-    row.addEventListener("mousedown", (event) => event.preventDefault());
+    // When drag-to-tray is active, keep mousedown default so HTML5 dragstart can fire; click
+    // restores priorFocus to the editor before running the command so caret actions keep working.
+    if (group.allowDragToTray) {
+      attachCommandDragSource(row, command.id, flyout);
+    } else {
+      row.addEventListener("mousedown", (event) => event.preventDefault());
+    }
     // Tab moves the focus without asking anything here; the mark follows it.
     row.addEventListener("focus", () => markRow(row));
-    row.addEventListener("click", () => {
-      // Chosen from the keyboard, the focus goes back to the face before the rows are removed
-      // from under it. Otherwise it would fall to the page, where no key does anything.
-      const keyboardWasInside = flyout.contains(document.activeElement);
+    row.addEventListener("click", (event) => {
+      // Chosen from the keyboard (detail 0), the focus goes back to the face before the rows are
+      // removed from under it. Otherwise it would fall to the page, where no key does anything.
+      const fromKeyboard = event.detail === 0 && flyout.contains(document.activeElement);
       closeGroup();
-      if (keyboardWasInside) {
+      if (fromKeyboard) {
         returningFocus = true;
         button.focus();
         returningFocus = false;
+      } else if (group.allowDragToTray && priorFocus && priorFocus.isConnected && priorFocus !== button) {
+        priorFocus.focus({ preventScroll: true });
       }
       group.run(command);
     });
@@ -908,13 +1034,28 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
     event.stopPropagation();
   });
 
+  // Suppress the group button's native OS title tooltip while its flyout is open so the tooltip
+  // never pops up on top of the dropdown rows (#466).
+  const savedTitle = button.getAttribute("title");
+  if (savedTitle !== null) {
+    button.removeAttribute("title");
+  }
+
   document.body.appendChild(flyout);
 
-  // Under its button, pulled back on-screen when the button sits near the edge.
+  // Under its button, clamped within viewport bounds and flipped above if needed (#466).
   const box = button.getBoundingClientRect();
-  const rawLeft = document.documentElement.dir === "rtl" ? box.right - flyout.offsetWidth : box.left;
-  flyout.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - flyout.offsetWidth - 4))}px`;
-  flyout.style.top = `${box.bottom + 2}px`;
+  const pos = positionAnchoredPopup(
+    box,
+    { width: flyout.offsetWidth, height: flyout.offsetHeight },
+    { width: window.innerWidth, height: window.innerHeight },
+    { align: "start", rtl: document.documentElement.dir === "rtl", gap: 4, margin: 4 },
+  );
+  flyout.style.left = `${pos.left}px`;
+  flyout.style.top = `${pos.top}px`;
+  if (pos.maxHeight !== undefined) {
+    flyout.style.maxHeight = `${pos.maxHeight}px`;
+  }
 
   // Anything that moves the button out from under the rows closes them: the strip sliding, the
   // window resizing, the page losing the focus to the host.
@@ -944,6 +1085,9 @@ function openGroup(button: HTMLButtonElement, focusFirst: boolean): void {
       flyout.remove();
       button.setAttribute("aria-expanded", "false");
       button.classList.remove("open");
+      if (savedTitle !== null) {
+        button.setAttribute("title", savedTitle);
+      }
     },
   };
 
@@ -975,9 +1119,11 @@ export function closeGroupIfDisabled(): void {
 function scheduleClose(button: HTMLButtonElement): void {
   window.clearTimeout(closeTimer);
   closeTimer = window.setTimeout(() => {
-    // Kept open while the keyboard is in it: the pointer wandering off is not the developer leaving.
+    // Kept open while the keyboard is in it or while dragging a command out of the flyout.
     const state = openGroupState;
-    if (state?.button === button && !state.flyout.contains(document.activeElement)
+    if (state?.button === button
+      && activeToolbarDrag?.sourceFlyout !== state.flyout
+      && !state.flyout.contains(document.activeElement)
       && document.activeElement !== button) {
       closeGroup();
     }
