@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} juga ditetapkan ke {command}.",
   "ui.vbide.hotkeys.customCount": "{count} dikustomisasi",
   "ui.vbide.hotkeys.hint": "Klik pintasan untuk menetapkan tombol kustom; Backspace menghapusnya.",
+  "ui.vbide.hotkeys.noCustomized": "Belum ada pintasan yang disesuaikan.",
   "ui.vbide.hotkeys.noMatches": "Tidak ada pintasan yang cocok dengan \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Buka pintasan keyboard...",
   "ui.vbide.hotkeys.readonlyTooltip": "Pintasan bawaan (tidak dapat diubah)",

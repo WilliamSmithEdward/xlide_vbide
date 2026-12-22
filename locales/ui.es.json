@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} también está asignado a {command}.",
   "ui.vbide.hotkeys.customCount": "{count} personalizados",
   "ui.vbide.hotkeys.hint": "Haz clic en un atajo para asignar una tecla; Retroceso lo borra.",
+  "ui.vbide.hotkeys.noCustomized": "Todavía no hay atajos personalizados.",
   "ui.vbide.hotkeys.noMatches": "No hay atajos que coincidan con \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Abrir atajos de teclado...",
   "ui.vbide.hotkeys.readonlyTooltip": "Atajo integrado (no se puede cambiar)",

@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} an riga an sanya shi ga {command}.",
   "ui.vbide.hotkeys.customCount": "{count} na musamman",
   "ui.vbide.hotkeys.hint": "Danna gajeriyar hanya don saita madanni; Backspace yana share ta.",
+  "ui.vbide.hotkeys.noCustomized": "Babu gajerun hanyoyi na musamman tukuna.",
   "ui.vbide.hotkeys.noMatches": "Babu gajeriyar hanya mai kama da \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Buɗe gajerun hanyoyin madannai...",
   "ui.vbide.hotkeys.readonlyTooltip": "Gajeriyar hanya ta asali (ba za a iya canza ta ba)",

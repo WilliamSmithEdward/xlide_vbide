@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} pia imepewa amri {command}.",
   "ui.vbide.hotkeys.customCount": "{count} zimebadilishwa",
   "ui.vbide.hotkeys.hint": "Bofya mkato kuweka kitufe maalum; Backspace hukifuta.",
+  "ui.vbide.hotkeys.noCustomized": "Hakuna njia za mkato zilizobinafsishwa bado.",
   "ui.vbide.hotkeys.noMatches": "Hakuna mikato inayolingana na \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Fungua mikato ya kibodi...",
   "ui.vbide.hotkeys.readonlyTooltip": "Mkato uliojengewa (hauwezi kubadilishwa)",

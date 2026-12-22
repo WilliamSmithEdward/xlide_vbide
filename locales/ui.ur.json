@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} کمانڈ {command} کے لیے بھی مقرر ہے۔",
   "ui.vbide.hotkeys.customCount": "{count} کسٹم",
   "ui.vbide.hotkeys.hint": "کسٹم کی سیٹ کرنے کے لیے شارٹ کٹ پر کلک کریں؛ Backspace اسے صاف کرتا ہے۔",
+  "ui.vbide.hotkeys.noCustomized": "ابھی تک کوئی حسب ضرورت شارٹ کٹس نہیں ہیں۔",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" سے مماثل کوئی شارٹ کٹ نہیں۔",
   "ui.vbide.hotkeys.openFromAbout": "کی بورڈ شارٹ کٹس کھولیں...",
   "ui.vbide.hotkeys.readonlyTooltip": "بلٹ ان شارٹ کٹ (تبدیل نہیں کیا جا سکتا)",

@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "الاختصار {key} معين أيضا للأمر {command}.",
   "ui.vbide.hotkeys.customCount": "{count} مخصص",
   "ui.vbide.hotkeys.hint": "انقر على اختصار لتعيين مفتاح مخصص؛ مفتاح Backspace يمسحه.",
+  "ui.vbide.hotkeys.noCustomized": "لا توجد اختصارات مخصصة بعد.",
   "ui.vbide.hotkeys.noMatches": "لا توجد اختصارات تطابق \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "فتح اختصارات لوحة المفاتيح...",
   "ui.vbide.hotkeys.readonlyTooltip": "اختصار مدمج (لا يمكن تغييره)",

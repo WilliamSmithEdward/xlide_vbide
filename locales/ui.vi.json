@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} cũng đang được gán cho {command}.",
   "ui.vbide.hotkeys.customCount": "Đã tùy chỉnh {count}",
   "ui.vbide.hotkeys.hint": "Nhấp vào phím tắt để gán phím tùy chỉnh; Backspace để xóa.",
+  "ui.vbide.hotkeys.noCustomized": "Chưa có phím tắt tùy chỉnh nào.",
   "ui.vbide.hotkeys.noMatches": "Không có phím tắt nào khớp với \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Mở phím tắt...",
   "ui.vbide.hotkeys.readonlyTooltip": "Phím tắt tích hợp (không thể thay đổi)",

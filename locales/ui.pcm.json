@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} still dey for {command}.",
   "ui.vbide.hotkeys.customCount": "{count} customized",
   "ui.vbide.hotkeys.hint": "Click shortcut to set custom key; Backspace dey clear am.",
+  "ui.vbide.hotkeys.noCustomized": "No custom shortcuts yet.",
   "ui.vbide.hotkeys.noMatches": "No shortcut match \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Open keyboard shortcuts...",
   "ui.vbide.hotkeys.readonlyTooltip": "Built-in shortcut (no fit change am)",

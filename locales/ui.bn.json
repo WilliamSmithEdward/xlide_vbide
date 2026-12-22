@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} ইতিমধ্যে {command}-এ নির্ধারিত আছে।",
   "ui.vbide.hotkeys.customCount": "{count}টি কাস্টমাইজড",
   "ui.vbide.hotkeys.hint": "কাস্টম কী সেট করতে শর্টকাটে ক্লিক করুন; Backspace দিয়ে মুছুন।",
+  "ui.vbide.hotkeys.noCustomized": "এখনও কোনো কাস্টমাইজড শর্টকাট নেই।",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" এর সাথে মিলিত কোনো শর্টকাট নেই।",
   "ui.vbide.hotkeys.openFromAbout": "কীবোর্ড শর্টকাট খুলুন...",
   "ui.vbide.hotkeys.readonlyTooltip": "বিল্ট-ইন শর্টকাট (পরিবর্তন করা যাবে না)",

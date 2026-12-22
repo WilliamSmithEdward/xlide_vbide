@@ -600,7 +600,10 @@ export function openHotkeysDialog(
     if (matched.length === 0) {
       const empty = document.createElement("div");
       empty.className = "hotkeys-empty";
-      empty.textContent = uiT("ui.vbide.hotkeys.noMatches", { query: filterInput.value.trim() });
+      const query = filterInput.value.trim();
+      empty.textContent = query.length === 0 && activeCategory === "customized"
+        ? uiT("ui.vbide.hotkeys.noCustomized")
+        : uiT("ui.vbide.hotkeys.noMatches", { query });
       fragment.appendChild(empty);
       list.replaceChildren(fragment);
       return;

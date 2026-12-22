@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} è assegnato anche a {command}.",
   "ui.vbide.hotkeys.customCount": "{count} personalizzate",
   "ui.vbide.hotkeys.hint": "Fai clic su una scorciatoia per personalizzarla; Backspace la rimuove.",
+  "ui.vbide.hotkeys.noCustomized": "Nessuna scorciatoia personalizzata ancora.",
   "ui.vbide.hotkeys.noMatches": "Nessuna scorciatoia corrispondente a \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Apri scorciatoie da tastiera...",
   "ui.vbide.hotkeys.readonlyTooltip": "Scorciatoia integrata (non modificabile)",

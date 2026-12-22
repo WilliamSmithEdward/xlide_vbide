@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key}은(는) {command}에도 할당되어 있습니다.",
   "ui.vbide.hotkeys.customCount": "{count}개 사용자 지정됨",
   "ui.vbide.hotkeys.hint": "단축키를 클릭해 키를 지정하세요. Backspace로 해제합니다.",
+  "ui.vbide.hotkeys.noCustomized": "아직 사용자 지정 단축키가 없습니다.",
   "ui.vbide.hotkeys.noMatches": "\"{query}\"와(과) 일치하는 단축키가 없습니다.",
   "ui.vbide.hotkeys.openFromAbout": "키보드 단축키 열기...",
   "ui.vbide.hotkeys.readonlyTooltip": "기본 제공 단축키 (변경할 수 없음)",

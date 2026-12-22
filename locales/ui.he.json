@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} מוקצה גם לפקודה {command}.",
   "ui.vbide.hotkeys.customCount": "{count} מותאמים",
   "ui.vbide.hotkeys.hint": "לחץ על קיצור כדי להגדיר מקש מותאם; Backspace מנקה אותו.",
+  "ui.vbide.hotkeys.noCustomized": "אין עדיין קיצורי דרך מותאמים אישית.",
   "ui.vbide.hotkeys.noMatches": "אין קיצורים התואמים ל-\"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "פתח קיצורי מקלדת...",
   "ui.vbide.hotkeys.readonlyTooltip": "קיצור מובנה (לא ניתן לשינוי)",

@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} は {command} にも割り当てられています。",
   "ui.vbide.hotkeys.customCount": "{count} 件カスタム済み",
   "ui.vbide.hotkeys.hint": "ショートカットをクリックしてキーを割り当てます。Backspace で解除します。",
+  "ui.vbide.hotkeys.noCustomized": "カスタマイズされたショートカットはまだありません。",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" に一致するショートカットがありません。",
   "ui.vbide.hotkeys.openFromAbout": "キーボード ショートカットを開く...",
   "ui.vbide.hotkeys.readonlyTooltip": "組み込みショートカット (変更できません)",

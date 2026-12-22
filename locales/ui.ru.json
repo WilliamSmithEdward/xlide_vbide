@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} также назначено команде {command}.",
   "ui.vbide.hotkeys.customCount": "Изменено: {count}",
   "ui.vbide.hotkeys.hint": "Нажмите на сочетание, чтобы задать клавиши; Backspace очищает его.",
+  "ui.vbide.hotkeys.noCustomized": "Пользовательских сочетаний клавиш пока нет.",
   "ui.vbide.hotkeys.noMatches": "Нет сочетаний для \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Открыть сочетания клавиш...",
   "ui.vbide.hotkeys.readonlyTooltip": "Встроенное сочетание (нельзя изменить)",

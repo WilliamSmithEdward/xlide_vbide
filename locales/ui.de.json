@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} ist auch {command} zugewiesen.",
   "ui.vbide.hotkeys.customCount": "{count} angepasst",
   "ui.vbide.hotkeys.hint": "Klicken Sie auf ein Kürzel, um eine Taste zuzuweisen; Rücktaste löscht es.",
+  "ui.vbide.hotkeys.noCustomized": "Noch keine benutzerdefinierten Tastenkombinationen.",
   "ui.vbide.hotkeys.noMatches": "Keine Tastenkombinationen für \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Tastenkombinationen öffnen...",
   "ui.vbide.hotkeys.readonlyTooltip": "Integrierte Tastenkombination (nicht änderbar)",

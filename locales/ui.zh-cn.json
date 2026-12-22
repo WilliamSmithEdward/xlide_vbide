@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} 也已分配给 {command}。",
   "ui.vbide.hotkeys.customCount": "已自定义 {count} 项",
   "ui.vbide.hotkeys.hint": "点击快捷键以绑定自定义按键；按 Backspace 清除。",
+  "ui.vbide.hotkeys.noCustomized": "尚无自定义快捷键。",
   "ui.vbide.hotkeys.noMatches": "没有与 \"{query}\" 匹配的快捷键。",
   "ui.vbide.hotkeys.openFromAbout": "打开键盘快捷键...",
   "ui.vbide.hotkeys.readonlyTooltip": "内置快捷键 (无法更改)",

@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} आधीच {command} ला नियुक्त आहे.",
   "ui.vbide.hotkeys.customCount": "{count} कस्टम",
   "ui.vbide.hotkeys.hint": "कस्टम की सेट करण्यासाठी शॉर्टकटवर क्लिक करा; Backspace ने काढा.",
+  "ui.vbide.hotkeys.noCustomized": "अद्याप कोणतेही सानुकूलित शॉर्टकट नाहीत.",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" शी जुळणारे कोणतेही शॉर्टकट नाहीत.",
   "ui.vbide.hotkeys.openFromAbout": "कीबोर्ड शॉर्टकट उघडा...",
   "ui.vbide.hotkeys.readonlyTooltip": "अंगभूत शॉर्टकट (बदलता येत नाही)",

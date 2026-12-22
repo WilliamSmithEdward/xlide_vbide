@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} ఇప్పటికే {command} కు కేటాయించబడింది.",
   "ui.vbide.hotkeys.customCount": "{count} కస్టమ్",
   "ui.vbide.hotkeys.hint": "కస్టమ్ కీ సెట్ చేయడానికి షార్ట్కట్ క్లిక్ చేయండి; Backspace తొలగిస్తుంది.",
+  "ui.vbide.hotkeys.noCustomized": "ఇంకా అనుకూలీకరించిన షార్ట్కట్లు లేవు.",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" కు సరిపోయే షార్ట్కట్లు లేవు.",
   "ui.vbide.hotkeys.openFromAbout": "కీబోర్డ్ షార్ట్కట్లు తెరవండి...",
   "ui.vbide.hotkeys.readonlyTooltip": "అంతర్నిర్మిత షార్ట్కట్ (మార్చలేరు)",

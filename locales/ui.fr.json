@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} est aussi assigné à {command}.",
   "ui.vbide.hotkeys.customCount": "{count} personnalisés",
   "ui.vbide.hotkeys.hint": "Cliquez sur un raccourci pour le modifier ; Retour arrière l'efface.",
+  "ui.vbide.hotkeys.noCustomized": "Aucun raccourci personnalisé pour le moment.",
   "ui.vbide.hotkeys.noMatches": "Aucun raccourci correspondant à \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Ouvrir les raccourcis clavier...",
   "ui.vbide.hotkeys.readonlyTooltip": "Raccourci intégré (non modifiable)",

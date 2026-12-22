@@ -97,6 +97,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} também está atribuído a {command}.",
   "ui.vbide.hotkeys.customCount": "{count} personalizados",
   "ui.vbide.hotkeys.hint": "Clique em um atalho para definir uma tecla; Backspace limpa.",
+  "ui.vbide.hotkeys.noCustomized": "Ainda não há atalhos personalizados.",
   "ui.vbide.hotkeys.noMatches": "Nenhum atalho correspondente a \"{query}\".",
   "ui.vbide.hotkeys.openFromAbout": "Abrir atalhos de teclado...",
   "ui.vbide.hotkeys.readonlyTooltip": "Atalho integrado (não pode ser alterado)",
