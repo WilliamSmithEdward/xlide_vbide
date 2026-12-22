@@ -188,6 +188,7 @@ export function defineCustomThemes(
  * variables while editing in the Theme Editor modal (#473).
  */
 export function applyPreviewTheme(draft: ResolvedThemeDraft): void {
+  lastCustomSignature = null;
   monaco.editor.defineTheme(THEME_PREVIEW, customThemeEditorData(draft));
   monaco.editor.setTheme(THEME_PREVIEW);
   applyRootVariables(draft.base === "light" ? "light" : "dark", "custom-preview", customThemeCssVariables(draft));

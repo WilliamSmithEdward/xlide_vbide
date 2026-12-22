@@ -13249,7 +13249,11 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #theme-head {
-  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  font-weight: 600;
   border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
   flex: 0 0 auto;
 }
@@ -13501,7 +13505,7 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .theme-base-select {
-  width: 116px;
+  width: 156px;
   height: 24px;
   padding: 0 6px;
   border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.38));

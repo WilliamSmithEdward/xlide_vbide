@@ -967,6 +967,7 @@ public sealed record ProductSettings
             {
                 Name = name,
                 Base = baseKind,
+                HighContrast = pair.Value.HighContrast,
                 Accent = accent,
                 Tokens = tokens,
                 Colors = colors,
@@ -1072,6 +1073,9 @@ public sealed record CustomThemeDefinition
 
     [JsonPropertyName("base")]
     public string Base { get; set; } = "dark";
+
+    [JsonPropertyName("highContrast")]
+    public bool HighContrast { get; set; }
 
     [JsonPropertyName("accent")]
     public string Accent { get; set; } = string.Empty;

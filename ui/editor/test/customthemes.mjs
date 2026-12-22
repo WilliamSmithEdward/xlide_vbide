@@ -63,6 +63,15 @@ try {
   assert.equal(cssVars["--xl-breakpoint-color"], "#ff00aa");
   assert.match(cssVars["--xl-execution-line-bg"], /^rgba\(0, 255, 136,/);
   console.log("ok   customThemeEditorData and customThemeCssVariables preserve all granular overrides");
+
+  // 4. Cloning High Contrast themes preserves highContrast chrome (button border & contrast)
+  const hcDraft = mod.resolveThemeDraft("high-contrast-dark", {});
+  assert.equal(hcDraft.highContrast, true);
+  const hcSaved = mod.draftToCustomThemeDefinition(hcDraft);
+  assert.equal(hcSaved.highContrast, true);
+  const hcVars = mod.customThemeCssVariables(mod.resolveThemeDraft("custom:hc", { hc: hcSaved }));
+  assert.ok(hcVars["--vscode-button-border"], "high-contrast custom theme preserves button border variable");
+  console.log("ok   high-contrast custom themes preserve contrast chrome variables");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

@@ -622,16 +622,22 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     baseLabel.textContent = uiT("ui.vbide.themes.baseMode");
     const baseSelect = document.createElement("select");
     baseSelect.className = "theme-base-select";
-    const darkOpt = document.createElement("option");
-    darkOpt.value = "dark";
-    darkOpt.textContent = uiT("ui.vbide.settings.theme.dark");
-    const lightOpt = document.createElement("option");
-    lightOpt.value = "light";
-    lightOpt.textContent = uiT("ui.vbide.settings.theme.light");
-    baseSelect.append(darkOpt, lightOpt);
-    baseSelect.value = draft.base;
+    const addBaseOpt = (value: string, text: string): void => {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = text;
+      baseSelect.appendChild(opt);
+    };
+    addBaseOpt("dark", uiT("ui.vbide.settings.theme.dark"));
+    addBaseOpt("light", uiT("ui.vbide.settings.theme.light"));
+    addBaseOpt("hc-dark", "High contrast dark");
+    addBaseOpt("hc-light", "High contrast light");
+    baseSelect.value = draft.highContrast
+      ? (draft.base === "light" ? "hc-light" : "hc-dark")
+      : draft.base;
     baseSelect.addEventListener("change", () => {
-      draft.base = baseSelect.value === "light" ? "light" : "dark";
+      draft.base = baseSelect.value === "light" || baseSelect.value === "hc-light" ? "light" : "dark";
+      draft.highContrast = baseSelect.value === "hc-dark" || baseSelect.value === "hc-light";
       markDirtyAndPreview();
     });
     baseRow.append(baseLabel, baseSelect);

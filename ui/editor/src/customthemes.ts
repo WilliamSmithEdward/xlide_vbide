@@ -16,6 +16,7 @@ export interface CustomTokenStyle {
 export interface CustomThemeDefinition {
   name: string;
   base: "dark" | "light";
+  highContrast?: boolean;
   accent: string;
   tokens: Record<string, CustomTokenStyle>;
   colors: Record<string, string>;
@@ -56,6 +57,7 @@ export type CustomColorKey = (typeof CUSTOM_COLOR_KEYS)[number];
 export interface ResolvedThemeDraft {
   name: string;
   base: "dark" | "light";
+  highContrast: boolean;
   accent: string;
   tokens: Record<CustomTokenKey, { color: string; bold: boolean; italic: boolean }>;
   colors: Record<CustomColorKey, string>;
@@ -64,6 +66,7 @@ export interface ResolvedThemeDraft {
 const DEFAULT_DARK_DRAFT: ResolvedThemeDraft = {
   name: "Dark",
   base: "dark",
+  highContrast: false,
   accent: "#007acc",
   tokens: {
     keyword: { color: "#c586c0", bold: false, italic: false },
@@ -94,6 +97,7 @@ const DEFAULT_DARK_DRAFT: ResolvedThemeDraft = {
 const DEFAULT_LIGHT_DRAFT: ResolvedThemeDraft = {
   name: "Light",
   base: "light",
+  highContrast: false,
   accent: "#005fb8",
   tokens: {
     keyword: { color: "#af00db", bold: false, italic: false },
@@ -189,6 +193,7 @@ export function resolveThemeDraft(
     return {
       name: def.name || slug,
       base: def.base === "light" ? "light" : "dark",
+      highContrast: def.highContrast === true,
       accent: normalizeHexColor(def.accent, fallback.accent),
       tokens,
       colors,
@@ -209,6 +214,7 @@ export function resolveThemeDraft(
     return {
       name: palette.label,
       base: palette.light ? "light" : "dark",
+      highContrast: palette.group === "contrast",
       accent: palette.accent.toLowerCase(),
       tokens: {
         keyword: { color: ruleColor("keyword", fallback.tokens.keyword.color), bold: false, italic: false },
@@ -242,6 +248,7 @@ export function resolveThemeDraft(
   return {
     name: src.name,
     base: src.base,
+    highContrast: false,
     accent: src.accent,
     tokens: {
       keyword: { ...src.tokens.keyword },
@@ -277,6 +284,7 @@ export function draftToCustomThemeDefinition(draft: ResolvedThemeDraft): CustomT
   return {
     name: draft.name.trim().slice(0, 60) || "Custom theme",
     base: draft.base === "light" ? "light" : "dark",
+    highContrast: draft.highContrast === true,
     accent: normalizeHexColor(draft.accent, "#007acc"),
     tokens,
     colors,
@@ -308,7 +316,7 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
   const synthetic: Palette = {
     id: "custom-synthetic",
     label: draft.name,
-    group: "color",
+    group: draft.highContrast ? "contrast" : "color",
     ground: draft.colors.background,
     accent: draft.accent,
     second: draft.tokens.function.color,
@@ -389,7 +397,7 @@ export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<strin
   const synthetic: Palette = {
     id: "custom-synthetic",
     label: draft.name,
-    group: "color",
+    group: draft.highContrast ? "contrast" : "color",
     ground: draft.colors.background,
     accent: draft.accent,
     second: draft.tokens.function.color,
