@@ -286,10 +286,10 @@ internal sealed partial class EditorSurface : IDisposable
     public Action<string, string?>? ComponentExportRequested { get; set; }
 
     /// <summary>
-    /// Raised when a component row drag leaves the editor window toward an external drop target:
-    /// (name, workbook, asText).
+    /// Raised when a component or procedure row drag leaves the editor window toward an external
+    /// drop target: (name, workbook, asText, line, member).
     /// </summary>
-    public Action<string, string?, bool>? ComponentDragExportRequested { get; set; }
+    public Action<string, string?, bool, int?, string?>? ComponentDragExportRequested { get; set; }
 
     /// <summary>A host-performed fix or menu action the page chose: the command and its string arguments.</summary>
     public Action<string, string?[]>? HostActionRequested { get; set; }
@@ -1899,6 +1899,14 @@ internal sealed partial class EditorSurface : IDisposable
             EditorMessageContext.Default.SetNativeImmediateMessage));
     }
 
+    /// <summary>Resumes internal XLIDE drag-and-drop after an external OLE drag re-enters the editor window.</summary>
+    public void ResumeDocumentDrag(string module, string? project, int? line, string? member, double clientX, double clientY)
+    {
+        Send("resumeDocumentDrag", JsonSerializer.Serialize(
+            new ResumeDocumentDragMessage("resumeDocumentDrag", module, project, line, member, clientX, clientY),
+            EditorMessageContext.Default.ResumeDocumentDragMessage));
+    }
+
     /// <summary>
     /// Tells the surface where this library is loaded from, so its About dialog can say whether it
     /// is the installed build or one published straight out of the repository.
@@ -3350,7 +3358,15 @@ internal sealed partial class EditorSurface : IDisposable
                             : null;
                         var dragAsText = document.RootElement.TryGetProperty("asText", out var dragTextFlag)
                             && dragTextFlag.ValueKind == JsonValueKind.True;
-                        ComponentDragExportRequested?.Invoke(dragExportName, dragProject, dragAsText);
+                        int? dragLine = document.RootElement.TryGetProperty("line", out var dragLineProp)
+                            && dragLineProp.TryGetInt32(out var parsedDragLine)
+                            ? parsedDragLine
+                            : null;
+                        var dragMember = document.RootElement.TryGetProperty("member", out var dragMemberProp)
+                            && dragMemberProp.ValueKind == JsonValueKind.String
+                            ? dragMemberProp.GetString()
+                            : null;
+                        ComponentDragExportRequested?.Invoke(dragExportName, dragProject, dragAsText, dragLine, dragMember);
                     }
 
                     break;

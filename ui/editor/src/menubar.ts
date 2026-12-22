@@ -10,6 +10,7 @@
 
 import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
+import { positionAnchoredPopup } from "./popupPosition.js";
 
 export interface MenuItem {
   /** The item's real position in the host's control collection, one-based. */
@@ -283,29 +284,36 @@ export class Menubar {
     const rect = level.anchor.getBoundingClientRect();
     const depth = this.levels.indexOf(level);
     const isRtl = document.documentElement.dir === "rtl";
+    level.dropdown.style.maxHeight = "";
     const width = level.dropdown.offsetWidth;
     const height = level.dropdown.offsetHeight;
 
-    let left: number;
     if (depth <= 0) {
-      left = isRtl ? rect.right - width : rect.left;
-      level.dropdown.style.top = `${rect.bottom}px`;
-    } else {
-      // Hung off the item's inline-end edge, flipping to the opposite side if off-screen.
-      left = isRtl ? rect.left - width + 2 : rect.right - 2;
-      if (isRtl && left < 4) {
-        left = rect.right - 2;
-      } else if (!isRtl && left + width > window.innerWidth - 4) {
-        left = rect.left - width + 2;
+      const pos = positionAnchoredPopup(
+        rect,
+        { width, height },
+        { width: window.innerWidth, height: window.innerHeight },
+        { align: "start", rtl: isRtl, gap: 2, margin: 4 },
+      );
+      level.dropdown.style.left = `${pos.left}px`;
+      level.dropdown.style.top = `${pos.top}px`;
+      if (pos.maxHeight !== undefined) {
+        level.dropdown.style.maxHeight = `${pos.maxHeight}px`;
       }
-      level.dropdown.style.top = `${rect.top - 4}px`;
+      return;
     }
 
-    level.dropdown.style.left = `${Math.max(4, Math.min(left, window.innerWidth - width - 4))}px`;
-    const box = level.dropdown.getBoundingClientRect();
-    if (box.bottom > window.innerHeight) {
-      level.dropdown.style.top = `${Math.max(4, window.innerHeight - height - 4)}px`;
+    // Hung off the item's inline-end edge, flipping to the opposite side if off-screen.
+    let left = isRtl ? rect.left - width + 2 : rect.right - 2;
+    if (isRtl && left < 4) {
+      left = rect.right - 2;
+    } else if (!isRtl && left + width > window.innerWidth - 4) {
+      left = rect.left - width + 2;
     }
+    level.dropdown.style.left = `${Math.max(4, Math.min(left, window.innerWidth - width - 4))}px`;
+    const rawTop = rect.top - 4;
+    const clampedTop = Math.max(4, Math.min(rawTop, window.innerHeight - height - 4));
+    level.dropdown.style.top = `${clampedTop}px`;
   }
 
   private renderDropdown(level: Level): void {

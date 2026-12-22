@@ -12482,6 +12482,41 @@ body.objbrowser-page #objbrowser-card {
   align-items: center;
   gap: 2px;
   flex: 0 0 auto;
+  border-radius: 4px;
+  border: 1px dashed transparent;
+  padding: 0 2px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.toolbar-custom-tray.tray-drop-active {
+  border-color: var(--vscode-focusBorder, #0078d4);
+  background: rgba(0, 120, 212, 0.1);
+}
+
+.toolbar-custom-tray.tray-drop-over {
+  border-style: solid;
+  border-color: var(--vscode-focusBorder, #0078d4);
+  background: rgba(0, 120, 212, 0.2);
+}
+
+.toolbar-button.dragging,
+.toolbar-flyout-item.dragging {
+  opacity: 0.45;
+}
+
+/* Invisible hover bridge spanning the gap between toolbar button and flyout (#466). */
+.toolbar-flyout::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6px;
+  height: 6px;
+}
+
+.toolbar-flyout.dragging-source {
+  opacity: 0.25;
+  pointer-events: none;
 }
 
 .toolbar-tray-item {
@@ -12641,7 +12676,7 @@ body.objbrowser-page #objbrowser-card {
 
 /* Dedicated Keyboard Shortcuts modal (#477, #474) */
 #hotkeys-card {
-  width: 580px;
+  width: 620px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -12728,9 +12763,9 @@ body.objbrowser-page #objbrowser-card {
 
 .hotkeys-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px 184px;
+  grid-template-columns: minmax(0, 1fr) 88px 218px;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   padding: 7px 14px;
   border-bottom: 1px solid rgba(128, 128, 128, 0.1);
 }

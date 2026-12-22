@@ -676,6 +676,16 @@ public sealed record SetNativeImmediateMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("open")] bool Open);
 
+/// <summary>Resumes XLIDE's internal drag/drop mode when an external OS drag re-enters the editor window.</summary>
+public sealed record ResumeDocumentDragMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("module")] string Module,
+    [property: JsonPropertyName("project")] string? Project,
+    [property: JsonPropertyName("line")] int? Line,
+    [property: JsonPropertyName("member")] string? Member,
+    [property: JsonPropertyName("clientX")] double ClientX,
+    [property: JsonPropertyName("clientY")] double ClientY);
+
 /// <summary>
 /// Where the add-in is loaded from, for the surface's About dialog. Only the host can answer it:
 /// the page has no filesystem, and the question behind it is always the same one, which is whether
@@ -1269,6 +1279,7 @@ public sealed record SetTagsMessage(
 [JsonSerializable(typeof(SetMenuMessage))]
 [JsonSerializable(typeof(SetChromeMessage))]
 [JsonSerializable(typeof(SetNativeImmediateMessage))]
+[JsonSerializable(typeof(ResumeDocumentDragMessage))]
 [JsonSerializable(typeof(SetInstallPathMessage))]
 [JsonSerializable(typeof(Xlide.Vbe.Shim.Updates.SetUpdateMessage))]
 [JsonSerializable(typeof(Xlide.Vbe.Shim.Updates.UpdateStateReply))]

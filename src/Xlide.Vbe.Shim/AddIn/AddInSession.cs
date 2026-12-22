@@ -1685,8 +1685,8 @@ internal sealed partial class AddInSession : IDisposable
         };
         _editorSurface.ComponentExportRequested = (component, project) =>
             _editorSurface?.RunOnHostThread(() => ExportComponent(component, project));
-        _editorSurface.ComponentDragExportRequested = (component, project, asText) =>
-            _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText));
+        _editorSurface.ComponentDragExportRequested = (component, project, asText, line, member) =>
+            _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText, line, member));
         _editorSurface.CompletionRequested = OnCompletionRequested;
         _editorSurface.ImmediateQuestionAsked = OnImmediateQuestion;
         _editorSurface.SurfaceFocused = OnSurfaceFocused;
@@ -14425,7 +14425,7 @@ internal sealed partial class AddInSession : IDisposable
         return null;
     }
 
-    private void StartComponentExternalDrag(string component, string? projectName, bool asText)
+    private void StartComponentExternalDrag(string component, string? projectName, bool asText, int? line, string? member)
     {
         if (!Interop.ShellFileDrag.IsMouseButtonDown())
         {
@@ -14435,6 +14435,54 @@ internal sealed partial class AddInSession : IDisposable
         var projectId = ProjectIdFromDisplay(projectName);
         if (!string.IsNullOrWhiteSpace(projectName) && projectId is null)
         {
+            return;
+        }
+
+        var reentryHwnd = _editorSurface?.SurfaceWindow ?? 0;
+
+        if (line.HasValue)
+        {
+            try
+            {
+                _editorSurface?.FlushEdits();
+                using var target = FindComponent(component, projectId, out _);
+                if (target is null)
+                {
+                    return;
+                }
+
+                using var codeModule = target.GetObject("CodeModule");
+                var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+                var source = lineCount > 0 ? codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty : string.Empty;
+                var procText = Xlide.Vbe.Core.Editor.ProcedureTextExtractor.Extract(source, line.Value, member);
+                if (string.IsNullOrEmpty(procText))
+                {
+                    Log.Info($"drag-text: no procedure text found for {component}:{line.Value} ({member})");
+                    return;
+                }
+
+                var droppedText = Interop.ShellFileDrag.TryDragText(
+                    reentryHwnd,
+                    procText,
+                    out _,
+                    out var reenteredText,
+                    out var textScreenX,
+                    out var textScreenY);
+                if (droppedText)
+                {
+                    Log.Info($"drag-text: dropped {component}.{member ?? $"L{line.Value}"} ({procText.Length} chars)");
+                }
+                else if (reenteredText && Interop.ShellFileDrag.IsMouseButtonDown()
+                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, textScreenX, textScreenY, out var cx, out var cy))
+                {
+                    _editorSurface?.ResumeDocumentDrag(component, projectName, line, member, cx, cy);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"drag-text: failed for {component} ({ex.Message.Trim()})");
+            }
+
             return;
         }
 
@@ -14448,7 +14496,14 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
-            var dropped = Interop.ShellFileDrag.TryDragFiles(CodePaneTracker.MainWindow(), stagedFiles, out _);
+            var dropped = Interop.ShellFileDrag.TryDragFiles(
+                CodePaneTracker.MainWindow(),
+                reentryHwnd,
+                stagedFiles,
+                out _,
+                out var reentered,
+                out var screenX,
+                out var screenY);
             if (dropped)
             {
                 _dragStagingFolders.Add(stagingFolder);
@@ -14457,6 +14512,11 @@ internal sealed partial class AddInSession : IDisposable
             else
             {
                 TryDeleteDirectory(stagingFolder);
+                if (reentered && Interop.ShellFileDrag.IsMouseButtonDown()
+                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, screenX, screenY, out var cx, out var cy))
+                {
+                    _editorSurface?.ResumeDocumentDrag(component, projectName, null, null, cx, cy);
+                }
             }
         }
         catch (Exception ex)

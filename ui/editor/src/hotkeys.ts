@@ -701,8 +701,25 @@ export function openHotkeysDialog(
       fragment.appendChild(row);
     };
 
-    const editableEntries = matched.filter((entry) => entry.editable);
-    const readonlyEntries = matched.filter((entry) => !entry.editable);
+    const CATEGORY_ORDER: Record<HotkeyCategory, number> = {
+      editing: 0,
+      navigation: 1,
+      debug: 2,
+      intellisense: 3,
+      panels: 4,
+    };
+    const compareWithinCategory = (a: HotkeyEntry, b: HotkeyEntry): number => {
+      const catDiff = CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category];
+      if (catDiff !== 0) {
+        return catDiff;
+      }
+      const labelA = a.labelKey ? uiT(a.labelKey) : a.label;
+      const labelB = b.labelKey ? uiT(b.labelKey) : b.label;
+      return labelA.localeCompare(labelB, undefined, { sensitivity: "base" });
+    };
+
+    const editableEntries = matched.filter((entry) => entry.editable).sort(compareWithinCategory);
+    const readonlyEntries = matched.filter((entry) => !entry.editable).sort(compareWithinCategory);
 
     for (const entry of editableEntries) {
       appendRow(entry);

@@ -16,7 +16,9 @@
  * panel underneath it, and every choice commits through the same path a typed value takes.
  */
 
+import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
 import { registerModalBeforeOpen } from "./modal.js";
+import { positionAnchoredPopup } from "./popupPosition.js";
 
 /** One system colour as the host measured it: what it is called, the value a property takes, and
  * what this machine resolves it to right now. */
@@ -121,6 +123,7 @@ export function onColourPickerClosed(hook: () => void): void {
 const onWindowClose = (): void => closeColourPicker();
 
 registerModalBeforeOpen(() => closeColourPicker());
+registerPopupDisposer("colour-picker", () => closeColourPicker());
 
 export function closeColourPicker(runAfterClose = true): void {
   if (open === null) {
@@ -179,6 +182,7 @@ export function openColourPicker(options: {
   const returnTo = options.anchor.parentElement?.querySelector<HTMLElement>("input") ?? null;
 
   closeColourPicker();
+  dismissPopups("colour-picker");
 
   const root = document.createElement("div");
   root.className = "colour-picker";
@@ -299,10 +303,14 @@ export function openColourPicker(options: {
   // The box was measured at the top, before the close above could recycle the anchor's row.
   const width = root.offsetWidth || 220;
   const height = root.offsetHeight || 260;
-  root.style.left = `${Math.max(4, Math.min(box.left - width + box.width, innerWidth - width - 4))}px`;
-  root.style.top = box.bottom + height + 4 > innerHeight
-    ? `${Math.max(4, box.top - height - 2)}px`
-    : `${box.bottom + 2}px`;
+  const pos = positionAnchoredPopup(
+    box,
+    { width, height },
+    { width: innerWidth, height: innerHeight },
+    { align: "end", rtl: document.documentElement.dir === "rtl", gap: 4, margin: 4 },
+  );
+  root.style.left = `${pos.left}px`;
+  root.style.top = `${pos.top}px`;
 
   open = {
     root, property: options.property, value: options.value, choose: options.onPick,
