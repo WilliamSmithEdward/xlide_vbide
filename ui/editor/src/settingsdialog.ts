@@ -13,7 +13,6 @@ import {
   uiT,
 } from "./i18n.js";
 import { openModal, registerModalBeforeOpen } from "./modal.js";
-import { CONTRAST_SYSTEM, PALETTES } from "./palettes.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
 import {
   currentSettings,
@@ -44,7 +43,7 @@ const SETTINGS_CATEGORIES: readonly { id: SettingsCategory | "all"; labelKey: st
 
 type SettingRowDefinition =
   | {
-      key: "language" | "theme" | "editorFontFamily" | "indentGuideStyle" | "blockLayout";
+      key: "language" | "editorFontFamily" | "indentGuideStyle" | "blockLayout";
       category: SettingsCategory;
       kind: "choice";
       label: string;
@@ -110,10 +109,6 @@ function buildEditorFontChoices(): SettingChoiceItem[] {
 
 /** Builds the localized settings row definitions grouped logically by category. */
 function buildOptions(): SettingRowDefinition[] {
-  const highContrastGroup = uiT("ui.vbide.settings.theme.groupHighContrast");
-  const pairGroup = uiT("ui.vbide.settings.theme.groupPair");
-  const colorGroup = uiT("ui.vbide.settings.theme.groupColor");
-
   return [
     // Appearance
     {
@@ -128,50 +123,6 @@ function buildOptions(): SettingRowDefinition[] {
         label: option.nativeLabel,
       })),
       forceLtr: true,
-    },
-    {
-      key: "theme",
-      category: "appearance",
-      kind: "choice",
-      label: uiT("ui.vbide.settings.theme.label"),
-      description: uiT("ui.vbide.settings.theme.description"),
-      choices: [
-        {
-          value: "system",
-          label: uiT("ui.vbide.settings.theme.useSystem"),
-          group: uiT("ui.vbide.settings.theme.groupWindows"),
-        },
-        {
-          value: "light",
-          label: uiT("ui.vbide.settings.theme.light"),
-          group: uiT("ui.vbide.settings.theme.groupStandard"),
-        },
-        {
-          value: "dark",
-          label: uiT("ui.vbide.settings.theme.dark"),
-          group: uiT("ui.vbide.settings.theme.groupStandard"),
-        },
-        {
-          value: CONTRAST_SYSTEM,
-          label: uiT("ui.vbide.settings.theme.highContrastSystem"),
-          group: highContrastGroup,
-        },
-        ...[...PALETTES]
-          .filter((palette) => palette.group === "contrast")
-          .reverse()
-          .map((palette) => ({
-            value: palette.id,
-            label: palette.label,
-            group: highContrastGroup,
-          })),
-        ...PALETTES
-          .filter((palette) => palette.group !== "contrast")
-          .map((palette) => ({
-            value: palette.id,
-            label: palette.label,
-            group: palette.group === "pair" ? pairGroup : colorGroup,
-          })),
-      ],
     },
     {
       key: "uiFontSize",

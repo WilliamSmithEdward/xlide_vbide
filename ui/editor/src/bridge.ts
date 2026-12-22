@@ -18,7 +18,7 @@ import { applySettings, currentSettings, type EditorSettings, type IncomingSetti
 import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
 import { visualColumnAt } from "./visualcolumn.js";
 import { widenIfEmpty } from "./markerspan.js";
-import { effectiveTheme, showTheme, themeGround, themeIsLight, themeName, type ThemeSetting } from "./theme.js";
+import { defineCustomThemes, effectiveTheme, showTheme, themeGround, themeIsLight, themeName, type ThemeSetting } from "./theme.js";
 import { updateVbaLanguageFacts } from "./vba.js";
 import { restoreUiPreferences } from "./preferences.js";
 
@@ -3027,6 +3027,7 @@ export class EditorBridge {
    * which only moves anything under "system" and "high-contrast".
    */
   applyTheme(setting: ThemeSetting, { report = true }: { report?: boolean } = {}): void {
+    defineCustomThemes();
     const theme = effectiveTheme(setting);
     monaco.editor.setTheme(theme);
     const changed = showTheme(theme);

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Xlide.Vbe.Core.Editor;
 
 namespace Xlide.Vbe.Shim.Editor;
 
@@ -340,7 +341,9 @@ public sealed record SetSettingsMessage(
     /// <summary>Omits the loop variable name on Smart Enter `Next` closers (#472).</summary>
     [property: JsonPropertyName("smartEnterOmitNextVariable")] bool SmartEnterOmitNextVariable = false,
     /// <summary>Auto-inserts `On Error GoTo 0` after `On Error Resume Next` on Enter (#472).</summary>
-    [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false);
+    [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false,
+    /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(

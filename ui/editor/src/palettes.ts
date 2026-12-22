@@ -53,6 +53,11 @@ export const PALETTES: readonly Palette[] = [
   { id: "ember", label: "Ember", group: "color", ground: "#1c1512", accent: "#f0915c", second: "#f2cc7a", third: "#7fb8d8" },
   { id: "orchid", label: "Orchid", group: "color", ground: "#1a1420", accent: "#c79bf2", second: "#f29bc0", third: "#7fd1c1" },
   { id: "harbor", label: "Harbor", group: "color", ground: "#0e1b1e", accent: "#5fd0d6", second: "#f2a97e", third: "#b8a6f0" },
+  { id: "monokai", label: "Monokai", group: "color", ground: "#1b1c19", accent: "#f92672", second: "#a6e22e", third: "#66d9ef" },
+  { id: "dracula", label: "Dracula", group: "color", ground: "#181a24", accent: "#bd93f9", second: "#50fa7b", third: "#8be9fd" },
+  { id: "nord", label: "Nord", group: "color", ground: "#1c212b", accent: "#88c0d0", second: "#ebcb8b", third: "#81a1c1" },
+  { id: "one-dark", label: "One Dark", group: "color", ground: "#151920", accent: "#61afef", second: "#e5c07b", third: "#56b6c2" },
+  { id: "solarized-dark", label: "Solarized Dark", group: "color", ground: "#001d26", accent: "#268bd2", second: "#b58900", third: "#2aa198" },
 
   { id: "navy-silver", label: "Navy and Silver", group: "pair", ground: "#0b1a2e", accent: "#b8c4d0", second: "#6fa8e8", third: "#8fd0e0" },
   { id: "green-gold", label: "Green and Gold", group: "pair", ground: "#10221a", accent: "#f2c230", second: "#6fbf8a", third: "#b5d99c" },

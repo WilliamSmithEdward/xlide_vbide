@@ -147,6 +147,7 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "openAgent", target: "editor", icon: "robot", label: "Work with an AI agent", labelKey: "ui.vbide.toolbar.cmd.openAgent" },
   { id: "openPanes", target: "editor", icon: "layout", label: "Panes", labelKey: "ui.vbide.toolbar.cmd.openPanes", separatorBefore: true },
   { id: "openHotkeys", target: "editor", icon: "keyboard", label: "Keyboard shortcuts", labelKey: "ui.vbide.toolbar.cmd.openHotkeys" },
+  { id: "openThemes", target: "editor", icon: "symbol-color", label: "Color themes", labelKey: "ui.vbide.toolbar.cmd.openThemes" },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
   { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings", labelKey: "ui.vbide.toolbar.cmd.openSettings", group: "more" },
   { id: "openLanguagePicker", target: "editor", icon: "globe", label: "Select language...", labelKey: "ui.vbide.toolbar.cmd.openLanguagePicker", group: "more" },

@@ -152,6 +152,7 @@ import { Blame } from "./blame.js";
 import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
+import { openThemeDialog } from "./themedialog.js";
 import {
   canRunCustomHotkeyInImmediate,
   effectiveHotkeyFor,
@@ -907,6 +908,14 @@ function boot(): void {
       () => workspace.activeEditor().focus(),
       (active) => bridge.setHotkeyRecording(active),
     );
+  };
+
+  const openThemes = (): void => {
+    openThemeDialog({
+      saveSettings: (patch) => bridge.changeSettings(patch),
+      restoreTheme: () => bridge.applyTheme(currentSettings().theme, { report: false }),
+      closed: () => workspace.activeEditor().focus(),
+    });
   };
 
   let lastToolbarTraySignature = "";
@@ -2654,6 +2663,11 @@ function boot(): void {
         return;
       }
 
+      if (command.id === "openThemes") {
+        openThemes();
+        return;
+      }
+
       if (command.id === "openHelp") {
         openHelpDialog(() => workspace.activeEditor().focus(), { openHotkeys });
         return;
@@ -2697,7 +2711,7 @@ function boot(): void {
     commandAvailable: (command) =>
       command.id === "undo" || command.id === "redo"
       || command.id === "openSettings" || command.id === "openLanguagePicker"
-      || command.id === "openPanes" || command.id === "openHotkeys" || command.id === "openHelp"
+      || command.id === "openPanes" || command.id === "openHotkeys" || command.id === "openThemes" || command.id === "openHelp"
       || command.id === "openSponsor" || command.id === "openSync" || command.id === "openPowerQuery" || command.id === "openAgent"
       || command.id === "restorePaneDefaults" || command.id === "checkUpdates"
       || command.id === "openAnalysisRules" || command.id === "openSnippets"
@@ -3644,6 +3658,10 @@ function boot(): void {
       }
       if (toolbarCmd.id === "openHotkeys") {
         openHotkeys();
+        return true;
+      }
+      if (toolbarCmd.id === "openThemes") {
+        openThemes();
         return true;
       }
       if (toolbarCmd.id === "openHelp") {

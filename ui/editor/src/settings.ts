@@ -9,13 +9,21 @@
 
 import { normalizeConfiguredLanguage } from "./i18n.js";
 import { CONTRAST_SYSTEM, paletteById } from "./palettes.js";
+import {
+  CUSTOM_THEME_PREFIX,
+  isCustomThemeSetting,
+  type CustomThemeDefinition,
+} from "./customthemes.js";
+
+export type { CustomThemeDefinition, CustomTokenStyle } from "./customthemes.js";
+export { CUSTOM_THEME_PREFIX, isCustomThemeSetting };
 
 export type ThemeSetting = string;
 
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
   return value === "system" || value === "light" || value === "dark" || value === CONTRAST_SYSTEM
-    || (typeof value === "string" && paletteById(value) !== null);
+    || (typeof value === "string" && (paletteById(value) !== null || isCustomThemeSetting(value)));
 }
 
 export interface EditorSettings {
@@ -112,6 +120,8 @@ export interface EditorSettings {
   smartEnterOmitNextVariable: boolean;
   /** When pressing Enter after On Error Resume Next, inserts a blank line + On Error GoTo 0 (#472). */
   smartEnterAutoOnErrorGoto0: boolean;
+  /** User-defined custom color themes keyed by slug id (#473). */
+  customThemes: Record<string, CustomThemeDefinition>;
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -292,6 +302,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   immediateFreeEditMode: false,
   smartEnterOmitNextVariable: false,
   smartEnterAutoOnErrorGoto0: false,
+  customThemes: {},
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -407,6 +418,9 @@ export function applySettings(next: IncomingSettings): void {
     smartEnterAutoOnErrorGoto0: next.smartEnterAutoOnErrorGoto0 !== undefined
       ? next.smartEnterAutoOnErrorGoto0 === true
       : current.smartEnterAutoOnErrorGoto0,
+    customThemes: next.customThemes !== undefined && typeof next.customThemes === "object" && next.customThemes !== null
+      ? { ...next.customThemes }
+      : current.customThemes,
   };
 
   for (const listener of listeners) {

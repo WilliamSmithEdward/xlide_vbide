@@ -293,6 +293,7 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
   { id: "openPowerQuery", category: "panels", defaultKeys: "", label: "Power Query Explorer & Editor", editable: true },
   { id: "openAgent", category: "panels", defaultKeys: "", label: "Work with an AI agent", editable: true },
   { id: "openHotkeys", category: "panels", defaultKeys: "", label: "Keyboard shortcuts", editable: true },
+  { id: "openThemes", category: "panels", defaultKeys: "", label: "Color themes", editable: true },
   { id: "openSettings", category: "panels", defaultKeys: "", label: "Settings", editable: true },
   { id: "openAnalysisRules", category: "panels", defaultKeys: "", label: "Analyzer rules", editable: true },
   { id: "openSnippets", category: "panels", defaultKeys: "", label: "Code snippets", editable: true },

@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using Xlide.Vbe.Core;
+using Xlide.Vbe.Core.Editor;
 
 namespace Xlide.Vbe.Shim.Diagnostics;
 
@@ -1385,7 +1386,9 @@ public sealed record DebugSettingsReply(
     /// <summary>Omits the loop variable name on Smart Enter `Next` closers (#472).</summary>
     [property: JsonPropertyName("smartEnterOmitNextVariable")] bool SmartEnterOmitNextVariable = false,
     /// <summary>Auto-inserts `On Error GoTo 0` after `On Error Resume Next` on Enter (#472).</summary>
-    [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false);
+    [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false,
+    /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(

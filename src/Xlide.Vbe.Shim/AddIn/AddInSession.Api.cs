@@ -5602,7 +5602,8 @@ internal sealed partial class AddInSession
                         settings.EditorHideTabProblemBadges,
                         settings.ImmediateFreeEditMode,
                         settings.SmartEnterOmitNextVariable,
-                        settings.SmartEnterAutoOnErrorGoto0),
+                        settings.SmartEnterAutoOnErrorGoto0,
+                        settings.CustomThemes ?? new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal)),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

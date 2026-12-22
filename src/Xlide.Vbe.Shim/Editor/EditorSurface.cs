@@ -2155,7 +2155,8 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.EditorHideTabProblemBadges,
                 settings.ImmediateFreeEditMode,
                 settings.SmartEnterOmitNextVariable,
-                settings.SmartEnterAutoOnErrorGoto0),
+                settings.SmartEnterAutoOnErrorGoto0,
+                settings.CustomThemes ?? new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal)),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3272,6 +3273,21 @@ internal sealed partial class EditorSurface : IDisposable
                         && autoGoto0Value.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? autoGoto0Value.GetBoolean()
                             : held.SmartEnterAutoOnErrorGoto0;
+                    Dictionary<string, CustomThemeDefinition>? customThemes = held.CustomThemes;
+                    if (document.RootElement.TryGetProperty("customThemes", out var customThemesValue)
+                        && customThemesValue.ValueKind == JsonValueKind.Object)
+                    {
+                        try
+                        {
+                            customThemes = JsonSerializer.Deserialize(
+                                customThemesValue.GetRawText(),
+                                ProductSettingsContext.Default.DictionaryStringCustomThemeDefinition);
+                        }
+                        catch (JsonException)
+                        {
+                            customThemes = held.CustomThemes;
+                        }
+                    }
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -3314,6 +3330,7 @@ internal sealed partial class EditorSurface : IDisposable
                         ImmediateFreeEditMode = immediateFreeEditMode,
                         SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
                         SmartEnterAutoOnErrorGoto0 = smartEnterAutoOnErrorGoto0,
+                        CustomThemes = customThemes,
                     }).Normalized());
                     break;
                 }
