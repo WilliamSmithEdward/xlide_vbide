@@ -17,6 +17,7 @@ internal sealed partial class AddInSession
 
     private bool _nativeVbeMode;
     private bool _nativeImmediateOpen;
+    private bool _nativeImmediateWasDocked;
     private nint _nativeImmediateHwnd;
     private NativeReturnBanner? _nativeReturnBanner;
 
@@ -34,6 +35,7 @@ internal sealed partial class AddInSession
 
         if (_nativeImmediateHwnd != 0 && !Win32.IsWindowVisible(_nativeImmediateHwnd))
         {
+            RestoreNativeImmediateDockByLookup();
             _nativeImmediateOpen = false;
             _nativeImmediateHwnd = 0;
             ReattachImmediateReaderAfterNativeClose();
@@ -75,6 +77,14 @@ internal sealed partial class AddInSession
         }
 
         _nativeVbeMode = true;
+        if (_nativeImmediateOpen)
+        {
+            SaveNativeImmediateBounds();
+            RestoreNativeImmediateDockByLookup();
+            _nativeImmediateOpen = false;
+            _nativeImmediateHwnd = 0;
+            _editorSurface?.SetNativeImmediateOpen(false);
+        }
         _editorSurface?.Follow(default, visible: false);
         _browserPalette?.Hide();
         SetNativeChromeBands(visible: true);
@@ -245,8 +255,12 @@ internal sealed partial class AddInSession
                     try
                     {
                         using var frame = immediate.GetObject("LinkedWindowFrame");
-                        using var linked = frame?.GetObject("LinkedWindows");
-                        linked?.InvokeWithObject("Remove", immediate);
+                        if (frame is not null)
+                        {
+                            _nativeImmediateWasDocked = true;
+                            using var linked = frame.GetObject("LinkedWindows");
+                            linked?.InvokeWithObject("Remove", immediate);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -290,6 +304,7 @@ internal sealed partial class AddInSession
                 else
                 {
                     SaveNativeImmediateBounds(caption);
+                    RestoreNativeImmediateDock(immediate);
                     immediate.SetBool("Visible", false);
                     _nativeImmediateOpen = false;
                     _nativeImmediateHwnd = 0;
@@ -327,6 +342,7 @@ internal sealed partial class AddInSession
                 using var window = windows!.GetItem(i);
                 if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
                 {
+                    RestoreNativeImmediateDock(window);
                     window.SetBool("Visible", false);
                     break;
                 }
@@ -339,6 +355,59 @@ internal sealed partial class AddInSession
 
         _nativeImmediateOpen = false;
         _nativeImmediateHwnd = 0;
+    }
+
+    /// <summary>
+    /// Re-attaches the native Immediate window back into <c>VBE.MainWindow.LinkedWindows</c> if
+    /// XLIDE undocked it for pop-out mode, so closing the pop-out, switching to native VBE, or
+    /// unloading XLIDE returns it to the native VBE frame instead of leaving it floating.
+    /// </summary>
+    private void RestoreNativeImmediateDock(DispatchObject immediate)
+    {
+        if (!_nativeImmediateWasDocked)
+        {
+            return;
+        }
+
+        _nativeImmediateWasDocked = false;
+        try
+        {
+            using var mainWindow = _editor.GetObject("MainWindow");
+            using var linked = mainWindow?.GetObject("LinkedWindows");
+            linked?.InvokeWithObject("Add", immediate);
+            Log.Info("native immediate: re-docked Immediate window into native VBE frame");
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"native immediate: re-dock skipped ({ex.GetType().Name})");
+        }
+    }
+
+    private void RestoreNativeImmediateDockByLookup()
+    {
+        if (!_nativeImmediateWasDocked)
+        {
+            return;
+        }
+
+        try
+        {
+            using var windows = _editor.GetObject("Windows");
+            var count = windows?.GetInt32("Count") ?? 0;
+            for (var i = 1; i <= count; i++)
+            {
+                using var window = windows!.GetItem(i);
+                if (window is not null && window.GetInt32("Type") == ImmediateWindowType)
+                {
+                    RestoreNativeImmediateDock(window);
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"native immediate: lookup for re-dock failed ({ex.GetType().Name})");
+        }
     }
 
     private unsafe void SaveNativeImmediateBounds(string? knownCaption = null)
