@@ -3855,6 +3855,20 @@ body.live-resize .minimap {
   outline: none;
 }
 
+/* Keep drag-selection started in Immediate log strictly contained within #immediate-log (#491). */
+.panel-tabs {
+  user-select: none;
+}
+
+:root.selecting-immediate * {
+  user-select: none !important;
+}
+
+:root.selecting-immediate #immediate-log,
+:root.selecting-immediate #immediate-log * {
+  user-select: text !important;
+}
+
 #immediate-prompt {
   opacity: 0.6;
   font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);

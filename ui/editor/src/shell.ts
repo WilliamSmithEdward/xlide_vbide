@@ -953,6 +953,20 @@ export class Shell {
     };
     this.immediateBody.addEventListener("keydown", selectAllImmediateLog);
 
+    // Contain mouse drag-selection started inside #immediate-log so dragging past the edges
+    // cannot select panel tabs, Explorer, or the code editor (#491).
+    const endImmediateDragSelect = (): void => {
+      document.documentElement.classList.remove("selecting-immediate");
+    };
+    this.immediateLog.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      document.documentElement.classList.add("selecting-immediate");
+      window.addEventListener("mouseup", endImmediateDragSelect, { once: true });
+      window.addEventListener("blur", endImmediateDragSelect, { once: true });
+    });
+
     this.immediateLog.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       const lineEl = (event.target as HTMLElement).closest<HTMLElement>(".immediate-line");
