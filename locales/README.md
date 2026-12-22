@@ -40,7 +40,7 @@ All locale catalogs live inside the top-level `locales/` folder and are bundled 
 1. **`locales/<bcp47>.json`** (shared analyzer catalog, 1,174 keys, synchronized with `WilliamSmithEdward/xlide_vscode`):
    - Covers `vba.diag.*`, `pq.diag.*`, `vba.fix.*`, `vba.hover.*`, `vba.refactor.*`, and `rule.*.title`.
    - Loaded by `xlide-engine` when the active language changes via `workspace/setLocale`.
-2. **`locales/ui.<bcp47>.json`** (Visual Basic Editor WebView2 UI and engine-synthesized quick-fix catalog, 647 keys):
+2. **`locales/ui.<bcp47>.json`** (Visual Basic Editor WebView2 UI and engine-synthesized quick-fix catalog, 646 keys):
    - Covers `ui.vbide.*`, `ui.views.*`, `ui.webviews.*`, `ui.commands.*`, and `ui.engine.*` (toolbar, dock panes, Explorer, Outline, Problems, Properties, Immediate, Locals, Watch, Search & Replace, Settings, Analyzer Rules, Snippets, References, Quick Open, CodeLens, and Object Browser).
    - Canonical English (`en`) templates live in `ui/editor/src/i18nCatalog.ts`, and startup welcome dialog copy lives in `ui/editor/src/i18n.ts`.
 

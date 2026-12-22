@@ -139,6 +139,52 @@ export function normalizeHexColor(raw: unknown, fallback: string): string {
   return fallback;
 }
 
+/** WCAG relative luminance (0 = black, 1 = white) for a #rrggbb color. */
+export function hexLuminance(raw: string): number {
+  const clean = normalizeHexColor(raw, "#1e1e1e").slice(1);
+  const channels = [
+    Number.parseInt(clean.slice(0, 2), 16),
+    Number.parseInt(clean.slice(2, 4), 16),
+    Number.parseInt(clean.slice(4, 6), 16),
+  ].map((c) => {
+    const u = c / 255;
+    return u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+}
+
+/** Whether a #rrggbb background should use light-surface chrome text (dark text on light ground). */
+export function isLightBackground(raw: string): boolean {
+  return hexLuminance(raw) > 0.35;
+}
+
+/**
+ * Updates surface/chrome defaults when switching Base mode between dark and light so text never
+ * ends up black-on-black or white-on-white.
+ */
+export function adaptDraftToBaseMode(
+  draft: ResolvedThemeDraft,
+  nextBase: "dark" | "light",
+  nextHighContrast: boolean,
+): void {
+  const prevBase = draft.base;
+  draft.base = nextBase;
+  draft.highContrast = nextHighContrast;
+  if (prevBase === nextBase) {
+    return;
+  }
+
+  const targetSetting = nextHighContrast
+    ? (nextBase === "light" ? "high-contrast-light" : "high-contrast-dark")
+    : nextBase;
+  const defaults = resolveThemeDraft(targetSetting, {});
+  const bgIsLight = isLightBackground(draft.colors.background);
+  if ((nextBase === "light" && !bgIsLight) || (nextBase === "dark" && bgIsLight)) {
+    draft.colors = { ...defaults.colors };
+    draft.accent = defaults.accent;
+  }
+}
+
 export function isCustomThemeSetting(value: string | null | undefined): boolean {
   return typeof value === "string" && value.startsWith(CUSTOM_THEME_PREFIX) && value.length > CUSTOM_THEME_PREFIX.length;
 }
@@ -313,6 +359,7 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
   rules: { token: string; foreground: string; fontStyle?: string }[];
   colors: Record<string, string>;
 } {
+  const bgIsLight = isLightBackground(draft.colors.background);
   const synthetic: Palette = {
     id: "custom-synthetic",
     label: draft.name,
@@ -321,7 +368,7 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
     accent: draft.accent,
     second: draft.tokens.function.color,
     third: draft.tokens.type.color,
-    ...(draft.base === "light" ? { light: true } : {}),
+    ...(bgIsLight ? { light: true } : {}),
   };
   const baseEditor = paletteEditorColours(synthetic);
   const bare = (hex: string): string => normalizeHexColor(hex, "#d4d4d4").slice(1);
@@ -394,6 +441,7 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
 
 /** Builds root CSS variables for a custom theme draft so chrome, debug, and editor harmonize. */
 export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<string, string> {
+  const bgIsLight = isLightBackground(draft.colors.background);
   const synthetic: Palette = {
     id: "custom-synthetic",
     label: draft.name,
@@ -402,7 +450,7 @@ export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<strin
     accent: draft.accent,
     second: draft.tokens.function.color,
     third: draft.tokens.type.color,
-    ...(draft.base === "light" ? { light: true } : {}),
+    ...(bgIsLight ? { light: true } : {}),
   };
   return {
     ...paletteVariables(synthetic),

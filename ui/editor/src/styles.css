@@ -13504,15 +13504,13 @@ body.objbrowser-page #objbrowser-card {
   font-size: 11px;
 }
 
-.theme-base-select {
-  width: 156px;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.38));
-  border-radius: 3px;
-  background: var(--vscode-dropdown-background, #252526);
-  color: var(--vscode-dropdown-foreground, inherit);
-  font-size: 12px;
+.theme-check-row {
+  cursor: pointer;
+}
+
+.theme-check-row input[type="checkbox"] {
+  margin: 0 2px;
+  cursor: pointer;
 }
 
 .theme-style-btn {

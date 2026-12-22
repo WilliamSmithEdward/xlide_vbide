@@ -6,6 +6,7 @@ import {
   customThemeCssVariables,
   customThemeEditorData,
   customThemeSlugOf,
+  isLightBackground,
   resolveThemeDraft,
   type CustomThemeDefinition,
   type ResolvedThemeDraft,
@@ -191,7 +192,11 @@ export function applyPreviewTheme(draft: ResolvedThemeDraft): void {
   lastCustomSignature = null;
   monaco.editor.defineTheme(THEME_PREVIEW, customThemeEditorData(draft));
   monaco.editor.setTheme(THEME_PREVIEW);
-  applyRootVariables(draft.base === "light" ? "light" : "dark", "custom-preview", customThemeCssVariables(draft));
+  applyRootVariables(
+    isLightBackground(draft.colors.background) ? "light" : "dark",
+    "custom-preview",
+    customThemeCssVariables(draft),
+  );
 }
 
 // Dark is the default: only an explicit light preference flips it, so a browser or host that
@@ -311,7 +316,7 @@ export function showTheme(
   if (customSlug && Object.prototype.hasOwnProperty.call(customThemes, customSlug)) {
     const draft = resolveThemeDraft(id, customThemes);
     const sig = JSON.stringify(draft);
-    const mode = draft.base === "light" ? "light" : "dark";
+    const mode = isLightBackground(draft.colors.background) ? "light" : "dark";
     if (root.dataset.theme === mode && root.dataset.palette === id && lastCustomSignature === sig) {
       return false;
     }

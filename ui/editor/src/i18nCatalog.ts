@@ -605,7 +605,6 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.bold": "Bold",
   "ui.vbide.themes.italic": "Italic",
   "ui.vbide.themes.sectionBase": "Base & Accent",
-  "ui.vbide.themes.baseMode": "Base mode",
   "ui.vbide.themes.accent": "UI accent",
   "ui.vbide.themes.sectionSurface": "Editor Surface",
   "ui.vbide.themes.sectionDebug": "Active & Debug States",

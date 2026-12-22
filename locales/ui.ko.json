@@ -514,7 +514,6 @@
   "ui.vbide.tests.runFile": "파일 실행",
   "ui.vbide.tests.runModule": "모듈 실행",
   "ui.vbide.themes.accent": "UI 강조색",
-  "ui.vbide.themes.baseMode": "기본 모드",
   "ui.vbide.themes.bold": "굵게",
   "ui.vbide.themes.color.background": "배경",
   "ui.vbide.themes.color.breakpoint": "중단점",

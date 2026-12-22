@@ -72,6 +72,18 @@ try {
   const hcVars = mod.customThemeCssVariables(mod.resolveThemeDraft("custom:hc", { hc: hcSaved }));
   assert.ok(hcVars["--vscode-button-border"], "high-contrast custom theme preserves button border variable");
   console.log("ok   high-contrast custom themes preserve contrast chrome variables");
+
+  // 5. Switching Base mode from dark -> high-contrast light adapts surface colors & never yields black-on-black
+  const flipDraft = mod.resolveThemeDraft("high-contrast-dark", {});
+  mod.adaptDraftToBaseMode(flipDraft, "light", true);
+  assert.equal(flipDraft.base, "light");
+  assert.equal(flipDraft.highContrast, true);
+  assert.equal(mod.isLightBackground(flipDraft.colors.background), true);
+  // Even if background is manually forced dark while base is light, chrome foreground stays light (readable)
+  flipDraft.colors.background = "#000000";
+  const safeVars = mod.customThemeCssVariables(flipDraft);
+  assert.ok(mod.hexLuminance(safeVars["--vscode-dropdown-foreground"]) > 0.5, "dropdown text stays bright on dark ground");
+  console.log("ok   base mode switching and luminance guard prevent black-on-black chrome");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

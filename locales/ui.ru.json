@@ -617,7 +617,6 @@
   "ui.vbide.themes.bold": "Полужирный",
   "ui.vbide.themes.italic": "Курсив",
   "ui.vbide.themes.sectionBase": "Основа и акцент",
-  "ui.vbide.themes.baseMode": "Базовый режим",
   "ui.vbide.themes.accent": "Акцент интерфейса",
   "ui.vbide.themes.sectionSurface": "Поверхность редактора",
   "ui.vbide.themes.sectionDebug": "Активные состояния и отладка",

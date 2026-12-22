@@ -11,6 +11,7 @@ import {
   CUSTOM_THEME_PREFIX,
   customThemeSlugOf,
   draftToCustomThemeDefinition,
+  isLightBackground,
   normalizeHexColor,
   resolveThemeDraft,
   slugifyThemeName,
@@ -614,35 +615,6 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     };
 
     const baseGrid = addSection("ui.vbide.themes.sectionBase");
-    // Base mode toggle row (Dark / Light)
-    const baseRow = document.createElement("div");
-    baseRow.className = "theme-color-row";
-    const baseLabel = document.createElement("span");
-    baseLabel.className = "theme-color-label";
-    baseLabel.textContent = uiT("ui.vbide.themes.baseMode");
-    const baseSelect = document.createElement("select");
-    baseSelect.className = "theme-base-select";
-    const addBaseOpt = (value: string, text: string): void => {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = text;
-      baseSelect.appendChild(opt);
-    };
-    addBaseOpt("dark", uiT("ui.vbide.settings.theme.dark"));
-    addBaseOpt("light", uiT("ui.vbide.settings.theme.light"));
-    addBaseOpt("hc-dark", "High contrast dark");
-    addBaseOpt("hc-light", "High contrast light");
-    baseSelect.value = draft.highContrast
-      ? (draft.base === "light" ? "hc-light" : "hc-dark")
-      : draft.base;
-    baseSelect.addEventListener("change", () => {
-      draft.base = baseSelect.value === "light" || baseSelect.value === "hc-light" ? "light" : "dark";
-      draft.highContrast = baseSelect.value === "hc-dark" || baseSelect.value === "hc-light";
-      markDirtyAndPreview();
-    });
-    baseRow.append(baseLabel, baseSelect);
-    baseGrid.appendChild(baseRow);
-
     baseGrid.appendChild(
       buildColorControl(uiT("ui.vbide.themes.accent"), draft.accent, (hex) => {
         draft.accent = hex;
@@ -650,11 +622,30 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
       }),
     );
 
+    // High-contrast borders toggle (dark/light chrome is derived automatically from Background).
+    const hcRow = document.createElement("label");
+    hcRow.className = "theme-color-row theme-check-row";
+    const hcLabel = document.createElement("span");
+    hcLabel.className = "theme-color-label";
+    hcLabel.textContent = uiT("ui.vbide.settings.theme.groupHighContrast");
+    const hcCheck = document.createElement("input");
+    hcCheck.type = "checkbox";
+    hcCheck.checked = draft.highContrast;
+    hcCheck.addEventListener("change", () => {
+      draft.highContrast = hcCheck.checked;
+      markDirtyAndPreview();
+    });
+    hcRow.append(hcLabel, hcCheck);
+    baseGrid.appendChild(hcRow);
+
     const surfaceGrid = addSection("ui.vbide.themes.sectionSurface");
     for (const spec of COLOR_ROWS.filter((c) => c.group === "surface")) {
       surfaceGrid.appendChild(
         buildColorControl(uiT(spec.labelKey), draft.colors[spec.key], (hex) => {
           draft.colors[spec.key] = hex;
+          if (spec.key === "background") {
+            draft.base = isLightBackground(hex) ? "light" : "dark";
+          }
           markDirtyAndPreview();
         }),
       );
