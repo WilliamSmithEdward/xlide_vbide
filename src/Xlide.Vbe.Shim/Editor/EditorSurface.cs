@@ -2129,7 +2129,9 @@ internal sealed partial class EditorSurface : IDisposable
                 detectedLanguage,
                 suppressLanguageWelcome,
                 settings.EditorFontFamily,
-                SystemFonts.InstalledMonospace()),
+                SystemFonts.InstalledMonospace(),
+                settings.ToolbarPinnedCommands?.ToArray() ?? [],
+                settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal)),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3181,6 +3183,35 @@ internal sealed partial class EditorSurface : IDisposable
                         }
                     }
 
+                    List<string>? toolbarPinnedCommands = held.ToolbarPinnedCommands;
+                    if (document.RootElement.TryGetProperty("toolbarPinnedCommands", out var pinnedValue)
+                        && pinnedValue.ValueKind == JsonValueKind.Array)
+                    {
+                        toolbarPinnedCommands = [];
+                        foreach (var item in pinnedValue.EnumerateArray())
+                        {
+                            if (item.ValueKind == JsonValueKind.String
+                                && item.GetString() is { Length: > 0 } entry)
+                            {
+                                toolbarPinnedCommands.Add(entry);
+                            }
+                        }
+                    }
+
+                    Dictionary<string, string>? editorKeybindings = held.EditorKeybindings;
+                    if (document.RootElement.TryGetProperty("editorKeybindings", out var keybindingsValue)
+                        && keybindingsValue.ValueKind == JsonValueKind.Object)
+                    {
+                        editorKeybindings = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var prop in keybindingsValue.EnumerateObject())
+                        {
+                            if (prop.Value.ValueKind == JsonValueKind.String)
+                            {
+                                editorKeybindings[prop.Name] = prop.Value.GetString() ?? string.Empty;
+                            }
+                        }
+                    }
+
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
                     // wiped everything the dialog does not carry - the developer's api.enabled
@@ -3213,6 +3244,8 @@ internal sealed partial class EditorSurface : IDisposable
                         OutlineAutoExpand = outlineAutoExpand,
                         Language = language,
                         LanguageWelcomeDismissed = languageWelcomeDismissed,
+                        ToolbarPinnedCommands = toolbarPinnedCommands,
+                        EditorKeybindings = editorKeybindings,
                     }).Normalized());
                     break;
                 }

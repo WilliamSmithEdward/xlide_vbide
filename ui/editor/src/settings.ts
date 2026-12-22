@@ -94,6 +94,10 @@ export interface EditorSettings {
   detectedLanguage: string;
   /** True under isolated automated test harnesses unless testing the welcome modal. */
   suppressLanguageWelcome: boolean;
+  /** Ordered command ids pinned by the user to the custom toolbar tray (#463). */
+  toolbarPinnedCommands: string[];
+  /** Custom keyboard shortcut overrides keyed by command id (#477). */
+  editorKeybindings: Record<string, string>;
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -128,6 +132,58 @@ export function editorFontFamilyCss(settings: EditorSettings): string {
   return configured.length > 0
     ? `"${configured}", ${DEFAULT_EDITOR_FONT_FAMILY}`
     : DEFAULT_EDITOR_FONT_FAMILY;
+}
+
+const MAX_PINNED_COMMANDS = 40;
+const MAX_KEYBINDINGS = 120;
+
+/** Normalizes a pinned toolbar command list: trims, rejects whitespace/control chars, deduplicates preserving order. */
+export function normalizePinnedCommands(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") {
+      continue;
+    }
+    const id = entry.trim();
+    if (id.length === 0 || id.length > 96 || /[\s\x00-\x1f\x7f]/.test(id) || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    result.push(id);
+    if (result.length >= MAX_PINNED_COMMANDS) {
+      break;
+    }
+  }
+  return result;
+}
+
+/** Normalizes custom keybinding overrides (`commandId -> canonical shortcut` or `""` to unbind). */
+export function normalizeKeybindings(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  let count = 0;
+  for (const [rawKey, rawVal] of Object.entries(value as Record<string, unknown>)) {
+    const id = rawKey.trim();
+    if (id.length === 0 || id.length > 96 || /[\s\x00-\x1f\x7f]/.test(id)) {
+      continue;
+    }
+    if (typeof rawVal !== "string") {
+      continue;
+    }
+    const cleaned = rawVal.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 48);
+    result[id] = cleaned;
+    count += 1;
+    if (count >= MAX_KEYBINDINGS) {
+      break;
+    }
+  }
+  return result;
 }
 
 /** The code text's zoom until somebody changes it, and the range the setting is held to. */
@@ -213,6 +269,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   languageWelcomeDismissed: false,
   detectedLanguage: "en-US",
   suppressLanguageWelcome: false,
+  toolbarPinnedCommands: [],
+  editorKeybindings: {},
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -295,6 +353,12 @@ export function applySettings(next: IncomingSettings): void {
     suppressLanguageWelcome: typeof next.suppressLanguageWelcome === "boolean"
       ? next.suppressLanguageWelcome
       : current.suppressLanguageWelcome,
+    toolbarPinnedCommands: next.toolbarPinnedCommands !== undefined
+      ? normalizePinnedCommands(next.toolbarPinnedCommands)
+      : current.toolbarPinnedCommands,
+    editorKeybindings: next.editorKeybindings !== undefined
+      ? normalizeKeybindings(next.editorKeybindings)
+      : current.editorKeybindings,
   };
 
   for (const listener of listeners) {

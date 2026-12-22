@@ -50,6 +50,16 @@ try {
   assert.equal(observed.editorFontFamily, "JetBrains Mono");
   assert.deepEqual(observed.installedMonospaceFonts, ["BIZ UDGothic", "Consolas", "JetBrains Mono"]);
   console.log("ok   applySettings normalizes editorFontFamily and deduplicates installedMonospaceFonts");
+
+  assert.deepEqual(
+    settings.normalizePinnedCommands(["  save ", "compile", "save", "", "bad id"]),
+    ["save", "compile"],
+  );
+  assert.deepEqual(
+    settings.normalizeKeybindings({ "  compile ": "Ctrl+Shift+B\n", "save": "", "bad key": "Ctrl+X" }),
+    { compile: "Ctrl+Shift+B", save: "" },
+  );
+  console.log("ok   normalizePinnedCommands and normalizeKeybindings preserve order and sanitize inputs");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

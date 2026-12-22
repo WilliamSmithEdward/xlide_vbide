@@ -381,4 +381,42 @@ public class ProductSettingsTests
         Assert.Equal(ProductSettings.MaximumFontFamilyLength,
             ProductSettings.NormalizeFontFamily(new string('A', 200)).Length);
     }
+
+    [Fact]
+    public void ToolbarPinnedCommandsAndEditorKeybindingsRoundTripAndNormalize()
+    {
+        Assert.Null(ProductSettings.Default.ToolbarPinnedCommands);
+        Assert.Null(ProductSettings.Default.EditorKeybindings);
+
+        var settings = new ProductSettings
+        {
+            ToolbarPinnedCommands =
+            [
+                "  editor.action.addCommentLine  ",
+                "editor.action.removeCommentLine",
+                "editor.action.addCommentLine",
+                "",
+                "bad id with spaces",
+                "save",
+            ],
+            EditorKeybindings = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["editor.action.addCommentLine"] = "  Ctrl+Alt+C\r\n ",
+                ["save"] = "",
+                [" bad key "] = "Ctrl+K",
+                ["compile"] = "Ctrl+Shift+B",
+            },
+        };
+
+        var roundTripped = ProductSettings.Parse(settings.ToJson());
+
+        Assert.Equal(
+            ["editor.action.addCommentLine", "editor.action.removeCommentLine", "save"],
+            roundTripped.ToolbarPinnedCommands);
+        Assert.NotNull(roundTripped.EditorKeybindings);
+        Assert.Equal(3, roundTripped.EditorKeybindings!.Count);
+        Assert.Equal("Ctrl+Shift+B", roundTripped.EditorKeybindings["compile"]);
+        Assert.Equal("Ctrl+Alt+C", roundTripped.EditorKeybindings["editor.action.addCommentLine"]);
+        Assert.Equal(string.Empty, roundTripped.EditorKeybindings["save"]);
+    }
 }

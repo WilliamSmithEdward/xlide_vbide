@@ -5502,6 +5502,16 @@ internal sealed partial class AddInSession
                         EditorFontFamily = request.Query.TryGetValue("editorFontFamily", out var fontFamily)
                             ? fontFamily
                             : settings.EditorFontFamily,
+                        ToolbarPinnedCommands = request.Query.TryGetValue("toolbarPinnedCommands", out var pinnedRaw)
+                            ? (string.IsNullOrWhiteSpace(pinnedRaw)
+                                ? null
+                                : pinnedRaw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList())
+                            : settings.ToolbarPinnedCommands,
+                        EditorKeybindings = request.Query.TryGetValue("editorKeybindings", out var keybindingsRaw)
+                            ? (string.IsNullOrWhiteSpace(keybindingsRaw)
+                                ? null
+                                : ParseKeybindingsQuery(keybindingsRaw))
+                            : settings.EditorKeybindings,
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
@@ -5548,7 +5558,9 @@ internal sealed partial class AddInSession
                         settings.LanguageWelcomeDismissed,
                         DetectHostUiLanguage(),
                         settings.EditorFontFamily,
-                        Interop.SystemFonts.InstalledMonospace()),
+                        Interop.SystemFonts.InstalledMonospace(),
+                        settings.ToolbarPinnedCommands?.ToArray() ?? [],
+                        settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal)),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 
@@ -6074,5 +6086,27 @@ internal sealed partial class AddInSession
                     + "many routes are guarded on theirs. "
                     + $"Given: {(request.Query.Count == 0 ? "(no arguments)" : string.Join(", ", request.Query.Select(pair => $"{pair.Key}={pair.Value}")))}");
         }
+    }
+
+    private static Dictionary<string, string>? ParseKeybindingsQuery(string raw)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var eq = pair.IndexOf('=');
+            if (eq <= 0)
+            {
+                continue;
+            }
+
+            var id = pair[..eq].Trim();
+            var value = pair[(eq + 1)..].Trim();
+            if (id.Length > 0)
+            {
+                map[id] = value;
+            }
+        }
+
+        return map.Count > 0 ? map : null;
     }
 }
