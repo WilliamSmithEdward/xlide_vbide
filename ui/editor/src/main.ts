@@ -152,6 +152,8 @@ import { Blame } from "./blame.js";
 import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
+import { findCustomHotkeyCommand, openHotkeysDialog } from "./hotkeys.js";
+import { COMMANDS } from "./toolbar.js";
 import { openSponsorDialog } from "./sponsordialog.js";
 import { installUpdateHandlers, openUpdateDialog, pressUpdateButton } from "./updatedialog.js";
 import { Bookmarks } from "./bookmarks.js";
@@ -865,6 +867,22 @@ function boot(): void {
     activeEditor: () => workspace.activeEditor(),
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
+
+  const openHotkeys = (): void => {
+    openHotkeysDialog(
+      (next) => bridge.changeSetting("editorKeybindings", next),
+      () => workspace.activeEditor().focus(),
+    );
+  };
+
+  let lastToolbarTraySignature = "";
+  onSettingsApplied((next) => {
+    const sig = JSON.stringify([next.toolbarPinnedCommands, next.editorKeybindings]);
+    if (sig !== lastToolbarTraySignature) {
+      lastToolbarTraySignature = sig;
+      shell?.rebuildToolbar(true);
+    }
+  });
 
   const openLanguagePicker = (showDontShowAgain = false): void => {
     openLanguageDialog(
@@ -2578,8 +2596,13 @@ function boot(): void {
           });
         return;
       }
+      if (command.id === "openHotkeys") {
+        openHotkeys();
+        return;
+      }
+
       if (command.id === "openHelp") {
-        openHelpDialog(() => workspace.activeEditor().focus());
+        openHelpDialog(() => workspace.activeEditor().focus(), { openHotkeys });
         return;
       }
 
@@ -2621,11 +2644,12 @@ function boot(): void {
     commandAvailable: (command) =>
       command.id === "undo" || command.id === "redo"
       || command.id === "openSettings" || command.id === "openLanguagePicker"
-      || command.id === "openPanes" || command.id === "openHelp"
+      || command.id === "openPanes" || command.id === "openHotkeys" || command.id === "openHelp"
       || command.id === "openSponsor" || command.id === "openSync" || command.id === "openPowerQuery" || command.id === "openAgent"
       || command.id === "restorePaneDefaults" || command.id === "checkUpdates"
       || command.id === "openAnalysisRules" || command.id === "openSnippets"
       || workspace.activeEditor().getAction(command.id) !== null,
+    pinnedCommandsChanged: (next) => bridge.changeSetting("toolbarPinnedCommands", next),
     evaluate: (text) => bridge.evaluate(text),
     toggleLocal: (index, expression, depth, context) =>
       bridge.hostAction("toggleLocal", [String(index), expression, String(depth), context]),
@@ -3558,9 +3582,102 @@ function boot(): void {
     ]);
   });
 
+  const runCustomHotkeyCommand = (commandId: string): boolean => {
+    const toolbarCmd = COMMANDS.find((cmd) => cmd.id === commandId);
+    if (toolbarCmd) {
+      if (toolbarCmd.id === "openSettings") {
+        openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
+        return true;
+      }
+      if (toolbarCmd.id === "openHotkeys") {
+        openHotkeys();
+        return true;
+      }
+      if (toolbarCmd.id === "openHelp") {
+        openHelpDialog(() => workspace.activeEditor().focus(), { openHotkeys });
+        return true;
+      }
+      if (toolbarCmd.id === "openLanguagePicker") {
+        openLanguagePicker();
+        return true;
+      }
+      if (toolbarCmd.id === "openAnalysisRules") {
+        openAnalysisRules();
+        return true;
+      }
+      if (toolbarCmd.id === "openSnippets") {
+        shell?.pressToolbarCommand("openSnippets");
+        return true;
+      }
+      if (toolbarCmd.id === "openSync" || toolbarCmd.id === "openPowerQuery" || toolbarCmd.id === "openAgent") {
+        shell?.pressToolbarCommand(toolbarCmd.id);
+        return true;
+      }
+      bridge.runCommand(toolbarCmd);
+      return true;
+    }
+
+    switch (commandId) {
+      case "xlide.quickOpen":
+        if (shell) openQuickOpen();
+        return true;
+      case "xlide.reopenClosedTab": {
+        const last = workspace.popClosedTab();
+        if (last) workspace.handlers.activate(last);
+        return true;
+      }
+      case "xlide.splitEditor":
+        workspace.splitActive("right");
+        return true;
+      case "xlide.pane.explorer":
+        shell?.showExplorer();
+        return true;
+      case "xlide.pane.immediate":
+        shell?.showImmediate();
+        return true;
+      case "xlide.pane.properties":
+        shell?.revealProperties();
+        return true;
+      case "xlide.outline":
+        shell?.showOutline(true);
+        return true;
+      case "xlide.search.project":
+        workspace.activeEditor().getAction("xlide.search.open")?.run();
+        return true;
+      case "cursorUndo":
+        workspace.activeEditor().trigger("xlide", "cursorUndo", null);
+        return true;
+      default: {
+        const action = workspace.activeEditor().getAction(commandId);
+        if (action) {
+          void action.run();
+          return true;
+        }
+        return false;
+      }
+    }
+  };
+
   // hook claims it first when it is listening; this is the page's own answer for every moment
   // it is not, so the shortcut never depends on which corner of the surface has focus.
   document.addEventListener("keydown", (event) => {
+    // Custom keybindings (#477): checked before built-in shortcuts when no modal is open and
+    // focus is not inside a standalone non-Monaco input/select/textarea.
+    if (!hasOpenModal()) {
+      const target = event.target as HTMLElement | null;
+      const inStandaloneInput = target instanceof HTMLElement
+        && !target.closest(".monaco-editor")
+        && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      if (!inStandaloneInput) {
+        const customId = findCustomHotkeyCommand(event, currentSettings().editorKeybindings);
+        if (customId !== null && runCustomHotkeyCommand(customId)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+    }
+
     // Ctrl+P opens/toggles Quick Open and always blocks the browser's Print dialog, even when a
     // modal is open. Stop propagation so Monaco's bubble-phase keybinding service never double-fires.
     if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") {

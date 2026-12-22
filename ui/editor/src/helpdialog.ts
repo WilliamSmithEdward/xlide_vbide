@@ -59,57 +59,15 @@ function describeInstall(into: HTMLElement): void {
   }
 }
 
-interface Shortcut {
-  keys: string;
-  what: string;
+interface HelpDialogOptions {
+  openHotkeys?: () => void;
 }
-
-const SHORTCUTS: Shortcut[] = [
-  { keys: "Ctrl+P", what: "Quick open module" },
-  { keys: "Ctrl+Shift+O", what: "Outline / Go to symbol in module" },
-  { keys: "Ctrl+Shift+G", what: "Go to line" },
-  { keys: "Ctrl+Shift+T", what: "Reopen closed tab" },
-  { keys: "Ctrl+\\", what: "Split the editor" },
-  { keys: "Alt+Z", what: "Toggle word wrap" },
-  { keys: "Ctrl+F", what: "Find in this module" },
-  { keys: "Ctrl+Shift+F", what: "Find across the project" },
-  { keys: "Alt+F8 / Shift+Alt+F8", what: "Next / previous problem" },
-  { keys: "Ctrl+.", what: "Quick fix" },
-  { keys: "F2", what: "Object browser" },
-  { keys: "Shift+F2", what: "Go to definition" },
-  { keys: "Shift+F12", what: "Find all references" },
-  { keys: "Ctrl+Shift+F2", what: "Last position" },
-  { keys: "Ctrl+Shift+R", what: "Rename symbol" },
-  { keys: "Ctrl+Y", what: "Cut the current line" },
-  { keys: "Ctrl+Shift+Z", what: "Redo" },
-  { keys: "Ctrl+= / Ctrl+- / Ctrl+0", what: "Editor zoom in / out / reset" },
-  { keys: "Ctrl+I", what: "Quick info" },
-  { keys: "Ctrl+J", what: "List members" },
-  { keys: "Ctrl+Shift+J", what: "List constants" },
-  { keys: "Ctrl+Shift+I", what: "Parameter info" },
-  { keys: "F7", what: "View code" },
-  { keys: "Shift+F7", what: "View object" },
-  { keys: "F4", what: "Properties pane" },
-  { keys: "Ctrl+R", what: "Explorer pane" },
-  { keys: "Ctrl+G", what: "Immediate pane" },
-  { keys: "Ctrl+K", what: "Clear Immediate output (in entry)" },
-  { keys: "Ctrl+L", what: "Call stack" },
-  { keys: "Ctrl+Shift+C", what: "Compile the project" },
-  { keys: "F5", what: "Run" },
-  { keys: "F8", what: "Step into" },
-  { keys: "Shift+F8", what: "Step over" },
-  { keys: "Ctrl+Shift+F8", what: "Step out" },
-  { keys: "Ctrl+F8", what: "Run to cursor" },
-  { keys: "F9", what: "Toggle a breakpoint" },
-  { keys: "Ctrl+F9", what: "Set next statement" },
-  { keys: "Ctrl+Shift+F9", what: "Clear all breakpoints" },
-];
 
 /**
  * Opens the dialog. One at a time, like the others: opening while open focuses what is there
  * rather than stacking a second card nobody asked for.
  */
-export function openHelpDialog(closed?: () => void): void {
+export function openHelpDialog(closed?: () => void, options?: HelpDialogOptions): void {
   const existing = document.getElementById("help-card");
   if (existing) {
     existing.querySelector<HTMLElement>("#help-close")?.focus();
@@ -207,56 +165,23 @@ export function openHelpDialog(closed?: () => void): void {
   updateDetail.append(updateStatus, check);
   facts.append(updateTerm, updateDetail);
 
-  const keysTitle = document.createElement("div");
-  keysTitle.className = "help-section";
-  keysTitle.textContent = uiT("ui.vbide.help.keysTitle");
-
-  const keysFilter = document.createElement("input");
-  keysFilter.id = "help-keys-filter";
-  keysFilter.type = "search";
-  keysFilter.className = "modal-text-input";
-  keysFilter.placeholder = uiT("ui.vbide.help.filterShortcuts");
-  keysFilter.setAttribute("aria-label", uiT("ui.vbide.help.filterShortcuts"));
-  keysFilter.dataset.escapeClear = "true";
-
-  const keys = document.createElement("dl");
-  keys.className = "help-keys";
-
-  const renderShortcuts = (): void => {
-    const needle = keysFilter.value.trim().toLowerCase();
-    const matched = needle.length === 0
-      ? SHORTCUTS
-      : SHORTCUTS.filter((s) =>
-        s.keys.toLowerCase().includes(needle) || s.what.toLowerCase().includes(needle));
-    const fragment = document.createDocumentFragment();
-    if (matched.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "help-keys-empty";
-      empty.textContent = `No shortcuts matching "${keysFilter.value.trim()}".`;
-      fragment.appendChild(empty);
-    } else {
-      for (const shortcut of matched) {
-        const term = document.createElement("dt");
-        const kbd = document.createElement("kbd");
-        kbd.textContent = shortcut.keys;
-        term.appendChild(kbd);
-
-        const detail = document.createElement("dd");
-        detail.textContent = shortcut.what;
-        fragment.append(term, detail);
-      }
-    }
-    keys.replaceChildren(fragment);
-  };
-  keysFilter.addEventListener("input", renderShortcuts);
-  keysFilter.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && keysFilter.value.length > 0) {
-      event.preventDefault();
-      keysFilter.value = "";
-      renderShortcuts();
-    }
-  });
-  renderShortcuts();
+  if (options?.openHotkeys) {
+    const keysTerm = document.createElement("dt");
+    keysTerm.textContent = uiT("ui.vbide.help.keysTitle");
+    const keysDetail = document.createElement("dd");
+    const openKeysBtn = document.createElement("button");
+    openKeysBtn.type = "button";
+    openKeysBtn.id = "help-open-hotkeys";
+    openKeysBtn.className = "help-copy";
+    openKeysBtn.textContent = uiT("ui.vbide.hotkeys.openFromAbout");
+    openKeysBtn.addEventListener("click", () => {
+      handingOff = true;
+      dismiss();
+      options.openHotkeys?.();
+    });
+    keysDetail.appendChild(openKeysBtn);
+    facts.append(keysTerm, keysDetail);
+  }
 
   const foot = document.createElement("div");
   foot.id = "help-foot";
@@ -307,7 +232,7 @@ export function openHelpDialog(closed?: () => void): void {
 
   foot.append(repo, copyDiag, copy);
 
-  card.append(head, blurb, facts, keysTitle, keysFilter, keys, foot);
+  card.append(head, blurb, facts, foot);
   close.addEventListener("click", dismiss);
   close.focus();
 }

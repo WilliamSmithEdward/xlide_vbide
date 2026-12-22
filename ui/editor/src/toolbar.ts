@@ -9,11 +9,13 @@
  * The distinction is in the data rather than in the caller, so adding a command is one entry.
  */
 
-import { dismissPopups, registerPopupDisposer } from "./contextmenu.js";
+import { dismissPopups, registerPopupDisposer, showContextMenu } from "./contextmenu.js";
 import { installEdgeScroll, type EdgeScroll } from "./edgescroll.js";
+import { effectiveHotkeyFor } from "./hotkeys.js";
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 import { hasOpenModal, registerModalBeforeOpen } from "./modal.js";
+import { currentSettings } from "./settings.js";
 
 export type CommandTarget = "host" | "editor";
 
@@ -143,6 +145,7 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "openPowerQuery", target: "editor", icon: "database", label: "Power Query Explorer & Editor", labelKey: "ui.vbide.toolbar.cmd.openPowerQuery" },
   { id: "openAgent", target: "editor", icon: "robot", label: "Work with an AI agent", labelKey: "ui.vbide.toolbar.cmd.openAgent" },
   { id: "openPanes", target: "editor", icon: "layout", label: "Panes", labelKey: "ui.vbide.toolbar.cmd.openPanes", separatorBefore: true },
+  { id: "openHotkeys", target: "editor", icon: "keyboard", label: "Keyboard shortcuts", labelKey: "ui.vbide.toolbar.cmd.openHotkeys" },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
   { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings", labelKey: "ui.vbide.toolbar.cmd.openSettings", group: "more" },
   { id: "openLanguagePicker", target: "editor", icon: "globe", label: "Select language...", labelKey: "ui.vbide.toolbar.cmd.openLanguagePicker", group: "more" },
@@ -155,7 +158,20 @@ export const COMMANDS: ToolbarCommand[] = [
 ];
 
 function commandLabel(command: ToolbarCommand): string {
-  return command.labelKey ? uiT(command.labelKey) : command.label;
+  const base = command.labelKey ? uiT(command.labelKey) : command.label;
+  const overrides = currentSettings().editorKeybindings;
+  if (!Object.prototype.hasOwnProperty.call(overrides, command.id)) {
+    return base;
+  }
+  const stripped = base.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const customKey = effectiveHotkeyFor(command.id, overrides);
+  return customKey.length > 0 ? `${stripped} (${customKey})` : stripped;
+}
+
+export interface ToolbarTrayOptions {
+  pinnedCommands: readonly string[];
+  onChangePinned: (next: string[]) => void;
+  preservePicker?: boolean;
 }
 
 /**
@@ -171,6 +187,7 @@ export function buildToolbar(
   root: HTMLElement,
   run: (command: ToolbarCommand) => void,
   available: (command: ToolbarCommand) => boolean = () => true,
+  trayOptions?: ToolbarTrayOptions,
 ): void {
   // The menu button and the wordmark are the toolbar's fixed ends and they are NOT ours to
   // rebuild: the menu bar owns its own button and rebuilds it whenever the host's menus change,
@@ -179,6 +196,9 @@ export function buildToolbar(
   const lead = root.querySelector("#menubar");
   const trail = root.querySelector("#brand");
   closeGroup();
+  if (!trayOptions?.preservePicker) {
+    closeTrayPicker();
+  }
   root.replaceChildren();
 
   // The strip is one row that slides. A pane half a screen wide cannot show thirty commands, and
@@ -250,6 +270,17 @@ export function buildToolbar(
     strip.appendChild(button);
   }
 
+  // Custom toolbar tray (#463): user-pinned commands in their chosen order + '+' searchable picker.
+  if (trayOptions) {
+    const divider = document.createElement("span");
+    divider.className = "toolbar-divider toolbar-tray-divider";
+    divider.setAttribute("aria-hidden", "true");
+    strip.appendChild(divider);
+
+    const tray = buildCustomTray(run, available, trayOptions);
+    strip.appendChild(tray);
+  }
+
   // A face stands for its rows: where every one of them needs a break, the face is what the
   // shell greys outside one (setDebugState flips every [data-needs-break] on the strip).
   for (const face of strip.querySelectorAll<HTMLButtonElement>("button[data-group]")) {
@@ -298,8 +329,381 @@ let closeTimer = 0;
 /** Set while Escape hands the focus back to a group's face, so that focus does not reopen it. */
 let returningFocus = false;
 
-registerModalBeforeOpen(() => closeGroup());
-registerPopupDisposer("toolbar", closeGroup);
+registerModalBeforeOpen(() => {
+  closeGroup();
+  closeTrayPicker();
+});
+registerPopupDisposer("toolbar", () => {
+  closeGroup();
+  closeTrayPicker();
+});
+
+let openTrayPickerState: { button: HTMLButtonElement; popover: HTMLElement; dispose: () => void } | null = null;
+
+function closeTrayPicker(): void {
+  const state = openTrayPickerState;
+  if (!state) {
+    return;
+  }
+  openTrayPickerState = null;
+  state.dispose();
+}
+
+function buildCustomTray(
+  run: (command: ToolbarCommand) => void,
+  available: (command: ToolbarCommand) => boolean,
+  options: ToolbarTrayOptions,
+): HTMLElement {
+  const tray = document.createElement("div");
+  tray.id = "toolbar-custom-tray";
+  tray.className = "toolbar-custom-tray";
+  tray.setAttribute("role", "group");
+  tray.setAttribute("aria-label", uiT("ui.vbide.toolbar.tray.aria"));
+
+  const byId = new Map<string, ToolbarCommand>(COMMANDS.map((cmd) => [cmd.id, cmd]));
+  const pinned = options.pinnedCommands.filter((id) => {
+    const cmd = byId.get(id);
+    return cmd !== undefined && (cmd.target !== "editor" || available(cmd));
+  });
+
+  let draggedId: string | null = null;
+
+  const moveItem = (id: string, delta: -1 | 1): void => {
+    const next = [...pinned];
+    const index = next.indexOf(id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= next.length) {
+      return;
+    }
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item!);
+    options.onChangePinned(next);
+  };
+
+  const removeItem = (id: string): void => {
+    options.onChangePinned(pinned.filter((entry) => entry !== id));
+  };
+
+  for (let idx = 0; idx < pinned.length; idx++) {
+    const id = pinned[idx]!;
+    const command = byId.get(id)!;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toolbar-button toolbar-tray-item";
+    button.dataset.command = command.id;
+    button.dataset.trayCommand = command.id;
+    button.draggable = true;
+
+    const spoken = commandLabel(command);
+    button.title = spoken;
+    button.setAttribute("aria-label", spoken);
+
+    if (command.needsBreak) {
+      button.dataset.needsBreak = "1";
+      button.disabled = true;
+    }
+
+    const icon = document.createElement("span");
+    icon.className = `codicon codicon-${command.icon}`;
+    icon.setAttribute("aria-hidden", "true");
+    button.appendChild(icon);
+
+    button.addEventListener("click", () => run(command));
+
+    button.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showContextMenu(event.clientX, event.clientY, [
+        {
+          label: uiT("ui.vbide.toolbar.tray.moveLeft"),
+          enabled: idx > 0,
+          run: () => moveItem(id, -1),
+        },
+        {
+          label: uiT("ui.vbide.toolbar.tray.moveRight"),
+          enabled: idx < pinned.length - 1,
+          run: () => moveItem(id, 1),
+        },
+        {},
+        {
+          label: uiT("ui.vbide.toolbar.tray.remove"),
+          run: () => removeItem(id),
+        },
+        {
+          label: uiT("ui.vbide.toolbar.tray.clearAll"),
+          run: () => options.onChangePinned([]),
+        },
+      ]);
+    });
+
+    button.addEventListener("dragstart", (event) => {
+      draggedId = id;
+      button.classList.add("dragging");
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", id);
+      }
+    });
+
+    button.addEventListener("dragover", (event) => {
+      if (!draggedId || draggedId === id) {
+        return;
+      }
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = "move";
+      }
+      const rect = button.getBoundingClientRect();
+      const before = event.clientX < rect.left + rect.width / 2;
+      button.classList.toggle("drop-before", before);
+      button.classList.toggle("drop-after", !before);
+    });
+
+    button.addEventListener("dragleave", () => {
+      button.classList.remove("drop-before", "drop-after");
+    });
+
+    button.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const sourceId = draggedId ?? event.dataTransfer?.getData("text/plain") ?? "";
+      button.classList.remove("drop-before", "drop-after");
+      if (!sourceId || sourceId === id) {
+        return;
+      }
+      const next = pinned.filter((entry) => entry !== sourceId);
+      const targetIdx = next.indexOf(id);
+      if (targetIdx < 0) {
+        return;
+      }
+      const rect = button.getBoundingClientRect();
+      const before = event.clientX < rect.left + rect.width / 2;
+      next.splice(before ? targetIdx : targetIdx + 1, 0, sourceId);
+      options.onChangePinned(next);
+    });
+
+    button.addEventListener("dragend", () => {
+      draggedId = null;
+      button.classList.remove("dragging", "drop-before", "drop-after");
+      for (const el of tray.querySelectorAll(".drop-before, .drop-after")) {
+        el.classList.remove("drop-before", "drop-after");
+      }
+    });
+
+    tray.appendChild(button);
+  }
+
+  const addButton = document.createElement("button");
+  addButton.type = "button";
+  addButton.id = "toolbar-tray-add";
+  addButton.className = "toolbar-button toolbar-tray-add";
+  const addLabel = uiT("ui.vbide.toolbar.tray.add");
+  addButton.title = addLabel;
+  addButton.setAttribute("aria-label", addLabel);
+  addButton.setAttribute("aria-haspopup", "dialog");
+  addButton.setAttribute("aria-expanded", "false");
+  addButton.innerHTML = '<span class="codicon codicon-add" aria-hidden="true"></span>';
+
+  addButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (openTrayPickerState?.button === addButton) {
+      closeTrayPicker();
+      return;
+    }
+    openTrayPicker(addButton, available, options);
+  });
+
+  tray.appendChild(addButton);
+  if (openTrayPickerState) {
+    openTrayPickerState.button = addButton;
+    addButton.setAttribute("aria-expanded", "true");
+  }
+  return tray;
+}
+
+function openTrayPicker(
+  anchor: HTMLButtonElement,
+  available: (command: ToolbarCommand) => boolean,
+  options: ToolbarTrayOptions,
+): void {
+  dismissPopups();
+  closeTrayPicker();
+
+  const popover = document.createElement("div");
+  popover.id = "toolbar-tray-picker";
+  popover.className = "toolbar-tray-picker";
+  popover.setAttribute("role", "dialog");
+  popover.setAttribute("aria-label", uiT("ui.vbide.toolbar.tray.pickerTitle"));
+
+  const search = document.createElement("input");
+  search.id = "toolbar-tray-search";
+  search.type = "search";
+  search.className = "toolbar-tray-search";
+  search.placeholder = uiT("ui.vbide.toolbar.tray.searchPlaceholder");
+  search.setAttribute("aria-label", uiT("ui.vbide.toolbar.tray.searchPlaceholder"));
+
+  const list = document.createElement("div");
+  list.className = "toolbar-tray-picker-list";
+  list.setAttribute("role", "listbox");
+
+  const foot = document.createElement("div");
+  foot.className = "toolbar-tray-picker-foot";
+  const countLabel = document.createElement("span");
+  countLabel.className = "toolbar-tray-picker-count";
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "toolbar-tray-clear";
+  clearBtn.textContent = uiT("ui.vbide.toolbar.tray.clearAll");
+  foot.append(countLabel, clearBtn);
+
+  popover.append(search, list, foot);
+
+  let currentPinned = [...options.pinnedCommands];
+  const allAvailable = COMMANDS.filter((cmd) => cmd.target !== "editor" || available(cmd));
+
+  const toggleCommand = (id: string): void => {
+    if (currentPinned.includes(id)) {
+      currentPinned = currentPinned.filter((entry) => entry !== id);
+    } else {
+      currentPinned = [...currentPinned, id];
+    }
+    options.onChangePinned(currentPinned);
+    renderList();
+  };
+
+  clearBtn.addEventListener("click", () => {
+    currentPinned = [];
+    options.onChangePinned([]);
+    renderList();
+  });
+
+  const renderList = (): void => {
+    const needle = search.value.trim().toLowerCase();
+    const matched = allAvailable.filter((cmd) => {
+      if (needle.length === 0) {
+        return true;
+      }
+      const label = commandLabel(cmd).toLowerCase();
+      return label.includes(needle) || cmd.id.toLowerCase().includes(needle);
+    });
+
+    countLabel.textContent = uiT("ui.vbide.toolbar.tray.pinnedCount", { count: String(currentPinned.length) });
+    clearBtn.disabled = currentPinned.length === 0;
+
+    const fragment = document.createDocumentFragment();
+    if (matched.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "toolbar-tray-picker-empty";
+      empty.textContent = uiT("ui.vbide.toolbar.tray.noMatches");
+      fragment.appendChild(empty);
+      list.replaceChildren(fragment);
+      return;
+    }
+
+    for (const cmd of matched) {
+      const isPinned = currentPinned.includes(cmd.id);
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "menu-item toolbar-tray-picker-row" + (isPinned ? " pinned" : "");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(isPinned));
+      row.dataset.pickerCommand = cmd.id;
+
+      const icon = document.createElement("span");
+      icon.className = `codicon codicon-${cmd.icon}`;
+      icon.setAttribute("aria-hidden", "true");
+
+      const caption = document.createElement("span");
+      caption.className = "menu-caption";
+      caption.textContent = commandLabel(cmd);
+
+      const check = document.createElement("span");
+      check.className = "toolbar-tray-picker-check codicon" + (isPinned ? " codicon-check" : "");
+      check.setAttribute("aria-hidden", "true");
+
+      row.append(icon, caption, check);
+      row.addEventListener("click", () => toggleCommand(cmd.id));
+      fragment.appendChild(row);
+    }
+
+    list.replaceChildren(fragment);
+  };
+
+  const onPointerDown = (event: PointerEvent): void => {
+    const target = event.target as Node | null;
+    if (target && (popover.contains(target) || anchor.contains(target))) {
+      return;
+    }
+    closeTrayPicker();
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (document.activeElement === search && search.value.length > 0) {
+        search.value = "";
+        renderList();
+        return;
+      }
+      closeTrayPicker();
+      anchor.focus();
+      return;
+    }
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const rows = [...list.querySelectorAll<HTMLButtonElement>(".toolbar-tray-picker-row")];
+      if (rows.length === 0) {
+        return;
+      }
+      event.preventDefault();
+      const idx = rows.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === "ArrowDown") {
+        rows[idx < 0 ? 0 : (idx + 1) % rows.length]!.focus();
+      } else {
+        rows[idx <= 0 ? rows.length - 1 : idx - 1]!.focus();
+      }
+    }
+  };
+
+  search.addEventListener("input", renderList);
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      const first = list.querySelector<HTMLButtonElement>(".toolbar-tray-picker-row");
+      if (first) {
+        event.preventDefault();
+        first.click();
+      }
+    }
+  });
+
+  renderList();
+  document.body.appendChild(popover);
+  anchor.setAttribute("aria-expanded", "true");
+
+  const rect = anchor.getBoundingClientRect();
+  const width = popover.offsetWidth;
+  const rawLeft = document.documentElement.dir === "rtl" ? rect.left : rect.right - width;
+  popover.style.left = `${Math.max(4, Math.min(rawLeft, window.innerWidth - width - 4))}px`;
+  popover.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - popover.offsetHeight - 4)}px`;
+
+  document.addEventListener("pointerdown", onPointerDown, true);
+  popover.addEventListener("keydown", onKeyDown);
+  window.addEventListener("resize", closeTrayPicker);
+
+  openTrayPickerState = {
+    button: anchor,
+    popover,
+    dispose: () => {
+      anchor.setAttribute("aria-expanded", "false");
+      popover.remove();
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      popover.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", closeTrayPicker);
+    },
+  };
+
+  search.focus();
+}
 
 function buildGroup(name: string, items: ToolbarCommand[], run: (command: ToolbarCommand) => void): HTMLButtonElement {
   const face = GROUPS[name] ?? { icon: items[0]?.icon ?? "ellipsis", label: name };

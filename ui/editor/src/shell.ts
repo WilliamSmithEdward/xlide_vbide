@@ -24,6 +24,7 @@ import "./i18nCatalog.js";
 import { translateStaticShellDom } from "./staticDomI18n.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
+import { currentSettings } from "./settings.js";
 import {
   buildToolbar, closeGroupIfDisabled, openToolbarGroup, pressGroupedCommand, toolbarEntries, type ToolbarCommand,
 } from "./toolbar.js";
@@ -111,6 +112,8 @@ interface ShellHandlers {
   command(command: ToolbarCommand): void;
   /** Whether an editor command exists in this build. Buttons for missing ones are not drawn. */
   commandAvailable(command: ToolbarCommand): boolean;
+  /** The developer pinned, unpinned, or reordered commands in the custom toolbar tray (#463). */
+  pinnedCommandsChanged(next: string[]): void;
   /** The developer asked to suppress one finding inline, from the problems pane's menu. */
   suppressFinding(module: string, project: string | null, line: number, code: string): void;
   /**
@@ -561,10 +564,7 @@ export class Shell {
     });
 
     this.toolbarRoot = root.querySelector("#toolbar") as HTMLElement;
-    buildToolbar(
-      this.toolbarRoot,
-      (command) => handlers.command(command),
-      (command) => handlers.commandAvailable(command));
+    this.rebuildToolbar();
     this.panelList = root.querySelector("#panel-list") as HTMLElement;
     this.problemsFilters = root.querySelector("#problems-filters") as HTMLElement;
 
@@ -2117,6 +2117,22 @@ export class Shell {
    * something stopped (the Call Stack button) grey with it, honestly, instead of
    * clicking into silence.
    */
+  /** Rebuilds the toolbar strip, custom tray, and live debug/PQ button states. */
+  rebuildToolbar(preservePicker = false): void {
+    buildToolbar(
+      this.toolbarRoot,
+      (command) => this.handlers.command(command),
+      (command) => this.handlers.commandAvailable(command),
+      {
+        pinnedCommands: currentSettings().toolbarPinnedCommands,
+        onChangePinned: (next) => this.handlers.pinnedCommandsChanged(next),
+        preservePicker,
+      },
+    );
+    this.setPowerQueryAvailable(this.powerQueryAvailable);
+    this.setDebugMode(this.debugMode);
+  }
+
   setDebugMode(mode: string): void {
     this.debugMode = mode;
     const stopped = mode === "break";
@@ -2712,13 +2728,7 @@ export class Shell {
       tags: uiT("ui.vbide.pane.tags"),
       bookmarks: uiT("ui.vbide.pane.bookmarks"),
     });
-    buildToolbar(
-      this.toolbarRoot,
-      (command) => this.handlers.command(command),
-      (command) => this.handlers.commandAvailable(command),
-    );
-    this.setPowerQueryAvailable(this.powerQueryAvailable);
-    this.setDebugMode(this.debugMode);
+    this.rebuildToolbar();
 
     this.statusProblems.title = uiT("ui.vbide.status.showProblems");
     this.statusPosition.title = uiT("ui.vbide.status.goToLine");

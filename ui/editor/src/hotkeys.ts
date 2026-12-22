@@ -1,0 +1,705 @@
+/*
+ * Keyboard shortcuts catalog, custom hotkey matching, and the dedicated Keyboard Shortcuts modal
+ * (#477, #474). Consolidates every shortcut reference previously housed in the About dialog,
+ * adds multi-cursor editing reference entries, and lets developers bind custom hotkeys to
+ * editor and toolbar commands persisted in `settings.json` (`editor.keybindings`).
+ */
+
+import "./i18nCatalog.js";
+import { uiT } from "./i18n.js";
+import { openModal } from "./modal.js";
+import { currentSettings, onSettingsApplied } from "./settings.js";
+
+export type HotkeyCategory = "editing" | "navigation" | "debug" | "intellisense" | "panels";
+
+export interface HotkeyEntry {
+  /** Stable command identifier matching toolbar/editor actions, or a reference-only id. */
+  id: string;
+  /** Category for grouping and filtering in the Keyboard Shortcuts modal. */
+  category: HotkeyCategory;
+  /** Default shortcut string (empty string when unbound by default). */
+  defaultKeys: string;
+  /** English fallback label when `labelKey` is omitted. */
+  label: string;
+  /** Optional i18n catalog key for localized display. */
+  labelKey?: string;
+  /** False for pointer gestures or multi-chord reference entries (e.g. Alt+Click, Shift+Alt+Drag). */
+  editable: boolean;
+}
+
+const KEY_CODE_ALIASES: Readonly<Record<string, string>> = {
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+  ArrowLeft: "Left",
+  ArrowRight: "Right",
+  Escape: "Esc",
+  Space: "Space",
+  " ": "Space",
+  Enter: "Enter",
+  NumpadEnter: "Enter",
+  Tab: "Tab",
+  Backspace: "Backspace",
+  Delete: "Delete",
+  Insert: "Insert",
+  Home: "Home",
+  End: "End",
+  PageUp: "PageUp",
+  PageDown: "PageDown",
+  Slash: "/",
+  Period: ".",
+  Comma: ",",
+  Semicolon: ";",
+  Quote: "'",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Minus: "-",
+  Equal: "=",
+  Backquote: "`",
+  NumpadAdd: "+",
+  NumpadSubtract: "-",
+  NumpadMultiply: "*",
+  NumpadDivide: "/",
+};
+
+const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta", "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"]);
+
+function normalizeKeyToken(token: string): string {
+  const trimmed = token.trim();
+  if (trimmed.length === 0) {
+    return "";
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === "ctrl" || lower === "control" || lower === "cmd" || lower === "ctrlcmd") {
+    return "Ctrl";
+  }
+  if (lower === "shift") {
+    return "Shift";
+  }
+  if (lower === "alt" || lower === "option") {
+    return "Alt";
+  }
+  if (/^f([1-9]|1[0-9]|2[0-4])$/i.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  if (/^[a-z0-9]$/i.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  const alias = Object.entries(KEY_CODE_ALIASES).find(
+    ([code, mapped]) => code.toLowerCase() === lower || mapped.toLowerCase() === lower,
+  );
+  if (alias) {
+    return alias[1];
+  }
+  return trimmed;
+}
+
+/**
+ * Canonicalizes a keyboard shortcut string to `Ctrl+Shift+Alt+<Key>` order.
+ * Returns `""` for empty or modifier-only inputs.
+ */
+export function normalizeHotkey(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return "";
+  }
+
+  // Handle literal "+" key at the end (e.g. "Ctrl++" or "Ctrl+Shift++").
+  const parts: string[] = [];
+  let current = "";
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]!;
+    if (ch === "+" && current.trim().length > 0) {
+      parts.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim().length > 0) {
+    parts.push(current.trim());
+  }
+
+  let ctrl = false;
+  let shift = false;
+  let alt = false;
+  let key = "";
+
+  for (const part of parts) {
+    const normalized = normalizeKeyToken(part);
+    if (normalized === "Ctrl") {
+      ctrl = true;
+    } else if (normalized === "Shift") {
+      shift = true;
+    } else if (normalized === "Alt") {
+      alt = true;
+    } else if (normalized.length > 0) {
+      key = normalized;
+    }
+  }
+
+  if (key.length === 0) {
+    return "";
+  }
+
+  const out: string[] = [];
+  if (ctrl) out.push("Ctrl");
+  if (shift) out.push("Shift");
+  if (alt) out.push("Alt");
+  out.push(key);
+  return out.join("+");
+}
+
+function keyFromEvent(event: KeyboardEvent): string {
+  if (MODIFIER_KEYS.has(event.key) || MODIFIER_KEYS.has(event.code)) {
+    return "";
+  }
+  if (/^Key([A-Z])$/.test(event.code)) {
+    return event.code.slice(3);
+  }
+  if (/^Digit([0-9])$/.test(event.code)) {
+    return event.code.slice(5);
+  }
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(event.code)) {
+    return event.code;
+  }
+  if (event.code in KEY_CODE_ALIASES) {
+    return KEY_CODE_ALIASES[event.code]!;
+  }
+  if (event.key in KEY_CODE_ALIASES) {
+    return KEY_CODE_ALIASES[event.key]!;
+  }
+  if (event.key.length === 1 && !/\s/.test(event.key)) {
+    return event.key.toUpperCase();
+  }
+  return "";
+}
+
+/**
+ * Captures a canonical shortcut string from a live `KeyboardEvent`.
+ * Returns `null` for bare modifiers or unmodified printable keys (so typing is never hijacked).
+ */
+export function hotkeyFromKeyboardEvent(event: KeyboardEvent): string | null {
+  const key = keyFromEvent(event);
+  if (key.length === 0) {
+    return null;
+  }
+
+  const hasModifier = event.ctrlKey || event.altKey || event.shiftKey;
+  const isFunctionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
+  // Require Ctrl or Alt, or a function key (F1-F24); Shift+Letter alone would hijack uppercase typing.
+  if (!isFunctionKey && !event.ctrlKey && !event.altKey) {
+    return null;
+  }
+  if (!hasModifier && !isFunctionKey) {
+    return null;
+  }
+
+  const parts: string[] = [];
+  if (event.ctrlKey) parts.push("Ctrl");
+  if (event.shiftKey) parts.push("Shift");
+  if (event.altKey) parts.push("Alt");
+  parts.push(key);
+  return parts.join("+");
+}
+
+/** Whether a live `KeyboardEvent` matches a canonical shortcut string. */
+export function matchesHotkeyEvent(event: KeyboardEvent, shortcut: string): boolean {
+  const expected = normalizeHotkey(shortcut);
+  if (expected.length === 0) {
+    return false;
+  }
+  const actual = hotkeyFromKeyboardEvent(event);
+  return actual !== null && actual === expected;
+}
+
+/** Complete catalog of XLIDE shortcuts and bindable commands (#474, #477). */
+export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
+  // Editing & Multi-cursor
+  { id: "save", category: "editing", defaultKeys: "Ctrl+S", label: "Save", editable: true },
+  { id: "undo", category: "editing", defaultKeys: "Ctrl+Z", label: "Undo", editable: true },
+  { id: "redo", category: "editing", defaultKeys: "Ctrl+Shift+Z", label: "Redo", editable: true },
+  { id: "editor.action.addCommentLine", category: "editing", defaultKeys: "", label: "Comment lines", editable: true },
+  { id: "editor.action.removeCommentLine", category: "editing", defaultKeys: "", label: "Uncomment lines", editable: true },
+  { id: "editor.action.commentLine", category: "editing", defaultKeys: "Ctrl+/", label: "Toggle comment", editable: true },
+  { id: "editor.action.indentLines", category: "editing", defaultKeys: "", label: "Indent lines", editable: true },
+  { id: "editor.action.outdentLines", category: "editing", defaultKeys: "", label: "Outdent lines", editable: true },
+  { id: "editor.action.formatDocument", category: "editing", defaultKeys: "", label: "Format module", editable: true },
+  { id: "xlide.cutLine", category: "editing", defaultKeys: "Ctrl+Y", label: "Cut the current line", editable: true },
+  { id: "xlide.toggleWordWrap", category: "editing", defaultKeys: "Alt+Z", label: "Toggle word wrap", editable: true },
+  { id: "editor.action.insertCursorAbove", category: "editing", defaultKeys: "Ctrl+Alt+Up", label: "Multi-cursor: Add cursor above", editable: true },
+  { id: "editor.action.insertCursorBelow", category: "editing", defaultKeys: "Ctrl+Alt+Down", label: "Multi-cursor: Add cursor below", editable: true },
+  { id: "editor.action.addSelectionToNextFindMatch", category: "editing", defaultKeys: "Ctrl+D", label: "Multi-cursor: Add selection to next match", editable: true },
+  { id: "editor.action.selectHighlights", category: "editing", defaultKeys: "Ctrl+Shift+L", label: "Multi-cursor: Select all occurrences", editable: true },
+  { id: "ref.multiCursor.altClick", category: "editing", defaultKeys: "Alt+Click", label: "Multi-cursor: Insert cursor at click", editable: false },
+  { id: "ref.multiCursor.boxSelect", category: "editing", defaultKeys: "Shift+Alt+Drag", label: "Multi-cursor: Column / box selection", editable: false },
+  { id: "ref.zoom", category: "editing", defaultKeys: "Ctrl+= / Ctrl+- / Ctrl+0", label: "Editor zoom in / out / reset", editable: false },
+
+  // Navigation & Search
+  { id: "xlide.quickOpen", category: "navigation", defaultKeys: "Ctrl+P", label: "Quick open module", editable: true },
+  { id: "xlide.outline", category: "navigation", defaultKeys: "Ctrl+Shift+O", label: "Outline / Go to symbol in module", editable: true },
+  { id: "editor.action.gotoLine", category: "navigation", defaultKeys: "Ctrl+Shift+G", label: "Go to line", editable: true },
+  { id: "editor.action.quickCommand", category: "navigation", defaultKeys: "F1", label: "Command palette", editable: true },
+  { id: "xlide.search.open", category: "navigation", defaultKeys: "Ctrl+F", label: "Find in this module", editable: true },
+  { id: "xlide.search.replace", category: "navigation", defaultKeys: "Ctrl+H", label: "Replace in this module", editable: true },
+  { id: "xlide.search.project", category: "navigation", defaultKeys: "Ctrl+Shift+F", label: "Find across the project", editable: true },
+  { id: "xlide.reopenClosedTab", category: "navigation", defaultKeys: "Ctrl+Shift+T", label: "Reopen closed tab", editable: true },
+  { id: "xlide.splitEditor", category: "navigation", defaultKeys: "Ctrl+\\", label: "Split the editor", editable: true },
+  { id: "editor.action.revealDefinition", category: "navigation", defaultKeys: "Shift+F2", label: "Go to definition", editable: true },
+  { id: "xlide.findReferences", category: "navigation", defaultKeys: "Shift+F12", label: "Find all references", editable: true },
+  { id: "cursorUndo", category: "navigation", defaultKeys: "Ctrl+Shift+F2", label: "Last position", editable: true },
+  { id: "editor.action.rename", category: "navigation", defaultKeys: "Ctrl+Shift+R", label: "Rename symbol", editable: true },
+  { id: "editor.action.quickFix", category: "navigation", defaultKeys: "Ctrl+.", label: "Quick fix", editable: true },
+  { id: "editor.action.marker.next", category: "navigation", defaultKeys: "Alt+F8", label: "Next problem", editable: true },
+  { id: "editor.action.marker.prev", category: "navigation", defaultKeys: "Shift+Alt+F8", label: "Previous problem", editable: true },
+  { id: "xlide.bookmark.toggle", category: "navigation", defaultKeys: "Ctrl+Alt+K", label: "Toggle bookmark", editable: true },
+  { id: "xlide.bookmark.next", category: "navigation", defaultKeys: "Ctrl+Alt+N", label: "Next bookmark", editable: true },
+  { id: "xlide.bookmark.previous", category: "navigation", defaultKeys: "Ctrl+Alt+P", label: "Previous bookmark", editable: true },
+  { id: "xlide.bookmark.clearAll", category: "navigation", defaultKeys: "Ctrl+Shift+Alt+K", label: "Clear all bookmarks", editable: true },
+  { id: "editor.foldAll", category: "navigation", defaultKeys: "", label: "Fold all", editable: true },
+  { id: "editor.unfoldAll", category: "navigation", defaultKeys: "", label: "Unfold all", editable: true },
+
+  // Debug & Run
+  { id: "compile", category: "debug", defaultKeys: "Ctrl+Shift+C", label: "Compile project", editable: true },
+  { id: "run", category: "debug", defaultKeys: "F5", label: "Run", editable: true },
+  { id: "break", category: "debug", defaultKeys: "Ctrl+F5", label: "Break", editable: true },
+  { id: "reset", category: "debug", defaultKeys: "Shift+F5", label: "Reset", editable: true },
+  { id: "designMode", category: "debug", defaultKeys: "", label: "Toggle design mode", editable: true },
+  { id: "stepInto", category: "debug", defaultKeys: "F8", label: "Step into", editable: true },
+  { id: "stepOver", category: "debug", defaultKeys: "Shift+F8", label: "Step over", editable: true },
+  { id: "stepOut", category: "debug", defaultKeys: "Ctrl+Shift+F8", label: "Step out", editable: true },
+  { id: "runToCursor", category: "debug", defaultKeys: "Ctrl+F8", label: "Run to cursor", editable: true },
+  { id: "toggleBreakpoint", category: "debug", defaultKeys: "F9", label: "Toggle breakpoint", editable: true },
+  { id: "setNextStatement", category: "debug", defaultKeys: "Ctrl+F9", label: "Set next statement", editable: true },
+  { id: "showNextStatement", category: "debug", defaultKeys: "", label: "Show next statement", editable: true },
+  { id: "clearAllBreakpoints", category: "debug", defaultKeys: "Ctrl+Shift+F9", label: "Clear all breakpoints", editable: true },
+  { id: "callStack", category: "debug", defaultKeys: "Ctrl+L", label: "Call stack", editable: true },
+
+  // IntelliSense
+  { id: "editor.action.showHover", category: "intellisense", defaultKeys: "Ctrl+I", label: "Quick info", editable: true },
+  { id: "editor.action.triggerSuggest", category: "intellisense", defaultKeys: "Ctrl+J", label: "List members", editable: true },
+  { id: "ref.listConstants", category: "intellisense", defaultKeys: "Ctrl+Shift+J", label: "List constants", editable: false },
+  { id: "editor.action.triggerParameterHints", category: "intellisense", defaultKeys: "Ctrl+Shift+I", label: "Parameter info", editable: true },
+
+  // Panels & Tools
+  { id: "objectBrowser", category: "panels", defaultKeys: "F2", label: "Object browser", editable: true },
+  { id: "xlide.pane.properties", category: "panels", defaultKeys: "F4", label: "Properties pane", editable: true },
+  { id: "xlide.viewCode", category: "panels", defaultKeys: "F7", label: "View code", editable: true },
+  { id: "xlide.viewObject", category: "panels", defaultKeys: "Shift+F7", label: "View object", editable: true },
+  { id: "xlide.pane.explorer", category: "panels", defaultKeys: "Ctrl+R", label: "Explorer pane", editable: true },
+  { id: "xlide.pane.immediate", category: "panels", defaultKeys: "Ctrl+G", label: "Immediate pane", editable: true },
+  { id: "ref.clearImmediate", category: "panels", defaultKeys: "Ctrl+K", label: "Clear Immediate output (in entry)", editable: false },
+  { id: "openSync", category: "panels", defaultKeys: "", label: "Import and export modules", editable: true },
+  { id: "openPowerQuery", category: "panels", defaultKeys: "", label: "Power Query Explorer & Editor", editable: true },
+  { id: "openAgent", category: "panels", defaultKeys: "", label: "Work with an AI agent", editable: true },
+  { id: "openHotkeys", category: "panels", defaultKeys: "", label: "Keyboard shortcuts", editable: true },
+  { id: "openSettings", category: "panels", defaultKeys: "", label: "Settings", editable: true },
+  { id: "openAnalysisRules", category: "panels", defaultKeys: "", label: "Analyzer rules", editable: true },
+  { id: "openSnippets", category: "panels", defaultKeys: "", label: "Code snippets", editable: true },
+  { id: "openHelp", category: "panels", defaultKeys: "", label: "About xlide", editable: true },
+];
+
+const ENTRY_BY_ID = new Map<string, HotkeyEntry>(HOTKEY_CATALOG.map((entry) => [entry.id, entry]));
+
+/** Returns the active shortcut string for a command id (override if set, otherwise default). */
+export function effectiveHotkeyFor(
+  id: string,
+  overrides: Readonly<Record<string, string>> = currentSettings().editorKeybindings,
+): string {
+  if (Object.prototype.hasOwnProperty.call(overrides, id)) {
+    return normalizeHotkey(overrides[id] ?? "");
+  }
+  const entry = ENTRY_BY_ID.get(id);
+  return entry ? entry.defaultKeys : "";
+}
+
+/** Finds another editable command currently bound to the same shortcut, if any. */
+export function findHotkeyConflict(
+  commandId: string,
+  shortcut: string,
+  overrides: Readonly<Record<string, string>> = currentSettings().editorKeybindings,
+): HotkeyEntry | null {
+  const normalized = normalizeHotkey(shortcut);
+  if (normalized.length === 0) {
+    return null;
+  }
+  for (const entry of HOTKEY_CATALOG) {
+    if (!entry.editable || entry.id === commandId) {
+      continue;
+    }
+    const active = normalizeHotkey(effectiveHotkeyFor(entry.id, overrides));
+    if (active === normalized) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+/**
+ * Matches a live `KeyboardEvent` against the user's custom keybinding overrides.
+ * Returns the matched command id, or `null` when no custom binding matches.
+ */
+export function findCustomHotkeyCommand(
+  event: KeyboardEvent,
+  overrides: Readonly<Record<string, string>> = currentSettings().editorKeybindings,
+): string | null {
+  const pressed = hotkeyFromKeyboardEvent(event);
+  if (pressed === null) {
+    return null;
+  }
+  for (const [id, rawBinding] of Object.entries(overrides)) {
+    if (rawBinding.length === 0) {
+      continue;
+    }
+    if (normalizeHotkey(rawBinding) === pressed) {
+      return id;
+    }
+  }
+  return null;
+}
+
+function categoryLabel(category: HotkeyCategory): string {
+  switch (category) {
+    case "editing":
+      return uiT("ui.vbide.hotkeys.cat.editing");
+    case "navigation":
+      return uiT("ui.vbide.hotkeys.cat.navigation");
+    case "debug":
+      return uiT("ui.vbide.hotkeys.cat.debug");
+    case "intellisense":
+      return uiT("ui.vbide.hotkeys.cat.intellisense");
+    case "panels":
+      return uiT("ui.vbide.hotkeys.cat.panels");
+  }
+}
+
+/**
+ * Opens the dedicated Keyboard Shortcuts modal (#477, #474).
+ * One at a time: opening while already open focuses the search input.
+ */
+export function openHotkeysDialog(
+  saveKeybindings: (next: Record<string, string>) => void,
+  closed?: () => void,
+): void {
+  const existing = document.getElementById("hotkeys-card");
+  if (existing) {
+    existing.querySelector<HTMLElement>("#hotkeys-filter")?.focus();
+    return;
+  }
+
+  let stopSettings = (): void => {};
+  let recordingId: string | null = null;
+  let activeCategory: HotkeyCategory | "all" | "customized" = "all";
+  let conflictMessage = "";
+
+  const stopRecording = (): void => {
+    if (recordingId !== null) {
+      recordingId = null;
+      document.removeEventListener("keydown", onRecordKey, true);
+    }
+  };
+
+  const { card, dismiss } = openModal({
+    backdropId: "hotkeys-backdrop",
+    cardId: "hotkeys-card",
+    label: uiT("ui.vbide.hotkeys.title"),
+    closed: () => {
+      stopRecording();
+      stopSettings();
+      closed?.();
+    },
+  });
+
+  const head = document.createElement("div");
+  head.id = "hotkeys-head";
+  head.className = "modal-head";
+
+  const title = document.createElement("span");
+  title.textContent = uiT("ui.vbide.hotkeys.title");
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.id = "hotkeys-close";
+  close.title = uiT("ui.vbide.settings.closeEsc");
+  close.setAttribute("aria-label", uiT("ui.vbide.settings.closeAria"));
+  close.innerHTML = '<span class="codicon codicon-close" aria-hidden="true"></span>';
+  close.addEventListener("click", dismiss);
+
+  head.append(title, close);
+  card.appendChild(head);
+
+  const controls = document.createElement("div");
+  controls.className = "hotkeys-controls";
+
+  const filterInput = document.createElement("input");
+  filterInput.id = "hotkeys-filter";
+  filterInput.type = "search";
+  filterInput.className = "settings-filter-input";
+  filterInput.placeholder = uiT("ui.vbide.help.filterShortcuts");
+  filterInput.setAttribute("aria-label", uiT("ui.vbide.help.filterShortcuts"));
+  filterInput.dataset.escapeClear = "true";
+
+  const tabs = document.createElement("div");
+  tabs.className = "hotkeys-tabs";
+  tabs.setAttribute("role", "tablist");
+
+  const tabSpecs: { id: HotkeyCategory | "all" | "customized"; label: string }[] = [
+    { id: "all", label: uiT("ui.vbide.hotkeys.cat.all") },
+    { id: "editing", label: categoryLabel("editing") },
+    { id: "navigation", label: categoryLabel("navigation") },
+    { id: "debug", label: categoryLabel("debug") },
+    { id: "intellisense", label: categoryLabel("intellisense") },
+    { id: "panels", label: categoryLabel("panels") },
+    { id: "customized", label: uiT("ui.vbide.hotkeys.cat.customized") },
+  ];
+
+  const tabButtons = new Map<string, HTMLButtonElement>();
+  for (const spec of tabSpecs) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "hotkeys-tab" + (spec.id === "all" ? " active" : "");
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(spec.id === "all"));
+    btn.textContent = spec.label;
+    btn.addEventListener("click", () => {
+      stopRecording();
+      activeCategory = spec.id;
+      for (const [id, button] of tabButtons) {
+        const isCurrent = id === activeCategory;
+        button.classList.toggle("active", isCurrent);
+        button.setAttribute("aria-selected", String(isCurrent));
+      }
+      render();
+    });
+    tabButtons.set(spec.id, btn);
+    tabs.appendChild(btn);
+  }
+
+  const notice = document.createElement("div");
+  notice.id = "hotkeys-notice";
+  notice.className = "hotkeys-notice";
+  notice.hidden = true;
+
+  controls.append(filterInput, tabs, notice);
+  card.appendChild(controls);
+
+  const list = document.createElement("div");
+  list.id = "hotkeys-list";
+  list.className = "hotkeys-list";
+  card.appendChild(list);
+
+  const foot = document.createElement("div");
+  foot.id = "hotkeys-foot";
+  foot.className = "hotkeys-foot";
+
+  const summary = document.createElement("span");
+  summary.className = "hotkeys-summary";
+
+  const resetAll = document.createElement("button");
+  resetAll.type = "button";
+  resetAll.id = "hotkeys-reset-all";
+  resetAll.className = "settings-list-remove";
+  resetAll.textContent = uiT("ui.vbide.hotkeys.resetAll");
+  resetAll.addEventListener("click", () => {
+    stopRecording();
+    conflictMessage = "";
+    saveKeybindings({});
+  });
+
+  foot.append(summary, resetAll);
+  card.appendChild(foot);
+
+  const commitBinding = (id: string, value: string | null): void => {
+    const next = { ...currentSettings().editorKeybindings };
+    const entry = ENTRY_BY_ID.get(id);
+    if (value === null || (entry && normalizeHotkey(value) === normalizeHotkey(entry.defaultKeys))) {
+      delete next[id];
+      conflictMessage = "";
+    } else {
+      const normalized = normalizeHotkey(value);
+      const conflict = normalized.length > 0 ? findHotkeyConflict(id, normalized, next) : null;
+      conflictMessage = conflict
+        ? uiT("ui.vbide.hotkeys.conflictWarning", { key: normalized, command: conflict.label })
+        : "";
+      next[id] = normalized;
+    }
+    saveKeybindings(next);
+  };
+
+  const onRecordKey = (event: KeyboardEvent): void => {
+    if (recordingId === null) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (event.key === "Escape") {
+      stopRecording();
+      render();
+      return;
+    }
+
+    if ((event.key === "Backspace" || event.key === "Delete") && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      const targetId = recordingId;
+      stopRecording();
+      commitBinding(targetId, "");
+      render();
+      return;
+    }
+
+    const captured = hotkeyFromKeyboardEvent(event);
+    if (captured === null) {
+      return;
+    }
+
+    const targetId = recordingId;
+    stopRecording();
+    commitBinding(targetId, captured);
+    render();
+  };
+
+  const startRecording = (id: string): void => {
+    stopRecording();
+    recordingId = id;
+    conflictMessage = "";
+    document.addEventListener("keydown", onRecordKey, true);
+    render();
+  };
+
+  const render = (): void => {
+    const overrides = currentSettings().editorKeybindings;
+    const customCount = Object.keys(overrides).length;
+    summary.textContent = customCount > 0
+      ? uiT("ui.vbide.hotkeys.customCount", { count: String(customCount) })
+      : uiT("ui.vbide.hotkeys.hint");
+    resetAll.disabled = customCount === 0;
+
+    notice.hidden = conflictMessage.length === 0;
+    notice.textContent = conflictMessage;
+
+    const needle = filterInput.value.trim().toLowerCase();
+    const matched = HOTKEY_CATALOG.filter((entry) => {
+      const isCustom = Object.prototype.hasOwnProperty.call(overrides, entry.id);
+      if (activeCategory === "customized" && !isCustom) {
+        return false;
+      }
+      if (activeCategory !== "all" && activeCategory !== "customized" && entry.category !== activeCategory) {
+        return false;
+      }
+      if (needle.length === 0) {
+        return true;
+      }
+      const activeKeys = effectiveHotkeyFor(entry.id, overrides);
+      const haystack = `${entry.label} ${entry.id} ${categoryLabel(entry.category)} ${activeKeys} ${entry.defaultKeys}`.toLowerCase();
+      return haystack.includes(needle);
+    });
+
+    const fragment = document.createDocumentFragment();
+    if (matched.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "hotkeys-empty";
+      empty.textContent = uiT("ui.vbide.hotkeys.noMatches", { query: filterInput.value.trim() });
+      fragment.appendChild(empty);
+      list.replaceChildren(fragment);
+      return;
+    }
+
+    for (const entry of matched) {
+      const isCustom = Object.prototype.hasOwnProperty.call(overrides, entry.id);
+      const isRecording = recordingId === entry.id;
+      const activeKeys = effectiveHotkeyFor(entry.id, overrides);
+
+      const row = document.createElement("div");
+      row.className = "hotkeys-row" + (isCustom ? " customized" : "") + (isRecording ? " recording" : "");
+      row.dataset.hotkeyId = entry.id;
+
+      const info = document.createElement("div");
+      info.className = "hotkeys-info";
+
+      const name = document.createElement("span");
+      name.className = "hotkeys-label";
+      name.textContent = entry.labelKey ? uiT(entry.labelKey) : entry.label;
+
+      const cat = document.createElement("span");
+      cat.className = "hotkeys-cat";
+      cat.textContent = categoryLabel(entry.category);
+
+      info.append(name, cat);
+
+      const actions = document.createElement("div");
+      actions.className = "hotkeys-actions";
+
+      if (entry.editable) {
+        const keyBtn = document.createElement("button");
+        keyBtn.type = "button";
+        keyBtn.className = "hotkeys-key-btn" + (isCustom ? " customized" : "") + (isRecording ? " recording" : "");
+        keyBtn.title = isRecording
+          ? uiT("ui.vbide.hotkeys.recordingPrompt")
+          : uiT("ui.vbide.hotkeys.clickToBind");
+        keyBtn.setAttribute("aria-label", `${entry.label}: ${activeKeys || uiT("ui.vbide.hotkeys.unbound")}`);
+        if (isRecording) {
+          keyBtn.textContent = uiT("ui.vbide.hotkeys.recordingPrompt");
+        } else if (activeKeys.length > 0) {
+          const kbd = document.createElement("kbd");
+          kbd.dir = "ltr";
+          kbd.textContent = activeKeys;
+          keyBtn.appendChild(kbd);
+        } else {
+          const unbound = document.createElement("span");
+          unbound.className = "hotkeys-unbound";
+          unbound.textContent = uiT("ui.vbide.hotkeys.unbound");
+          keyBtn.appendChild(unbound);
+        }
+        keyBtn.addEventListener("click", () => {
+          if (isRecording) {
+            stopRecording();
+            render();
+          } else {
+            startRecording(entry.id);
+          }
+        });
+        actions.appendChild(keyBtn);
+
+        if (isCustom) {
+          const resetBtn = document.createElement("button");
+          resetBtn.type = "button";
+          resetBtn.className = "hotkeys-reset-btn";
+          resetBtn.title = uiT("ui.vbide.hotkeys.resetOne");
+          resetBtn.setAttribute("aria-label", uiT("ui.vbide.hotkeys.resetOne"));
+          resetBtn.innerHTML = '<span class="codicon codicon-discard" aria-hidden="true"></span>';
+          resetBtn.addEventListener("click", () => {
+            stopRecording();
+            commitBinding(entry.id, null);
+            render();
+          });
+          actions.appendChild(resetBtn);
+        }
+      } else {
+        const refKbd = document.createElement("kbd");
+        refKbd.className = "hotkeys-ref-kbd";
+        refKbd.dir = "ltr";
+        refKbd.textContent = entry.defaultKeys;
+        actions.appendChild(refKbd);
+      }
+
+      row.append(info, actions);
+      fragment.appendChild(row);
+    }
+
+    list.replaceChildren(fragment);
+  };
+
+  filterInput.addEventListener("input", render);
+  filterInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && filterInput.value.length > 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      filterInput.value = "";
+      render();
+    }
+  });
+
+  stopSettings = onSettingsApplied(render);
+  render();
+  filterInput.focus();
+}

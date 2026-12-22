@@ -92,6 +92,28 @@ public sealed record ProductSettings
     public const int MaximumFontFamilyLength = 128;
 
     /// <summary>
+    /// Ordered command ids pinned by the user to the custom toolbar tray (#463). Empty or null
+    /// leaves the default toolbar strip untouched with only the '+' picker button.
+    /// </summary>
+    [JsonPropertyName("toolbar.pinnedCommands")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? ToolbarPinnedCommands { get; set; }
+
+    /// <summary>Maximum number of pinned commands stored in <see cref="ToolbarPinnedCommands"/>.</summary>
+    public const int MaximumPinnedCommands = 40;
+
+    /// <summary>
+    /// Custom keyboard shortcut overrides keyed by command id (#477). Values are canonical
+    /// shortcut strings (for example "Ctrl+Alt+C") or empty string to unbind a default shortcut.
+    /// </summary>
+    [JsonPropertyName("editor.keybindings")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? EditorKeybindings { get; set; }
+
+    /// <summary>Maximum number of custom keybinding entries stored in <see cref="EditorKeybindings"/>.</summary>
+    public const int MaximumKeybindings = 120;
+
+    /// <summary>
     /// The size of the code text, as a percentage (#184, #201): the code editors and the
     /// designer's markup. 100 is the 13 pixels the editor was fixed at before there was a
     /// setting. A percentage and not a pixel count because that is how the size is changed -
@@ -456,6 +478,8 @@ public sealed record ProductSettings
         // Zero is a settings file that names the key with nothing usable in it, not a request
         // for invisible text.
         EditorFontFamily = NormalizeFontFamily(EditorFontFamily),
+        ToolbarPinnedCommands = NormalizePinnedCommands(ToolbarPinnedCommands),
+        EditorKeybindings = NormalizeKeybindings(EditorKeybindings),
         EditorZoom = EditorZoom <= 0
             ? DefaultEditorZoom
             : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
@@ -619,6 +643,118 @@ public sealed record ProductSettings
         foreach (var ch in value)
         {
             if (char.IsControl(ch) || ch is '"' or '\'' or ';' or '{' or '}' or '\\' or '<' or '>')
+            {
+                continue;
+            }
+
+            if (count >= buffer.Length)
+            {
+                break;
+            }
+
+            buffer[count++] = ch;
+        }
+
+        return new string(buffer, 0, count).Trim();
+    }
+
+    /// <summary>
+    /// Normalizes <see cref="ToolbarPinnedCommands"/>: trims, strips control chars, deduplicates
+    /// preserving order, and caps length to <see cref="MaximumPinnedCommands"/>.
+    /// </summary>
+    public static List<string>? NormalizePinnedCommands(IEnumerable<string>? entries)
+    {
+        if (entries is null)
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>();
+        foreach (var raw in entries)
+        {
+            var id = NormalizeCommandId(raw);
+            if (id is null || !seen.Add(id))
+            {
+                continue;
+            }
+
+            result.Add(id);
+            if (result.Count >= MaximumPinnedCommands)
+            {
+                break;
+            }
+        }
+
+        return result.Count > 0 ? result : null;
+    }
+
+    /// <summary>
+    /// Normalizes <see cref="EditorKeybindings"/>: keeps valid command ids sorted deterministically
+    /// with sanitized shortcut strings (empty string allowed to unbind a default shortcut).
+    /// </summary>
+    public static Dictionary<string, string>? NormalizeKeybindings(IReadOnlyDictionary<string, string>? entries)
+    {
+        if (entries is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in entries.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            var id = NormalizeCommandId(pair.Key);
+            if (id is null)
+            {
+                continue;
+            }
+
+            result[id] = NormalizeKeybindingValue(pair.Value);
+            if (result.Count >= MaximumKeybindings)
+            {
+                break;
+            }
+        }
+
+        return result.Count > 0 ? result : null;
+    }
+
+    private static string? NormalizeCommandId(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > 96)
+        {
+            return null;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch))
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static string NormalizeKeybindingValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var buffer = new char[Math.Min(value.Length, 48)];
+        var count = 0;
+        foreach (var ch in value)
+        {
+            if (char.IsControl(ch))
             {
                 continue;
             }
