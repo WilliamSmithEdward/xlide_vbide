@@ -12727,10 +12727,10 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .hotkeys-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 184px;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding: 7px 14px;
   border-bottom: 1px solid rgba(128, 128, 128, 0.1);
 }
@@ -12744,15 +12744,10 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .hotkeys-info {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: contents;
 }
 
 .hotkeys-label {
-  flex: 1 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -12760,19 +12755,20 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .hotkeys-cat {
-  flex: 0 0 auto;
+  min-width: 0;
   font-size: 11px;
   opacity: 0.6;
+  text-align: end;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 110px;
 }
 
 .hotkeys-actions {
-  flex: 0 0 auto;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
 }
 
@@ -12780,8 +12776,8 @@ body.objbrowser-page #objbrowser-card {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 84px;
-  max-width: 210px;
+  min-width: 96px;
+  max-width: 100%;
   padding: 3px 8px;
   border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.38));
   border-radius: 3px;
@@ -12816,10 +12812,28 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .hotkeys-ref-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 3px 8px;
   border-radius: 3px;
   background: rgba(128, 128, 128, 0.14);
   opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 520px) {
+  .hotkeys-row {
+    grid-template-columns: minmax(0, 1fr) 150px;
+  }
+
+  .hotkeys-cat {
+    display: none;
+  }
 }
 
 .hotkeys-unbound {
