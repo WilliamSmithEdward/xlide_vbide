@@ -4397,6 +4397,8 @@ export function demoTransport(): HostTransport {
           language: demoParams.get("uiLang") ?? "",
           detectedLanguage: demoParams.get("lang") ?? "en-US",
           suppressLanguageWelcome: demoParams.get("welcome") !== "1",
+          editorFontFamily: "",
+          installedMonospaceFonts: ["Cascadia Mono", "Consolas", "Courier New"],
         });
         send({
           type: "setLocals",

@@ -366,4 +366,19 @@ public class ProductSettingsTests
             Assert.True(roundTripped.LanguageWelcomeDismissed);
         }
     }
+
+    [Fact]
+    public void EditorFontFamilyRoundTripsAndSanitizesCssDelimiters()
+    {
+        Assert.Equal(string.Empty, ProductSettings.Default.EditorFontFamily);
+
+        var jp = new ProductSettings { EditorFontFamily = "  BIZ UDゴシック  " };
+        var roundTripped = ProductSettings.Parse(jp.ToJson());
+        Assert.Equal("BIZ UDゴシック", roundTripped.EditorFontFamily);
+
+        Assert.Equal("JetBrains Mono", ProductSettings.NormalizeFontFamily("  \"JetBrains Mono\";{}\r\n  "));
+        Assert.Equal(string.Empty, ProductSettings.NormalizeFontFamily("   \"';{}\r\n\t  "));
+        Assert.Equal(ProductSettings.MaximumFontFamilyLength,
+            ProductSettings.NormalizeFontFamily(new string('A', 200)).Length);
+    }
 }

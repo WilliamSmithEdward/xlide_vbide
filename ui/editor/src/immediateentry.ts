@@ -17,6 +17,7 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import "monaco-editor/features/placeholderText/register.js";
 import "./i18nCatalog.js";
 import { onDidChangeUiLanguage, uiT } from "./i18n.js";
+import { currentSettings, editorFontFamilyCss, onSettingsApplied } from "./settings.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
 /** The scheme the providers recognise the entry line by. */
@@ -59,7 +60,7 @@ export class ImmediateEntry {
       occurrencesHighlight: "off",
       selectionHighlight: false,
       renderWhitespace: "none",
-      fontFamily: '"Cascadia Mono", Consolas, "Courier New", monospace',
+      fontFamily: editorFontFamilyCss(currentSettings()),
       fontSize: 12,
       lineHeight: 18,
       padding: { top: 2, bottom: 2 },
@@ -72,6 +73,9 @@ export class ImmediateEntry {
     });
     onDidChangeUiLanguage(() => {
       this.editor.updateOptions({ ariaLabel: uiT("ui.vbide.shell.immediateInputAria") });
+    });
+    onSettingsApplied((next) => {
+      this.editor.updateOptions({ fontFamily: editorFontFamilyCss(next) });
     });
 
     // ONE LINE. A newline typed or pasted becomes a space: the native window runs one line per

@@ -2127,7 +2127,9 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.Language,
                 settings.LanguageWelcomeDismissed,
                 detectedLanguage,
-                suppressLanguageWelcome),
+                suppressLanguageWelcome,
+                settings.EditorFontFamily,
+                SystemFonts.InstalledMonospace()),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3139,6 +3141,10 @@ internal sealed partial class EditorSurface : IDisposable
                     var vimMode = document.RootElement.TryGetProperty("vimMode", out var vimValue)
                         ? vimValue.ValueKind is JsonValueKind.True
                         : held.VimMode;
+                    var editorFontFamily = document.RootElement.TryGetProperty("editorFontFamily", out var fontFamilyValue)
+                        && fontFamilyValue.ValueKind == JsonValueKind.String
+                            ? fontFamilyValue.GetString() ?? held.EditorFontFamily
+                            : held.EditorFontFamily;
                     var editorZoom = document.RootElement.TryGetProperty("editorZoom", out var zoomValue)
                         && zoomValue.TryGetInt32(out var zoomAsked)
                         ? zoomAsked
@@ -3199,6 +3205,7 @@ internal sealed partial class EditorSurface : IDisposable
                         UpdateCheckOnStart = checkForUpdates,
                         CodeLens = codeLens,
                         VimMode = vimMode,
+                        EditorFontFamily = editorFontFamily,
                         EditorZoom = editorZoom,
                         UiFontSize = uiFontSize,
                         Minimap = minimap,

@@ -68,6 +68,10 @@ export interface EditorSettings {
   codeLens: boolean;
   /** Vim's modes and keys in the code editors (#173). Off unless asked for. */
   vimMode: boolean;
+  /** Custom monospace font family for code editors (`""` uses the default stack, #462). */
+  editorFontFamily: string;
+  /** Installed Windows monospace font families sent by the host for the Settings picker (#462). */
+  installedMonospaceFonts: string[];
   /** The size of the code text, as a percentage: the code editors and the designer's markup (#201). */
   editorZoom: number;
   /**
@@ -90,6 +94,40 @@ export interface EditorSettings {
   detectedLanguage: string;
   /** True under isolated automated test harnesses unless testing the welcome modal. */
   suppressLanguageWelcome: boolean;
+}
+
+/** Default monospace font stack when `editorFontFamily` is unset (#462). */
+export const DEFAULT_EDITOR_FONT_FAMILY = '"Cascadia Mono", Consolas, "Courier New", monospace';
+
+const MAX_EDITOR_FONT_FAMILY_LENGTH = 128;
+
+/** Sanitizes a configured font family name so it stays safe inside CSS font-family strings. */
+export function normalizeEditorFontFamily(value: unknown): string {
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  let cleaned = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (code < 0x20 || code === 0x7f || ch === '"' || ch === "'" || ch === ";" || ch === "{" || ch === "}" || ch === "\\" || ch === "<" || ch === ">") {
+      continue;
+    }
+    cleaned += ch;
+    if (cleaned.length >= MAX_EDITOR_FONT_FAMILY_LENGTH) {
+      break;
+    }
+  }
+
+  return cleaned.trim();
+}
+
+/** Resolved CSS `font-family` stack for Monaco editors and monospace code surfaces (#462). */
+export function editorFontFamilyCss(settings: EditorSettings): string {
+  const configured = normalizeEditorFontFamily(settings.editorFontFamily);
+  return configured.length > 0
+    ? `"${configured}", ${DEFAULT_EDITOR_FONT_FAMILY}`
+    : DEFAULT_EDITOR_FONT_FAMILY;
 }
 
 /** The code text's zoom until somebody changes it, and the range the setting is held to. */
@@ -163,6 +201,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   theme: "system",
   codeLens: true,
   vimMode: false,
+  editorFontFamily: "",
+  installedMonospaceFonts: [],
   editorZoom: DEFAULT_EDITOR_ZOOM,
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   updateCheckOnStart: true,
@@ -214,6 +254,28 @@ export function applySettings(next: IncomingSettings): void {
     theme: isThemeSetting(next.theme) ? next.theme : "system",
     codeLens: next.codeLens !== false,
     vimMode: next.vimMode === true,
+    editorFontFamily: next.editorFontFamily !== undefined
+      ? normalizeEditorFontFamily(next.editorFontFamily)
+      : current.editorFontFamily,
+    installedMonospaceFonts: Array.isArray(next.installedMonospaceFonts)
+      ? (() => {
+          const seen = new Set<string>();
+          const result: string[] = [];
+          for (const entry of next.installedMonospaceFonts) {
+            const cleaned = normalizeEditorFontFamily(entry);
+            if (cleaned.length === 0) {
+              continue;
+            }
+            const key = cleaned.toLowerCase();
+            if (seen.has(key)) {
+              continue;
+            }
+            seen.add(key);
+            result.push(cleaned);
+          }
+          return result;
+        })()
+      : current.installedMonospaceFonts,
     editorZoom: Math.min(MAX_EDITOR_ZOOM, Math.max(MIN_EDITOR_ZOOM,
       Math.round(next.editorZoom ?? DEFAULT_EDITOR_ZOOM) || DEFAULT_EDITOR_ZOOM)),
     uiFontSize: Math.min(MAX_UI_FONT_SIZE, Math.max(MIN_UI_FONT_SIZE,

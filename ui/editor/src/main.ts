@@ -122,7 +122,7 @@ import {
 import { DesignerView } from "./designerview.js";
 import { SearchWidget } from "./searchwidget.js";
 import { registerFormatting } from "./format.js";
-import { currentSettings, editorFontPixels, onSettingsApplied, type EditorSettings } from "./settings.js";
+import { currentSettings, editorFontFamilyCss, editorFontPixels, onSettingsApplied, type EditorSettings } from "./settings.js";
 import { Lenses } from "./lenses.js";
 import { openPanesMenu, openSettingsDialog } from "./settingsdialog.js";
 import { loadAndApplyUiLanguage, onDidChangeUiLanguage, uiT } from "./i18n.js";
@@ -711,7 +711,7 @@ function boot(): void {
     },
     renderLineHighlight: "line",
     renderWhitespace: "selection",
-    fontFamily: '"Cascadia Mono", Consolas, "Courier New", monospace',
+    fontFamily: editorFontFamilyCss(currentSettings()),
     fontSize: editorFontPixels(currentSettings()),
     // The width is the DEVELOPER'S choice, not a constant; the character is not a choice at all.
     //
@@ -767,9 +767,22 @@ function boot(): void {
   // Indentation follows the setting for the WHOLE session, not only for editors made after the
   // change. A developer who switches to spaces mid-session and finds the open module still
   // inserting tabs has been given a switch that half works.
+  const applyCodeFontCssVars = (fontCss: string): void => {
+    document.documentElement.style.setProperty("--vscode-editor-font-family", fontCss);
+    document.documentElement.style.setProperty("--xl-code-font", fontCss);
+  };
+  let appliedFontCss = editorFontFamilyCss(currentSettings());
+  applyCodeFontCssVars(appliedFontCss);
+
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
+    const nextFontCss = editorFontFamilyCss(next);
+    const fontChanged = nextFontCss !== appliedFontCss;
+    appliedFontCss = nextFontCss;
+    applyCodeFontCssVars(nextFontCss);
+
     editorOptions.tabSize = next.formatIndentSize;
+    editorOptions.fontFamily = nextFontCss;
     editorOptions.fontSize = editorFontPixels(next);
     // The minimap the same way (#283): hidden in one group is hidden in every group, and in each
     // one split off afterwards, because they are all built from these options.
@@ -777,12 +790,20 @@ function boot(): void {
     for (const editor of workspace.editors()) {
       editor.updateOptions({
         tabSize: next.formatIndentSize,
+        fontFamily: nextFontCss,
         fontSize: editorFontPixels(next),
         minimap: { enabled: next.minimap },
       });
     }
     for (const view of historyViews.values()) {
-      view.editor.updateOptions({ fontSize: editorFontPixels(next), minimap: { enabled: next.minimap } });
+      view.editor.updateOptions({
+        fontFamily: nextFontCss,
+        fontSize: editorFontPixels(next),
+        minimap: { enabled: next.minimap },
+      });
+    }
+    if (fontChanged) {
+      monaco.editor.remeasureFonts();
     }
   });
 

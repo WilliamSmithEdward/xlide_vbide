@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const scratch = await mkdtemp(path.join(tmpdir(), "xlide-settings-"));
+const compiled = path.join(scratch, "settings.mjs");
+await build({
+  entryPoints: [path.join(root, "src/settings.ts")],
+  outfile: compiled,
+  bundle: true,
+  format: "esm",
+  platform: "node",
+  logLevel: "silent",
+});
+
+try {
+  const settings = await import(pathToFileURL(compiled).href);
+
+  assert.equal(settings.normalizeEditorFontFamily(""), "");
+  assert.equal(settings.normalizeEditorFontFamily("  BIZ UDGothic  "), "BIZ UDGothic");
+  assert.equal(settings.normalizeEditorFontFamily("Consolas\"; color: red; /*"), "Consolas color: red /*");
+  assert.equal(settings.normalizeEditorFontFamily("A".repeat(200)).length, 128);
+  assert.equal(settings.normalizeEditorFontFamily(42), "");
+  console.log("ok   normalizeEditorFontFamily trims, clamps, and strips CSS delimiters");
+
+  assert.equal(settings.editorFontFamilyCss({ editorFontFamily: "" }), settings.DEFAULT_EDITOR_FONT_FAMILY);
+  assert.equal(
+    settings.editorFontFamilyCss({ editorFontFamily: "BIZ UDGothic" }),
+    `"BIZ UDGothic", ${settings.DEFAULT_EDITOR_FONT_FAMILY}`,
+  );
+  assert.equal(
+    settings.editorFontFamilyCss({ editorFontFamily: "ＭＳ ゴシック" }),
+    `"ＭＳ ゴシック", ${settings.DEFAULT_EDITOR_FONT_FAMILY}`,
+  );
+  console.log("ok   editorFontFamilyCss quotes custom fonts ahead of the default fallback stack");
+
+  let observed = null;
+  const stop = settings.onSettingsApplied((next) => {
+    observed = next;
+  });
+  settings.applySettings({
+    editorFontFamily: "JetBrains Mono",
+    installedMonospaceFonts: ["BIZ UDGothic", "Consolas", "Consolas", "  ", "JetBrains Mono"],
+  });
+  stop();
+  assert.equal(observed.editorFontFamily, "JetBrains Mono");
+  assert.deepEqual(observed.installedMonospaceFonts, ["BIZ UDGothic", "Consolas", "JetBrains Mono"]);
+  console.log("ok   applySettings normalizes editorFontFamily and deduplicates installedMonospaceFonts");
+} finally {
+  await rm(scratch, { recursive: true, force: true });
+}

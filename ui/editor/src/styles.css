@@ -2633,7 +2633,7 @@ body.live-resize .minimap {
   border: 0;
   border-radius: 2px;
   font: inherit;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   color: inherit;
   background: transparent;
 }
@@ -2645,7 +2645,7 @@ body.live-resize .minimap {
 
 #status-vim-keys {
   flex: 0 0 auto;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
 }
 
 #status-notice {
@@ -3065,6 +3065,7 @@ body.live-resize .minimap {
 }
 
 .settings-text {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -3180,6 +3181,12 @@ body.live-resize .minimap {
 }
 
 .settings-row select {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: min(210px, 50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: var(--vscode-dropdown-background, #3c3c3c);
   color: inherit;
   border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
@@ -3659,7 +3666,7 @@ body.live-resize .minimap {
   min-height: 0;
   overflow-y: auto;
   padding: 4px 10px;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   font-size: 12px;
   white-space: pre-wrap;
 }
@@ -3706,7 +3713,7 @@ body.live-resize .minimap {
 
 #immediate-prompt {
   opacity: 0.6;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
 }
 
 /* A one-line code editor (#97): the box is fixed at one line, the editor fills it. */
@@ -3730,7 +3737,7 @@ body.live-resize .minimap {
 
 #locals-context {
   padding: 3px 10px;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   font-size: 12px;
   opacity: 0.7;
   border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
@@ -3753,7 +3760,7 @@ body.live-resize .minimap {
   min-height: 0;
   overflow-y: auto;
   padding: 2px 0 4px;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   font-size: 12px;
   display: grid;
   grid-template-columns: fit-content(30%) fit-content(45%) fit-content(25%) 1fr;
@@ -4881,7 +4888,7 @@ body.live-resize .minimap {
   min-height: 0;
   overflow-y: auto;
   padding: 2px 0 4px;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   font-size: 12px;
   display: grid;
   grid-template-columns: fit-content(25%) fit-content(35%) fit-content(15%) fit-content(25%) 1fr;
@@ -5774,7 +5781,7 @@ body.objbrowser-page #objbrowser-card {
   min-width: 34px;
   opacity: 0.55;
   text-align: right;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
 }
 
 .search-preview {
@@ -5783,7 +5790,7 @@ body.objbrowser-page #objbrowser-card {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
 }
 
 /* Inline match highlight and live replace diff preview inside Find All rows. */
@@ -5967,7 +5974,7 @@ body.objbrowser-page #objbrowser-card {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
-  font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
   font-size: 12px;
 }
 
