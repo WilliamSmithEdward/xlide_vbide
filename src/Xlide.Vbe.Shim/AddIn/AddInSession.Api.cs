@@ -5541,6 +5541,13 @@ internal sealed partial class AddInSession
                         IndentGuideStyle = request.Query.TryGetValue("indentGuideStyle", out var indentGuide)
                             ? indentGuide
                             : settings.IndentGuideStyle,
+                        ExplorerHideProblemBadges = Flag("explorerHideProblemBadges", settings.ExplorerHideProblemBadges),
+                        ExplorerPinPersonalToBottom = Flag("explorerPinPersonalToBottom", settings.ExplorerPinPersonalToBottom),
+                        EditorHideTabProblemBadges = Flag("editorHideTabProblemBadges", settings.EditorHideTabProblemBadges),
+                        ImmediateFreeEditMode = Flag("immediateFreeEditMode", settings.ImmediateFreeEditMode),
+                        SmartEnterOmitNextVariable = Flag("smartEnterOmitNextVariable", settings.SmartEnterOmitNextVariable),
+                        SmartEnterAutoOnErrorGoto0 = Flag("smartEnterAutoOnErrorGoto0", settings.SmartEnterAutoOnErrorGoto0),
+                        AutoAlignAsKeywords = Flag("autoAlignAsKeywords", settings.AutoAlignAsKeywords),
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
@@ -5590,7 +5597,15 @@ internal sealed partial class AddInSession
                         Interop.SystemFonts.InstalledMonospace(),
                         settings.ToolbarPinnedCommands?.ToArray() ?? [],
                         settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
-                        settings.IndentGuideStyle),
+                        settings.IndentGuideStyle,
+                        settings.ExplorerHideProblemBadges,
+                        settings.ExplorerPinPersonalToBottom,
+                        settings.EditorHideTabProblemBadges,
+                        settings.ImmediateFreeEditMode,
+                        settings.SmartEnterOmitNextVariable,
+                        settings.SmartEnterAutoOnErrorGoto0,
+                        settings.AutoAlignAsKeywords,
+                        settings.CustomThemes ?? new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal)),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

@@ -72,6 +72,54 @@ try {
   const multiCursorEntries = hotkeys.HOTKEY_CATALOG.filter((e) => e.label.toLowerCase().includes("multi-cursor"));
   assert.ok(multiCursorEntries.length >= 6, "Expected >=6 multi-cursor quick-reference entries (#474)");
   console.log("ok   HOTKEY_CATALOG includes multi-cursor reference entries (#474)");
+
+  // Locked (read-only) shortcut conflicts must also be surfaced, including compound "/" entries
+  assert.equal(hotkeys.findHotkeyConflict("save", "Ctrl+K", {})?.id, "ref.clearImmediate");
+  assert.equal(hotkeys.findHotkeyConflict("save", "Ctrl+=", {})?.id, "ref.zoom");
+  assert.equal(hotkeys.findHotkeyConflict("save", "Ctrl+0", {})?.id, "ref.zoom");
+  console.log("ok   findHotkeyConflict warns on locked reference shortcuts including compound entries");
+
+  // Displaced default hotkey detection
+  const remapped = {
+    "xlide.pane.immediate": "Alt+I",
+    "run": "",
+    "editor.action.formatDocument": "Ctrl+Shift+M",
+  };
+  assert.equal(
+    hotkeys.isDisplacedDefaultHotkey({ key: "g", code: "KeyG", ctrlKey: true, altKey: false, shiftKey: false }, remapped),
+    true,
+  );
+  assert.equal(
+    hotkeys.isDisplacedDefaultHotkey({ key: "F5", code: "F5", ctrlKey: false, altKey: false, shiftKey: false }, remapped),
+    true,
+  );
+  assert.equal(
+    hotkeys.isDisplacedDefaultHotkey({ key: "F", code: "KeyF", ctrlKey: false, altKey: true, shiftKey: true }, remapped),
+    true,
+  );
+  // If another command takes Ctrl+G, Ctrl+G is not displaced
+  assert.equal(
+    hotkeys.isDisplacedDefaultHotkey(
+      { key: "g", code: "KeyG", ctrlKey: true, altKey: false, shiftKey: false },
+      { ...remapped, "editor.action.gotoLine": "Ctrl+G" },
+    ),
+    false,
+  );
+  // Unmodified defaults are never displaced
+  assert.equal(
+    hotkeys.isDisplacedDefaultHotkey({ key: "r", code: "KeyR", ctrlKey: true, altKey: false, shiftKey: false }, remapped),
+    false,
+  );
+  console.log("ok   isDisplacedDefaultHotkey suppresses remapped/cleared defaults without blocking reassigned keys");
+
+  // Immediate-pane custom hotkey allowlist
+  assert.equal(hotkeys.canRunCustomHotkeyInImmediate("xlide.pane.immediate"), true);
+  assert.equal(hotkeys.canRunCustomHotkeyInImmediate("run"), true);
+  assert.equal(hotkeys.canRunCustomHotkeyInImmediate("compile"), true);
+  assert.equal(hotkeys.canRunCustomHotkeyInImmediate("save"), true);
+  assert.equal(hotkeys.canRunCustomHotkeyInImmediate("undo"), false);
+  assert.equal(hotkeys.canRunCustomHotkeyInImmediate("editor.action.commentLine"), false);
+  console.log("ok   canRunCustomHotkeyInImmediate allows panels/debug/save and excludes text-editing actions");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

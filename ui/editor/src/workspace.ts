@@ -77,6 +77,8 @@ interface WorkspaceHandlers {
   isFaceDirty?(id: DocumentId): boolean;
   /** Returns false to skip a closed tab whose underlying query or module no longer exists. */
   canReopenTab?(id: DocumentId): boolean;
+  /** Hides red diagnostic problem count badges on editor tabs via the badge context menu (#470). */
+  hideTabProblemBadges?(): void;
 }
 
 /** What the strip and the api call a tab: the face said the same way in both places. */
@@ -1770,7 +1772,16 @@ export class Workspace {
     id: DocumentId,
     label: string,
     start: PointerEvent,
-    hooks: { open: () => void; became?: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+    hooks: {
+      open: () => void;
+      became?: () => void;
+      leftWindow?: (options: { shiftKey: boolean }) => void;
+      customTarget?: {
+        hover: (x: number, y: number) => string | null;
+        drop: () => boolean;
+        clear: () => void;
+      };
+    },
   ): void {
     if (start.button !== 0) {
       return;
@@ -1779,17 +1790,39 @@ export class Workspace {
   }
 
   /**
-   * Resumes an internal XLIDE drag-and-drop gesture immediately when an external Windows OLE drag
-   * re-enters the XLIDE viewport with the left mouse button still held down.
+   * Resumes an internal XLIDE drag-and-drop gesture driven by the host when an external Windows
+   * OLE drag re-enters the XLIDE viewport with the mouse button still held down.
    */
   resumeDocumentDrag(
     id: DocumentId,
     label: string,
     clientX: number,
     clientY: number,
-    hooks: { open: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+    hooks: {
+      open: () => void;
+      customTarget?: {
+        hover: (x: number, y: number) => string | null;
+        drop: () => boolean;
+        clear: () => void;
+      };
+    },
   ): void {
     this.startDocumentDrag(id, label, clientX, clientY, null, true, hooks);
+  }
+
+  /** Updates the active host-driven resumed drag to a new viewport position. */
+  updateResumedDrag(clientX: number, clientY: number): void {
+    this.activeHostDrag?.move(clientX, clientY);
+  }
+
+  /** Completes the active host-driven resumed drag at the final viewport position. */
+  completeResumedDrag(clientX: number, clientY: number): void {
+    this.activeHostDrag?.drop(clientX, clientY);
+  }
+
+  /** Cancels the active host-driven resumed drag without dropping (e.g. Escape or re-exiting the window). */
+  cancelResumedDrag(): void {
+    this.activeHostDrag?.cancel();
   }
 
   private startDocumentDrag(
@@ -1798,8 +1831,17 @@ export class Workspace {
     startX: number,
     startY: number,
     pointerId: number | null,
-    startImmediately: boolean,
-    hooks: { open: () => void; became?: () => void; leftWindow?: (options: { shiftKey: boolean }) => void },
+    hostDriven: boolean,
+    hooks: {
+      open: () => void;
+      became?: () => void;
+      leftWindow?: (options: { shiftKey: boolean }) => void;
+      customTarget?: {
+        hover: (x: number, y: number) => string | null;
+        drop: () => boolean;
+        clear: () => void;
+      };
+    },
   ): void {
     this.activeDragEnd?.();
     let moved = false;
@@ -1818,10 +1860,24 @@ export class Workspace {
         return;
       }
       hasPendingMove = false;
-      // Read layout in landingAt before writing the drag ghost's transform.
-      const holder = this.groups.find((group) => group.holds(id));
-      drop = this.landingAt(pendingX, pendingY, compass, null, (candidate) =>
-        holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+      const customHint = hooks.customTarget?.hover(pendingX, pendingY) ?? null;
+      if (customHint !== null) {
+        this.clearDropIndicator();
+        drop = null;
+        if (ghost) {
+          ghost.textContent = customHint;
+          ghost.classList.add("drag-ghost-copy");
+        }
+      } else {
+        // Read layout in landingAt before writing the drag ghost's transform.
+        const holder = this.groups.find((group) => group.holds(id));
+        drop = this.landingAt(pendingX, pendingY, compass, null, (candidate) =>
+          holder === candidate && candidate.tabs.length === 1 ? ["center"] : ALL_ZONES);
+        if (ghost) {
+          ghost.textContent = label;
+          ghost.classList.remove("drag-ghost-copy");
+        }
+      }
       if (ghost) {
         ghost.style.transform = `translate3d(${pendingX + 12}px, ${pendingY + 12}px, 0)`;
       }
@@ -1852,15 +1908,8 @@ export class Workspace {
         return;
       }
       if ((during.buttons & 1) === 0) {
-        if (startImmediately) {
-          pendingX = during.clientX;
-          pendingY = during.clientY;
-          hasPendingMove = true;
-          end(during);
-        } else {
-          drop = null;
-          end(new Event("pointercancel"));
-        }
+        drop = null;
+        end(new Event("pointercancel"));
         return;
       }
       if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
@@ -1941,6 +1990,9 @@ export class Workspace {
       if (this.activeDragEnd === cancelDrag) {
         this.activeDragEnd = null;
       }
+      if (this.activeHostDrag === hostDragHandle) {
+        this.activeHostDrag = null;
+      }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
@@ -1952,9 +2004,17 @@ export class Workspace {
       ghost = null;
 
       if (ended?.type === "pointercancel" || !moved) {
+        hooks.customTarget?.clear();
         drop = null;
         return;
       }
+
+      if (hooks.customTarget?.drop()) {
+        hooks.customTarget.clear();
+        drop = null;
+        return;
+      }
+      hooks.customTarget?.clear();
 
       const landing = drop;
       drop = null;
@@ -2004,15 +2064,43 @@ export class Workspace {
       drop = null;
       end(new Event("pointercancel"));
     };
+    const hostDragHandle = {
+      move: (clientX: number, clientY: number): void => {
+        if (dragEnded) {
+          return;
+        }
+        pendingX = clientX;
+        pendingY = clientY;
+        hasPendingMove = true;
+        if (rafId === 0) {
+          rafId = window.requestAnimationFrame(applyFrame);
+        }
+      },
+      drop: (clientX: number, clientY: number): void => {
+        if (dragEnded) {
+          return;
+        }
+        pendingX = clientX;
+        pendingY = clientY;
+        hasPendingMove = true;
+        end();
+      },
+      cancel: cancelDrag,
+    };
     this.activeDragEnd = cancelDrag;
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    window.addEventListener("blur", onBlur);
-    document.documentElement.addEventListener("pointerleave", onLeaveViewport);
-    if (startImmediately) {
+    if (hostDriven) {
+      // Host-driven resumed drag: Win32 polls GetCursorPos + GetAsyncKeyState(VK_LBUTTON)
+      // authoritatively so Chromium's missing mouse capture after OLE DoDragDrop never drops
+      // or cancels the gesture, and re-exiting the window re-arms OLE drag infinitely.
+      this.activeHostDrag = hostDragHandle;
       activateVisuals(startX, startY);
       applyFrame();
+    } else {
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
+      window.addEventListener("blur", onBlur);
+      document.documentElement.addEventListener("pointerleave", onLeaveViewport);
     }
   }
 
@@ -2020,6 +2108,11 @@ export class Workspace {
 
   private placementTimer: ReturnType<typeof setTimeout> | null = null;
   private activeDragEnd: (() => void) | null = null;
+  private activeHostDrag: {
+    move: (clientX: number, clientY: number) => void;
+    drop: (clientX: number, clientY: number) => void;
+    cancel: () => void;
+  } | null = null;
 
   private clearPlacement(dissolve: boolean): void {
     if (this.placementTimer !== null) {
@@ -2121,6 +2214,19 @@ export class Workspace {
     });
 
     strip.addEventListener("contextmenu", (event) => {
+      const badge = (event.target as HTMLElement).closest(".tab-badge") as HTMLElement | null;
+      if (badge && this.handlers.hideTabProblemBadges) {
+        event.preventDefault();
+        event.stopPropagation();
+        showContextMenu(event.clientX, event.clientY, [
+          {
+            label: uiT("ui.vbide.settings.editorHideTabProblemBadges.label"),
+            run: () => this.handlers.hideTabProblemBadges?.(),
+          },
+        ]);
+        return;
+      }
+
       const id = tabIdOf(event.target as HTMLElement);
 
       /*

@@ -1,0 +1,90 @@
+using Xlide.Vbe.Core.Editor;
+using Xunit;
+
+namespace Xlide.Vbe.Core.Tests;
+
+public sealed class ReferenceMapBuilderTests
+{
+    [Fact]
+    public void DetectsCrossModuleQualifiedUnqualifiedAndTypedClassCalls()
+    {
+        var modules = new List<ReferenceMapSourceModule>
+        {
+            new("ModMain", 1, """
+                Option Explicit
+
+                Public Sub RunAll()
+                    Dim svc As WorkerClass
+                    Set svc = New WorkerClass
+                    HelperSub
+                    ModUtils.FormatOutput "ignored HelperSub in string"
+                    ' HelperSub in comment should be ignored
+                    svc.ExecuteTask
+                    InternalStep
+                End Sub
+
+                Private Sub InternalStep()
+                End Sub
+
+                Public Sub UnusedEntry()
+                End Sub
+                """),
+            new("ModUtils", 1, """
+                Public Sub HelperSub()
+                End Sub
+
+                Public Function FormatOutput(ByVal text As String) As String
+                    FormatOutput = UCase(text)
+                End Function
+                """),
+            new("WorkerClass", 2, """
+                Private Sub Class_Initialize()
+                End Sub
+
+                Public Sub ExecuteTask()
+                    ModUtils.HelperSub
+                End Sub
+                """),
+        };
+
+        var map = ReferenceMapBuilder.Build("DemoBook.xlsm", modules);
+
+        Assert.Equal("DemoBook.xlsm", map.Project);
+        Assert.Equal(3, map.Modules.Length);
+        Assert.Equal(7, map.Procedures.Length);
+
+        // Unqualified cross-module call: ModMain.RunAll -> ModUtils.HelperSub
+        Assert.Contains(map.Edges, e =>
+            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
+            && e.ToModule == "ModUtils" && e.ToProcedure == "HelperSub"
+            && e.CrossModule);
+
+        // Qualified cross-module call: ModMain.RunAll -> ModUtils.FormatOutput
+        Assert.Contains(map.Edges, e =>
+            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
+            && e.ToModule == "ModUtils" && e.ToProcedure == "FormatOutput"
+            && e.CrossModule);
+
+        // Typed class method call: ModMain.RunAll -> WorkerClass.ExecuteTask
+        Assert.Contains(map.Edges, e =>
+            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
+            && e.ToModule == "WorkerClass" && e.ToProcedure == "ExecuteTask"
+            && e.CrossModule);
+
+        // Same-module call: ModMain.RunAll -> ModMain.InternalStep
+        Assert.Contains(map.Edges, e =>
+            e.FromModule == "ModMain" && e.FromProcedure == "RunAll"
+            && e.ToModule == "ModMain" && e.ToProcedure == "InternalStep"
+            && !e.CrossModule);
+
+        // Function return assignment `FormatOutput = ...` must not be counted as a recursive call
+        Assert.DoesNotContain(map.Edges, e =>
+            e.FromModule == "ModUtils" && e.FromProcedure == "FormatOutput"
+            && e.ToModule == "ModUtils" && e.ToProcedure == "FormatOutput");
+
+        // Markdown output includes Unreferenced Procedures (ModMain.UnusedEntry, ModMain.RunAll) but excludes Class_Initialize
+        var md = ReferenceMapBuilder.FormatMarkdown(map, crossModuleOnly: true, includeUnreferenced: true);
+        Assert.Contains("`ModMain.UnusedEntry`", md);
+        Assert.DoesNotContain("Class_Initialize", md);
+    }
+}

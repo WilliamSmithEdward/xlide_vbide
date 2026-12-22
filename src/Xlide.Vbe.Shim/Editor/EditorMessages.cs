@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Xlide.Vbe.Core.Editor;
 
 namespace Xlide.Vbe.Shim.Editor;
 
@@ -328,7 +329,23 @@ public sealed record SetSettingsMessage(
     /// <summary>Custom keyboard shortcut overrides keyed by command id (#477).</summary>
     [property: JsonPropertyName("editorKeybindings")] Dictionary<string, string>? EditorKeybindings = null,
     /// <summary>Editor indentation guide style: "solid", "dashed", "dotted", or "off" (#465).</summary>
-    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid");
+    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid",
+    /// <summary>Hides diagnostic problem count badges on Explorer rows (#470).</summary>
+    [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
+    /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
+    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true,
+    /// <summary>Hides diagnostic problem count badges on editor tabs (#470).</summary>
+    [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false,
+    /// <summary>Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).</summary>
+    [property: JsonPropertyName("immediateFreeEditMode")] bool ImmediateFreeEditMode = false,
+    /// <summary>Omits the loop variable name on Smart Enter `Next` closers (#472).</summary>
+    [property: JsonPropertyName("smartEnterOmitNextVariable")] bool SmartEnterOmitNextVariable = false,
+    /// <summary>Auto-inserts `On Error GoTo 0` after `On Error Resume Next` on Enter (#472).</summary>
+    [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false,
+    /// <summary>Automatically aligns `As` keywords on line commit and Format Document (#468).</summary>
+    [property: JsonPropertyName("autoAlignAsKeywords")] bool AutoAlignAsKeywords = false,
+    /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(
@@ -676,13 +693,16 @@ public sealed record SetNativeImmediateMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("open")] bool Open);
 
-/// <summary>Resumes XLIDE's internal drag/drop mode when an external OS drag re-enters the editor window.</summary>
+/// <summary>Drives XLIDE's resumed internal drag/drop mode when an external OS drag re-enters the editor window.</summary>
 public sealed record ResumeDocumentDragMessage(
     [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("phase")] string Phase,
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("line")] int? Line,
     [property: JsonPropertyName("member")] string? Member,
+    [property: JsonPropertyName("kind")] int? Kind,
+    [property: JsonPropertyName("isProjectMap")] bool IsProjectMap,
     [property: JsonPropertyName("clientX")] double ClientX,
     [property: JsonPropertyName("clientY")] double ClientY);
 
@@ -1224,6 +1244,13 @@ public sealed record SetTagsMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("tags")] SurfaceCodeTag[] Tags);
 
+/// <summary>Result of a project reference map request (#494).</summary>
+public sealed record ReferenceMapResultMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("map")] ReferenceMapResult? Map,
+    [property: JsonPropertyName("error")] string? Error = null);
+
 /// <summary>
 /// Serialisation for surface messages. Source generated, because ahead-of-time compilation has no
 /// reflection to fall back on and a message type that is not registered here fails at run time
@@ -1328,6 +1355,7 @@ public sealed record SetTagsMessage(
 [JsonSerializable(typeof(ReferenceCountResultMessage))]
 [JsonSerializable(typeof(SurfaceOutlineProcedure))]
 [JsonSerializable(typeof(OutlineResultMessage))]
+[JsonSerializable(typeof(ReferenceMapResultMessage))]
 [JsonSerializable(typeof(CodeObjectsResultMessage))]
 [JsonSerializable(typeof(DesignerAutoSizeResultMessage))]
 [JsonSerializable(typeof(SyncResultMessage))]

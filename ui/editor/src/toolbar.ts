@@ -128,6 +128,7 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "editor.action.indentLines", target: "editor", icon: "arrow-right", label: "Indent (Tab)", labelKey: "ui.vbide.toolbar.cmd.indent", group: "lines" },
   { id: "editor.action.outdentLines", target: "editor", icon: "arrow-left", label: "Outdent (Shift+Tab)", labelKey: "ui.vbide.toolbar.cmd.outdent", group: "lines" },
   { id: "editor.action.formatDocument", target: "editor", icon: "symbol-namespace", label: "Format module", labelKey: "ui.vbide.toolbar.cmd.formatModule", group: "lines" },
+  { id: "xlide.alignAs", target: "editor", icon: "list-flat", label: "Align 'As' keywords", labelKey: "ui.vbide.toolbar.cmd.alignAs", group: "lines" },
 
   // The native Edit toolbar's bookmark four, which the surface hides with the rest of that bar
   // (#111). One button rather than four: the strip is wide already, and these are reached for
@@ -147,11 +148,13 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "openAgent", target: "editor", icon: "robot", label: "Work with an AI agent", labelKey: "ui.vbide.toolbar.cmd.openAgent" },
   { id: "openPanes", target: "editor", icon: "layout", label: "Panes", labelKey: "ui.vbide.toolbar.cmd.openPanes", separatorBefore: true },
   { id: "openHotkeys", target: "editor", icon: "keyboard", label: "Keyboard shortcuts", labelKey: "ui.vbide.toolbar.cmd.openHotkeys" },
+  { id: "openThemes", target: "editor", icon: "symbol-color", label: "Color themes", labelKey: "ui.vbide.toolbar.cmd.openThemes" },
   // Settings first: it is what the gear is pressed for, and the rest are visited rarely.
   { id: "openSettings", target: "editor", icon: "settings-gear", label: "Settings", labelKey: "ui.vbide.toolbar.cmd.openSettings", group: "more" },
   { id: "openLanguagePicker", target: "editor", icon: "globe", label: "Select language...", labelKey: "ui.vbide.toolbar.cmd.openLanguagePicker", group: "more" },
   { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules", labelKey: "ui.vbide.toolbar.cmd.openAnalysisRules", group: "more" },
   { id: "openSnippets", target: "editor", icon: "symbol-snippet", label: "Code snippets", labelKey: "ui.vbide.toolbar.cmd.openSnippets", group: "more" },
+  { id: "openReferenceMap", target: "editor", icon: "type-hierarchy", label: "Reference map...", labelKey: "ui.vbide.toolbar.cmd.openReferenceMap", group: "more" },
   { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout", labelKey: "ui.vbide.toolbar.cmd.restorePaneDefaults", group: "more" },
   { id: "switchToNativeVbe", target: "host", icon: "window", label: "Switch to native VBE", labelKey: "ui.vbide.toolbar.cmd.switchToNativeVbe", group: "more" },
   { id: "toggleNativeImmediate", target: "host", icon: "terminal", label: "Toggle native Immediate window", labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate", group: "more" },

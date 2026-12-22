@@ -190,6 +190,48 @@ public sealed record ProductSettings
     public string ExplorerSort { get; set; } = "code";
 
     /// <summary>
+    /// Hides the red diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470).
+    /// </summary>
+    [JsonPropertyName("explorer.hideProblemBadges")]
+    public bool ExplorerHideProblemBadges { get; set; }
+
+    /// <summary>
+    /// Hides the red diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470).
+    /// </summary>
+    [JsonPropertyName("editor.hideTabProblemBadges")]
+    public bool EditorHideTabProblemBadges { get; set; }
+
+    /// <summary>
+    /// Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).
+    /// </summary>
+    [JsonPropertyName("immediate.freeEditMode")]
+    public bool ImmediateFreeEditMode { get; set; }
+
+    /// <summary>
+    /// When Smart Enter closes a For / For Each loop, inserts plain `Next` instead of `Next &lt;var&gt;` (#472).
+    /// </summary>
+    [JsonPropertyName("smartEnter.omitNextVariable")]
+    public bool SmartEnterOmitNextVariable { get; set; }
+
+    /// <summary>
+    /// When pressing Enter after `On Error Resume Next`, inserts a blank line followed by `On Error GoTo 0` (#472).
+    /// </summary>
+    [JsonPropertyName("smartEnter.autoOnErrorGoto0")]
+    public bool SmartEnterAutoOnErrorGoto0 { get; set; }
+
+    /// <summary>
+    /// Automatically aligns `As` keywords in declarations and multi-line parameter lists on line commit and Format Document (#468).
+    /// </summary>
+    [JsonPropertyName("format.autoAlignAsKeywords")]
+    public bool AutoAlignAsKeywords { get; set; }
+
+    /// <summary>
+    /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
+    /// </summary>
+    [JsonPropertyName("explorer.pinPersonalToBottom")]
+    public bool ExplorerPinPersonalToBottom { get; set; } = true;
+
+    /// <summary>
     /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)
     /// when the editor caret moves inside it.
     /// </summary>
@@ -281,8 +323,9 @@ public sealed record ProductSettings
     public static readonly IReadOnlyList<string> ColorThemes =
     [
         "midnight", "forest", "ember", "orchid", "harbor",
+        "monokai", "dracula", "nord", "one-dark", "solarized-dark", "royal-blue",
         "navy-silver", "green-gold", "red-gold", "black-gold", "teal-silver",
-        "purple-gold", "aqua-orange", "navy-lime", "blue-red", "royal-blue",
+        "purple-gold", "aqua-orange", "navy-lime", "blue-red",
         "high-contrast-dark", "high-contrast-light",
     ];
 
@@ -292,12 +335,33 @@ public sealed record ProductSettings
     /// <summary>The high contrast choice that follows Windows' app mode.</summary>
     public const string ContrastFollowsWindows = "high-contrast";
 
-    private static string NormalizeTheme(string? theme)
+    /// <summary>Prefix for user-defined custom theme ids stored in <see cref="CustomThemes"/> (#473).</summary>
+    public const string CustomThemePrefix = "custom:";
+
+    /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
+    [JsonPropertyName("appearance.customThemes")]
+    public Dictionary<string, CustomThemeDefinition>? CustomThemes { get; set; }
+
+    private static string NormalizeTheme(string? theme, Dictionary<string, CustomThemeDefinition>? customThemes)
     {
         var name = theme?.Trim().ToLowerInvariant();
-        return name is "light" or "dark" or ContrastFollowsWindows || (name is not null && ColorThemes.Contains(name))
-            ? name
-            : "system";
+        if (name is "light" or "dark" or ContrastFollowsWindows || (name is not null && ColorThemes.Contains(name)))
+        {
+            return name;
+        }
+
+        if (name is not null
+            && name.StartsWith(CustomThemePrefix, StringComparison.Ordinal)
+            && customThemes is not null)
+        {
+            var slug = name[CustomThemePrefix.Length..];
+            if (customThemes.ContainsKey(slug))
+            {
+                return name;
+            }
+        }
+
+        return "system";
     }
 
     /// <summary>
@@ -460,8 +524,11 @@ public sealed record ProductSettings
     public static ProductSettings Default { get; } = new();
 
     /// <summary>The settings with every value forced into its legal range.</summary>
-    public ProductSettings Normalized() => this with
+    public ProductSettings Normalized()
     {
+        var normalizedCustomThemes = NormalizeCustomThemes(CustomThemes);
+        return this with
+        {
         // Lower-cased and sorted so the file is stable under hand edits and diffs read clean.
         // Unknown codes and values survive normalization on purpose: validation against the
         // catalog is the analyzer's, and a file written by a newer build must not be trimmed by
@@ -501,7 +568,8 @@ public sealed record ProductSettings
             "off" => "off",
             _ => "grid",
         },
-        Theme = NormalizeTheme(Theme),
+        Theme = NormalizeTheme(Theme, normalizedCustomThemes),
+        CustomThemes = normalizedCustomThemes,
         SyncEngine = string.Equals(SyncEngine, "builtIn", StringComparison.OrdinalIgnoreCase)
             ? "builtIn"
             : "xlide",
@@ -517,6 +585,7 @@ public sealed record ProductSettings
         },
         Language = NormalizeLanguage(Language),
     };
+    }
 
     /// <summary>
     /// Reads settings from their file's text. Anything unreadable - missing, empty, malformed,
@@ -817,6 +886,171 @@ public sealed record ProductSettings
         return value.Trim().Replace('/', '\\');
     }
 
+    private static Dictionary<string, CustomThemeDefinition>? NormalizeCustomThemes(
+        Dictionary<string, CustomThemeDefinition>? raw)
+    {
+        if (raw is null || raw.Count == 0)
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal);
+        foreach (var pair in raw.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (result.Count >= 40)
+            {
+                break;
+            }
+
+            var slug = NormalizeThemeSlug(pair.Key);
+            if (slug is null || pair.Value is null)
+            {
+                continue;
+            }
+
+            var name = NormalizeThemeDisplayName(pair.Value.Name, slug);
+            var baseKind = string.Equals(pair.Value.Base, "light", StringComparison.OrdinalIgnoreCase)
+                ? "light"
+                : "dark";
+            var accent = NormalizeHexColor(pair.Value.Accent) ?? string.Empty;
+
+            Dictionary<string, CustomTokenStyle>? tokens = null;
+            if (pair.Value.Tokens is { Count: > 0 })
+            {
+                tokens = new Dictionary<string, CustomTokenStyle>(StringComparer.Ordinal);
+                foreach (var t in pair.Value.Tokens)
+                {
+                    if (string.IsNullOrWhiteSpace(t.Key) || t.Value is null)
+                    {
+                        continue;
+                    }
+
+                    var color = NormalizeHexColor(t.Value.Color);
+                    if (color is null && !t.Value.Bold && !t.Value.Italic)
+                    {
+                        continue;
+                    }
+
+                    tokens[t.Key.Trim()] = new CustomTokenStyle
+                    {
+                        Color = color ?? string.Empty,
+                        Bold = t.Value.Bold,
+                        Italic = t.Value.Italic,
+                    };
+                }
+
+                if (tokens.Count == 0)
+                {
+                    tokens = null;
+                }
+            }
+
+            Dictionary<string, string>? colors = null;
+            if (pair.Value.Colors is { Count: > 0 })
+            {
+                colors = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var c in pair.Value.Colors)
+                {
+                    if (string.IsNullOrWhiteSpace(c.Key))
+                    {
+                        continue;
+                    }
+
+                    var hex = NormalizeHexColor(c.Value, allowAlpha: true);
+                    if (hex is not null)
+                    {
+                        colors[c.Key.Trim()] = hex;
+                    }
+                }
+
+                if (colors.Count == 0)
+                {
+                    colors = null;
+                }
+            }
+
+            result[slug] = new CustomThemeDefinition
+            {
+                Name = name,
+                Base = baseKind,
+                HighContrast = pair.Value.HighContrast,
+                Accent = accent,
+                Tokens = tokens,
+                Colors = colors,
+            };
+        }
+
+        return result.Count > 0 ? result : null;
+    }
+
+    private static string? NormalizeThemeSlug(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim().ToLowerInvariant();
+        if (trimmed.Length == 0 || trimmed.Length > 40)
+        {
+            return null;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            var ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-';
+            if (!ok)
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static string NormalizeThemeDisplayName(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        var trimmed = raw.Trim();
+        return trimmed.Length > 60 ? trimmed[..60] : trimmed;
+    }
+
+    private static string? NormalizeHexColor(string? raw, bool allowAlpha = false)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim().ToLowerInvariant();
+        if (!trimmed.StartsWith('#'))
+        {
+            return null;
+        }
+
+        var hex = trimmed[1..];
+        var validLength = hex.Length == 6 || (allowAlpha && hex.Length == 8);
+        if (!validLength)
+        {
+            return null;
+        }
+
+        foreach (var ch in hex)
+        {
+            var isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+            if (!isHex)
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
     private static string FileNameOf(string path)
     {
         var slash = path.LastIndexOf('\\');
@@ -824,6 +1058,42 @@ public sealed record ProductSettings
     }
 }
 
+/// <summary>Per-token foreground color and font-style overrides inside a custom theme (#473).</summary>
+public sealed record CustomTokenStyle
+{
+    [JsonPropertyName("color")]
+    public string Color { get; set; } = string.Empty;
+
+    [JsonPropertyName("bold")]
+    public bool Bold { get; set; }
+
+    [JsonPropertyName("italic")]
+    public bool Italic { get; set; }
+}
+
+/// <summary>A user-defined custom color theme persisted in settings.json (#473).</summary>
+public sealed record CustomThemeDefinition
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("base")]
+    public string Base { get; set; } = "dark";
+
+    [JsonPropertyName("highContrast")]
+    public bool HighContrast { get; set; }
+
+    [JsonPropertyName("accent")]
+    public string Accent { get; set; } = string.Empty;
+
+    [JsonPropertyName("tokens")]
+    public Dictionary<string, CustomTokenStyle>? Tokens { get; set; }
+
+    [JsonPropertyName("colors")]
+    public Dictionary<string, string>? Colors { get; set; }
+}
+
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(ProductSettings))]
+[JsonSerializable(typeof(Dictionary<string, CustomThemeDefinition>))]
 public sealed partial class ProductSettingsContext : JsonSerializerContext;

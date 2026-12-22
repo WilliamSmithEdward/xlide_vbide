@@ -9,13 +9,21 @@
 
 import { normalizeConfiguredLanguage } from "./i18n.js";
 import { CONTRAST_SYSTEM, paletteById } from "./palettes.js";
+import {
+  CUSTOM_THEME_PREFIX,
+  isCustomThemeSetting,
+  type CustomThemeDefinition,
+} from "./customthemes.js";
+
+export type { CustomThemeDefinition, CustomTokenStyle } from "./customthemes.js";
+export { CUSTOM_THEME_PREFIX, isCustomThemeSetting };
 
 export type ThemeSetting = string;
 
 /** Whether a value is one the Theme setting takes here. */
 export function isThemeSetting(value: unknown): value is ThemeSetting {
   return value === "system" || value === "light" || value === "dark" || value === CONTRAST_SYSTEM
-    || (typeof value === "string" && paletteById(value) !== null);
+    || (typeof value === "string" && (paletteById(value) !== null || isCustomThemeSetting(value)));
 }
 
 export interface EditorSettings {
@@ -100,6 +108,22 @@ export interface EditorSettings {
   editorKeybindings: Record<string, string>;
   /** Visual style of editor indentation guides: "solid", "dashed", "dotted", or "off" (#465). */
   indentGuideStyle: "solid" | "dashed" | "dotted" | "off";
+  /** Hides diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470). */
+  explorerHideProblemBadges: boolean;
+  /** Hides diagnostic problem count badges on editor tabs while keeping the Problems pane active (#470). */
+  editorHideTabProblemBadges: boolean;
+  /** Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree (#470). */
+  explorerPinPersonalToBottom: boolean;
+  /** Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). */
+  immediateFreeEditMode: boolean;
+  /** When Smart Enter closes a For loop, inserts plain Next instead of Next <var> (#472). */
+  smartEnterOmitNextVariable: boolean;
+  /** When pressing Enter after On Error Resume Next, inserts a blank line + On Error GoTo 0 (#472). */
+  smartEnterAutoOnErrorGoto0: boolean;
+  /** Automatically aligns `As` keywords on line commit and Format Document (#468). */
+  autoAlignAsKeywords: boolean;
+  /** User-defined custom color themes keyed by slug id (#473). */
+  customThemes: Record<string, CustomThemeDefinition>;
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -274,6 +298,14 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   toolbarPinnedCommands: [],
   editorKeybindings: {},
   indentGuideStyle: "solid",
+  explorerHideProblemBadges: false,
+  editorHideTabProblemBadges: false,
+  explorerPinPersonalToBottom: true,
+  immediateFreeEditMode: false,
+  smartEnterOmitNextVariable: false,
+  smartEnterAutoOnErrorGoto0: false,
+  autoAlignAsKeywords: false,
+  customThemes: {},
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -371,6 +403,30 @@ export function applySettings(next: IncomingSettings): void {
           : next.indentGuideStyle !== undefined
             ? "solid"
             : current.indentGuideStyle,
+    explorerHideProblemBadges: next.explorerHideProblemBadges !== undefined
+      ? next.explorerHideProblemBadges === true
+      : current.explorerHideProblemBadges,
+    editorHideTabProblemBadges: next.editorHideTabProblemBadges !== undefined
+      ? next.editorHideTabProblemBadges === true
+      : current.editorHideTabProblemBadges,
+    explorerPinPersonalToBottom: next.explorerPinPersonalToBottom !== undefined
+      ? next.explorerPinPersonalToBottom !== false
+      : current.explorerPinPersonalToBottom,
+    immediateFreeEditMode: next.immediateFreeEditMode !== undefined
+      ? next.immediateFreeEditMode === true
+      : current.immediateFreeEditMode,
+    smartEnterOmitNextVariable: next.smartEnterOmitNextVariable !== undefined
+      ? next.smartEnterOmitNextVariable === true
+      : current.smartEnterOmitNextVariable,
+    smartEnterAutoOnErrorGoto0: next.smartEnterAutoOnErrorGoto0 !== undefined
+      ? next.smartEnterAutoOnErrorGoto0 === true
+      : current.smartEnterAutoOnErrorGoto0,
+    autoAlignAsKeywords: next.autoAlignAsKeywords !== undefined
+      ? next.autoAlignAsKeywords === true
+      : current.autoAlignAsKeywords,
+    customThemes: next.customThemes !== undefined && typeof next.customThemes === "object" && next.customThemes !== null
+      ? { ...next.customThemes }
+      : current.customThemes,
   };
 
   for (const listener of listeners) {

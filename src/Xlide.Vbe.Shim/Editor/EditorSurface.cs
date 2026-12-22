@@ -259,7 +259,9 @@ internal sealed partial class EditorSurface : IDisposable
 
     /// <summary>Raised when the developer changed a setting in the page's dialog.</summary>
     public Action<ProductSettings>? SettingsChangeRequested { get; set; }
+    public Action? ResetAllSettingsRequested { get; set; }
     public Action<string, string>? UiStateChangeRequested { get; set; }
+    public Action<bool>? HotkeyRecordingChanged { get; set; }
 
     /// <summary>
     /// Raised when the page starts showing a theme: at load, when the setting changes, and when
@@ -290,6 +292,21 @@ internal sealed partial class EditorSurface : IDisposable
     /// drop target: (name, workbook, asText, line, member).
     /// </summary>
     public Action<string, string?, bool, int?, string?>? ComponentDragExportRequested { get; set; }
+
+    /// <summary>
+    /// Raised when the developer drags an exportable component onto another open project in the
+    /// Project Explorer to copy it there: (componentName, sourceProject, targetProject) (#493).
+    /// </summary>
+    public Action<string, string?, string>? ComponentCopyToProjectRequested { get; set; }
+
+    /// <summary>Raised when the page requests a project's reference map: (requestId, projectDisplayName) (#494).</summary>
+    public Action<int, string?>? ReferenceMapRequested { get; set; }
+
+    /// <summary>Raised when the page asks to save a formatted reference map file: (project, ext, content) (#494).</summary>
+    public Action<string, string, string>? SaveReferenceMapRequested { get; set; }
+
+    /// <summary>Raised when a project row drag leaves the window to export a full reference map .txt (#494).</summary>
+    public Action<string>? ProjectDragReferenceMapRequested { get; set; }
 
     /// <summary>A host-performed fix or menu action the page chose: the command and its string arguments.</summary>
     public Action<string, string?[]>? HostActionRequested { get; set; }
@@ -1899,11 +1916,30 @@ internal sealed partial class EditorSurface : IDisposable
             EditorMessageContext.Default.SetNativeImmediateMessage));
     }
 
-    /// <summary>Resumes internal XLIDE drag-and-drop after an external OLE drag re-enters the editor window.</summary>
-    public void ResumeDocumentDrag(string module, string? project, int? line, string? member, double clientX, double clientY)
+    /// <summary>Drives internal XLIDE drag-and-drop after an external OLE drag re-enters the editor window.</summary>
+    public void ResumeDocumentDrag(
+        string phase,
+        string module,
+        string? project,
+        int? line,
+        string? member,
+        int? kind,
+        bool isProjectMap,
+        double clientX,
+        double clientY)
     {
         Send("resumeDocumentDrag", JsonSerializer.Serialize(
-            new ResumeDocumentDragMessage("resumeDocumentDrag", module, project, line, member, clientX, clientY),
+            new ResumeDocumentDragMessage(
+                "resumeDocumentDrag",
+                phase,
+                module,
+                project,
+                line,
+                member,
+                kind,
+                isProjectMap,
+                clientX,
+                clientY),
             EditorMessageContext.Default.ResumeDocumentDragMessage));
     }
 
@@ -2106,6 +2142,12 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     private ProductSettings _settingsAsSent = new();
 
+    /// <summary>Answers a `referenceMap` request from the page (#494).</summary>
+    public void SendReferenceMap(int requestId, ReferenceMapResult? map, string? error = null) =>
+        Send("referenceMapResult", JsonSerializer.Serialize(
+            new ReferenceMapResultMessage("referenceMapResult", requestId, map, error),
+            EditorMessageContext.Default.ReferenceMapResultMessage));
+
     /// <summary>Sends the developer's settings, for the page's dialog and typing behaviour.</summary>
     public void ShowSettings(
         ProductSettings settings,
@@ -2148,7 +2190,15 @@ internal sealed partial class EditorSurface : IDisposable
                 SystemFonts.InstalledMonospace(),
                 settings.ToolbarPinnedCommands?.ToArray() ?? [],
                 settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
-                settings.IndentGuideStyle),
+                settings.IndentGuideStyle,
+                settings.ExplorerHideProblemBadges,
+                settings.ExplorerPinPersonalToBottom,
+                settings.EditorHideTabProblemBadges,
+                settings.ImmediateFreeEditMode,
+                settings.SmartEnterOmitNextVariable,
+                settings.SmartEnterAutoOnErrorGoto0,
+                settings.AutoAlignAsKeywords,
+                settings.CustomThemes ?? new Dictionary<string, CustomThemeDefinition>(StringComparer.Ordinal)),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -2593,10 +2643,20 @@ internal sealed partial class EditorSurface : IDisposable
 
             switch (type.GetString())
             {
+                case "resetAllSettings":
+                    ResetAllSettingsRequested?.Invoke();
+                    break;
+                case "hotkeyRecording":
+                    if (document.RootElement.TryGetProperty("active", out var recordingValue)
+                        && recordingValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        HotkeyRecordingChanged?.Invoke(recordingValue.GetBoolean());
+                    }
+                    break;
                 case "uiStateChanged":
                     if (document.RootElement.TryGetProperty("key", out var stateKey)
                         && stateKey.ValueKind == JsonValueKind.String
-                        && stateKey.GetString() is "paneLayout" or "sourceControl" or "editorGroups" or "snippets"
+                        && stateKey.GetString() is "paneLayout" or "sourceControl" or "editorGroups" or "snippets" or "referencesDialog"
                         && document.RootElement.TryGetProperty("value", out var stateValue)
                         && stateValue.ValueKind == JsonValueKind.String
                         && stateValue.GetString() is { Length: <= 65536 } jsonState)
@@ -2624,6 +2684,7 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
                 case "ready":
                     _loaded = true;
+                    HotkeyRecordingChanged?.Invoke(false);
 
                     // A fresh page has the default chrome, whatever was last said to the
                     // page before it; the cache would otherwise skip re-saying it. The same
@@ -3233,6 +3294,49 @@ internal sealed partial class EditorSurface : IDisposable
                         && indentGuideValue.ValueKind == JsonValueKind.String
                             ? indentGuideValue.GetString() ?? held.IndentGuideStyle
                             : held.IndentGuideStyle;
+                    var explorerHideProblemBadges = document.RootElement.TryGetProperty("explorerHideProblemBadges", out var hideBadgesValue)
+                        && hideBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? hideBadgesValue.GetBoolean()
+                            : held.ExplorerHideProblemBadges;
+                    var explorerPinPersonalToBottom = document.RootElement.TryGetProperty("explorerPinPersonalToBottom", out var pinPersonalValue)
+                        && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? pinPersonalValue.GetBoolean()
+                            : held.ExplorerPinPersonalToBottom;
+                    var editorHideTabProblemBadges = document.RootElement.TryGetProperty("editorHideTabProblemBadges", out var hideTabBadgesValue)
+                        && hideTabBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? hideTabBadgesValue.GetBoolean()
+                            : held.EditorHideTabProblemBadges;
+                    var immediateFreeEditMode = document.RootElement.TryGetProperty("immediateFreeEditMode", out var freeEditValue)
+                        && freeEditValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? freeEditValue.GetBoolean()
+                            : held.ImmediateFreeEditMode;
+                    var smartEnterOmitNextVariable = document.RootElement.TryGetProperty("smartEnterOmitNextVariable", out var omitNextValue)
+                        && omitNextValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? omitNextValue.GetBoolean()
+                            : held.SmartEnterOmitNextVariable;
+                    var smartEnterAutoOnErrorGoto0 = document.RootElement.TryGetProperty("smartEnterAutoOnErrorGoto0", out var autoGoto0Value)
+                        && autoGoto0Value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? autoGoto0Value.GetBoolean()
+                            : held.SmartEnterAutoOnErrorGoto0;
+                    var autoAlignAsKeywords = document.RootElement.TryGetProperty("autoAlignAsKeywords", out var autoAlignAsValue)
+                        && autoAlignAsValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? autoAlignAsValue.GetBoolean()
+                            : held.AutoAlignAsKeywords;
+                    Dictionary<string, CustomThemeDefinition>? customThemes = held.CustomThemes;
+                    if (document.RootElement.TryGetProperty("customThemes", out var customThemesValue)
+                        && customThemesValue.ValueKind == JsonValueKind.Object)
+                    {
+                        try
+                        {
+                            customThemes = JsonSerializer.Deserialize(
+                                customThemesValue.GetRawText(),
+                                ProductSettingsContext.Default.DictionaryStringCustomThemeDefinition);
+                        }
+                        catch (JsonException)
+                        {
+                            customThemes = held.CustomThemes;
+                        }
+                    }
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -3269,6 +3373,14 @@ internal sealed partial class EditorSurface : IDisposable
                         ToolbarPinnedCommands = toolbarPinnedCommands,
                         EditorKeybindings = editorKeybindings,
                         IndentGuideStyle = indentGuideStyle,
+                        ExplorerHideProblemBadges = explorerHideProblemBadges,
+                        ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
+                        EditorHideTabProblemBadges = editorHideTabProblemBadges,
+                        ImmediateFreeEditMode = immediateFreeEditMode,
+                        SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
+                        SmartEnterAutoOnErrorGoto0 = smartEnterAutoOnErrorGoto0,
+                        AutoAlignAsKeywords = autoAlignAsKeywords,
+                        CustomThemes = customThemes,
                     }).Normalized());
                     break;
                 }
@@ -3345,6 +3457,54 @@ internal sealed partial class EditorSurface : IDisposable
                             ? exportProjProp.GetString()
                             : null;
                         ComponentExportRequested?.Invoke(exportingName, exportProject);
+                    }
+
+                    break;
+
+                case "referenceMap":
+                    if (document.RootElement.TryGetProperty("id", out var refMapIdProp)
+                        && refMapIdProp.TryGetInt32(out var refMapId))
+                    {
+                        var refMapProj = document.RootElement.TryGetProperty("project", out var refMapProjProp)
+                            ? refMapProjProp.GetString()
+                            : null;
+                        ReferenceMapRequested?.Invoke(refMapId, refMapProj);
+                    }
+
+                    break;
+
+                case "saveReferenceMap":
+                    if (document.RootElement.TryGetProperty("project", out var saveMapProjProp)
+                        && saveMapProjProp.GetString() is { Length: > 0 } saveMapProj
+                        && document.RootElement.TryGetProperty("ext", out var saveMapExtProp)
+                        && saveMapExtProp.GetString() is { Length: > 0 } saveMapExt
+                        && document.RootElement.TryGetProperty("content", out var saveMapContentProp)
+                        && saveMapContentProp.GetString() is { } saveMapContent)
+                    {
+                        SaveReferenceMapRequested?.Invoke(saveMapProj, saveMapExt, saveMapContent);
+                    }
+
+                    break;
+
+                case "dragProjectReferenceMap":
+                    if (document.RootElement.TryGetProperty("project", out var dragMapProjProp)
+                        && dragMapProjProp.GetString() is { Length: > 0 } dragMapProj)
+                    {
+                        ProjectDragReferenceMapRequested?.Invoke(dragMapProj);
+                    }
+
+                    break;
+
+                case "copyComponentToProject":
+                    if (document.RootElement.TryGetProperty("name", out var copyCompProp)
+                        && copyCompProp.GetString() is { Length: > 0 } copyCompName
+                        && document.RootElement.TryGetProperty("targetProject", out var copyTargetProp)
+                        && copyTargetProp.GetString() is { Length: > 0 } copyTargetProject)
+                    {
+                        var copySourceProject = document.RootElement.TryGetProperty("sourceProject", out var copySourceProp)
+                            ? copySourceProp.GetString()
+                            : null;
+                        ComponentCopyToProjectRequested?.Invoke(copyCompName, copySourceProject, copyTargetProject);
                     }
 
                     break;

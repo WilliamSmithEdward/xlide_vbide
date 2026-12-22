@@ -195,7 +195,9 @@ export interface ExplorerHandlers {
    * flag it sets is reset on the next pointerdown, not on a timer, so a drag ending outside
    * the tree cannot leave a click eaten later.
    */
-  dragRow(payload: { module: string; project?: string; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragRow(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  /** Dragging a project row out of the window exports a full reference map .txt (#494). */
+  dragProject?: (project: string, start: PointerEvent, became: () => void) => void;
   /**
    * The developer pressed the other layout's tab. The layout is a SETTING, so this asks the host
    * to change it the way the dialog does; the tree redraws when the echo lands, and not before.
@@ -203,6 +205,8 @@ export interface ExplorerHandlers {
   changeView(view: ExplorerView): void;
   /** The developer picked another member order in the header: a settings change, echoed back. */
   changeSort(sort: ExplorerSort): void;
+  /** Right-click on a red diagnostic problem badge in Explorer (#470). */
+  badgeContext?(x: number, y: number): void;
   /** A line for the host's log, for the defects only the log's data cadence explains. */
   trace?(text: string): void;
 }
@@ -287,6 +291,7 @@ export class Explorer {
 
   /** The member order last drawn, for the same reason. */
   private drawnSort: ExplorerSort = currentSettings().explorerSort;
+  private drawnPinPersonal: boolean = currentSettings().explorerPinPersonalToBottom;
 
   /** The member-order picker in the header, kept to follow the setting's echo. */
   private sortSelect: HTMLSelectElement | null = null;
@@ -446,8 +451,11 @@ export class Explorer {
     }
 
     onSettingsApplied((settings) => {
-      if (settings.explorerView !== this.drawnView || settings.explorerSort !== this.drawnSort) {
+      if (settings.explorerView !== this.drawnView
+        || settings.explorerSort !== this.drawnSort
+        || settings.explorerPinPersonalToBottom !== this.drawnPinPersonal) {
         this.drawnSort = settings.explorerSort;
+        this.drawnPinPersonal = settings.explorerPinPersonalToBottom;
         if (this.sortSelect) {
           this.sortSelect.value = settings.explorerSort;
         }
@@ -555,12 +563,18 @@ export class Explorer {
       const procedure = this.procedureAt(event);
       // The ghost chip wears the member's name as the row spells it; the row is in hand.
       const spelled = (target.closest("[data-proc-module]")?.textContent ?? "").trim();
-      const component = procedure ? null : this.componentAt(event);
+      const compRow = procedure ? null : target.closest<HTMLElement>("[data-component]");
+      const component = compRow?.dataset.component ?? null;
+      const compKind = compRow?.dataset.kind ? Number(compRow.dataset.kind) : undefined;
       const project = this.projectOf(event);
       const payload = procedure
         ? { ...procedure, ...(spelled ? { member: spelled } : {}) }
         : component
-          ? { module: component, ...(project ? { project } : {}) }
+          ? {
+            module: component,
+            ...(project ? { project } : {}),
+            ...(compKind !== undefined && Number.isFinite(compKind) ? { kind: compKind } : {}),
+          }
           : null;
 
       if (payload) {
@@ -568,6 +582,15 @@ export class Explorer {
         // The flag is RESET by the next pointerdown (above), not by a timer, so a drag that
         // ends outside the tree cannot leave it armed for the next click.
         this.handlers.dragRow(payload, event, () => {
+          this.dragConsumedClick = true;
+        });
+        return;
+      }
+
+      const projHeader = target.closest<HTMLElement>("[data-project]");
+      const projName = projHeader?.dataset.project ?? null;
+      if (projName && !this.isProjectLocked(projName) && this.handlers.dragProject) {
+        this.handlers.dragProject(projName, event, () => {
           this.dragConsumedClick = true;
         });
       }
@@ -1035,6 +1058,14 @@ export class Explorer {
     });
 
     this.root.addEventListener("contextmenu", (event) => {
+      const badge = (event.target as HTMLElement).closest(".tree-badge") as HTMLElement | null;
+      if (badge && this.handlers.badgeContext) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.handlers.badgeContext(event.clientX, event.clientY);
+        return;
+      }
+
       const pqQuery = (event.target as HTMLElement).closest("[data-pq-query]") as HTMLElement | null;
       if (pqQuery?.dataset.pqQuery && pqQuery.dataset.pqProject) {
         event.preventDefault();
@@ -1070,6 +1101,67 @@ export class Explorer {
         this.handlers.projectContext(project, event.clientX, event.clientY);
       }
     });
+  }
+
+  private dropTargetRow: HTMLElement | null = null;
+
+  /**
+   * Highlights the destination project header row when dragging an exportable component over
+   * another open, unlocked project in the Explorer (#493). Returns the target project name or null.
+   */
+  highlightProjectDropTarget(clientX: number, clientY: number, sourceProject: string | null): string | null {
+    const stack = document.elementsFromPoint(clientX, clientY);
+    let targetProject: string | null = null;
+    for (const el of stack) {
+      if (!(el instanceof HTMLElement) || !this.root.contains(el)) {
+        continue;
+      }
+      const proj = el.dataset.project
+        ?? el.dataset.inProject
+        ?? el.dataset.folderProject
+        ?? el.dataset.pqProject
+        ?? el.dataset.pqRoot
+        ?? null;
+      if (proj) {
+        targetProject = proj;
+        break;
+      }
+    }
+
+    if (!targetProject
+      || (sourceProject !== null && targetProject.toLowerCase() === sourceProject.toLowerCase())
+      || this.isProjectLocked(targetProject)) {
+      this.clearProjectDropTarget();
+      return null;
+    }
+
+    let headerRow: HTMLElement | null = null;
+    for (const candidate of this.root.querySelectorAll<HTMLElement>("[data-project]")) {
+      if (candidate.dataset.project?.toLowerCase() === targetProject.toLowerCase()) {
+        headerRow = candidate;
+        break;
+      }
+    }
+
+    if (this.dropTargetRow !== headerRow) {
+      this.dropTargetRow?.classList.remove("tree-drop-target");
+      this.dropTargetRow = headerRow;
+      this.dropTargetRow?.classList.add("tree-drop-target");
+    }
+    return targetProject;
+  }
+
+  /** Names of all currently open unlocked projects in display order (#494). */
+  unlockedProjects(): string[] {
+    return this.projects
+      .filter((p) => !p.locked)
+      .map((p) => p.name);
+  }
+
+  /** Clears any active inter-project drop highlight in the Explorer (#493). */
+  clearProjectDropTarget(): void {
+    this.dropTargetRow?.classList.remove("tree-drop-target");
+    this.dropTargetRow = null;
   }
 
   private componentAt(event: Event): string | null {
@@ -1862,7 +1954,8 @@ export class Explorer {
 
     const needle = this.filterText;
     let matchedAny = false;
-    for (const project of this.projects) {
+    const orderedProjects = orderExplorerProjects(this.projects, currentSettings().explorerPinPersonalToBottom);
+    for (const project of orderedProjects) {
       if (needle.length > 0) {
         if (project.locked) {
           continue;
@@ -2731,6 +2824,34 @@ export class Explorer {
 }
 
 /** The flat tree's default order: documents, forms, modules, classes, and by name within a kind. */
+/** Whether an Explorer project entry represents Excel's PERSONAL.XLSB macro workbook (#470). */
+export function isPersonalWorkbook(project: Pick<ExplorerProject, "name">): boolean {
+  const leaf = project.name.trim().replace(/^.*[/\\]/, "");
+  return leaf.toLowerCase() === "personal.xlsb";
+}
+
+/**
+ * Returns projects in display order, optionally pinning PERSONAL.XLSB stably to the bottom (#470).
+ */
+export function orderExplorerProjects<T extends Pick<ExplorerProject, "name">>(
+  projects: readonly T[],
+  pinPersonalToBottom: boolean,
+): T[] {
+  if (!pinPersonalToBottom || projects.length <= 1) {
+    return [...projects];
+  }
+  const regular: T[] = [];
+  const personal: T[] = [];
+  for (const project of projects) {
+    if (isPersonalWorkbook(project)) {
+      personal.push(project);
+    } else {
+      regular.push(project);
+    }
+  }
+  return personal.length === 0 ? [...projects] : [...regular, ...personal];
+}
+
 export function componentOrder(a: ExplorerComponent, b: ExplorerComponent): number {
   const left = kindMeta(a.kind);
   const right = kindMeta(b.kind);

@@ -152,7 +152,16 @@ import { Blame } from "./blame.js";
 import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
-import { findCustomHotkeyCommand, openHotkeysDialog } from "./hotkeys.js";
+import { openReferenceMapDialog } from "./referencemapdialog.js";
+import { alignAsKeywords } from "./alignas.js";
+import { openThemeDialog } from "./themedialog.js";
+import {
+  canRunCustomHotkeyInImmediate,
+  effectiveHotkeyFor,
+  findCustomHotkeyCommand,
+  findDisplacedDefaultHotkey,
+  openHotkeysDialog,
+} from "./hotkeys.js";
 import { COMMANDS } from "./toolbar.js";
 import { openSponsorDialog } from "./sponsordialog.js";
 import { installUpdateHandlers, openUpdateDialog, pressUpdateButton } from "./updatedialog.js";
@@ -780,9 +789,17 @@ function boot(): void {
   const applyIndentGuideStyle = (style: EditorSettings["indentGuideStyle"]): void => {
     document.documentElement.dataset.indentGuides = style;
   };
+  const applyExplorerBadgeVisibility = (hide: boolean): void => {
+    document.documentElement.dataset.explorerHideProblemBadges = hide ? "true" : "false";
+  };
+  const applyTabBadgeVisibility = (hide: boolean): void => {
+    document.documentElement.dataset.editorHideTabProblemBadges = hide ? "true" : "false";
+  };
   let appliedFontCss = editorFontFamilyCss(currentSettings());
   applyCodeFontCssVars(appliedFontCss);
   applyIndentGuideStyle(currentSettings().indentGuideStyle);
+  applyExplorerBadgeVisibility(currentSettings().explorerHideProblemBadges);
+  applyTabBadgeVisibility(currentSettings().editorHideTabProblemBadges);
 
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
@@ -791,6 +808,8 @@ function boot(): void {
     appliedFontCss = nextFontCss;
     applyCodeFontCssVars(nextFontCss);
     applyIndentGuideStyle(next.indentGuideStyle);
+    applyExplorerBadgeVisibility(next.explorerHideProblemBadges);
+    applyTabBadgeVisibility(next.editorHideTabProblemBadges);
 
     const guidesOption = {
       indentation: next.indentGuideStyle !== "off",
@@ -885,11 +904,43 @@ function boot(): void {
   });
   onSettingsApplied((next) => vimMode.setEnabled(next.vimMode));
 
+  const openSettings = (): void => {
+    openSettingsDialog(
+      (key, value) => bridge.changeSetting(key, value),
+      () => workspace.activeEditor().focus(),
+      () => {
+        bridge.resetAllSettings();
+        shell?.restorePaneDefaultsNow();
+      },
+    );
+  };
+
   const openHotkeys = (): void => {
     openHotkeysDialog(
       (next) => bridge.changeSetting("editorKeybindings", next),
       () => workspace.activeEditor().focus(),
+      (active) => bridge.setHotkeyRecording(active),
     );
+  };
+
+  const openReferenceMap = (initialProject?: string): void => {
+    const unlocked = shell?.unlockedProjects() ?? [];
+    const activeProject = initialProject ?? workspace.activeDocument()?.project ?? unlocked[0] ?? null;
+    openReferenceMapDialog({
+      projects: unlocked,
+      initialProject: activeProject,
+      requestMap: (proj) => bridge.requestReferenceMap(proj),
+      saveFile: (proj, ext, content) => bridge.saveReferenceMap(proj, ext, content),
+      closed: () => workspace.activeEditor().focus(),
+    });
+  };
+
+  const openThemes = (): void => {
+    openThemeDialog({
+      saveSettings: (patch) => bridge.changeSettings(patch),
+      restoreTheme: () => bridge.applyTheme(currentSettings().theme, { report: false }),
+      closed: () => workspace.activeEditor().focus(),
+    });
   };
 
   let lastToolbarTraySignature = "";
@@ -2106,6 +2157,7 @@ function boot(): void {
       return editor;
     },
     activate: (id, fallback) => bridge.activateModule(id.module, id.project ?? undefined, id.face, fallback),
+    hideTabProblemBadges: () => bridge.changeSetting("editorHideTabProblemBadges", true),
     // The native code window's Object and Procedure lists over each editor (#101).
     codeBar: (editor) => new CodeBar(editor, {
       objects: (id, text) => bridge.requestCodeObjects(id.module, id.project ?? undefined, text),
@@ -2436,20 +2488,86 @@ function boot(): void {
   let quickFixAtSeq = 0;
   let quickFixAtTimer: number | undefined;
 
-  bridge.onResumeDocumentDrag = (payload) => {
-    workspace.resumeDocumentDrag(
-      { module: payload.module, project: payload.project ?? null },
-      payload.member ? `${payload.module} - ${payload.member}` : payload.module,
-      payload.clientX,
-      payload.clientY,
-      {
-        leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
-          bridge.dragExportComponent(payload.module, payload.project, shiftKey, payload.line, payload.member),
-        open: payload.line === undefined
-          ? () => bridge.activateModule(payload.module, payload.project)
-          : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+  const buildProjectCopyTarget = (
+    moduleName: string,
+    sourceProject: string | undefined,
+    kind: number | undefined,
+    line: number | undefined,
+  ) => {
+    const canCopyToProject = line === undefined && (kind === 1 || kind === 2 || kind === 3);
+    if (!canCopyToProject) {
+      return undefined;
+    }
+    const targetProj = sourceProject ?? null;
+    let hoveredCopyTarget: string | null = null;
+    return {
+      hover: (x: number, y: number): string | null => {
+        hoveredCopyTarget = shell?.highlightProjectDropTarget(x, y, targetProj) ?? null;
+        return hoveredCopyTarget ? `Copy ${moduleName} -> ${hoveredCopyTarget}` : null;
       },
-    );
+      drop: (): boolean => {
+        if (!hoveredCopyTarget) {
+          return false;
+        }
+        const dest = hoveredCopyTarget;
+        hoveredCopyTarget = null;
+        bridge.copyComponentToProject(moduleName, sourceProject, dest);
+        return true;
+      },
+      clear: (): void => {
+        hoveredCopyTarget = null;
+        shell?.clearProjectDropTarget();
+      },
+    };
+  };
+
+  let resumedProjectMapGhost: HTMLElement | null = null;
+  const clearResumedProjectMapGhost = (): void => {
+    resumedProjectMapGhost?.remove();
+    resumedProjectMapGhost = null;
+  };
+
+  bridge.onResumeDocumentDrag = (payload) => {
+    if (payload.isProjectMap) {
+      if (payload.phase === "start") {
+        clearResumedProjectMapGhost();
+        resumedProjectMapGhost = document.createElement("div");
+        resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
+        resumedProjectMapGhost.textContent = `${payload.project ?? ""} (Reference map)`;
+        resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
+        document.body.appendChild(resumedProjectMapGhost);
+      } else if (payload.phase === "move") {
+        if (resumedProjectMapGhost) {
+          resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
+        }
+      } else {
+        clearResumedProjectMapGhost();
+      }
+      return;
+    }
+
+    clearResumedProjectMapGhost();
+    if (payload.phase === "start") {
+      const customTarget = buildProjectCopyTarget(payload.module, payload.project, payload.kind, payload.line);
+      workspace.resumeDocumentDrag(
+        { module: payload.module, project: payload.project ?? null },
+        payload.member ? `${payload.module} - ${payload.member}` : payload.module,
+        payload.clientX,
+        payload.clientY,
+        {
+          ...(customTarget ? { customTarget } : {}),
+          open: payload.line === undefined
+            ? () => bridge.activateModule(payload.module, payload.project)
+            : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+        },
+      );
+    } else if (payload.phase === "move") {
+      workspace.updateResumedDrag(payload.clientX, payload.clientY);
+    } else if (payload.phase === "drop") {
+      workspace.completeResumedDrag(payload.clientX, payload.clientY);
+    } else {
+      workspace.cancelResumedDrag();
+    }
   };
 
   shell = new Shell(document.body, {
@@ -2457,6 +2575,8 @@ function boot(): void {
     // The layout is a setting: the same one-field post the dialog makes, echoed back.
     changeView: (view) => bridge.changeSetting("explorerView", view),
     changeSort: (sort) => bridge.changeSetting("explorerSort", sort),
+    hideExplorerProblemBadges: () => bridge.changeSetting("explorerHideProblemBadges", true),
+    toggleImmediateFreeEdit: (enabled) => bridge.changeSetting("immediateFreeEditMode", enabled),
     openDesigner: (name, project) => bridge.activateModule(name, project, "design"),
     navigate: (module, line, column, selectLine, project, face) => {
       if (face === POWER_QUERY_FACE) {
@@ -2472,15 +2592,78 @@ function boot(): void {
     // The drop ends in the same state the row's own click ends in - the module's activate, or
     // the procedure's navigate with its line - with only the PLACEMENT added: the workspace
     // remembers the group and index the drop chose and the arriving tab lands there.
+    openReferenceMap: (project) => openReferenceMap(project),
+    dragProjectFromTree: (project, start, became) => {
+      if (start.button !== 0) {
+        return;
+      }
+      let moved = false;
+      let ghost: HTMLElement | null = null;
+      const cleanup = (): void => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
+        window.removeEventListener("blur", cleanup);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
+        ghost?.remove();
+        ghost = null;
+      };
+      const triggerExport = (): void => {
+        if (!moved) {
+          moved = true;
+          became();
+        }
+        cleanup();
+        bridge.dragProjectReferenceMap(project);
+      };
+      const onMove = (ev: PointerEvent): void => {
+        if (ev.pointerId !== start.pointerId) return;
+        if ((ev.buttons & 1) === 0) {
+          cleanup();
+          return;
+        }
+        if (!moved && Math.abs(ev.clientX - start.clientX) < 5 && Math.abs(ev.clientY - start.clientY) < 5) {
+          return;
+        }
+        if (ev.clientX <= 0 || ev.clientY <= 0 || ev.clientX >= window.innerWidth || ev.clientY >= window.innerHeight) {
+          triggerExport();
+          return;
+        }
+        if (!moved) {
+          moved = true;
+          became();
+          ghost = document.createElement("div");
+          ghost.className = "drag-ghost drag-ghost-copy";
+          ghost.textContent = `${project} (Reference map)`;
+          document.body.appendChild(ghost);
+        }
+        if (ghost) {
+          ghost.style.transform = `translate3d(${ev.clientX + 12}px, ${ev.clientY + 12}px, 0)`;
+        }
+      };
+      const onLeave = (ev: PointerEvent): void => {
+        if (ev.pointerId !== start.pointerId || (ev.buttons & 1) === 0) return;
+        triggerExport();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
+      window.addEventListener("blur", cleanup);
+      document.documentElement.addEventListener("pointerleave", onLeave);
+    },
     dragFromTree: (payload, start, became) => {
       const isPq = payload.face === POWER_QUERY_FACE;
       const targetProj = isPq && payload.project ? pqStore.canonicalProject(payload.project) : (payload.project ?? null);
+      const customTarget = isPq
+        ? undefined
+        : buildProjectCopyTarget(payload.module, payload.project, payload.kind, payload.line);
       workspace.beginDocumentDrag(
         { module: payload.module, project: targetProj, ...(isPq ? { face: POWER_QUERY_FACE } : {}) },
         payload.member ? `${payload.module} - ${payload.member}` : (isPq ? `${payload.module} [PQ]` : payload.module),
         start,
         {
           became,
+          ...(customTarget ? { customTarget } : {}),
           ...(!isPq
             ? {
               leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
@@ -2545,7 +2728,7 @@ function boot(): void {
     command: (command) => {
       // The settings dialog is the page's own, not a Monaco action and not the host's.
       if (command.id === "openSettings") {
-        openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
+        openSettings();
         return;
       }
 
@@ -2634,6 +2817,16 @@ function boot(): void {
         return;
       }
 
+      if (command.id === "openThemes") {
+        openThemes();
+        return;
+      }
+
+      if (command.id === "openReferenceMap") {
+        openReferenceMap();
+        return;
+      }
+
       if (command.id === "openHelp") {
         openHelpDialog(() => workspace.activeEditor().focus(), { openHotkeys });
         return;
@@ -2677,10 +2870,10 @@ function boot(): void {
     commandAvailable: (command) =>
       command.id === "undo" || command.id === "redo"
       || command.id === "openSettings" || command.id === "openLanguagePicker"
-      || command.id === "openPanes" || command.id === "openHotkeys" || command.id === "openHelp"
+      || command.id === "openPanes" || command.id === "openHotkeys" || command.id === "openThemes" || command.id === "openHelp"
       || command.id === "openSponsor" || command.id === "openSync" || command.id === "openPowerQuery" || command.id === "openAgent"
       || command.id === "restorePaneDefaults" || command.id === "checkUpdates"
-      || command.id === "openAnalysisRules" || command.id === "openSnippets"
+      || command.id === "openAnalysisRules" || command.id === "openSnippets" || command.id === "openReferenceMap"
       || workspace.activeEditor().getAction(command.id) !== null,
     pinnedCommandsChanged: (next) => bridge.changeSetting("toolbarPinnedCommands", next),
     evaluate: (text) => bridge.evaluate(text),
@@ -3619,11 +3812,19 @@ function boot(): void {
     const toolbarCmd = COMMANDS.find((cmd) => cmd.id === commandId);
     if (toolbarCmd) {
       if (toolbarCmd.id === "openSettings") {
-        openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
+        openSettings();
         return true;
       }
       if (toolbarCmd.id === "openHotkeys") {
         openHotkeys();
+        return true;
+      }
+      if (toolbarCmd.id === "openThemes") {
+        openThemes();
+        return true;
+      }
+      if (toolbarCmd.id === "openReferenceMap") {
+        openReferenceMap();
         return true;
       }
       if (toolbarCmd.id === "openHelp") {
@@ -3666,7 +3867,7 @@ function boot(): void {
         shell?.showExplorer();
         return true;
       case "xlide.pane.immediate":
-        shell?.showImmediate();
+        shell?.toggleImmediateFocus();
         return true;
       case "xlide.pane.properties":
         shell?.revealProperties();
@@ -3704,13 +3905,25 @@ function boot(): void {
       const inStandaloneInput = target instanceof HTMLElement
         && !target.closest(".monaco-editor")
         && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
-      if (!inStandaloneInput) {
-        const customId = findCustomHotkeyCommand(event, currentSettings().editorKeybindings);
-        if (customId !== null && runCustomHotkeyCommand(customId)) {
+      const inImmediatePanel = target instanceof HTMLElement && target.closest("#immediate") !== null;
+      const keybindings = currentSettings().editorKeybindings;
+      const customId = findCustomHotkeyCommand(event, keybindings);
+      if (customId !== null) {
+        const allowInImmediate = inImmediatePanel && canRunCustomHotkeyInImmediate(customId);
+        if ((!inStandaloneInput || allowInImmediate) && runCustomHotkeyCommand(customId)) {
           event.preventDefault();
           event.stopPropagation();
           return;
         }
+      }
+
+      // Suppress default keys that the user explicitly remapped away or cleared so Monaco,
+      // shell shortcuts, or Chromium built-ins (Find Next / Reload) do not keep firing on them.
+      const displacedId = findDisplacedDefaultHotkey(event, keybindings);
+      if (displacedId !== null && (!inStandaloneInput || (inImmediatePanel && canRunCustomHotkeyInImmediate(displacedId)))) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
       }
     }
 
@@ -3719,7 +3932,9 @@ function boot(): void {
     if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") {
       event.preventDefault();
       event.stopPropagation();
-      if (shell && (!hasOpenModal() || isQuickOpenOpen())) {
+      if (shell
+        && (!hasOpenModal() || isQuickOpenOpen())
+        && effectiveHotkeyFor("xlide.quickOpen", currentSettings().editorKeybindings) === "Ctrl+P") {
         openQuickOpen();
       }
       return;
@@ -3768,8 +3983,7 @@ function boot(): void {
 
   // Tools > Options routes here from the host: the native Options dialog is superseded, and
   // the product's settings are where the choices that matter live.
-  bridge.openSettings = () =>
-    openSettingsDialog((key, value) => bridge.changeSetting(key, value), () => workspace.activeEditor().focus());
+  bridge.openSettings = () => openSettings();
 
   // The update dialog's one way out: its buttons post to the host through here.
   installUpdateHandlers({ act: (action) => bridge.update(action) });
@@ -5055,7 +5269,7 @@ function registerHostActions(
 
     const paneActions: Array<[string, string, number, () => void]> = [
       ["xlide.panel.immediate", "ui.vbide.action.immediateWindow", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG,
-        () => bridge.shell?.showImmediate()],
+        () => bridge.shell?.toggleImmediateFocus()],
       ["xlide.panel.explorer", "ui.vbide.action.projectExplorer", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR,
         () => bridge.shell?.showExplorer()],
       ["xlide.panel.properties", "ui.vbide.action.propertiesWindow", monaco.KeyCode.F4,
@@ -5324,6 +5538,33 @@ function registerHostActions(
   // lightbulb, so a developer coming from it looks at the right-click menu first. Offered
   // wherever the caret is - the refusal names what is wrong, and it teaches more than a greyed
   // entry that says nothing.
+  addAction({
+    id: "xlide.alignAs",
+    label: uiT("ui.vbide.toolbar.cmd.alignAs"),
+    contextMenuGroupId: "1_modification",
+    contextMenuOrder: 1.52,
+    precondition: "editorLangId == vba && !editorReadonly",
+    run: (target) => {
+      const model = target.getModel();
+      if (!model) {
+        return;
+      }
+      const source = model.getValue();
+      const selection = target.getSelection();
+      const hasMultiLineSelection = Boolean(selection && !selection.isEmpty() && selection.startLineNumber !== selection.endLineNumber);
+      const aligned = hasMultiLineSelection
+        ? alignAsKeywords(source, { startLine: selection!.startLineNumber, endLine: selection!.endLineNumber })
+        : alignAsKeywords(source);
+      if (aligned === source) {
+        return;
+      }
+      const fullRange = model.getFullModelRange();
+      target.pushUndoStop();
+      model.pushEditOperations(target.getSelections() ?? [], [{ range: fullRange, text: aligned }], () => target.getSelections() ?? []);
+      target.pushUndoStop();
+    },
+  });
+
   addAction({
     id: "xlide.implementInterface",
     label: "Implement Interface",

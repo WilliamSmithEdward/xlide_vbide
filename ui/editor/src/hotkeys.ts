@@ -225,6 +225,7 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
   { id: "editor.action.indentLines", category: "editing", defaultKeys: "Tab", label: "Indent lines", editable: false },
   { id: "editor.action.outdentLines", category: "editing", defaultKeys: "Shift+Tab", label: "Outdent lines", editable: false },
   { id: "editor.action.formatDocument", category: "editing", defaultKeys: "Shift+Alt+F", label: "Format module", editable: true },
+  { id: "xlide.alignAs", category: "editing", defaultKeys: "", label: "Align 'As' keywords", editable: true },
   { id: "xlide.cutLine", category: "editing", defaultKeys: "Ctrl+Y", label: "Cut the current line", editable: true },
   { id: "xlide.toggleWordWrap", category: "editing", defaultKeys: "Alt+Z", label: "Toggle word wrap", editable: true },
   { id: "editor.action.insertCursorAbove", category: "editing", defaultKeys: "Ctrl+Alt+Up", label: "Multi-cursor: Add cursor above", editable: true },
@@ -293,9 +294,11 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
   { id: "openPowerQuery", category: "panels", defaultKeys: "", label: "Power Query Explorer & Editor", editable: true },
   { id: "openAgent", category: "panels", defaultKeys: "", label: "Work with an AI agent", editable: true },
   { id: "openHotkeys", category: "panels", defaultKeys: "", label: "Keyboard shortcuts", editable: true },
+  { id: "openThemes", category: "panels", defaultKeys: "", label: "Color themes", editable: true },
   { id: "openSettings", category: "panels", defaultKeys: "", label: "Settings", editable: true },
   { id: "openAnalysisRules", category: "panels", defaultKeys: "", label: "Analyzer rules", editable: true },
   { id: "openSnippets", category: "panels", defaultKeys: "", label: "Code snippets", editable: true },
+  { id: "openReferenceMap", category: "panels", defaultKeys: "", label: "Reference map", editable: true },
   { id: "openHelp", category: "panels", defaultKeys: "", label: "About xlide", editable: true },
   { id: "switchToNativeVbe", category: "panels", defaultKeys: "", label: "Switch to native VBE", editable: true },
   { id: "toggleNativeImmediate", category: "panels", defaultKeys: "", label: "Toggle native Immediate window", editable: true },
@@ -315,7 +318,7 @@ export function effectiveHotkeyFor(
   return entry ? entry.defaultKeys : "";
 }
 
-/** Finds another editable command currently bound to the same shortcut, if any. */
+/** Finds another command (editable or locked) currently bound to the same shortcut, if any. */
 export function findHotkeyConflict(
   commandId: string,
   shortcut: string,
@@ -326,7 +329,15 @@ export function findHotkeyConflict(
     return null;
   }
   for (const entry of HOTKEY_CATALOG) {
-    if (!entry.editable || entry.id === commandId) {
+    if (entry.id === commandId) {
+      continue;
+    }
+    if (!entry.editable) {
+      // Reference entries can list multiple chords separated by " / " (e.g. "Ctrl+= / Ctrl+- / Ctrl+0").
+      const parts = entry.defaultKeys.split("/").map((part) => normalizeHotkey(part.trim())).filter(Boolean);
+      if (parts.includes(normalized)) {
+        return entry;
+      }
       continue;
     }
     const active = normalizeHotkey(effectiveHotkeyFor(entry.id, overrides));
@@ -360,6 +371,68 @@ export function findCustomHotkeyCommand(
   return null;
 }
 
+/**
+ * Returns the command id when `event` matches the default shortcut of an editable command that
+ * the user has explicitly remapped away or cleared, and no other command currently claims that
+ * shortcut; otherwise returns `null`.
+ */
+export function findDisplacedDefaultHotkey(
+  event: KeyboardEvent,
+  overrides: Readonly<Record<string, string>> = currentSettings().editorKeybindings,
+): string | null {
+  const pressed = hotkeyFromKeyboardEvent(event);
+  if (pressed === null) {
+    return null;
+  }
+  let displacedId: string | null = null;
+  for (const entry of HOTKEY_CATALOG) {
+    if (!entry.editable || entry.defaultKeys.length === 0) {
+      continue;
+    }
+    if (normalizeHotkey(entry.defaultKeys) === pressed
+      && Object.prototype.hasOwnProperty.call(overrides, entry.id)
+      && normalizeHotkey(overrides[entry.id] ?? "") !== pressed) {
+      displacedId = entry.id;
+      break;
+    }
+  }
+  if (displacedId === null) {
+    return null;
+  }
+  // If another editable command still actively uses this shortcut (default or custom), do not suppress it.
+  for (const entry of HOTKEY_CATALOG) {
+    if (!entry.editable) {
+      continue;
+    }
+    if (normalizeHotkey(effectiveHotkeyFor(entry.id, overrides)) === pressed) {
+      return null;
+    }
+  }
+  return displacedId;
+}
+
+/**
+ * Returns true when `event` matches a displaced default shortcut that should be suppressed.
+ */
+export function isDisplacedDefaultHotkey(
+  event: KeyboardEvent,
+  overrides: Readonly<Record<string, string>> = currentSettings().editorKeybindings,
+): boolean {
+  return findDisplacedDefaultHotkey(event, overrides) !== null;
+}
+
+/**
+ * Whether a custom hotkey command is safe to dispatch while focus is inside the Immediate pane's
+ * standalone input/textarea (pane navigation, debug/run, and save; never text-editing actions).
+ */
+export function canRunCustomHotkeyInImmediate(commandId: string): boolean {
+  if (commandId === "save") {
+    return true;
+  }
+  const entry = ENTRY_BY_ID.get(commandId);
+  return entry !== undefined && (entry.category === "panels" || entry.category === "debug");
+}
+
 function categoryLabel(category: HotkeyCategory): string {
   switch (category) {
     case "editing":
@@ -382,6 +455,7 @@ function categoryLabel(category: HotkeyCategory): string {
 export function openHotkeysDialog(
   saveKeybindings: (next: Record<string, string>) => void,
   closed?: () => void,
+  onRecordingChange?: (active: boolean) => void,
 ): void {
   const existing = document.getElementById("hotkeys-card");
   if (existing) {
@@ -398,6 +472,7 @@ export function openHotkeysDialog(
     if (recordingId !== null) {
       recordingId = null;
       document.removeEventListener("keydown", onRecordKey, true);
+      onRecordingChange?.(false);
     }
   };
 
@@ -565,6 +640,7 @@ export function openHotkeysDialog(
     recordingId = id;
     conflictMessage = "";
     document.addEventListener("keydown", onRecordKey, true);
+    onRecordingChange?.(true);
     render();
   };
 
@@ -600,7 +676,10 @@ export function openHotkeysDialog(
     if (matched.length === 0) {
       const empty = document.createElement("div");
       empty.className = "hotkeys-empty";
-      empty.textContent = uiT("ui.vbide.hotkeys.noMatches", { query: filterInput.value.trim() });
+      const query = filterInput.value.trim();
+      empty.textContent = query.length === 0 && activeCategory === "customized"
+        ? uiT("ui.vbide.hotkeys.noCustomized")
+        : uiT("ui.vbide.hotkeys.noMatches", { query });
       fragment.appendChild(empty);
       list.replaceChildren(fragment);
       return;

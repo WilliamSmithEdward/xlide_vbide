@@ -146,6 +146,7 @@ internal sealed partial class AddInSession : IDisposable
 
     /// <summary>The developer's settings, loaded once per session and written on every change.</summary>
     private ProductSettings _settings = ProductSettings.Default;
+    private bool _hotkeyRecording;
     private string _savedSettingsJson = ProductSettings.Default.ToJson();
     private string _savedSyncJson = SyncSettings.Empty.ToJson();
     private static readonly UserStateStore UserPreferences = new(
@@ -1029,6 +1030,15 @@ internal sealed partial class AddInSession : IDisposable
     /// A change from the page's dialog: adopted, written through, and echoed back - the echo is
     /// the page's confirmation that the choice will survive the session.
     /// </summary>
+    private void OnResetAllSettings()
+    {
+        ResetUiLayout();
+        OnSettingsChanged(ProductSettings.Default with
+        {
+            LanguageWelcomeDismissed = _settings.LanguageWelcomeDismissed,
+        });
+    }
+
     private void OnSettingsChanged(ProductSettings updated)
     {
         var previousIgnored = _settings.IgnoredProjects;
@@ -1687,6 +1697,14 @@ internal sealed partial class AddInSession : IDisposable
             _editorSurface?.RunOnHostThread(() => ExportComponent(component, project));
         _editorSurface.ComponentDragExportRequested = (component, project, asText, line, member) =>
             _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText, line, member));
+        _editorSurface.ComponentCopyToProjectRequested = (component, sourceProject, targetProject) =>
+            _editorSurface?.RunOnHostThread(() => CopyComponentToProject(component, sourceProject, targetProject));
+        _editorSurface.ReferenceMapRequested = (requestId, project) =>
+            _editorSurface?.RunOnHostThread(() => OnReferenceMapRequested(requestId, project));
+        _editorSurface.SaveReferenceMapRequested = (project, ext, content) =>
+            _editorSurface?.RunOnHostThread(() => OnSaveReferenceMapRequested(project, ext, content));
+        _editorSurface.ProjectDragReferenceMapRequested = (project) =>
+            _editorSurface?.RunOnHostThread(() => StartProjectReferenceMapDrag(project));
         _editorSurface.CompletionRequested = OnCompletionRequested;
         _editorSurface.ImmediateQuestionAsked = OnImmediateQuestion;
         _editorSurface.SurfaceFocused = OnSurfaceFocused;
@@ -1776,7 +1794,9 @@ internal sealed partial class AddInSession : IDisposable
         _analysis?.UseLocale(_settings.EffectiveLanguage);
         ScaleInterface();
         _editorSurface.SettingsChangeRequested = OnSettingsChanged;
+        _editorSurface.ResetAllSettingsRequested = OnResetAllSettings;
         _editorSurface.UiStateChangeRequested = SaveUiState;
+        _editorSurface.HotkeyRecordingChanged = active => _hotkeyRecording = active;
         _editorSurface.ThemeShown = OnPageThemeShown;
         _editorSurface.Ready = () =>
         {
@@ -2401,12 +2421,31 @@ internal sealed partial class AddInSession : IDisposable
         var shift = (Win32.GetKeyState(Win32.VkShift) & Win32.KeyDownMask) != 0;
         var control = (Win32.GetKeyState(Win32.VkControl) & Win32.KeyDownMask) != 0;
 
+        // While the Keyboard Shortcuts modal is actively recording a keystroke, let every key
+        // pass through to the page's recorder instead of firing VBE commands. Keep Ctrl+W /
+        // Ctrl+F4 claimed (without closing a tab) so Chromium never closes the WebView2 host.
+        if (_hotkeyRecording)
+        {
+            if (control && !shift && (virtualKey == VirtualKey.W || virtualKey == VirtualKey.F4))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         // Keys the surface owns are claimed here, before the host is asked about them. F1 opens the
         // host's help, and a key that reaches the host is gone: the browser's hook is the only place
         // it can be taken, and taking it means the command has to be asked for rather than left to
         // the document's own key handling.
         if (VbeCommands.SurfaceCommandForKey(virtualKey, shift, control) is { } surfaceCommand)
         {
+            if (IsSurfaceCommandRemapped(surfaceCommand, _settings.EditorKeybindings))
+            {
+                Log.Verbose($"key: 0x{virtualKey:X2} -> {surfaceCommand} remapped by user; forwarding to page");
+                return false;
+            }
+
             Log.Info($"key: 0x{virtualKey:X2} -> surface {surfaceCommand}");
             _editorSurface?.RunEditorCommand(surfaceCommand);
             return true;
@@ -2429,6 +2468,12 @@ internal sealed partial class AddInSession : IDisposable
             return false;
         }
 
+        if (IsHostCommandRemapped(command, _settings.EditorKeybindings))
+        {
+            Log.Verbose($"key: 0x{virtualKey:X2} -> host command {command} remapped by user; forwarding to page");
+            return false;
+        }
+
         Log.Info($"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)}"
                  + $" -> {command.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
@@ -2443,6 +2488,80 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         return true;
+    }
+
+    internal static bool IsSurfaceCommandRemapped(
+        string surfaceCommand,
+        IReadOnlyDictionary<string, string>? keybindings)
+    {
+        var (hotkeyId, defaultKeys) = surfaceCommand switch
+        {
+            "editor.action.quickCommand" => ("editor.action.quickCommand", "F1"),
+            "xlide.panel.immediate" => ("xlide.pane.immediate", "Ctrl+G"),
+            "xlide.panel.explorer" => ("xlide.pane.explorer", "Ctrl+R"),
+            "xlide.panel.properties" => ("xlide.pane.properties", "F4"),
+            _ => (null, null),
+        };
+
+        return hotkeyId is not null
+            && defaultKeys is not null
+            && IsKeybindingRemapped(hotkeyId, defaultKeys, keybindings);
+    }
+
+    internal static bool IsHostCommandRemapped(
+        int command,
+        IReadOnlyDictionary<string, string>? keybindings)
+    {
+        var (hotkeyId, defaultKeys) = command switch
+        {
+            VbeCommands.Command.ObjectBrowser => ("objectBrowser", "F2"),
+            VbeCommands.Command.Run => ("run", "F5"),
+            VbeCommands.Command.Break => ("break", "Ctrl+F5"),
+            VbeCommands.Command.Reset => ("reset", "Shift+F5"),
+            VbeCommands.Command.StepInto => ("stepInto", "F8"),
+            VbeCommands.Command.StepOver => ("stepOver", "Shift+F8"),
+            VbeCommands.Command.StepOut => ("stepOut", "Ctrl+Shift+F8"),
+            VbeCommands.Command.RunToCursor => ("runToCursor", "Ctrl+F8"),
+            VbeCommands.Command.ToggleBreakpoint => ("toggleBreakpoint", "F9"),
+            VbeCommands.Command.SetNextStatement => ("setNextStatement", "Ctrl+F9"),
+            VbeCommands.Command.ClearAllBreakpoints => ("clearAllBreakpoints", "Ctrl+Shift+F9"),
+            VbeCommands.Command.Save => ("save", "Ctrl+S"),
+            VbeCommands.Command.CallStack => ("callStack", "Ctrl+L"),
+            VbeCommands.Command.Compile => ("compile", "Ctrl+Shift+C"),
+            _ => (null, null),
+        };
+
+        return hotkeyId is not null
+            && defaultKeys is not null
+            && IsKeybindingRemapped(hotkeyId, defaultKeys, keybindings);
+    }
+
+    private static bool IsKeybindingRemapped(
+        string hotkeyId,
+        string defaultKeys,
+        IReadOnlyDictionary<string, string>? keybindings)
+    {
+        if (keybindings is null || keybindings.Count == 0)
+        {
+            return false;
+        }
+
+        if (keybindings.TryGetValue(hotkeyId, out var custom)
+            && !string.Equals(custom.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var pair in keybindings)
+        {
+            if (!string.Equals(pair.Key, hotkeyId, StringComparison.Ordinal)
+                && string.Equals(pair.Value.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -14347,6 +14466,508 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Copies an exportable VBA component (Standard Module, Class Module, or UserForm) from one
+    /// open project into another via a temporary export + VBComponents.Import (#493). VBE's
+    /// native importer preserves existing modules on name collision by auto-renaming the copy.
+    /// </summary>
+    private void CopyComponentToProject(string component, string? sourceProject, string targetProject)
+    {
+        if (string.IsNullOrWhiteSpace(component) || string.IsNullOrWhiteSpace(targetProject))
+        {
+            return;
+        }
+
+        _editorSurface?.FlushEdits();
+
+        string stagingFolder = string.Empty;
+        try
+        {
+            var sourceProjectId = ProjectIdFromDisplay(sourceProject);
+            if (!string.IsNullOrWhiteSpace(sourceProject) && sourceProjectId is null)
+            {
+                _editorSurface?.Notify($"There is no open project named {sourceProject}.");
+                return;
+            }
+
+            using var sourceComp = FindComponent(component, sourceProjectId, out var resolvedSourceProjectId);
+            if (sourceComp is null)
+            {
+                _editorSurface?.Notify($"There is no module named {component}"
+                    + (sourceProject is null ? "." : $" in {sourceProject}."));
+                return;
+            }
+
+            var kind = sourceComp.GetInt32("Type");
+            if (kind is not (1 or 2 or 3))
+            {
+                _editorSurface?.Notify("Only standard modules, class modules, and UserForms can be copied between projects.");
+                return;
+            }
+
+            if (kind == 3 && !HostApp.CarriesMsForms)
+            {
+                _editorSurface?.Notify($"{HostApp.Name} VBA has no UserForms, so {component} cannot be copied.");
+                return;
+            }
+
+            using var destProj = FindProjectByDisplayName(targetProject);
+            if (destProj is null)
+            {
+                _editorSurface?.Notify($"There is no open project named {targetProject}.");
+                return;
+            }
+
+            if (destProj.GetInt32("Protection") == 1)
+            {
+                _editorSurface?.Notify($"{targetProject} is locked and cannot accept copied modules.");
+                return;
+            }
+
+            var actualName = sourceComp.GetString("Name") ?? component;
+            var destProjectId = ProjectReader.Identity(destProj).Id;
+            if (string.Equals(resolvedSourceProjectId ?? sourceProjectId, destProjectId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            using var destComponents = destProj.GetObject("VBComponents");
+            if (destComponents is null)
+            {
+                _editorSurface?.Notify($"Could not access components in {targetProject}.");
+                return;
+            }
+
+            // Snapshot existing names so we can identify the exact imported name (including VBE auto-rename).
+            var beforeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var beforeCount = destComponents.GetInt32("Count");
+            for (var i = 1; i <= beforeCount; i++)
+            {
+                using var existing = destComponents.GetItem(i);
+                var existingName = existing?.GetString("Name");
+                if (!string.IsNullOrEmpty(existingName))
+                {
+                    beforeNames.Add(existingName);
+                }
+            }
+
+            var (ext, _) = ExportFilterForKind(kind);
+            stagingFolder = Path.Combine(Path.GetTempPath(), $"xlide-copy-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingFolder);
+            var tempFile = Path.Combine(stagingFolder, $"{actualName}.{ext}");
+
+            Sync.ModuleSyncService.ExportComponentToFile(sourceComp, actualName, kind, tempFile);
+            destComponents.Invoke("Import", tempFile);
+
+            string? importedName = null;
+            string? importedSource = null;
+            var afterCount = destComponents.GetInt32("Count");
+            for (var i = 1; i <= afterCount; i++)
+            {
+                using var candidate = destComponents.GetItem(i);
+                var candidateName = candidate?.GetString("Name");
+                if (candidate is not null && !string.IsNullOrEmpty(candidateName) && !beforeNames.Contains(candidateName))
+                {
+                    importedName = candidateName;
+                    importedSource = ProjectReader.ReadSource(candidate) ?? string.Empty;
+                    break;
+                }
+            }
+
+            if (importedName is not null)
+            {
+                RecordChange(
+                    importedName, destProjectId,
+                    Core.Changes.ChangeKind.Added, null, importedSource ?? string.Empty,
+                    componentKind: ComponentKind(kind));
+            }
+
+            var destDisplay = DisplayFromProjectId(destProjectId) ?? targetProject;
+            InvalidateWorkbookSavedCache(destDisplay);
+            ComponentsChanged();
+
+            var label = importedName is not null && !string.Equals(importedName, actualName, StringComparison.OrdinalIgnoreCase)
+                ? $"Copied {actualName} to {destDisplay} as {importedName}."
+                : $"Copied {actualName} to {destDisplay}.";
+            Log.Info($"project: {label}");
+            _editorSurface?.Notify(label);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"project: could not copy {component} to {targetProject}", ex);
+            _editorSurface?.Notify($"Could not copy {component} to {targetProject} ({ex.Message.Trim()}).");
+        }
+        finally
+        {
+            if (stagingFolder.Length > 0)
+            {
+                try
+                {
+                    if (Directory.Exists(stagingFolder))
+                    {
+                        Directory.Delete(stagingFolder, recursive: true);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Best-effort temp cleanup.
+                }
+            }
+        }
+    }
+
+    private ReferenceMapResult? BuildProjectReferenceMap(string? projectName, out string? error)
+    {
+        error = null;
+        _editorSurface?.FlushEdits();
+
+        using var project = !string.IsNullOrWhiteSpace(projectName)
+            ? FindProjectByDisplayName(projectName)
+            : _editor.GetObject("ActiveVBProject");
+        if (project is null)
+        {
+            error = !string.IsNullOrWhiteSpace(projectName)
+                ? $"There is no open project named {projectName}."
+                : "No active VBA project is available.";
+            return null;
+        }
+
+        if (project.GetInt32("Protection") == 1)
+        {
+            error = $"{projectName ?? "This project"} is locked.";
+            return null;
+        }
+
+        var id = ProjectReader.Identity(project).Id;
+        var display = DisplayFromProjectId(id) ?? projectName ?? project.GetString("Name") ?? "VBAProject";
+        var sources = new List<ReferenceMapSourceModule>();
+        using var components = project.GetObject("VBComponents");
+        var count = components?.GetInt32("Count") ?? 0;
+        for (var i = 1; i <= count; i++)
+        {
+            using var comp = components!.GetItem(i);
+            if (comp is null)
+            {
+                continue;
+            }
+
+            var name = comp.GetString("Name");
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                continue;
+            }
+
+            var kind = comp.GetInt32("Type");
+            var source = ProjectReader.ReadSource(comp) ?? string.Empty;
+            sources.Add(new ReferenceMapSourceModule(name, kind, source));
+        }
+
+        return ReferenceMapBuilder.Build(display, sources);
+    }
+
+    private void OnReferenceMapRequested(int requestId, string? projectName)
+    {
+        try
+        {
+            var map = BuildProjectReferenceMap(projectName, out var error);
+            _editorSurface?.SendReferenceMap(requestId, map, error);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("referenceMap: build failed", ex);
+            _editorSurface?.SendReferenceMap(requestId, null, ex.Message.Trim());
+        }
+    }
+
+    private void OnSaveReferenceMapRequested(string projectName, string ext, string content)
+    {
+        try
+        {
+            var cleanExt = ext.TrimStart('.').ToLowerInvariant() switch
+            {
+                "md" => "md",
+                "mmd" => "mmd",
+                "json" => "json",
+                "csv" => "csv",
+                _ => "txt",
+            };
+            var filterLabel = cleanExt switch
+            {
+                "md" => "Markdown File",
+                "mmd" => "Mermaid Diagram",
+                "json" => "JSON File",
+                "csv" => "CSV File",
+                _ => "Text File",
+            };
+            var baseName = Path.GetFileNameWithoutExtension(projectName);
+            var safeBase = string.Concat(baseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+            if (string.IsNullOrWhiteSpace(safeBase))
+            {
+                safeBase = "project";
+            }
+
+            var chosen = FilePicker.Save(
+                CodePaneTracker.MainWindow(),
+                $"Save Reference Map ({projectName})",
+                [(filterLabel, $"*.{cleanExt}"), ("Text File", "*.txt"), ("All Files", "*.*")],
+                $"{safeBase}_reference_map.{cleanExt}",
+                cleanExt,
+                ResolveDefaultExportFolder(null, ProjectIdFromDisplay(projectName)));
+
+            if (chosen is null)
+            {
+                return;
+            }
+
+            File.WriteAllText(chosen, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            Log.Info($"referenceMap: saved to {chosen}");
+            _editorSurface?.Notify($"Saved reference map to {Path.GetFileName(chosen)}.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("referenceMap: save failed", ex);
+            _editorSurface?.Notify($"Could not save reference map ({ex.Message.Trim()}).");
+        }
+    }
+
+    private sealed class ResumedDragState
+    {
+        public required string Module { get; init; }
+        public string? ProjectName { get; init; }
+        public int? Line { get; init; }
+        public string? Member { get; init; }
+        public int? Kind { get; init; }
+        public bool IsProjectMap { get; init; }
+        public double LastClientX { get; set; }
+        public double LastClientY { get; set; }
+    }
+
+    private ResumedDragState? _resumedDrag;
+    private System.Threading.Timer? _resumedDragTimer;
+    private int _resumedDragPollQueued;
+
+    private void BeginResumedDrag(ResumedDragState state, double clientX, double clientY)
+    {
+        CancelResumedDrag(notifyPage: false);
+        state.LastClientX = clientX;
+        state.LastClientY = clientY;
+        _resumedDrag = state;
+        _editorSurface?.ResumeDocumentDrag(
+            "start",
+            state.Module,
+            state.ProjectName,
+            state.Line,
+            state.Member,
+            state.Kind,
+            state.IsProjectMap,
+            clientX,
+            clientY);
+        _resumedDragTimer = new System.Threading.Timer(
+            _ =>
+            {
+                if (Interlocked.Exchange(ref _resumedDragPollQueued, 1) == 0)
+                {
+                    if (_editorSurface?.RunOnHostThread(PollResumedDrag) != true)
+                    {
+                        Interlocked.Exchange(ref _resumedDragPollQueued, 0);
+                    }
+                }
+            },
+            null,
+            16,
+            16);
+    }
+
+    private void CancelResumedDrag(bool notifyPage)
+    {
+        _resumedDragTimer?.Dispose();
+        _resumedDragTimer = null;
+        Interlocked.Exchange(ref _resumedDragPollQueued, 0);
+        var active = _resumedDrag;
+        _resumedDrag = null;
+        if (notifyPage && active is not null)
+        {
+            _editorSurface?.ResumeDocumentDrag(
+                "cancel",
+                active.Module,
+                active.ProjectName,
+                active.Line,
+                active.Member,
+                active.Kind,
+                active.IsProjectMap,
+                active.LastClientX,
+                active.LastClientY);
+        }
+    }
+
+    private void PollResumedDrag()
+    {
+        Interlocked.Exchange(ref _resumedDragPollQueued, 0);
+        var state = _resumedDrag;
+        if (state is null)
+        {
+            return;
+        }
+
+        var reentryHwnd = _editorSurface?.SurfaceWindow ?? 0;
+        if (reentryHwnd == 0 || Interop.ShellFileDrag.IsEscapeDown())
+        {
+            CancelResumedDrag(notifyPage: true);
+            return;
+        }
+
+        if (!Interop.ShellFileDrag.TryGetCursorPosition(out var sx, out var sy))
+        {
+            return;
+        }
+
+        var inside = Interop.ShellFileDrag.IsPointInsideWindow(reentryHwnd, sx, sy);
+
+        if (!Interop.ShellFileDrag.IsMouseButtonDown())
+        {
+            CancelResumedDrag(notifyPage: false);
+            if (inside && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, sx, sy, out var dropX, out var dropY))
+            {
+                _editorSurface?.ResumeDocumentDrag(
+                    "drop",
+                    state.Module,
+                    state.ProjectName,
+                    state.Line,
+                    state.Member,
+                    state.Kind,
+                    state.IsProjectMap,
+                    dropX,
+                    dropY);
+            }
+            else
+            {
+                _editorSurface?.ResumeDocumentDrag(
+                    "cancel",
+                    state.Module,
+                    state.ProjectName,
+                    state.Line,
+                    state.Member,
+                    state.Kind,
+                    state.IsProjectMap,
+                    state.LastClientX,
+                    state.LastClientY);
+            }
+
+            return;
+        }
+
+        if (!inside)
+        {
+            CancelResumedDrag(notifyPage: true);
+            if (state.IsProjectMap)
+            {
+                StartProjectReferenceMapDrag(state.ProjectName ?? string.Empty);
+            }
+            else
+            {
+                StartComponentExternalDrag(
+                    state.Module,
+                    state.ProjectName,
+                    Interop.ShellFileDrag.IsShiftDown(),
+                    state.Line,
+                    state.Member);
+            }
+
+            return;
+        }
+
+        if (Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, sx, sy, out var cx, out var cy)
+            && (Math.Abs(cx - state.LastClientX) >= 0.5 || Math.Abs(cy - state.LastClientY) >= 0.5))
+        {
+            state.LastClientX = cx;
+            state.LastClientY = cy;
+            _editorSurface?.ResumeDocumentDrag(
+                "move",
+                state.Module,
+                state.ProjectName,
+                state.Line,
+                state.Member,
+                state.Kind,
+                state.IsProjectMap,
+                cx,
+                cy);
+        }
+    }
+
+    private void StartProjectReferenceMapDrag(string projectName)
+    {
+        CancelResumedDrag(notifyPage: false);
+        if (!Interop.ShellFileDrag.IsMouseButtonDown())
+        {
+            return;
+        }
+
+        var reentryHwnd = _editorSurface?.SurfaceWindow ?? 0;
+        string stagingFolder = string.Empty;
+        try
+        {
+            var map = BuildProjectReferenceMap(projectName, out var error);
+            if (map is null)
+            {
+                if (!string.IsNullOrWhiteSpace(error))
+                {
+                    _editorSurface?.Notify(error);
+                }
+                return;
+            }
+
+            var content = ReferenceMapBuilder.FormatMarkdown(map, crossModuleOnly: false, includeUnreferenced: true);
+            Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
+            stagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingFolder);
+            var baseName = Path.GetFileNameWithoutExtension(map.Project);
+            var safeBase = string.Concat(baseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+            if (string.IsNullOrWhiteSpace(safeBase))
+            {
+                safeBase = "project";
+            }
+
+            var txtPath = Path.Combine(stagingFolder, $"{safeBase}_reference_map.txt");
+            File.WriteAllText(txtPath, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            var dropped = Interop.ShellFileDrag.TryDragFiles(
+                CodePaneTracker.MainWindow(),
+                reentryHwnd,
+                [txtPath],
+                out _,
+                out var reentered,
+                out var screenX,
+                out var screenY);
+            if (dropped)
+            {
+                _dragStagingFolders.Add(stagingFolder);
+                Log.Info($"referenceMap drag-export: dropped {Path.GetFileName(txtPath)} for {map.Project}");
+            }
+            else
+            {
+                TryDeleteDirectory(stagingFolder);
+                if (reentered && Interop.ShellFileDrag.IsMouseButtonDown()
+                    && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, screenX, screenY, out var cx, out var cy))
+                {
+                    BeginResumedDrag(
+                        new ResumedDragState
+                        {
+                            Module = string.Empty,
+                            ProjectName = map.Project,
+                            IsProjectMap = true,
+                        },
+                        cx,
+                        cy);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"referenceMap drag-export: failed for {projectName}", ex);
+            TryDeleteDirectory(stagingFolder);
+        }
+    }
+
     internal string? ExportComponentToPath(
         string component,
         string? projectId,
@@ -14383,11 +15004,22 @@ internal sealed partial class AddInSession : IDisposable
         bool asText,
         out string stagingFolder,
         out List<string> stagedFiles,
-        out string actualName)
+        out string actualName) =>
+        StageComponentForDrag(component, projectId, asText, out stagingFolder, out stagedFiles, out actualName, out _);
+
+    internal string? StageComponentForDrag(
+        string component,
+        string? projectId,
+        bool asText,
+        out string stagingFolder,
+        out List<string> stagedFiles,
+        out string actualName,
+        out int componentKind)
     {
         stagingFolder = string.Empty;
         stagedFiles = [];
         actualName = component;
+        componentKind = 0;
 
         if (string.IsNullOrWhiteSpace(component))
         {
@@ -14403,6 +15035,7 @@ internal sealed partial class AddInSession : IDisposable
 
         actualName = target.GetString("Name") ?? component;
         var kind = target.GetInt32("Type");
+        componentKind = kind;
         var (ext, _) = ExportFilterForKind(kind);
         var chosenExt = asText ? "txt" : ext;
 
@@ -14427,6 +15060,7 @@ internal sealed partial class AddInSession : IDisposable
 
     private void StartComponentExternalDrag(string component, string? projectName, bool asText, int? line, string? member)
     {
+        CancelResumedDrag(notifyPage: false);
         if (!Interop.ShellFileDrag.IsMouseButtonDown())
         {
             return;
@@ -14462,9 +15096,10 @@ internal sealed partial class AddInSession : IDisposable
                     return;
                 }
 
-                if (asText)
+                if (!asText)
                 {
-                    // Shift + drag on a Sub/Function/Property stages it as a .txt file for Desktop / Explorer drop.
+                    // Default external drag on a Sub/Function/Property stages it as a .txt file;
+                    // holding Shift drags raw CF_UNICODETEXT directly into text editors or chats.
                     Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
                     procStagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
                     Directory.CreateDirectory(procStagingFolder);
@@ -14497,7 +15132,16 @@ internal sealed partial class AddInSession : IDisposable
                         if (reenteredFile && Interop.ShellFileDrag.IsMouseButtonDown()
                             && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, fileScreenX, fileScreenY, out var fcx, out var fcy))
                         {
-                            _editorSurface?.ResumeDocumentDrag(component, projectName, line, member, fcx, fcy);
+                            BeginResumedDrag(
+                                new ResumedDragState
+                                {
+                                    Module = component,
+                                    ProjectName = projectName,
+                                    Line = line,
+                                    Member = member,
+                                },
+                                fcx,
+                                fcy);
                         }
                     }
 
@@ -14518,7 +15162,16 @@ internal sealed partial class AddInSession : IDisposable
                 else if (reenteredText && Interop.ShellFileDrag.IsMouseButtonDown()
                     && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, textScreenX, textScreenY, out var cx, out var cy))
                 {
-                    _editorSurface?.ResumeDocumentDrag(component, projectName, line, member, cx, cy);
+                    BeginResumedDrag(
+                        new ResumedDragState
+                        {
+                            Module = component,
+                            ProjectName = projectName,
+                            Line = line,
+                            Member = member,
+                        },
+                        cx,
+                        cy);
                 }
             }
             catch (Exception ex)
@@ -14533,7 +15186,7 @@ internal sealed partial class AddInSession : IDisposable
         string stagingFolder = string.Empty;
         try
         {
-            if (StageComponentForDrag(component, projectId, asText, out stagingFolder, out var stagedFiles, out var actualName) is { } refused)
+            if (StageComponentForDrag(component, projectId, asText, out stagingFolder, out var stagedFiles, out var actualName, out var componentKind) is { } refused)
             {
                 Log.Info($"drag-export: refused for {component} ({refused})");
                 TryDeleteDirectory(stagingFolder);
@@ -14559,7 +15212,15 @@ internal sealed partial class AddInSession : IDisposable
                 if (reentered && Interop.ShellFileDrag.IsMouseButtonDown()
                     && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, screenX, screenY, out var cx, out var cy))
                 {
-                    _editorSurface?.ResumeDocumentDrag(component, projectName, null, null, cx, cy);
+                    BeginResumedDrag(
+                        new ResumedDragState
+                        {
+                            Module = component,
+                            ProjectName = projectName,
+                            Kind = componentKind,
+                        },
+                        cx,
+                        cy);
                 }
             }
         }
@@ -15843,7 +16504,9 @@ internal sealed partial class AddInSession : IDisposable
             }
         }
 
+        RunCleanup("cancel resumed drag", () => CancelResumedDrag(notifyPage: false));
         RunCleanup("invalidate exported headers", () => Sync.ModuleSyncService.InvalidateExportedHeaders());
+        RunCleanup("close native immediate popup", CloseNativeImmediateOnStop);
         RunCleanup("capture frame preferences", () => _framePreferences?.Capture(_frame));
         Log.Info("session stopping");
 

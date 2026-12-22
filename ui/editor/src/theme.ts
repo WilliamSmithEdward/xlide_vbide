@@ -2,12 +2,22 @@ import * as monaco from "monaco-editor/editor/editor.api.js";
 import {
   CONTRAST_SYSTEM, PALETTES, contrastPalette, paletteById, paletteEditorColours, paletteEditorTheme, paletteVariables,
 } from "./palettes.js";
-import { isThemeSetting, type ThemeSetting } from "./settings.js";
+import {
+  customThemeCssVariables,
+  customThemeEditorData,
+  customThemeSlugOf,
+  isLightBackground,
+  resolveThemeDraft,
+  type CustomThemeDefinition,
+  type ResolvedThemeDraft,
+} from "./customthemes.js";
+import { currentSettings, isThemeSetting, type ThemeSetting } from "./settings.js";
 
 export { isThemeSetting, type ThemeSetting };
 
 export const THEME_DARK = "xlide-dark";
 export const THEME_LIGHT = "xlide-light";
+const THEME_PREVIEW = "xlide-theme-preview";
 
 /** A code editor theme's name: light, dark, or a colour theme's (`xlide-<id>`, #265). */
 export type XlideTheme = string;
@@ -164,6 +174,31 @@ export function defineThemes(): void {
   }
 }
 
+/** Registers (or refreshes) every user-defined custom theme with Monaco (#473). */
+export function defineCustomThemes(
+  customThemes: Readonly<Record<string, CustomThemeDefinition>> = currentSettings().customThemes,
+): void {
+  for (const slug of Object.keys(customThemes)) {
+    const draft = resolveThemeDraft(`custom:${slug}`, customThemes);
+    monaco.editor.defineTheme(`xlide-custom-${slug}`, customThemeEditorData(draft));
+  }
+}
+
+/**
+ * Applies a live preview of an unsaved custom theme draft to both Monaco and the root CSS
+ * variables while editing in the Theme Editor modal (#473).
+ */
+export function applyPreviewTheme(draft: ResolvedThemeDraft): void {
+  lastCustomSignature = null;
+  monaco.editor.defineTheme(THEME_PREVIEW, customThemeEditorData(draft));
+  monaco.editor.setTheme(THEME_PREVIEW);
+  applyRootVariables(
+    isLightBackground(draft.colors.background) ? "light" : "dark",
+    "custom-preview",
+    customThemeCssVariables(draft),
+  );
+}
+
 // Dark is the default: only an explicit light preference flips it, so a browser or host that
 // reports no preference lands on xlide-dark.
 export function preferredTheme(): XlideTheme {
@@ -182,7 +217,15 @@ export function watchPreferredTheme(onChange: (theme: XlideTheme) => void): void
  * The theme a setting comes to: "system" and "high-contrast" ask Windows, through the page's
  * colour scheme.
  */
-export function effectiveTheme(setting: ThemeSetting): XlideTheme {
+export function effectiveTheme(
+  setting: ThemeSetting,
+  customThemes: Readonly<Record<string, CustomThemeDefinition>> = currentSettings().customThemes,
+): XlideTheme {
+  const customSlug = customThemeSlugOf(setting);
+  if (customSlug && Object.prototype.hasOwnProperty.call(customThemes, customSlug)) {
+    return `xlide-custom-${customSlug}`;
+  }
+
   const palette = setting === CONTRAST_SYSTEM
     ? contrastPalette(preferredTheme() === THEME_LIGHT)
     : paletteById(setting);
@@ -194,56 +237,101 @@ export function effectiveTheme(setting: ThemeSetting): XlideTheme {
 }
 
 /**
- * What a theme is called outside the code editor: "light", "dark" or a colour theme's id. It
- * is what the host is told and what the Object Browser's page is told in turn.
+ * What a theme is called outside the code editor: "light", "dark", a colour theme's id, or
+ * `"custom:<slug>"`. It is what the host is told and what the Object Browser's page is told in turn.
  */
 export function themeName(theme: XlideTheme): string {
+  if (theme.startsWith("xlide-custom-")) {
+    return `custom:${theme.slice("xlide-custom-".length)}`;
+  }
   return theme === THEME_LIGHT ? "light" : theme === THEME_DARK ? "dark" : theme.replace(/^xlide-/, "");
 }
 
-/** Whether a theme is a light one: Light, or a colour theme whose ground is light. */
-export function themeIsLight(theme: XlideTheme): boolean {
-  return theme === THEME_LIGHT || paletteById(themeName(theme))?.light === true;
-}
-
-/** A colour theme's ground, for the title bar the host dresses; null for light and dark. */
-export function themeGround(theme: XlideTheme): string | null {
-  return paletteById(themeName(theme))?.ground ?? null;
-}
-
-/** The variables the last colour theme put on the root, so the next one can take them off. */
-let paletteVariablesShown: string[] = [];
-
-/**
- * Puts a theme on the whole document, not only the code editor: `data-theme` on the root is what
- * the stylesheet's light surface keys on, so the frame, panes and dialogs change with the text.
- * A colour theme is the dark surface with its own variables on the root, and `data-palette`
- * saying which; the one that is light stands on the light surface the same way. Answers
- * whether that changed anything.
- */
-export function showTheme(theme: XlideTheme): boolean {
-  const palette = paletteById(themeName(theme));
-  const name = themeIsLight(theme) ? "light" : "dark";
-  const root = document.documentElement;
-  if (root.dataset.theme === name && (root.dataset.palette ?? null) === (palette?.id ?? null)) {
-    return false;
+/** Whether a theme is a light one: Light, a light colour theme, or a light-base custom theme. */
+export function themeIsLight(
+  theme: XlideTheme,
+  customThemes: Readonly<Record<string, CustomThemeDefinition>> = currentSettings().customThemes,
+): boolean {
+  const name = themeName(theme);
+  const customSlug = customThemeSlugOf(name);
+  if (customSlug && Object.prototype.hasOwnProperty.call(customThemes, customSlug)) {
+    return customThemes[customSlug]!.base === "light";
   }
+  return theme === THEME_LIGHT || paletteById(name)?.light === true;
+}
 
-  root.dataset.theme = name;
+/** A colour or custom theme's ground, for the title bar the host dresses; null for light and dark. */
+export function themeGround(
+  theme: XlideTheme,
+  customThemes: Readonly<Record<string, CustomThemeDefinition>> = currentSettings().customThemes,
+): string | null {
+  const name = themeName(theme);
+  const customSlug = customThemeSlugOf(name);
+  if (customSlug && Object.prototype.hasOwnProperty.call(customThemes, customSlug)) {
+    return resolveThemeDraft(name, customThemes).colors.background;
+  }
+  return paletteById(name)?.ground ?? null;
+}
+
+/** The variables the last colour or custom theme put on the root, so the next one can take them off. */
+let paletteVariablesShown: string[] = [];
+let lastCustomSignature: string | null = null;
+
+function applyRootVariables(
+  mode: "light" | "dark",
+  paletteTag: string | null,
+  variables: Record<string, string> | null,
+): void {
+  const root = document.documentElement;
+  root.dataset.theme = mode;
   for (const variable of paletteVariablesShown) {
     root.style.removeProperty(variable);
   }
-
   paletteVariablesShown = [];
-  if (palette) {
-    root.dataset.palette = palette.id;
-    for (const [variable, value] of Object.entries(paletteVariables(palette))) {
+  if (paletteTag && variables) {
+    root.dataset.palette = paletteTag;
+    for (const [variable, value] of Object.entries(variables)) {
       root.style.setProperty(variable, value);
       paletteVariablesShown.push(variable);
     }
   } else {
     delete root.dataset.palette;
   }
+}
 
+/**
+ * Puts a theme on the whole document, not only the code editor: `data-theme` on the root is what
+ * the stylesheet's light surface keys on, so the frame, panes and dialogs change with the text.
+ * A colour or custom theme applies its CSS variables on the root and sets `data-palette`.
+ * Answers whether that changed anything.
+ */
+export function showTheme(
+  theme: XlideTheme,
+  customThemes: Readonly<Record<string, CustomThemeDefinition>> = currentSettings().customThemes,
+): boolean {
+  const id = themeName(theme);
+  const customSlug = customThemeSlugOf(id);
+  const root = document.documentElement;
+
+  if (customSlug && Object.prototype.hasOwnProperty.call(customThemes, customSlug)) {
+    const draft = resolveThemeDraft(id, customThemes);
+    const sig = JSON.stringify(draft);
+    const mode = isLightBackground(draft.colors.background) ? "light" : "dark";
+    if (root.dataset.theme === mode && root.dataset.palette === id && lastCustomSignature === sig) {
+      return false;
+    }
+    lastCustomSignature = sig;
+    applyRootVariables(mode, id, customThemeCssVariables(draft));
+    return true;
+  }
+
+  const palette = paletteById(id);
+  const name = themeIsLight(theme, customThemes) ? "light" : "dark";
+  if (root.dataset.theme === name && (root.dataset.palette ?? null) === (palette?.id ?? null) && lastCustomSignature === null) {
+    return false;
+  }
+
+  lastCustomSignature = null;
+  applyRootVariables(name, palette?.id ?? null, palette ? paletteVariables(palette) : null);
   return true;
 }

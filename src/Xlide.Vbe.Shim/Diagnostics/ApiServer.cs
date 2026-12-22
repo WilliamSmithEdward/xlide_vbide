@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using Xlide.Vbe.Core;
+using Xlide.Vbe.Core.Editor;
 
 namespace Xlide.Vbe.Shim.Diagnostics;
 
@@ -1373,7 +1374,23 @@ public sealed record DebugSettingsReply(
     /// <summary>Custom keyboard shortcut overrides keyed by command id (#477).</summary>
     [property: JsonPropertyName("editorKeybindings")] Dictionary<string, string>? EditorKeybindings = null,
     /// <summary>Editor indentation guide style: "solid", "dashed", "dotted", or "off" (#465).</summary>
-    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid");
+    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid",
+    /// <summary>Hides diagnostic problem count badges on Explorer rows (#470).</summary>
+    [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
+    /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
+    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true,
+    /// <summary>Hides diagnostic problem count badges on editor tabs (#470).</summary>
+    [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false,
+    /// <summary>Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).</summary>
+    [property: JsonPropertyName("immediateFreeEditMode")] bool ImmediateFreeEditMode = false,
+    /// <summary>Omits the loop variable name on Smart Enter `Next` closers (#472).</summary>
+    [property: JsonPropertyName("smartEnterOmitNextVariable")] bool SmartEnterOmitNextVariable = false,
+    /// <summary>Auto-inserts `On Error GoTo 0` after `On Error Resume Next` on Enter (#472).</summary>
+    [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false,
+    /// <summary>Automatically aligns `As` keywords on line commit and Format Document (#468).</summary>
+    [property: JsonPropertyName("autoAlignAsKeywords")] bool AutoAlignAsKeywords = false,
+    /// <summary>User-defined custom color themes keyed by slug id (#473).</summary>
+    [property: JsonPropertyName("customThemes")] Dictionary<string, CustomThemeDefinition>? CustomThemes = null);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(

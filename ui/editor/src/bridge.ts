@@ -9,15 +9,17 @@ import { setSystemColours, type SystemColour } from "./colourpicker.js";
 import { setInstallPath } from "./helpdialog.js";
 import { applyUpdateState, type UpdateState } from "./updatedialog.js";
 import type { MenuItem } from "./menubar.js";
+import type { ReferenceMapData } from "./referencemap.js";
 import type { Shell, ShellFinding, ShellProperty } from "./shell.js";
 import type { SearchWidget } from "./searchwidget.js";
 import type { ToolbarCommand } from "./toolbar.js";
 import type { Workspace } from "./workspace.js";
 import { markNotTyped, takeFormattingMark } from "./format.js";
-import { applySettings, currentSettings, type EditorSettings, type IncomingSettings } from "./settings.js";
+import { applySettings, currentSettings, DEFAULT_SETTINGS, type EditorSettings, type IncomingSettings } from "./settings.js";
 import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
+import { visualColumnAt } from "./visualcolumn.js";
 import { widenIfEmpty } from "./markerspan.js";
-import { effectiveTheme, showTheme, themeGround, themeIsLight, themeName, type ThemeSetting } from "./theme.js";
+import { defineCustomThemes, effectiveTheme, showTheme, themeGround, themeIsLight, themeName, type ThemeSetting } from "./theme.js";
 import { updateVbaLanguageFacts } from "./vba.js";
 import { restoreUiPreferences } from "./preferences.js";
 
@@ -97,7 +99,18 @@ export type HostMessage =
   | { type: "setMenu"; path: number[]; items: MenuItem[] }
   | { type: "setChrome"; menuBar: boolean }
   | { type: "setNativeImmediate"; open: boolean }
-  | { type: "resumeDocumentDrag"; module: string; project?: string | null; line?: number | null; member?: string | null; clientX: number; clientY: number }
+  | {
+    type: "resumeDocumentDrag";
+    phase: "start" | "move" | "drop" | "cancel";
+    module: string;
+    project?: string | null;
+    line?: number | null;
+    member?: string | null;
+    kind?: number | null;
+    isProjectMap?: boolean;
+    clientX: number;
+    clientY: number;
+  }
   | { type: "setInstallPath"; path: string | null }
   | { type: "setSystemColours"; colours: SystemColour[] }
   | { type: "setProperties"; component: string; kind: string; properties: ShellProperty[] }
@@ -120,6 +133,7 @@ export type HostMessage =
   | { type: "moveToModuleResult"; id: number; moved?: string | null; from?: string | null; to?: string | null; modules: string[]; requalified: number; refused?: string | null }
   | { type: "introduceParameterResult"; id: number; parameter?: string | null; declaredType?: string | null; value?: string | null; procedure?: string | null; modules: string[]; callSites: number; refused?: string | null }
   | { type: "outlineResult"; id: number; procedures: HostProcedure[]; symbols?: HostProcedure[]; failed?: boolean }
+  | { type: "referenceMapResult"; id: number; map: ReferenceMapData | null; error?: string }
   | { type: "codeObjectsResult"; id: number; objects: HostCodeObject[]; failed?: boolean }
   | { type: "designerAutoSizeResult"; id: number; width: number | null; height: number | null }
   | { type: "syncResult"; id: number; json: string }
@@ -645,10 +659,16 @@ export type ClientMessage =
   | { type: "removeComponent"; name: string; project?: string; exportFirst?: boolean }
   | { type: "exportComponent"; name: string; project?: string }
   | { type: "dragExportComponent"; name: string; project?: string; asText?: boolean; line?: number; member?: string }
+  | { type: "copyComponentToProject"; name: string; sourceProject?: string; targetProject: string }
+  | { type: "referenceMap"; id: number; project?: string }
+  | { type: "saveReferenceMap"; project: string; ext: string; content: string }
+  | { type: "dragProjectReferenceMap"; project: string }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
   | { type: "surfaceFocused" }
+  /** Pauses or resumes host accelerator interception while recording a custom shortcut. */
+  | { type: "hotkeyRecording"; active: boolean }
   | { type: "codeObjects"; id: number; module: string; project?: string; text: string }
   | { type: "eventHandler"; module: string; project?: string; object: string; event: string }
   | { type: "immediateCompletion" | "immediateHover" | "immediateSignatureHelp"; id: number; text: string; offset: number; triggerCharacter?: string }
@@ -692,6 +712,7 @@ export type ClientMessage =
   // setting that could not be changed but a setting that got RESET: every other change posted a
   // payload with no syncEngine in it, and the host read the absence as the default.
   | ({ type: "updateSettings" } & Partial<EditorSettings>)
+  | { type: "resetAllSettings" }
   | { type: "uiStateChanged"; key: string; value: string }
   | { type: "themeShown"; light: boolean; theme: string; ground: string | null }
   | { type: "analysisRules"; id: number }
@@ -967,6 +988,7 @@ export class EditorBridge {
   private readonly pendingMoves = new RequestTable<HostMoveToModuleAnswer>();
   private readonly pendingParameters = new RequestTable<HostIntroduceParameterAnswer>();
   private readonly pendingOutlines = new RequestTable<HostOutlinePayload | null>();
+  private readonly pendingReferenceMaps = new RequestTable<{ map: ReferenceMapData | null; error?: string }>();
   private readonly pendingCodeObjects = new RequestTable<HostCodeObject[] | null>();
   private readonly pendingAutoSize = new RequestTable<{ width: number; height: number } | null>();
   private readonly pendingSyncs = new RequestTable<Record<string, unknown>>();
@@ -1504,6 +1526,11 @@ export class EditorBridge {
     this.transport.post({ type: "updateSettings", ...patch });
   }
 
+  /** Restores all settings, custom themes, hotkeys, toolbar pins, and pane layouts to defaults (#475). */
+  resetAllSettings(): void {
+    this.transport.post({ type: "resetAllSettings" });
+  }
+
   /**
    * Asks the host for a new component: 1 module, 2 class module, 3 form. Named project when
    * the request came from a project's own menu; the active project otherwise.
@@ -1535,15 +1562,47 @@ export class EditorBridge {
     });
   }
 
-  /** Called when an external OLE drag re-enters the XLIDE window while the mouse button is still held. */
+  /** Called by the host to drive an internal drag after an external OLE drag re-enters the XLIDE window. */
   onResumeDocumentDrag?: (payload: {
+    phase: "start" | "move" | "drop" | "cancel";
     module: string;
     project?: string;
     line?: number;
     member?: string;
+    kind?: number;
+    isProjectMap: boolean;
     clientX: number;
     clientY: number;
   }) => void;
+
+  /** Requests a computed project reference map from the host (#494). */
+  requestReferenceMap(project?: string): Promise<{ map: ReferenceMapData | null; error?: string }> {
+    return this.pendingReferenceMaps.ask(
+      () => ({ map: null, error: "Timed out building reference map." }),
+      10000,
+      (id) => this.transport.post({ type: "referenceMap", id, ...(project ? { project } : {}) }),
+    );
+  }
+
+  /** Opens the native Save dialog to write a formatted reference map file (#494). */
+  saveReferenceMap(project: string, ext: string, content: string): void {
+    this.transport.post({ type: "saveReferenceMap", project, ext, content });
+  }
+
+  /** Initiates an external Windows file drag of a full project reference map .txt (#494). */
+  dragProjectReferenceMap(project: string): void {
+    this.transport.post({ type: "dragProjectReferenceMap", project });
+  }
+
+  /** Copies an exportable module/class/form from one open project into another (#493). */
+  copyComponentToProject(name: string, sourceProject: string | undefined, targetProject: string): void {
+    this.transport.post({
+      type: "copyComponentToProject",
+      name,
+      ...(sourceProject ? { sourceProject } : {}),
+      targetProject,
+    });
+  }
 
   /** Hands off a component or procedure row drag that left the window to a native Windows OLE drag (#453). */
   dragExportComponent(name: string, project?: string, asText = false, line?: number, member?: string): void {
@@ -1592,6 +1651,11 @@ export class EditorBridge {
   /** Tells the host the developer is back in the editor: a sheet tab renamed meanwhile shows (#98). */
   surfaceFocused(): void {
     this.transport.post({ type: "surfaceFocused" });
+  }
+
+  /** Pauses or resumes host-level accelerator interception while recording a custom shortcut. */
+  setHotkeyRecording(active: boolean): void {
+    this.transport.post({ type: "hotkeyRecording", active });
   }
 
   requestImmediateCompletions(text: string, offset: number, triggerCharacter?: string): Promise<HostCompletionItem[]> {
@@ -2733,10 +2797,13 @@ export class EditorBridge {
         return;
       case "resumeDocumentDrag":
         this.onResumeDocumentDrag?.({
+          phase: message.phase,
           module: message.module,
           ...(message.project ? { project: message.project } : {}),
           ...(typeof message.line === "number" ? { line: message.line } : {}),
           ...(message.member ? { member: message.member } : {}),
+          ...(typeof message.kind === "number" ? { kind: message.kind } : {}),
+          isProjectMap: Boolean(message.isProjectMap),
           clientX: message.clientX,
           clientY: message.clientY,
         });
@@ -2930,6 +2997,12 @@ export class EditorBridge {
         this.pendingApi.settle(message.id, answer);
         return;
       }
+      case "referenceMapResult":
+        this.pendingReferenceMaps.settle(message.id, {
+          map: message.map ?? null,
+          ...(message.error ? { error: message.error } : {}),
+        });
+        return;
       case "outlineResult":
         // A failed answer is a shrug, not a statement of emptiness.
         this.pendingOutlines.settle(
@@ -3019,6 +3092,7 @@ export class EditorBridge {
    * which only moves anything under "system" and "high-contrast".
    */
   applyTheme(setting: ThemeSetting, { report = true }: { report?: boolean } = {}): void {
+    defineCustomThemes();
     const theme = effectiveTheme(setting);
     monaco.editor.setTheme(theme);
     const changed = showTheme(theme);
@@ -3082,7 +3156,7 @@ export class EditorBridge {
     }
 
     if (id === "xlide.panel.immediate") {
-      this.shell?.showImmediate();
+      this.shell?.toggleImmediateFocus();
       return;
     }
 
@@ -3573,7 +3647,8 @@ export class EditorBridge {
         selectedChars = model.getValueLengthInRange(selection);
         selectedLines = selection.endLineNumber - selection.startLineNumber + 1;
       }
-      this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, selectedChars, selectedLines);
+      const visualCol = visualColumnAt(model.getLineContent(selection.positionLineNumber), selection.positionColumn);
+      this.shell?.setPosition(selection.positionLineNumber, visualCol, selectedChars, selectedLines, selection.positionColumn);
       return;
     }
     if (this.caretRescanTimer !== undefined) {
@@ -3611,7 +3686,8 @@ export class EditorBridge {
         selectedChars = model.getValueLengthInRange(selection);
         selectedLines = selection.endLineNumber - selection.startLineNumber + 1;
       }
-      this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, selectedChars, selectedLines);
+      const visualCol = visualColumnAt(model.getLineContent(selection.positionLineNumber), selection.positionColumn);
+      this.shell?.setPosition(selection.positionLineNumber, visualCol, selectedChars, selectedLines, selection.positionColumn);
       this.transport.post({
         type: "selectionChanged",
         startLine: selection.startLineNumber,
@@ -4791,6 +4867,13 @@ export function demoTransport(): HostTransport {
         // As the host does it: a field that was not sent stays as it is.
         const { type: _sent, ...changed } = message;
         send({ ...currentSettings(), ...changed, type: "setSettings" });
+      }
+      if (message.type === "resetAllSettings") {
+        send({
+          ...DEFAULT_SETTINGS,
+          languageWelcomeDismissed: currentSettings().languageWelcomeDismissed,
+          type: "setSettings",
+        });
       }
       if (message.type === "openExternal") {
         console.info("[xlide demo] openExternal:", message.url);

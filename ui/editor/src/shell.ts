@@ -14,6 +14,7 @@ import { dismissPopups, registerPopupDisposer, showContextMenu, type ContextMenu
 import { ComponentKind, Explorer, problemCountKey, type ExplorerPowerQueryHandlers, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import { ImmediateEntry } from "./immediateentry.js";
+import { insertBufferResult, insertPlainNewline, prepareLineExecution } from "./immediatebuffer.js";
 import { Menubar, type MenuItem } from "./menubar.js";
 import { openModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
@@ -25,7 +26,7 @@ import "./i18nCatalog.js";
 import { translateStaticShellDom } from "./staticDomI18n.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
-import { currentSettings } from "./settings.js";
+import { currentSettings, onSettingsApplied } from "./settings.js";
 import {
   buildToolbar, closeGroupIfDisabled, openToolbarGroup, pressGroupedCommand, toolbarEntries, type ToolbarCommand,
 } from "./toolbar.js";
@@ -106,7 +107,9 @@ interface ShellHandlers {
    * A tree row is being dragged toward the editor: a module, or a procedure with its line.
    * The workspace runs the gesture; `became` says the press turned into a real drag.
    */
-  dragFromTree(payload: { module: string; project?: string; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragFromTree(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragProjectFromTree?: (project: string, start: PointerEvent, became: () => void) => void;
+  openReferenceMap?: (project?: string) => void;
   /** The panel was shown or hidden, so the editor has to re-measure. */
   layoutChanged(): void;
   /** A toolbar command was chosen. */
@@ -141,6 +144,10 @@ interface ShellHandlers {
   panelChanged(name: string, open: boolean): void;
   /** The developer selected a component in the explorer without opening it. */
   selectComponent(name: string, project?: string | null): void;
+  /** Hides Explorer diagnostic problem count badges via the badge context menu (#470). */
+  hideExplorerProblemBadges?(): void;
+  /** Toggles Immediate pane free-edit single-buffer mode (#471). */
+  toggleImmediateFreeEdit?(enabled: boolean): void;
   /** The developer renamed a module, and everything that names it follows. */
   renameModule(name: string, project: string | null, newName: string): void;
   /** The developer opened a menu; the host is asked for its items. [] is the bar itself. */
@@ -299,6 +306,13 @@ export class Shell {
   private readonly problemsBody: HTMLElement;
   private readonly immediateBody: HTMLElement;
   private readonly immediateLog: HTMLElement;
+  private readonly immediateBuffer: HTMLTextAreaElement;
+  private readonly immediateModeToggle: HTMLButtonElement | null;
+  private readonly immediatePrompt: HTMLElement | null;
+  private readonly immediateInputHost: HTMLElement | null;
+  private readonly immediateFreeHint: HTMLElement | null;
+  private immediateFreeEdit = false;
+  private immediateBufferPendingOffset: number | null = null;
   /** The entry line: a one-line code editor, with the code window's completions (#97). */
   readonly immediateInput: ImmediateEntry;
   private readonly localsBody: HTMLElement;
@@ -324,7 +338,7 @@ export class Shell {
     stopped: boolean;
     rows: { expression: string; value: string; kind: string; context: string }[];
   } = { stopped: false, rows: [] };
-  private lastPositionState: { line: number; column: number; selectedChars: number; selectedLines: number } | null = null;
+  private lastPositionState: { line: number; column: number; selectedChars: number; selectedLines: number; rawColumn?: number } | null = null;
   private debugMode = "design";
   private powerQueryAvailable = true;
 
@@ -454,6 +468,12 @@ export class Shell {
       changeSort: (sort) => handlers.changeSort(sort),
       open: (name, project) => handlers.activateModule(name, project),
       context: (name, kind, x, y, project) => this.componentMenu(name, kind, x, y, project),
+      badgeContext: (x, y) => showContextMenu(x, y, [
+        {
+          label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+          run: () => handlers.hideExplorerProblemBadges?.(),
+        },
+      ]),
       projectContext: (project, x, y) => this.projectMenu(project, x, y),
       projectAdd: (project, x, y) => showContextMenu(x, y, this.newComponentItems(project)),
       unlockProject: (project) => this.hostCommand("unlockProject", project),
@@ -461,6 +481,7 @@ export class Shell {
       openProcedure: (module, line, project) => handlers.navigate(module, line, 1, true, project),
       openDesigner: (module, project) => handlers.openDesigner(module, project),
       dragRow: (payload, start, became) => handlers.dragFromTree(payload, start, became),
+      dragProject: (project, start, became) => handlers.dragProjectFromTree?.(project, start, became),
       trace: (text) => handlers.trace(text),
     }, root.querySelector("#explorer-views") as HTMLElement | null);
 
@@ -639,11 +660,75 @@ export class Shell {
     this.problemsBody = root.querySelector("#panel-list") as HTMLElement;
     this.immediateBody = root.querySelector("#immediate") as HTMLElement;
     this.immediateLog = root.querySelector("#immediate-log") as HTMLElement;
+    this.immediateBuffer = root.querySelector("#immediate-buffer") as HTMLTextAreaElement;
+    this.immediateModeToggle = root.querySelector("#immediate-mode-toggle") as HTMLButtonElement | null;
+    this.immediatePrompt = root.querySelector("#immediate-prompt") as HTMLElement | null;
+    this.immediateInputHost = root.querySelector("#immediate-input") as HTMLElement | null;
+    this.immediateFreeHint = root.querySelector("#immediate-free-hint") as HTMLElement | null;
     this.immediateInput = new ImmediateEntry(
       root.querySelector("#immediate-input") as HTMLElement,
       (text) => this.submitImmediate(text),
-      () => this.immediateLog.replaceChildren(),
-      () => handlers.focusEditor?.());
+      () => this.clearImmediate(),
+      () => handlers.focusEditor?.(),
+      () => this.toggleImmediateFocus());
+
+    this.immediateBuffer.addEventListener("keydown", (event) => {
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyG") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.toggleImmediateFocus();
+        return;
+      }
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyK") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.clearImmediate();
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        handlers.focusEditor?.();
+        return;
+      }
+      if (event.key === "Enter") {
+        if (event.ctrlKey) {
+          event.preventDefault();
+          const res = insertPlainNewline(
+            this.immediateBuffer.value,
+            this.immediateBuffer.selectionStart,
+            this.immediateBuffer.selectionEnd,
+          );
+          this.immediateBuffer.value = res.nextValue;
+          this.immediateBuffer.setSelectionRange(res.nextCaret, res.nextCaret);
+          return;
+        }
+        if (!event.shiftKey && !event.altKey) {
+          const prep = prepareLineExecution(this.immediateBuffer.value, this.immediateBuffer.selectionStart);
+          if (prep !== null) {
+            event.preventDefault();
+            this.immediateBuffer.value = prep.nextValue;
+            this.immediateBuffer.setSelectionRange(prep.resultOffset, prep.resultOffset);
+            this.immediateBufferPendingOffset = prep.resultOffset;
+            this.immediateAwaitingResult = true;
+            this.handlers.evaluate(prep.command);
+          }
+        }
+      }
+    });
+
+    this.immediateModeToggle?.addEventListener("click", () => {
+      const next = !this.immediateFreeEdit;
+      this.applyImmediateFreeEditMode(next);
+      this.handlers.toggleImmediateFreeEdit?.(next);
+      this.focusImmediate();
+    });
+    this.applyImmediateFreeEditMode(currentSettings().immediateFreeEditMode);
+    onSettingsApplied((next) => {
+      if (next.immediateFreeEditMode !== this.immediateFreeEdit) {
+        this.applyImmediateFreeEditMode(next.immediateFreeEditMode);
+      }
+    });
     this.localsBody = root.querySelector("#locals") as HTMLElement;
     this.watchBody = root.querySelector("#watch") as HTMLElement;
     this.watchTable = root.querySelector("#watch-table") as HTMLElement;
@@ -849,6 +934,42 @@ export class Shell {
       })();
     });
 
+    // Ctrl+A inside the Immediate log selects only the Immediate output instead of the whole page (#491).
+    const selectAllImmediateLog = (event: KeyboardEvent): void => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.code !== "KeyA") {
+        return;
+      }
+      if (this.immediateFreeEdit) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("#immediate-input") || target === this.immediateBuffer) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const range = document.createRange();
+      range.selectNodeContents(this.immediateLog);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    };
+    this.immediateBody.addEventListener("keydown", selectAllImmediateLog);
+
+    // Contain mouse drag-selection started inside #immediate-log so dragging past the edges
+    // cannot select panel tabs, Explorer, or the code editor (#491).
+    const endImmediateDragSelect = (): void => {
+      document.documentElement.classList.remove("selecting-immediate");
+    };
+    this.immediateLog.addEventListener("mousedown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      document.documentElement.classList.add("selecting-immediate");
+      window.addEventListener("mouseup", endImmediateDragSelect, { once: true });
+      window.addEventListener("blur", endImmediateDragSelect, { once: true });
+    });
+
     this.immediateLog.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       const lineEl = (event.target as HTMLElement).closest<HTMLElement>(".immediate-line");
@@ -1046,9 +1167,33 @@ export class Shell {
     // this panel's history only; the hidden native window keeps its text, and the mirror
     // appends only what is new, so nothing cleared ever comes back on its own.
     (root.querySelector("#immediate-clear") as HTMLButtonElement).addEventListener("click", () => {
-      this.immediateLog.replaceChildren();
-      this.immediateInput.focus();
+      this.clearImmediate();
+      this.focusImmediate();
     });
+    const copyImmediateBtn = root.querySelector("#immediate-copy") as HTMLButtonElement | null;
+    if (copyImmediateBtn) {
+      let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+      copyImmediateBtn.addEventListener("click", () => {
+        const text = this.immediateFreeEdit
+          ? this.immediateBuffer.value
+          : [...this.immediateLog.querySelectorAll<HTMLElement>(".immediate-line")]
+              .map((el) => el.textContent ?? "")
+              .join("\r\n");
+        void navigator.clipboard?.writeText(text).then(() => {
+          const icon = copyImmediateBtn.querySelector(".codicon");
+          if (icon) {
+            icon.classList.remove("codicon-copy");
+            icon.classList.add("codicon-check");
+            if (copyResetTimer !== null) clearTimeout(copyResetTimer);
+            copyResetTimer = setTimeout(() => {
+              icon.classList.remove("codicon-check");
+              icon.classList.add("codicon-copy");
+              copyResetTimer = null;
+            }, 1200);
+          }
+        }).catch(() => {});
+      });
+    }
     const toggleNativeImmediate = (): void => {
       handlers.command({
         id: "toggleNativeImmediate",
@@ -1963,6 +2108,28 @@ export class Shell {
 
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
+    if (this.immediateFreeEdit) {
+      if (kind === "echo") {
+        return;
+      }
+      const nearBottom = this.immediateBuffer.scrollHeight - this.immediateBuffer.scrollTop - this.immediateBuffer.clientHeight <= 24;
+      const offset = this.immediateAwaitingResult ? this.immediateBufferPendingOffset : null;
+      this.immediateBufferPendingOffset = null;
+      const inserted = insertBufferResult(this.immediateBuffer.value, text, offset);
+      this.immediateBuffer.value = inserted.nextValue;
+      if (this.immediateAwaitingResult) {
+        this.immediateAwaitingResult = false;
+        this.immediateBuffer.setSelectionRange(inserted.nextCaret, inserted.nextCaret);
+        const at = document.activeElement;
+        if (!at || at === document.body || document.getElementById("immediate")?.contains(at)) {
+          this.immediateBuffer.focus();
+        }
+      } else if (nearBottom) {
+        this.immediateBuffer.scrollTop = this.immediateBuffer.scrollHeight;
+      }
+      return;
+    }
+
     const line = document.createElement("div");
     line.className = `immediate-line ${kind}`;
     line.textContent = text;
@@ -2001,10 +2168,80 @@ export class Shell {
     }
   }
 
+  private clearImmediate(): void {
+    if (this.immediateFreeEdit) {
+      this.immediateBuffer.value = "";
+      this.immediateBufferPendingOffset = null;
+    } else {
+      this.immediateLog.replaceChildren();
+    }
+  }
+
+  private focusImmediate(): void {
+    if (this.immediateFreeEdit) {
+      this.immediateBuffer.focus();
+    } else {
+      this.immediateInput.focus();
+    }
+  }
+
+  private applyImmediateFreeEditMode(enabled: boolean): void {
+    this.immediateFreeEdit = enabled;
+    this.immediateBufferPendingOffset = null;
+    this.immediateLog.hidden = enabled;
+    this.immediateBuffer.hidden = !enabled;
+    if (this.immediatePrompt) {
+      this.immediatePrompt.hidden = enabled;
+    }
+    if (this.immediateInputHost) {
+      this.immediateInputHost.hidden = enabled;
+    }
+    if (this.immediateFreeHint) {
+      this.immediateFreeHint.hidden = !enabled;
+      this.immediateFreeHint.textContent = uiT("ui.vbide.immediate.freeEditHint");
+    }
+    if (this.immediateModeToggle) {
+      const tip = uiT("ui.vbide.immediate.freeEditToggle");
+      this.immediateModeToggle.title = tip;
+      this.immediateModeToggle.setAttribute("aria-label", tip);
+      this.immediateModeToggle.setAttribute("aria-pressed", String(enabled));
+      this.immediateModeToggle.classList.toggle("active", enabled);
+    }
+    if (enabled && this.immediateBuffer.value.length === 0) {
+      const seed = [...this.immediateLog.querySelectorAll<HTMLElement>(".immediate-line")]
+        .map((el) => el.textContent ?? "")
+        .join("\n");
+      if (seed.length > 0) {
+        this.immediateBuffer.value = `${seed}\n`;
+      }
+    }
+  }
+
+  /** True while keyboard focus is inside the Immediate pane (#471). */
+  isImmediateFocused(): boolean {
+    if (this.immediateInput.hasFocus() || document.activeElement === this.immediateBuffer) {
+      return true;
+    }
+    const at = document.activeElement;
+    return at instanceof Node && this.immediateBody.contains(at);
+  }
+
   /** Brings the Immediate pane forward wherever it is docked. */
   showImmediate(): void {
     this.docks.reveal("immediate");
-    this.immediateInput.focus();
+    this.focusImmediate();
+  }
+
+  /**
+   * Toggles focus between the active code editor and the Immediate pane (Ctrl+G, #471).
+   * Pressing Ctrl+G while already focused in Immediate returns focus to the editor's previous caret.
+   */
+  toggleImmediateFocus(): void {
+    if (this.isImmediateFocused()) {
+      this.handlers.focusEditor?.();
+      return;
+    }
+    this.showImmediate();
   }
 
   /** Brings the Locals pane forward wherever it is docked. */
@@ -2510,6 +2747,26 @@ export class Shell {
     this.showNextCloseConfirm();
   }
 
+  /** Highlights an unlocked target project row during inter-project module drag (#493). */
+  highlightProjectDropTarget(clientX: number, clientY: number, sourceProject: string | null): string | null {
+    return this.explorer.highlightProjectDropTarget(clientX, clientY, sourceProject);
+  }
+
+  /** Names of all currently open unlocked projects in display order (#494). */
+  unlockedProjects(): string[] {
+    return this.explorer.unlockedProjects();
+  }
+
+  /** Clears any inter-project module drop highlight (#493). */
+  clearProjectDropTarget(): void {
+    this.explorer.clearProjectDropTarget();
+  }
+
+  /** Restores the live dock/pane arrangement immediately (used by Reset All Settings, #475). */
+  restorePaneDefaultsNow(): void {
+    this.docks.restoreDefaults();
+  }
+
   /** Ask before replacing the shared pane arrangement with its first-run defaults. */
   confirmRestorePaneDefaults(): void {
     if (document.getElementById("restore-panes-backdrop")) { return; }
@@ -2672,8 +2929,8 @@ export class Shell {
   }
 
   /** Shows where the caret is, plus selection size when text is selected. */
-  setPosition(line: number, column: number, selectedChars = 0, selectedLines = 0): void {
-    this.lastPositionState = { line, column, selectedChars, selectedLines };
+  setPosition(line: number, column: number, selectedChars = 0, selectedLines = 0, rawColumn?: number): void {
+    this.lastPositionState = { line, column, selectedChars, selectedLines, ...(rawColumn !== undefined ? { rawColumn } : {}) };
     const sel = selectedChars > 0
       ? selectedLines > 1
         ? ` ${uiT("ui.vbide.status.selectedLinesChars", { lines: selectedLines, chars: selectedChars })}`
@@ -2681,6 +2938,10 @@ export class Shell {
       : "";
     this.statusPosition.hidden = false;
     this.statusPosition.textContent = `${uiT("ui.vbide.status.position", { line, column })}${sel}`;
+    const baseTip = uiT("ui.vbide.status.goToLine");
+    this.statusPosition.title = rawColumn !== undefined && rawColumn !== column
+      ? `${baseTip} (Col ${column} / Char ${rawColumn})`
+      : baseTip;
   }
 
   private lastPqCaretStepName: string | null = null;
@@ -2776,8 +3037,8 @@ export class Shell {
     this.statusModule.title = uiT("ui.vbide.status.revealModule");
     this.statusProcedure.title = uiT("ui.vbide.status.goToSymbol");
     if (this.lastPositionState && !this.statusPosition.hidden) {
-      const { line, column, selectedChars, selectedLines } = this.lastPositionState;
-      this.setPosition(line, column, selectedChars, selectedLines);
+      const { line, column, selectedChars, selectedLines, rawColumn } = this.lastPositionState;
+      this.setPosition(line, column, selectedChars, selectedLines, rawColumn);
     }
     if (this.lastPqCaretHasQuery && !this.statusProcedure.hidden) {
       this.statusProcedure.textContent = this.lastPqCaretStepName
@@ -2992,19 +3253,19 @@ export class Shell {
       return;
     }
     showContextMenu(x, y, [
+      ...this.newComponentItems(project),
+      {},
       { label: "References...", run: () => this.hostCommand("references", project) },
       { label: "Project Properties...", run: () => this.hostCommand("projectProperties", project) },
+      { label: uiT("ui.vbide.toolbar.cmd.openReferenceMap"), run: () => this.handlers.openReferenceMap?.(project) },
       {},
       ignoreItem,
     ]);
   }
 
   /**
-   * What the plus on a project's row offers: the same three things, and only those three.
-   *
-   * The PLUS's list, and the only place that offers to add a component to a project. The
-   * right-click menu carried a copy until 2026-08-20; one list means the next component kind
-   * is added in one place.
+   * The component creation items shared between a project row's `+` button and its right-click
+   * context menu (#483). Keeping one list ensures any future component kind is added in one place.
    */
   private newComponentItems(project: string): ContextMenuItem[] {
     const items: ContextMenuItem[] = [

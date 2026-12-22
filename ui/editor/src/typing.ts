@@ -26,6 +26,13 @@ import { lexerStrippedLine, lexerStrippedLines } from "xlide-spec/analyzer/lexer
 import { smartTabShouldIndentLine } from "xlide-spec/vbaSmartTab";
 import type { EditorBridge, HostTextEdit } from "./bridge.js";
 import { currentSettings } from "./settings.js";
+import { alignAsBlockAtLine } from "./alignas.js";
+import {
+  applyNextVariableOption,
+  buildOnErrorGoto0Insertion,
+  isOnErrorGoto0Ahead,
+  isOnErrorResumeNextLine,
+} from "./smartenteroptions.js";
 import { VBA_LANGUAGE_ID } from "./vba.js";
 
 /** How long a touched line rests before its recase pass, the extension's own figure. */
@@ -476,11 +483,48 @@ class TypingAutomation {
       ? `${openerLine.slice(0, headerEdit.startCol)}${headerEdit.newText}${openerLine.slice(headerEdit.endCol)}`
       : openerLine;
 
-    const opener = detectSmartBlockOpener(lexerStrippedLine(normalized));
-    if (!opener) {
+    const strippedOpener = lexerStrippedLine(normalized);
+    const rawOpener = detectSmartBlockOpener(strippedOpener);
+    if (!rawOpener) {
+      const settings = currentSettings();
+
+      // Optional Smart Enter for `On Error Resume Next`: insert a blank line + `On Error GoTo 0`
+      // unless a matching `On Error GoTo 0` already appears below in the same procedure (#472).
+      if (settings.smartEnterAutoOnErrorGoto0 && isOnErrorResumeNextLine(strippedOpener)) {
+        const strippedLines = lexerStrippedLines(model.getValue());
+        strippedLines[openerLineNumber - 1] = strippedOpener;
+        if (!isOnErrorGoto0Ahead(strippedLines, openerLineNumber - 1)) {
+          const insertion = buildOnErrorGoto0Insertion(normalized, model.getEOL());
+          this.applyBodyLine(
+            model,
+            bodyLineNumber,
+            bodyLine,
+            [],
+            insertion.replacementText,
+            insertion.bodyText.length,
+            insertion.bodyLineOffset);
+          return;
+        }
+      }
+
+      // Optional auto-alignment of `As` keywords on line commit (#468): aligns only the
+      // declaration block or multi-line parameter list above the new line so the caret never
+      // jumps while typing.
+      if (settings.autoAlignAsKeywords && /\bAs\b/i.test(openerLine)) {
+        const patch = alignAsBlockAtLine(model.getValue(), openerLineNumber);
+        if (patch && patch.endLine < bodyLineNumber) {
+          const endCol = model.getLineMaxColumn(patch.endLine);
+          const selections = this.editor.getSelections() ?? [];
+          model.pushEditOperations(
+            selections,
+            [{ range: new monaco.Range(patch.startLine, 1, patch.endLine, endCol), text: patch.text }],
+            () => selections,
+          );
+        }
+      }
+
       // Not a block: a whole-line comment continues, then a With-member line, in the
       // extension's order. Avoid allocating the full document string on ordinary code lines.
-      const settings = currentSettings();
       const trimmed = openerLine.trimStart();
       const maybeComment = settings.continueCommentOnNewline && trimmed.startsWith("'");
       const maybeWith = trimmed.startsWith(".");
@@ -501,9 +545,10 @@ class TypingAutomation {
       return;
     }
 
+    const opener = applyNextVariableOption(rawOpener, currentSettings().smartEnterOmitNextVariable);
     const source = model.getValue();
     const strippedLines = lexerStrippedLines(source);
-    strippedLines[openerLineNumber - 1] = lexerStrippedLine(normalized);
+    strippedLines[openerLineNumber - 1] = strippedOpener;
     const closedAhead = isSmartBlockClosedAhead(strippedLines, openerLineNumber - 1, opener);
 
     const insertion = smartBlockInsertion(normalized, bodyLine, opener, {
