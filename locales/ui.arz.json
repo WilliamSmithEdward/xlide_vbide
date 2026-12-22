@@ -647,5 +647,6 @@
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "لما تضغط Enter بعد On Error Resume Next، يضيف سطر فاضي وبعده On Error GoTo 0 لو مش موجود تحت.",
   "ui.vbide.settings.resetAll.button": "إعادة ضبط كل الإعدادات",
   "ui.vbide.settings.resetAll.confirmTitle": "إعادة ضبط كل الإعدادات؟",
-  "ui.vbide.settings.resetAll.confirmDetail": "ده هيرجّع كل إعدادات المحرر والثيم وأنظمة الألوان المخصصة واختصارات الكيبورد المخصصة وتخصيصات شريط الأدوات وتخطيط الأجزاء للإعدادات الافتراضية في XLIDE. متأكد؟"
+  "ui.vbide.settings.resetAll.confirmDetail": "ده هيرجّع كل إعدادات المحرر والثيم وأنظمة الألوان المخصصة واختصارات الكيبورد المخصصة وتخصيصات شريط الأدوات وتخطيط الأجزاء للإعدادات الافتراضية في XLIDE. متأكد؟",
+  "ui.vbide.immediate.copyAll": "نسخ كل مخرجات Immediate"
 }

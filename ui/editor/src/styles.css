@@ -3777,6 +3777,7 @@ body.live-resize .minimap {
 }
 
 #immediate-clear,
+#immediate-copy,
 #immediate-popout {
   display: flex;
   align-items: center;
@@ -3793,6 +3794,7 @@ body.live-resize .minimap {
 }
 
 #immediate-clear:hover,
+#immediate-copy:hover,
 #immediate-popout:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
@@ -3844,8 +3846,13 @@ body.live-resize .minimap {
 }
 
 #immediate-clear .codicon,
+#immediate-copy .codicon,
 #immediate-popout .codicon {
   font-size: 14px;
+}
+
+#immediate-log:focus {
+  outline: none;
 }
 
 #immediate-prompt {

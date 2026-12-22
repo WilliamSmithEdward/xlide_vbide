@@ -647,5 +647,6 @@
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next کے بعد Enter دبانے پر اگر نیچے موجود نہ ہو تو خالی سطر اور On Error GoTo 0 شامل کریں۔",
   "ui.vbide.settings.resetAll.button": "تمام ترتیبات ری سیٹ کریں",
   "ui.vbide.settings.resetAll.confirmTitle": "تمام ترتیبات ری سیٹ کریں؟",
-  "ui.vbide.settings.resetAll.confirmDetail": "اس سے تمام ایڈیٹر ترجیحات، تھیم اور کسٹم رنگ اسکیمیں، کسٹم کی بورڈ شارٹ کٹس، ٹول بار تبدیلیاں اور پین لے آؤٹس XLIDE کے ڈیفالٹ پر واپس آ جائیں گے۔ کیا آپ کو یقین ہے؟"
+  "ui.vbide.settings.resetAll.confirmDetail": "اس سے تمام ایڈیٹر ترجیحات، تھیم اور کسٹم رنگ اسکیمیں، کسٹم کی بورڈ شارٹ کٹس، ٹول بار تبدیلیاں اور پین لے آؤٹس XLIDE کے ڈیفالٹ پر واپس آ جائیں گے۔ کیا آپ کو یقین ہے؟",
+  "ui.vbide.immediate.copyAll": "Immediate کا تمام آؤٹ پٹ کاپی کریں"
 }

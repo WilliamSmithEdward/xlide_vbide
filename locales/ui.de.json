@@ -647,5 +647,6 @@
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Beim Drücken von Enter nach On Error Resume Next eine Leerzeile und On Error GoTo 0 einfügen, sofern unten noch keines steht.",
   "ui.vbide.settings.resetAll.button": "Alle Einstellungen zurücksetzen",
   "ui.vbide.settings.resetAll.confirmTitle": "Alle Einstellungen zurücksetzen?",
-  "ui.vbide.settings.resetAll.confirmDetail": "Dadurch werden alle Editor-Einstellungen, das Theme und benutzerdefinierte Farbschemata, eigene Tastenkürzel, Symbolleisten-Anpassungen und Bereichslayouts auf die XLIDE-Standardwerte zurückgesetzt. Sind Sie sicher?"
+  "ui.vbide.settings.resetAll.confirmDetail": "Dadurch werden alle Editor-Einstellungen, das Theme und benutzerdefinierte Farbschemata, eigene Tastenkürzel, Symbolleisten-Anpassungen und Bereichslayouts auf die XLIDE-Standardwerte zurückgesetzt. Sind Sie sicher?",
+  "ui.vbide.immediate.copyAll": "Gesamte Immediate-Ausgabe kopieren"
 }

@@ -3753,7 +3753,7 @@ function boot(): void {
       const inStandaloneInput = target instanceof HTMLElement
         && !target.closest(".monaco-editor")
         && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
-      const inImmediatePanel = target instanceof HTMLElement && target.closest("#immediate-panel") !== null;
+      const inImmediatePanel = target instanceof HTMLElement && target.closest("#immediate") !== null;
       const keybindings = currentSettings().editorKeybindings;
       const customId = findCustomHotkeyCommand(event, keybindings);
       if (customId !== null) {

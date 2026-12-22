@@ -647,5 +647,6 @@
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next के बाद Enter दबाने पर यदि नीचे पहले से न हो तो एक खाली पंक्ति और On Error GoTo 0 डालें।",
   "ui.vbide.settings.resetAll.button": "सभी सेटिंग्स रीसेट करें",
   "ui.vbide.settings.resetAll.confirmTitle": "सभी सेटिंग्स रीसेट करें?",
-  "ui.vbide.settings.resetAll.confirmDetail": "इससे सभी एडिटर प्राथमिकताएँ, थीम और कस्टम रंग योजनाएँ, कस्टम कीबोर्ड शॉर्टकट, टूलबार कस्टमाइज़ेशन और पेन लेआउट XLIDE के डिफ़ॉल्ट पर वापस आ जाएँगे। क्या आप निश्चित हैं?"
+  "ui.vbide.settings.resetAll.confirmDetail": "इससे सभी एडिटर प्राथमिकताएँ, थीम और कस्टम रंग योजनाएँ, कस्टम कीबोर्ड शॉर्टकट, टूलबार कस्टमाइज़ेशन और पेन लेआउट XLIDE के डिफ़ॉल्ट पर वापस आ जाएँगे। क्या आप निश्चित हैं?",
+  "ui.vbide.immediate.copyAll": "Immediate का पूरा आउटपुट कॉपी करें"
 }

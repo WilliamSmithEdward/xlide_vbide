@@ -647,5 +647,6 @@
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "在 On Error Resume Next 后按 Enter 时，如果下方尚未存在，则插入空行和 On Error GoTo 0。",
   "ui.vbide.settings.resetAll.button": "重置所有设置",
   "ui.vbide.settings.resetAll.confirmTitle": "重置所有设置？",
-  "ui.vbide.settings.resetAll.confirmDetail": "这将把所有编辑器偏好设置、主题与自定义配色方案、自定义快捷键、工具栏固定项以及窗格布局全部恢复为 XLIDE 默认值。确定要继续吗？"
+  "ui.vbide.settings.resetAll.confirmDetail": "这将把所有编辑器偏好设置、主题与自定义配色方案、自定义快捷键、工具栏固定项以及窗格布局全部恢复为 XLIDE 默认值。确定要继续吗？",
+  "ui.vbide.immediate.copyAll": "复制所有立即窗口输出"
 }

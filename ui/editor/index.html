@@ -75,12 +75,14 @@
         <span id="immediate-native-banner-text">Native Immediate window is open. Output is paused here while it is popped out.</span>
         <button id="immediate-native-close" type="button">Close native window</button>
       </div>
-      <div id="immediate-log" role="log" aria-live="polite" aria-label="Immediate window output"></div>
+      <div id="immediate-log" role="log" tabindex="-1" aria-live="polite" aria-label="Immediate window output"></div>
       <textarea id="immediate-buffer" class="immediate-buffer" spellcheck="false" hidden
                 aria-label="Immediate window free-edit buffer" placeholder="? 1 + 1"></textarea>
       <div id="immediate-entry">
         <button id="immediate-clear" type="button" title="Clear the output"
                 aria-label="Clear the Immediate output"><span class="codicon codicon-clear-all" aria-hidden="true"></span></button>
+        <button id="immediate-copy" type="button" title="Copy all Immediate output"
+                aria-label="Copy all Immediate output"><span class="codicon codicon-copy" aria-hidden="true"></span></button>
         <button id="immediate-popout" type="button" title="Toggle native Immediate window"
                 aria-label="Toggle native Immediate window"><span class="codicon codicon-link-external" aria-hidden="true"></span></button>
         <button id="immediate-mode-toggle" type="button" title="Free-edit single-buffer mode"

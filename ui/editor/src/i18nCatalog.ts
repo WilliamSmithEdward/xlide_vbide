@@ -658,6 +658,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "When pressing Enter after On Error Resume Next, insert a blank line followed by On Error GoTo 0 if none exists below.",
   "ui.vbide.immediate.freeEditToggle": "Toggle free-edit single-buffer mode",
   "ui.vbide.immediate.freeEditHint": "Enter: run line · Ctrl+Enter: new line",
+  "ui.vbide.immediate.copyAll": "Copy all Immediate output",
   "ui.vbide.settings.explorerPinPersonalToBottom.label": "Pin PERSONAL.XLSB to bottom",
   "ui.vbide.settings.explorerPinPersonalToBottom.description": "Always list PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top.",
   "ui.vbide.toolbar.tray.aria": "Custom toolbar",

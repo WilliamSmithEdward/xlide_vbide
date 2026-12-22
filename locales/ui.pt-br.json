@@ -647,5 +647,6 @@
   "ui.vbide.themes.color.indentGuideActive": "Guia de recuo ativa",
   "ui.vbide.settings.resetAll.button": "Redefinir todas as configurações",
   "ui.vbide.settings.resetAll.confirmTitle": "Redefinir todas as configurações?",
-  "ui.vbide.settings.resetAll.confirmDetail": "Isso redefinirá todas as preferências do editor, tema e esquemas de cores personalizados, atalhos de teclado personalizados, barra de ferramentas e layout dos painéis para os padrões do XLIDE. Tem certeza?"
+  "ui.vbide.settings.resetAll.confirmDetail": "Isso redefinirá todas as preferências do editor, tema e esquemas de cores personalizados, atalhos de teclado personalizados, barra de ferramentas e layout dos painéis para os padrões do XLIDE. Tem certeza?",
+  "ui.vbide.immediate.copyAll": "Copiar toda a saída da Janela Imediata"
 }

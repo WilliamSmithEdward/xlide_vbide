@@ -81,6 +81,7 @@ export function translateStaticShellDom(): void {
 
   setAttr("#immediate-log", "aria-label", "ui.vbide.shell.immediateOutputAria");
   setTitleAndAria("#immediate-clear", "ui.vbide.shell.clearImmediateTitle", "ui.vbide.shell.clearImmediateAria");
+  setTitleAndAria("#immediate-copy", "ui.vbide.immediate.copyAll");
   setTitleAndAria("#immediate-popout", "ui.vbide.toolbar.cmd.toggleNativeImmediate");
   setText("#immediate-native-banner-text", "ui.vbide.immediate.nativeOpenBanner");
   setText("#immediate-native-close", "ui.vbide.immediate.closeNative");

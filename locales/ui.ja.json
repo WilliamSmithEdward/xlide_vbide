@@ -647,5 +647,6 @@
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next の行で Enter を押したとき、下に対応する On Error GoTo 0 がなければ空行と On Error GoTo 0 を挿入します。",
   "ui.vbide.settings.resetAll.button": "すべての設定をリセット",
   "ui.vbide.settings.resetAll.confirmTitle": "すべての設定をリセットしますか？",
-  "ui.vbide.settings.resetAll.confirmDetail": "エディター設定、テーマおよびカスタム配色、カスタムショートカットキー、ツールバーのカスタマイズ、ペインレイアウトをすべて XLIDE の既定値に戻します。よろしいですか？"
+  "ui.vbide.settings.resetAll.confirmDetail": "エディター設定、テーマおよびカスタム配色、カスタムショートカットキー、ツールバーのカスタマイズ、ペインレイアウトをすべて XLIDE の既定値に戻します。よろしいですか？",
+  "ui.vbide.immediate.copyAll": "イミディエイト出力をすべてコピー"
 }

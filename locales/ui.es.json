@@ -647,5 +647,6 @@
   "ui.vbide.themes.color.indentGuideActive": "Guía de sangría activa",
   "ui.vbide.settings.resetAll.button": "Restablecer toda la configuración",
   "ui.vbide.settings.resetAll.confirmTitle": "¿Restablecer toda la configuración?",
-  "ui.vbide.settings.resetAll.confirmDetail": "Esto restablecerá todas las preferencias del editor, el tema y esquemas de color personalizados, los atajos de teclado personalizados, la barra de herramientas y el diseño de paneles a los valores predeterminados de XLIDE. ¿Está seguro?"
+  "ui.vbide.settings.resetAll.confirmDetail": "Esto restablecerá todas las preferencias del editor, el tema y esquemas de color personalizados, los atajos de teclado personalizados, la barra de herramientas y el diseño de paneles a los valores predeterminados de XLIDE. ¿Está seguro?",
+  "ui.vbide.immediate.copyAll": "Copiar toda la salida de Inmediato"
 }

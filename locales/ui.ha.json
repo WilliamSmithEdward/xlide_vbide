@@ -647,5 +647,6 @@
   "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Lokacin danna Enter bayan On Error Resume Next, sanya layi fanko sai On Error GoTo 0 idan babu shi a ƙasa.",
   "ui.vbide.settings.resetAll.button": "Sake saita dukkan saituna",
   "ui.vbide.settings.resetAll.confirmTitle": "Sake saita dukkan saituna?",
-  "ui.vbide.settings.resetAll.confirmDetail": "Wannan zai mayar da dukkan zaɓuɓɓukan edita, jigo da tsarin launi na musamman, gajerun hanyoyin madannai, kayan aiki, da tsarin fanel zuwa tsoffin saitunan XLIDE. Ka tabbata?"
+  "ui.vbide.settings.resetAll.confirmDetail": "Wannan zai mayar da dukkan zaɓuɓɓukan edita, jigo da tsarin launi na musamman, gajerun hanyoyin madannai, kayan aiki, da tsarin fanel zuwa tsoffin saitunan XLIDE. Ka tabbata?",
+  "ui.vbide.immediate.copyAll": "Kwafi dukkan fitarwar Immediate"
 }

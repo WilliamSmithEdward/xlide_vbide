@@ -931,6 +931,28 @@ export class Shell {
       })();
     });
 
+    // Ctrl+A inside the Immediate log selects only the Immediate output instead of the whole page (#491).
+    const selectAllImmediateLog = (event: KeyboardEvent): void => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.code !== "KeyA") {
+        return;
+      }
+      if (this.immediateFreeEdit) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("#immediate-input") || target === this.immediateBuffer) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const range = document.createRange();
+      range.selectNodeContents(this.immediateLog);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    };
+    this.immediateBody.addEventListener("keydown", selectAllImmediateLog);
+
     this.immediateLog.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       const lineEl = (event.target as HTMLElement).closest<HTMLElement>(".immediate-line");
@@ -1131,6 +1153,30 @@ export class Shell {
       this.clearImmediate();
       this.focusImmediate();
     });
+    const copyImmediateBtn = root.querySelector("#immediate-copy") as HTMLButtonElement | null;
+    if (copyImmediateBtn) {
+      let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+      copyImmediateBtn.addEventListener("click", () => {
+        const text = this.immediateFreeEdit
+          ? this.immediateBuffer.value
+          : [...this.immediateLog.querySelectorAll<HTMLElement>(".immediate-line")]
+              .map((el) => el.textContent ?? "")
+              .join("\r\n");
+        void navigator.clipboard?.writeText(text).then(() => {
+          const icon = copyImmediateBtn.querySelector(".codicon");
+          if (icon) {
+            icon.classList.remove("codicon-copy");
+            icon.classList.add("codicon-check");
+            if (copyResetTimer !== null) clearTimeout(copyResetTimer);
+            copyResetTimer = setTimeout(() => {
+              icon.classList.remove("codicon-check");
+              icon.classList.add("codicon-copy");
+              copyResetTimer = null;
+            }, 1200);
+          }
+        }).catch(() => {});
+      });
+    }
     const toggleNativeImmediate = (): void => {
       handlers.command({
         id: "toggleNativeImmediate",
