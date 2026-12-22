@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Beralih ke VBE asli",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alihkan jendela Immediate asli",
   "ui.vbide.immediate.nativeOpenBanner": "Jendela Immediate asli terbuka. Output di sini dijeda selama jendela itu terbuka.",
-  "ui.vbide.immediate.closeNative": "Tutup jendela asli"
+  "ui.vbide.immediate.closeNative": "Tutup jendela asli",
+  "ui.vbide.settings.indentGuideStyle.label": "Panduan indentasi",
+  "ui.vbide.settings.indentGuideStyle.description": "Gaya visual panduan indentasi di editor kode. Gaya putus-putus dan titik menyorot blok aktif dengan garis penuh.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Penuh (bawaan)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Putus-putus (aktif penuh)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Titik-titik (aktif penuh)",
+  "ui.vbide.settings.indentGuideStyle.off": "Mati"
 }

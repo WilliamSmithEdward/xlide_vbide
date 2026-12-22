@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "切換至原生 VBE",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "切換原生立即視窗",
   "ui.vbide.immediate.nativeOpenBanner": "原生立即視窗已開啟。開啟期間此處輸出已暫停。",
-  "ui.vbide.immediate.closeNative": "關閉原生視窗"
+  "ui.vbide.immediate.closeNative": "關閉原生視窗",
+  "ui.vbide.settings.indentGuideStyle.label": "縮排參考線",
+  "ui.vbide.settings.indentGuideStyle.description": "程式碼編輯器中縮排參考線的樣式。虛線與點線樣式會以實線醒目提示目前作用中的區塊。",
+  "ui.vbide.settings.indentGuideStyle.solid": "實線 (預設)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "虛線 (作用中實線)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "點線 (作用中實線)",
+  "ui.vbide.settings.indentGuideStyle.off": "關閉"
 }

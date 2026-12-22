@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Badili kwenda VBE ya asili",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Washa/zima dirisha la Immediate la asili",
   "ui.vbide.immediate.nativeOpenBanner": "Dirisha la Immediate la asili liko wazi. Matokeo hapa yamesitishwa likiwa wazi.",
-  "ui.vbide.immediate.closeNative": "Funga dirisha la asili"
+  "ui.vbide.immediate.closeNative": "Funga dirisha la asili",
+  "ui.vbide.settings.indentGuideStyle.label": "Miongozo ya ujongezaji",
+  "ui.vbide.settings.indentGuideStyle.description": "Mtindo wa mistari ya ujongezaji katika kihariri. Mistari iliyokatika na yenye nukta huonyesha kipande kinachofanya kazi kwa mstari mnyoofu.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Mnyoofu (chaguo-msingi)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Uliokatika (inayofanya kazi mnyoofu)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Wenye nukta (inayofanya kazi mnyoofu)",
+  "ui.vbide.settings.indentGuideStyle.off": "Zima"
 }

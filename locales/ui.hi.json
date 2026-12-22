@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "नेटिव VBE पर स्विच करें",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "नेटिव Immediate विंडो टॉगल करें",
   "ui.vbide.immediate.nativeOpenBanner": "नेटिव Immediate विंडो खुली है। इसके खुले रहने तक यहां आउटपुट रुका हुआ है।",
-  "ui.vbide.immediate.closeNative": "नेटिव विंडो बंद करें"
+  "ui.vbide.immediate.closeNative": "नेटिव विंडो बंद करें",
+  "ui.vbide.settings.indentGuideStyle.label": "इंडेंट गाइड",
+  "ui.vbide.settings.indentGuideStyle.description": "कोड एडिटर में इंडेंट गाइड की शैली। डैश्ड और डॉटेड शैली सक्रिय ब्लॉक को ठोस रेखा से दर्शाती है।",
+  "ui.vbide.settings.indentGuideStyle.solid": "ठोस (डिफ़ॉल्ट)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "डैश्ड (सक्रिय ठोस)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "डॉटेड (सक्रिय ठोस)",
+  "ui.vbide.settings.indentGuideStyle.off": "बंद"
 }

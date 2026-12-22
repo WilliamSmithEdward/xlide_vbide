@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Basculer vers le VBE natif",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Afficher/masquer la fenêtre Exécution native",
   "ui.vbide.immediate.nativeOpenBanner": "La fenêtre Exécution native est ouverte. La sortie ici est en pause tant qu'elle reste ouverte.",
-  "ui.vbide.immediate.closeNative": "Fermer la fenêtre native"
+  "ui.vbide.immediate.closeNative": "Fermer la fenêtre native",
+  "ui.vbide.settings.indentGuideStyle.label": "Repères d'indentation",
+  "ui.vbide.settings.indentGuideStyle.description": "Style visuel des repères d'indentation dans l'éditeur. Les styles tireté et pointillé mettent en évidence le bloc actif en trait plein.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Plein (par défaut)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Tireté (actif plein)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Pointillé (actif plein)",
+  "ui.vbide.settings.indentGuideStyle.off": "Désactivé"
 }

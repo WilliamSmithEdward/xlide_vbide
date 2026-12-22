@@ -5538,6 +5538,9 @@ internal sealed partial class AddInSession
                                 ? null
                                 : ParseKeybindingsQuery(keybindingsRaw))
                             : settings.EditorKeybindings,
+                        IndentGuideStyle = request.Query.TryGetValue("indentGuideStyle", out var indentGuide)
+                            ? indentGuide
+                            : settings.IndentGuideStyle,
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
@@ -5586,7 +5589,8 @@ internal sealed partial class AddInSession
                         settings.EditorFontFamily,
                         Interop.SystemFonts.InstalledMonospace(),
                         settings.ToolbarPinnedCommands?.ToArray() ?? [],
-                        settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal)),
+                        settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
+                        settings.IndentGuideStyle),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

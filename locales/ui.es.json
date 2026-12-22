@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Cambiar al VBE nativo",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alternar ventana Inmediato nativa",
   "ui.vbide.immediate.nativeOpenBanner": "La ventana Inmediato nativa está abierta. La salida aquí está pausada mientras permanece abierta.",
-  "ui.vbide.immediate.closeNative": "Cerrar ventana nativa"
+  "ui.vbide.immediate.closeNative": "Cerrar ventana nativa",
+  "ui.vbide.settings.indentGuideStyle.label": "Guías de sangría",
+  "ui.vbide.settings.indentGuideStyle.description": "Estilo visual de las guías de sangría en el editor. Los estilos discontinuo y punteado resaltan el bloque activo con una línea continua.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Continua (predeterminada)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Discontinua (activa continua)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Punteada (activa continua)",
+  "ui.vbide.settings.indentGuideStyle.off": "Desactivadas"
 }

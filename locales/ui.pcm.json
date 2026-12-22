@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Switch go native VBE",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window",
   "ui.vbide.immediate.nativeOpenBanner": "Native Immediate window dey open. Output pause for here while e dey open.",
-  "ui.vbide.immediate.closeNative": "Close native window"
+  "ui.vbide.immediate.closeNative": "Close native window",
+  "ui.vbide.settings.indentGuideStyle.label": "Indent guides",
+  "ui.vbide.settings.indentGuideStyle.description": "How indent guide lines go show inside code editor. Dashed and dotted styles go show active block with solid line.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Solid (default)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Dashed (solid active)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Dotted (solid active)",
+  "ui.vbide.settings.indentGuideStyle.off": "Off"
 }

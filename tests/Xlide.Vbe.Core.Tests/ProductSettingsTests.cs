@@ -419,4 +419,18 @@ public class ProductSettingsTests
         Assert.Equal("Ctrl+Alt+C", roundTripped.EditorKeybindings["editor.action.addCommentLine"]);
         Assert.Equal(string.Empty, roundTripped.EditorKeybindings["save"]);
     }
+
+    [Theory]
+    [InlineData("solid", "solid")]
+    [InlineData("dashed", "dashed")]
+    [InlineData("DASHED", "dashed")]
+    [InlineData("dotted", "dotted")]
+    [InlineData("off", "off")]
+    [InlineData("bogus", "solid")]
+    [InlineData("", "solid")]
+    public void IndentGuideStyleRoundTripsAndNormalizes(string input, string expected)
+    {
+        var roundTripped = ProductSettings.Parse(new ProductSettings { IndentGuideStyle = input }.ToJson());
+        Assert.Equal(expected, roundTripped.IndentGuideStyle);
+    }
 }

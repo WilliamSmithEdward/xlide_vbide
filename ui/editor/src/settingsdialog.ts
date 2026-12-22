@@ -31,7 +31,7 @@ interface SettingChoiceItem {
 
 type SettingRowDefinition =
   | {
-      key: "language" | "theme" | "editorFontFamily" | "blockLayout" | "syncEngine";
+      key: "language" | "theme" | "editorFontFamily" | "indentGuideStyle" | "blockLayout" | "syncEngine";
       kind: "choice";
       label: string;
       description: string;
@@ -232,6 +232,18 @@ function buildOptions(): SettingRowDefinition[] {
       label: uiT("ui.vbide.settings.editorFontFamily.label"),
       description: uiT("ui.vbide.settings.editorFontFamily.description"),
       choices: buildEditorFontChoices(),
+    },
+    {
+      key: "indentGuideStyle",
+      kind: "choice",
+      label: uiT("ui.vbide.settings.indentGuideStyle.label"),
+      description: uiT("ui.vbide.settings.indentGuideStyle.description"),
+      choices: [
+        { value: "solid", label: uiT("ui.vbide.settings.indentGuideStyle.solid") },
+        { value: "dashed", label: uiT("ui.vbide.settings.indentGuideStyle.dashed") },
+        { value: "dotted", label: uiT("ui.vbide.settings.indentGuideStyle.dotted") },
+        { value: "off", label: uiT("ui.vbide.settings.indentGuideStyle.off") },
+      ],
     },
     {
       key: "editorZoom",

@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "التحويل إلى VBE الأصلي",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "إظهار/إخفاء نافذة Immediate الأصلية",
   "ui.vbide.immediate.nativeOpenBanner": "نافذة Immediate الأصلية مفتوحة. الإخراج متوقف هنا مؤقتا وهي مفتوحة.",
-  "ui.vbide.immediate.closeNative": "اقفل النافذة الأصلية"
+  "ui.vbide.immediate.closeNative": "اقفل النافذة الأصلية",
+  "ui.vbide.settings.indentGuideStyle.label": "خطوط المسافة البادئة",
+  "ui.vbide.settings.indentGuideStyle.description": "شكل خطوط المسافة البادئة في محرر الكود. المتقطع والمنقط بيوضحوا البلوك النشط بخط متصل.",
+  "ui.vbide.settings.indentGuideStyle.solid": "متصل (افتراضي)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "متقطع (النشط متصل)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "منقط (النشط متصل)",
+  "ui.vbide.settings.indentGuideStyle.off": "مقفول"
 }
