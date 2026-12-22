@@ -58,6 +58,7 @@ export const PALETTES: readonly Palette[] = [
   { id: "nord", label: "Nord", group: "color", ground: "#1c212b", accent: "#88c0d0", second: "#ebcb8b", third: "#81a1c1" },
   { id: "one-dark", label: "One Dark", group: "color", ground: "#151920", accent: "#61afef", second: "#e5c07b", third: "#56b6c2" },
   { id: "solarized-dark", label: "Solarized Dark", group: "color", ground: "#001d26", accent: "#268bd2", second: "#b58900", third: "#2aa198" },
+  { id: "royal-blue", label: "Royal Blue", group: "color", ground: "#0b1f3d", accent: "#5aa9ff", second: "#eef3fa", third: "#f08a84" },
 
   { id: "navy-silver", label: "Navy and Silver", group: "pair", ground: "#0b1a2e", accent: "#b8c4d0", second: "#6fa8e8", third: "#8fd0e0" },
   { id: "green-gold", label: "Green and Gold", group: "pair", ground: "#10221a", accent: "#f2c230", second: "#6fbf8a", third: "#b5d99c" },
@@ -68,7 +69,6 @@ export const PALETTES: readonly Palette[] = [
   { id: "aqua-orange", label: "Aqua and Orange", group: "pair", ground: "#0b2327", accent: "#2ec4c6", second: "#f58a3c", third: "#9fe0d8" },
   { id: "navy-lime", label: "Navy and Lime", group: "pair", ground: "#0c1c30", accent: "#7edc3c", second: "#9fb4c8", third: "#6fb8f0" },
   { id: "blue-red", label: "Blue and Red", group: "pair", ground: "#0d1b33", accent: "#5b9bf0", second: "#f0605a", third: "#c8d4e4" },
-  { id: "royal-blue", label: "Royal Blue", group: "pair", ground: "#0b1f3d", accent: "#5aa9ff", second: "#eef3fa", third: "#f08a84" },
 
   { id: "high-contrast-dark", label: "High contrast dark", group: "contrast", ground: "#000000", accent: "#6fc3df", second: "#ffe066", third: "#7ff0b0" },
   { id: "high-contrast-light", label: "High contrast light", group: "contrast", ground: "#ffffff", accent: "#0f4a85", second: "#5e2cbc", third: "#185e73", light: true },

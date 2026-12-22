@@ -317,9 +317,9 @@ public sealed record ProductSettings
     public static readonly IReadOnlyList<string> ColorThemes =
     [
         "midnight", "forest", "ember", "orchid", "harbor",
-        "monokai", "dracula", "nord", "one-dark", "solarized-dark",
+        "monokai", "dracula", "nord", "one-dark", "solarized-dark", "royal-blue",
         "navy-silver", "green-gold", "red-gold", "black-gold", "teal-silver",
-        "purple-gold", "aqua-orange", "navy-lime", "blue-red", "royal-blue",
+        "purple-gold", "aqua-orange", "navy-lime", "blue-red",
         "high-contrast-dark", "high-contrast-light",
     ];
 
