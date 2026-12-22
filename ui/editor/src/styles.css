@@ -3024,29 +3024,6 @@ body.live-resize .minimap {
   background: rgba(128, 128, 128, 0.05);
 }
 
-.settings-row select {
-  min-width: 196px;
-  max-width: 240px;
-}
-
-.settings-row input[type="number"] {
-  width: 76px;
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 520px) {
-  .settings-row:not(.settings-row-stack) {
-    gap: 12px;
-    padding: 9px 12px;
-  }
-
-  .settings-row select {
-    min-width: 132px;
-    max-width: 180px;
-  }
-}
-
 .settings-row[hidden] {
   display: none;
 }
@@ -3289,9 +3266,11 @@ body.live-resize .minimap {
 }
 
 .settings-row select {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: min(210px, 50%);
+  box-sizing: border-box;
+  flex: 0 0 236px;
+  width: 236px;
+  max-width: 50%;
+  height: 28px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3299,11 +3278,13 @@ body.live-resize .minimap {
   color: inherit;
   border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
   border-radius: 3px;
-  padding: 3px 6px;
+  padding: 3px 8px;
   font: inherit;
 }
 
 .settings-row input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 0;
   width: 16px;
   height: 16px;
   accent-color: var(--vscode-focusBorder, #0078d4);
@@ -8749,14 +8730,36 @@ body.objbrowser-page #objbrowser-card {
 /* A number in Settings is drawn as the dropdown beside it is, not as the browser's own field. */
 .settings-row input[type="number"] {
   box-sizing: border-box;
-  width: 72px;
-  height: 27px;
-  padding: 3px 6px;
+  flex: 0 0 84px;
+  width: 84px;
+  height: 28px;
+  padding-block: 3px;
+  padding-inline: 10px 6px;
   border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
   border-radius: 3px;
   background: var(--vscode-dropdown-background, #3c3c3c);
   color: inherit;
   font: inherit;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-row input[type="number"]::-webkit-inner-spin-button,
+.settings-row input[type="number"]::-webkit-outer-spin-button {
+  margin-inline-start: 6px;
+  opacity: 0.75;
+}
+
+@media (max-width: 520px) {
+  .settings-row:not(.settings-row-stack) {
+    gap: 12px;
+    padding: 9px 12px;
+  }
+
+  .settings-row select {
+    flex: 0 0 164px;
+    width: 164px;
+  }
 }
 
 .settings-row input[type="number"]:focus-visible,
