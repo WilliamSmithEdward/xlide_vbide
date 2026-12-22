@@ -964,6 +964,7 @@ if ($Live) {
                                      # it evaluate through the door, and were green over #30.
                                      'immediate-panel.mjs',
                                      'issues-452-453-454.mjs',
+                                     'community-bugs-482-497.mjs',
                                      'analysis-freshness.mjs', 'menu-bar.mjs',
                                      # menu-keys reads the editor's context menu off the page and
                                      # holds every key it shows to one the page actually gets (#90).
