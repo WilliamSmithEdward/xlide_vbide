@@ -5935,7 +5935,10 @@ body.objbrowser-page #objbrowser-card {
 }
 
 #references-card {
+  position: relative;
   width: 720px;
+  min-width: 360px;
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   max-height: 70vh;
@@ -5972,8 +5975,8 @@ body.objbrowser-page #objbrowser-card {
 }
 
 .references-module {
-  padding: 6px 14px 4px;
-  font-size: 11px;
+  padding: calc(6px * var(--references-scale, 1)) 14px calc(4px * var(--references-scale, 1));
+  font-size: calc(11px * var(--references-scale, 1));
   font-weight: 600;
   opacity: 0.75;
   white-space: nowrap;
@@ -5986,11 +5989,12 @@ body.objbrowser-page #objbrowser-card {
   align-items: baseline;
   gap: 10px;
   width: 100%;
-  padding: 3px 14px 3px 26px;
+  padding: calc(3px * var(--references-scale, 1)) 14px calc(3px * var(--references-scale, 1)) 26px;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: calc(12px * var(--references-scale, 1));
   text-align: left;
   cursor: pointer;
 }
@@ -6023,7 +6027,7 @@ body.objbrowser-page #objbrowser-card {
   text-overflow: ellipsis;
   white-space: pre;
   font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
-  font-size: 12px;
+  font-size: calc(12px * var(--references-scale, 1));
 }
 
 .references-empty {
@@ -9948,10 +9952,87 @@ body.objbrowser-page #objbrowser-card {
   margin: 8px 14px 4px;
 }
 
+.references-zoom-controls {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.3));
+  border-radius: 3px;
+  padding: 1px 2px;
+}
+
+.references-zoom-btn,
+.references-zoom-pct {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.references-zoom-btn {
+  width: 20px;
+  padding: 0;
+}
+
+.references-zoom-pct {
+  min-width: 38px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.references-zoom-btn:hover:not(:disabled),
+.references-zoom-pct:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.22));
+}
+
+.references-zoom-btn:disabled,
+.references-zoom-pct:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.references-resize-handle {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0.55;
+}
+
+:root[dir="rtl"] .references-resize-handle {
+  cursor: nesw-resize;
+}
+
+.references-resize-handle::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-inline-end: 2px solid var(--vscode-editor-foreground, #cccccc);
+  border-bottom: 2px solid var(--vscode-editor-foreground, #cccccc);
+  border-end-end-radius: 1px;
+}
+
+.references-resize-handle:hover {
+  opacity: 1;
+}
+
 .references-copy-btn {
   min-width: 0;
   max-width: 100%;
-  margin-inline-start: auto;
   margin-inline-end: 6px;
   padding: 2px 8px;
   border: 1px solid var(--vscode-button-border, transparent);
