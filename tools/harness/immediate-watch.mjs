@@ -24,7 +24,7 @@
  *   node tools\harness\immediate-watch.mjs
  */
 
-import { open, wait, waitFor, reporter } from "./xlide-api.mjs";
+import { open, scratchModule, wait, waitFor, reporter } from "./xlide-api.mjs";
 
 const api = await open({});
 /*
@@ -194,6 +194,105 @@ await waitFor("design mode", async () => !(await inBreak()), { budgetMs: 10000 }
 await api.breakpoint("Runner", stopLine, { project: project.projectId, state: "off" }).catch(() => {});
 check("the session is back in design mode with the breakpoint cleared",
   !(await inBreak()) && !((await api.breakpoints()).breakpoints ?? []).some((r) => r.module.toLowerCase() === "runner"));
+
+// ---------------------------------------------------------------------------------------------
+console.log("\n2c. large Debug.Print bursts across UIA chunk and line-break boundaries (#458)\n");
+
+// Runs the exact reporter repro (For i = 1 To 200: Debug.Print i: Next) plus a zero-rollover
+// multi-chunk EOL boundary case (3 x 499-char lines, landing directly on 500-unit EOL boundaries).
+// Verifies both the host reader (api.immediate()) and the live Immediate panel DOM (#immediate-log).
+const burstMod = `ImmediateBurst${process.pid}`;
+const burstScratch = scratchModule(api, project.projectId, burstMod);
+try {
+  await api.component("add", { kind: "module", name: burstMod, project: project.projectId });
+  await api.writeModule(burstMod, [
+    "Option Explicit",
+    "Public Sub Print200()",
+    "    Dim i As Long",
+    "    For i = 1 To 200",
+    "        Debug.Print i",
+    "    Next",
+    "End Sub",
+    "Public Sub PrintEolBoundaries()",
+    "    Debug.Print String$(499, \"A\")",
+    "    Debug.Print String$(499, \"B\")",
+    "    Debug.Print String$(499, \"C\")",
+    "    Debug.Print \"END_458\"",
+    "End Sub",
+  ].join("\r\n"), project.projectId);
+  await api.pane("open", { module: burstMod, project: project.projectId });
+  await waitFor(`${burstMod} shown`, async () => (await api.state()).shownModule === burstMod);
+
+  // Print a distinct separator first so _seen does not end with " 2 " from section 2b's
+  // `? counter + 1` evaluation (which would legitimately overlap the first surviving line of 2..200).
+  await api.immediate('Debug.Print "burst-start-458"');
+  await waitFor("separator reaches Immediate", async () =>
+    ((await api.immediate()).text ?? "").includes("burst-start-458"), { budgetMs: 8000 });
+  await api.ask(`document.getElementById('immediate-clear')?.click()`);
+  await api.caret(3, { module: burstMod, column: 5, project: project.projectId });
+  await wait(300);
+  await api.command("run");
+
+  const expected200 = Array.from({ length: 199 }, (_, k) => ` ${k + 2} `);
+  const read200 = await waitFor("200-line Debug.Print to reach the reader", async () => {
+    const raw = (await api.immediate()).text ?? "";
+    const lines = raw.split(/\r?\n/).filter((l) => l.length > 0);
+    return lines[lines.length - 1] === " 200 " ? lines : false;
+  }, { budgetMs: 10000 }).catch(async () => ((await api.immediate()).text ?? "").split(/\r?\n/).filter((l) => l.length > 0));
+
+  const exact200 = read200.length >= 199
+    && expected200.every((line, idx) => read200[read200.length - 199 + idx] === line);
+  check("For i = 1 To 200 Debug.Print preserves every surviving line (2..200) without mid-buffer gap (#458)",
+    exact200,
+    exact200
+      ? `${read200.length} lines`
+      : `got ${read200.length} lines; around 104: ${JSON.stringify(read200.slice(100, 110))}`);
+
+  const dom200 = await waitFor("200-line Debug.Print to appear in the Immediate panel", async () => {
+    const lines = await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`);
+    return lines.includes(" 200 ") ? lines : false;
+  }, { budgetMs: 10000 }).catch(async () =>
+    await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`));
+
+  const domHasAll200 = expected200.every((line) => dom200.includes(line))
+    && !dom200.some((line) => /104\s*90/.test(line));
+  check("the Immediate panel displays all 199 lines (2..200) with no joined 104 90 line",
+    domHasAll200,
+    domHasAll200
+      ? `${dom200.length} panel row(s)`
+      : `panel has ${dom200.length} row(s), has105=${dom200.includes(" 105 ")}, has150=${dom200.includes(" 150 ")}`);
+
+  await api.ask(`document.getElementById('immediate-clear')?.click()`);
+  await api.caret(9, { module: burstMod, column: 5, project: project.projectId });
+  await wait(300);
+  await api.command("run");
+
+  const lineA = "A".repeat(499);
+  const lineB = "B".repeat(499);
+  const lineC = "C".repeat(499);
+  const readEol = await waitFor("EOL-aligned 499-char lines to reach the reader", async () => {
+    const raw = (await api.immediate()).text ?? "";
+    return raw.includes("END_458") ? raw : false;
+  }, { budgetMs: 10000 }).catch(async () => (await api.immediate()).text ?? "");
+
+  check("three consecutive 500-unit EOL boundaries read without dropping any chunk",
+    readEol.includes(lineA) && readEol.includes(lineB) && readEol.includes(lineC) && readEol.includes("END_458"),
+    `len=${readEol.length}, hasA=${readEol.includes(lineA)}, hasB=${readEol.includes(lineB)}, hasC=${readEol.includes(lineC)}`);
+
+  const domEol = await waitFor("EOL-aligned lines to appear in the Immediate panel", async () => {
+    const lines = await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`);
+    return lines.includes("END_458") ? lines : false;
+  }, { budgetMs: 10000 }).catch(async () =>
+    await api.ask(`[...document.querySelectorAll('#immediate-log .immediate-line')].map(el => el.textContent ?? '')`));
+
+  check("the Immediate panel displays all three 499-char lines and trailing marker",
+    domEol.includes(lineA) && domEol.includes(lineB) && domEol.includes(lineC) && domEol.includes("END_458"),
+    `panel rows=${domEol.length}`);
+} finally {
+  await burstScratch.dispose();
+  await api.pane("open", { module: "Runner", project: project.projectId }).catch(() => {});
+  await waitFor("Runner restored", async () => (await api.state()).shownModule === "Runner", { budgetMs: 8000 }).catch(() => {});
+}
 
 // ---------------------------------------------------------------------------------------------
 console.log("\n3. the Watch panel\n");
