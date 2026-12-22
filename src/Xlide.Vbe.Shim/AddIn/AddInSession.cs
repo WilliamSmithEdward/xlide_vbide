@@ -8126,6 +8126,13 @@ internal sealed partial class AddInSession : IDisposable
     /// </summary>
     private void OnDebugOutput(string text)
     {
+        // While the native Immediate window (or native VBE) is open directly, the developer may
+        // type in it interactively; do not mirror partial keystrokes as broken lines into XLIDE.
+        if (_nativeImmediateOpen || _nativeVbeMode)
+        {
+            return;
+        }
+
         foreach (var line in text.Split('\n'))
         {
             var trimmed = line.TrimEnd('\r');

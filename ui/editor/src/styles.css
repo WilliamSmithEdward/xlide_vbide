@@ -3687,7 +3687,8 @@ body.live-resize .minimap {
   border-top: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
 }
 
-#immediate-clear {
+#immediate-clear,
+#immediate-popout {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3702,12 +3703,14 @@ body.live-resize .minimap {
   opacity: 0.7;
 }
 
-#immediate-clear:hover {
+#immediate-clear:hover,
+#immediate-popout:hover {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
   opacity: 1;
 }
 
-#immediate-clear .codicon {
+#immediate-clear .codicon,
+#immediate-popout .codicon {
   font-size: 14px;
 }
 

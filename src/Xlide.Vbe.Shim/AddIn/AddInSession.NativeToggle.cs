@@ -56,6 +56,7 @@ internal sealed partial class AddInSession
 
         RefreshSurfacePlacement();
         PublishProjects();
+        _immediateReader?.Reset();
         Log.Info("native toggle: returned to XLIDE");
     }
 
@@ -141,7 +142,7 @@ internal sealed partial class AddInSession
     private void ToggleNativeImmediate(bool? show = null)
     {
         var wantShow = show ?? !_nativeImmediateOpen;
-        if (wantShow == _nativeImmediateOpen)
+        if (show.HasValue && wantShow == _nativeImmediateOpen)
         {
             return;
         }
@@ -173,39 +174,72 @@ internal sealed partial class AddInSession
             using (immediate)
             {
                 var caption = immediate.GetString("Caption") ?? string.Empty;
-                if (wantShow)
+                // If the developer closed the floating Immediate window via its own X button,
+                // treat the next toggle as a request to open it rather than requiring two clicks.
+                var currentlyVisible = _nativeImmediateOpen && immediate.GetBool("Visible");
+                var effectiveWantShow = show ?? !currentlyVisible;
+                if (effectiveWantShow == currentlyVisible)
                 {
-                    // Undock if currently docked so it floats cleanly over XLIDE.
-                    if (IsDockedInMainWindow(immediate))
+                    _nativeImmediateOpen = currentlyVisible;
+                    return;
+                }
+
+                if (effectiveWantShow)
+                {
+                    // Must make visible FIRST before reading LinkedWindowFrame; a hidden VBE tool
+                    // window does not expose its frame to LinkedWindows.Remove (same sequence as
+                    // PrepareGhostPalette).
+                    immediate.SetBool("Visible", true);
+
+                    try
                     {
-                        try
-                        {
-                            using var mainWindow = _editor.GetObject("MainWindow");
-                            using var linked = mainWindow?.GetObject("LinkedWindows");
-                            linked?.InvokeWithObject("Remove", immediate);
-                        }
-                        catch (Exception ex)
-                        {
-                            Log.Verbose($"native immediate: could not undock ({ex.GetType().Name})");
-                        }
+                        using var frame = immediate.GetObject("LinkedWindowFrame");
+                        using var linked = frame?.GetObject("LinkedWindows");
+                        linked?.InvokeWithObject("Remove", immediate);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Verbose($"native immediate: could not undock ({ex.GetType().Name}); may already be floating");
                     }
 
-                    immediate.SetBool("Visible", true);
+                    // Re-read caption after floating and ensure it sits on screen above XLIDE.
+                    caption = immediate.GetString("Caption") ?? caption;
                     _nativeImmediateOpen = true;
 
                     var hwnd = caption.Length > 0 ? CodePaneTracker.FindTopLevelByCaption(caption) : 0;
                     if (hwnd != 0)
                     {
-                        RestoreNativeImmediateBounds(hwnd);
+                        if (!RestoreNativeImmediateBounds(hwnd))
+                        {
+                            PositionDefaultNativeImmediate(hwnd);
+                        }
+
+                        const uint swpShowWindow = 0x0040;
+                        Win32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, Win32.SwpNoMove | Win32.SwpNoSize | swpShowWindow);
+                        Win32.SetForegroundWindow(hwnd);
+                    }
+                    else
+                    {
+                        Log.Info($"native immediate: floating HWND not found for '{caption}'");
                     }
 
-                    Log.Info("native immediate: opened floating Immediate window");
+                    try
+                    {
+                        immediate.Invoke("SetFocus");
+                    }
+                    catch (Exception)
+                    {
+                        // Best effort: SetForegroundWindow above already activated the floating palette.
+                    }
+
+                    Log.Info($"native immediate: opened floating Immediate window (hwnd=0x{hwnd:X})");
                 }
                 else
                 {
                     SaveNativeImmediateBounds(caption);
                     immediate.SetBool("Visible", false);
                     _nativeImmediateOpen = false;
+                    _immediateReader?.Reset();
                     Log.Info("native immediate: hid floating Immediate window");
                 }
             }
@@ -262,7 +296,7 @@ internal sealed partial class AddInSession
                     UserPreferences.WriteValue(
                         UserStateStore.UiFile,
                         NativeImmediateBoundsKey,
-                        $"{rect.Left},{rect.Top},{width},{height}");
+                        $"\"{rect.Left},{rect.Top},{width},{height}\"");
                 }
             }
         }
@@ -272,14 +306,14 @@ internal sealed partial class AddInSession
         }
     }
 
-    private static void RestoreNativeImmediateBounds(nint hwnd)
+    private static bool RestoreNativeImmediateBounds(nint hwnd)
     {
         try
         {
-            var saved = UserPreferences.ReadValue(UserStateStore.UiFile, NativeImmediateBoundsKey);
+            var saved = UserPreferences.ReadValue(UserStateStore.UiFile, NativeImmediateBoundsKey)?.Trim().Trim('"');
             if (string.IsNullOrWhiteSpace(saved))
             {
-                return;
+                return false;
             }
 
             var parts = saved.Split(',');
@@ -292,12 +326,35 @@ internal sealed partial class AddInSession
                 && height >= 60 && height <= 3000)
             {
                 Win32.SetWindowPos(hwnd, 0, left, top, width, height, Win32.SwpNoZOrder | Win32.SwpNoActivate);
+                return true;
             }
         }
         catch (Exception ex)
         {
             Log.Verbose($"native immediate: could not restore bounds ({ex.GetType().Name})");
         }
+
+        return false;
+    }
+
+    private unsafe void PositionDefaultNativeImmediate(nint hwnd)
+    {
+        if (_frame == 0)
+        {
+            return;
+        }
+
+        Rect frameRect = default;
+        if (!Win32.GetWindowRect(_frame, &frameRect))
+        {
+            return;
+        }
+
+        var width = Math.Clamp((frameRect.Right - frameRect.Left) / 2, 360, 760);
+        var height = Math.Clamp((frameRect.Bottom - frameRect.Top) / 3, 200, 360);
+        var left = Math.Max(frameRect.Left + 24, frameRect.Right - width - 32);
+        var top = Math.Max(frameRect.Top + 64, frameRect.Bottom - height - 36);
+        Win32.SetWindowPos(hwnd, 0, left, top, width, height, Win32.SwpNoZOrder | Win32.SwpNoActivate);
     }
 
     private void DisposeNativeToggle()
