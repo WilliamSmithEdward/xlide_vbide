@@ -1144,6 +1144,14 @@ internal sealed partial class AddInSession : IDisposable
     /// Immediate evaluation and must never reach a tab, the explorer, the properties panel, or
     /// the editor: it surfacing is what made every evaluation flash the screen.
     /// </summary>
+    /// <summary>
+    /// True for any ephemeral generated module (`XlideImmediateScratch`, `XlideTestDispatch`,
+    /// `XlideRun*`) that should stay invisible to the editor surface, tab strip, Explorer tree,
+    /// and component watches (#482).
+    /// </summary>
+    private static bool IsEphemeralComponent(string? name) =>
+        TestRunService.IsEphemeralGeneratedModule(name);
+
     private static bool IsScratchComponent(string? name) =>
         string.Equals(name, ImmediateEvaluator.ScratchModule, StringComparison.OrdinalIgnoreCase);
 
@@ -1168,7 +1176,7 @@ internal sealed partial class AddInSession : IDisposable
             try
             {
                 using var component = components!.GetItem(i);
-                if (component?.GetString("Name") is { Length: > 0 } name && !IsScratchComponent(name))
+                if (component?.GetString("Name") is { Length: > 0 } name && !IsEphemeralComponent(name))
                 {
                     take(component, name);
                 }
@@ -2287,7 +2295,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         try
         {
-            var pane = panes.FirstOrDefault(p => p.IsVisible && !IsScratchComponent(p.Component));
+            var pane = panes.FirstOrDefault(p => p.IsVisible && !IsEphemeralComponent(p.Component));
 
             Log.Verbose($"follow: {panes.Count} pane(s), covering '{pane.Component ?? "(none)"}'");
 
@@ -2351,7 +2359,8 @@ internal sealed partial class AddInSession : IDisposable
             // whose full pass re-derives placement once the events pause. Debug freshness
             // rides the poll bursts the step commands arm, as it already does.
             var substance = string.Join("|",
-                    panes.Select(p => p.Component + (p.IsVisible ? string.Empty : "~")))
+                    panes.Where(p => !IsEphemeralComponent(p.Component))
+                        .Select(p => p.Component + (p.IsVisible ? string.Empty : "~")))
                 + "\0" + pane.Window + "\0" + pane.Component + "\0" + (pane.Project ?? string.Empty);
             if (substance == _lastFollowSubstance)
             {
@@ -7345,7 +7354,7 @@ internal sealed partial class AddInSession : IDisposable
             // taken: the module is ours and about to vanish. The stop is real, so the marker
             // rules below still run against whatever module is showing; only the switch is
             // refused.
-            if (name is not null && IsScratchComponent(name))
+            if (name is not null && IsEphemeralComponent(name))
             {
                 return;
             }
@@ -7896,7 +7905,7 @@ internal sealed partial class AddInSession : IDisposable
                     last = component?.GetString("Name");
                 }
 
-                if (IsScratchComponent(last))
+                if (IsEphemeralComponent(last))
                 {
                     return null;
                 }
@@ -12683,7 +12692,7 @@ internal sealed partial class AddInSession : IDisposable
                     using var component = module?.GetObject("Parent");
 
                     if (component?.GetString("Name") is not { Length: > 0 } name
-                        || IsScratchComponent(name))
+                        || IsEphemeralComponent(name))
                     {
                         continue;
                     }
@@ -12943,7 +12952,7 @@ internal sealed partial class AddInSession : IDisposable
                             lastRawName = name;
                         }
 
-                        if (component is not null && name is { Length: > 0 } && !IsScratchComponent(name))
+                        if (component is not null && name is { Length: > 0 } && !IsEphemeralComponent(name))
                         {
                             var type = component.GetInt32("Type");
                             members.Add(new SurfaceComponent(
@@ -12963,7 +12972,7 @@ internal sealed partial class AddInSession : IDisposable
 
                 if (shapeValid)
                 {
-                    if (IsScratchComponent(lastRawName))
+                    if (IsEphemeralComponent(lastRawName))
                     {
                         shapeValid = false;
                     }

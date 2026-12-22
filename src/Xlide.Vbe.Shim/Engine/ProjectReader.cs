@@ -673,7 +673,7 @@ internal static class ProjectReader
                 }
 
                 var moduleName = component.GetString("Name");
-                if (string.IsNullOrEmpty(moduleName))
+                if (string.IsNullOrEmpty(moduleName) || Editor.TestRunService.IsEphemeralGeneratedModule(moduleName))
                 {
                     continue;
                 }

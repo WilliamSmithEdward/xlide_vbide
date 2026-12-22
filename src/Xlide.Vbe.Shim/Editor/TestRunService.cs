@@ -1018,6 +1018,9 @@ internal static partial class TestRunService
 
     private static void AddModule(DispatchObject components, string name, string body, Func<IDisposable>? holdPanes)
     {
+        // Hold the pane tracker across Add + rename + body write so CodePaneTracker never sees
+        // the transient default `ModuleN` name before it is renamed to an ephemeral module (#482).
+        using var held = holdPanes?.Invoke();
         using var component = components.CallObject("Add", StandardModule)
             ?? throw new InvalidOperationException($"The project would not accept the {name} module.");
         try
@@ -1033,10 +1036,7 @@ internal static partial class TestRunService
         {
             try
             {
-                using (holdPanes?.Invoke())
-                {
-                    components.InvokeWithObject("Remove", component);
-                }
+                components.InvokeWithObject("Remove", component);
             }
             catch (Exception)
             {

@@ -219,28 +219,42 @@ internal sealed partial class ImmediateEvaluator
 
         Remove(components);
 
-        using var component = components.CallObject("Add", StandardModule);
-        if (component is null)
+        DispatchObject? component;
+        using (HoldPanes?.Invoke())
         {
-            return new Result("The project would not accept a scratch module.", Failed: true);
+            component = components.CallObject("Add", StandardModule);
+            if (component is null)
+            {
+                return new Result("The project would not accept a scratch module.", Failed: true);
+            }
+
+            try
+            {
+                component.SetString("Name", ScratchModule);
+
+                using var module = component.GetObject("CodeModule");
+                if (module is not null)
+                {
+                    var preCount = module.GetInt32("CountOfLines");
+                    if (preCount > 0)
+                    {
+                        module.Invoke("DeleteLines", 1, preCount);
+                    }
+
+                    module.Invoke("AddFromString", Compose(body, wantsValue));
+                }
+            }
+            catch
+            {
+                component.Dispose();
+                throw;
+            }
         }
 
+        using var ownedComponent = component;
         var notifiedStopped = false;
         try
         {
-            component.SetString("Name", ScratchModule);
-
-            using var module = component.GetObject("CodeModule");
-            if (module is not null)
-            {
-                var preCount = module.GetInt32("CountOfLines");
-                if (preCount > 0)
-                {
-                    module.Invoke("DeleteLines", 1, preCount);
-                }
-
-                module.Invoke("AddFromString", Compose(body, wantsValue));
-            }
 
             /*
              * NAMED THE WAY THIS HOST NAMES A PROCEDURE, and the hosts do not agree - see
