@@ -14442,6 +14442,7 @@ internal sealed partial class AddInSession : IDisposable
 
         if (line.HasValue)
         {
+            string procStagingFolder = string.Empty;
             try
             {
                 _editorSurface?.FlushEdits();
@@ -14458,6 +14459,48 @@ internal sealed partial class AddInSession : IDisposable
                 if (string.IsNullOrEmpty(procText))
                 {
                     Log.Info($"drag-text: no procedure text found for {component}:{line.Value} ({member})");
+                    return;
+                }
+
+                if (asText)
+                {
+                    // Shift + drag on a Sub/Function/Property stages it as a .txt file for Desktop / Explorer drop.
+                    Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
+                    procStagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
+                    Directory.CreateDirectory(procStagingFolder);
+                    var rawBaseName = string.IsNullOrWhiteSpace(member) ? $"{component}_L{line.Value}" : member.Trim();
+                    var safeBaseName = string.Concat(rawBaseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+                    if (string.IsNullOrWhiteSpace(safeBaseName))
+                    {
+                        safeBaseName = "procedure";
+                    }
+
+                    var txtPath = Path.Combine(procStagingFolder, $"{safeBaseName}.txt");
+                    File.WriteAllText(txtPath, procText, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                    var droppedFile = Interop.ShellFileDrag.TryDragFiles(
+                        CodePaneTracker.MainWindow(),
+                        reentryHwnd,
+                        [txtPath],
+                        out _,
+                        out var reenteredFile,
+                        out var fileScreenX,
+                        out var fileScreenY);
+                    if (droppedFile)
+                    {
+                        _dragStagingFolders.Add(procStagingFolder);
+                        Log.Info($"drag-export: dropped {Path.GetFileName(txtPath)} ({procText.Length} chars)");
+                    }
+                    else
+                    {
+                        TryDeleteDirectory(procStagingFolder);
+                        if (reenteredFile && Interop.ShellFileDrag.IsMouseButtonDown()
+                            && Interop.ShellFileDrag.TryScreenToClientCss(reentryHwnd, fileScreenX, fileScreenY, out var fcx, out var fcy))
+                        {
+                            _editorSurface?.ResumeDocumentDrag(component, projectName, line, member, fcx, fcy);
+                        }
+                    }
+
                     return;
                 }
 
@@ -14481,6 +14524,7 @@ internal sealed partial class AddInSession : IDisposable
             catch (Exception ex)
             {
                 Log.Warn($"drag-text: failed for {component} ({ex.Message.Trim()})");
+                TryDeleteDirectory(procStagingFolder);
             }
 
             return;

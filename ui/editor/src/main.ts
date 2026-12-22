@@ -3675,7 +3675,10 @@ function boot(): void {
         shell?.showOutline(true);
         return true;
       case "xlide.search.project":
-        workspace.activeEditor().getAction("xlide.search.open")?.run();
+        workspace.activeEditor().getAction("xlide.search.project")?.run();
+        return true;
+      case "xlide.findReferences":
+        workspace.activeEditor().getAction("xlide.findAllReferences")?.run();
         return true;
       case "cursorUndo":
         workspace.activeEditor().trigger("xlide", "cursorUndo", null);
