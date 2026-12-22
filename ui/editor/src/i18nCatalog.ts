@@ -587,6 +587,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.toolbar.cmd.openHotkeys": "Keyboard shortcuts",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Switch to native VBE",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window",
+  "ui.vbide.immediate.nativeOpenBanner": "Native Immediate window is open. Output is paused here while it is popped out.",
+  "ui.vbide.immediate.closeNative": "Close native window",
   "ui.vbide.toolbar.tray.aria": "Custom toolbar",
   "ui.vbide.toolbar.tray.add": "Add command to toolbar",
   "ui.vbide.toolbar.tray.pickerTitle": "Add commands to toolbar",

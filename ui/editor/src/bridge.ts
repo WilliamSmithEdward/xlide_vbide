@@ -96,6 +96,7 @@ export type HostMessage =
   | { type: "setCaret"; line: number; column: number; endLine?: number; endColumn?: number; module?: string; project?: string }
   | { type: "setMenu"; path: number[]; items: MenuItem[] }
   | { type: "setChrome"; menuBar: boolean }
+  | { type: "setNativeImmediate"; open: boolean }
   | { type: "setInstallPath"; path: string | null }
   | { type: "setSystemColours"; colours: SystemColour[] }
   | { type: "setProperties"; component: string; kind: string; properties: ShellProperty[] }
@@ -2713,6 +2714,9 @@ export class EditorBridge {
         return;
       case "setChrome":
         this.shell?.setMenuBarVisible(message.menuBar);
+        return;
+      case "setNativeImmediate":
+        this.shell?.setNativeImmediateOpen(message.open);
         return;
       case "setInstallPath":
         setInstallPath(message.path);

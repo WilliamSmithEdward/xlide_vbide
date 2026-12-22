@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} também está atribuído a {command}.",
   "ui.vbide.hotkeys.noMatches": "Nenhum atalho correspondente a \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Alternar para o VBE nativo",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alternar janela Verificação Imediata nativa"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alternar janela Verificação Imediata nativa",
+  "ui.vbide.immediate.nativeOpenBanner": "A janela Verificação Imediata nativa está aberta. A saída aqui fica pausada enquanto ela estiver aberta.",
+  "ui.vbide.immediate.closeNative": "Fechar janela nativa"
 }

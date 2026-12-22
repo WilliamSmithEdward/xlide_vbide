@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} an riga an sanya shi ga {command}.",
   "ui.vbide.hotkeys.noMatches": "Babu gajeriyar hanya mai kama da \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Koma zuwa VBE na asali",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Kunna/kashe tagar Immediate ta asali"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Kunna/kashe tagar Immediate ta asali",
+  "ui.vbide.immediate.nativeOpenBanner": "Tagar Immediate ta asali tana buɗe. An dakatar da fitarwa a nan yayin da take buɗe.",
+  "ui.vbide.immediate.closeNative": "Rufe tagar asali"
 }

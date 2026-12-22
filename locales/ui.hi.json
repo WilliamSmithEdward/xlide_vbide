@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} पहले से {command} को असाइन है।",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" से मेल खाने वाला कोई शॉर्टकट नहीं।",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "नेटिव VBE पर स्विच करें",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "नेटिव Immediate विंडो टॉगल करें"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "नेटिव Immediate विंडो टॉगल करें",
+  "ui.vbide.immediate.nativeOpenBanner": "नेटिव Immediate विंडो खुली है। इसके खुले रहने तक यहां आउटपुट रुका हुआ है।",
+  "ui.vbide.immediate.closeNative": "नेटिव विंडो बंद करें"
 }

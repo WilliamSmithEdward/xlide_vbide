@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} juga ditetapkan ke {command}.",
   "ui.vbide.hotkeys.noMatches": "Tidak ada pintasan yang cocok dengan \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Beralih ke VBE asli",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alihkan jendela Immediate asli"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alihkan jendela Immediate asli",
+  "ui.vbide.immediate.nativeOpenBanner": "Jendela Immediate asli terbuka. Output di sini dijeda selama jendela itu terbuka.",
+  "ui.vbide.immediate.closeNative": "Tutup jendela asli"
 }

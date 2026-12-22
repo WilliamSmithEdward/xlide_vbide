@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} متعين كمان للأمر {command}.",
   "ui.vbide.hotkeys.noMatches": "مفيش اختصارات مطابقة لـ \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "التحويل إلى VBE الأصلي",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "إظهار/إخفاء نافذة Immediate الأصلية"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "إظهار/إخفاء نافذة Immediate الأصلية",
+  "ui.vbide.immediate.nativeOpenBanner": "نافذة Immediate الأصلية مفتوحة. الإخراج متوقف هنا مؤقتا وهي مفتوحة.",
+  "ui.vbide.immediate.closeNative": "اقفل النافذة الأصلية"
 }

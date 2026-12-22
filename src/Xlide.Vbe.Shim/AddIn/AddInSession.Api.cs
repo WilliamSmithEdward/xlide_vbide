@@ -4369,7 +4369,7 @@ internal sealed partial class AddInSession
                         ProcedureAtCaret: ProcedureAtPageCaret(),
                         PaletteIcon: _browserPalette?.HasIcon ?? false,
                         NativeVbeMode: _nativeVbeMode,
-                        NativeImmediateOpen: _nativeImmediateOpen),
+                        NativeImmediateOpen: SyncNativeImmediateState()),
                     DebugJsonContext.Default.DebugStateReply);
             }
 

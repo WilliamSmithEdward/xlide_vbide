@@ -1046,7 +1046,7 @@ export class Shell {
       this.immediateLog.replaceChildren();
       this.immediateInput.focus();
     });
-    (root.querySelector("#immediate-popout") as HTMLButtonElement | null)?.addEventListener("click", () => {
+    const toggleNativeImmediate = (): void => {
       handlers.command({
         id: "toggleNativeImmediate",
         target: "host",
@@ -1054,7 +1054,9 @@ export class Shell {
         label: uiT("ui.vbide.toolbar.cmd.toggleNativeImmediate"),
         labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
       });
-    });
+    };
+    (root.querySelector("#immediate-popout") as HTMLButtonElement | null)?.addEventListener("click", toggleNativeImmediate);
+    (root.querySelector("#immediate-native-close") as HTMLButtonElement | null)?.addEventListener("click", toggleNativeImmediate);
 
     this.panelList.addEventListener("keydown", (event) => {
       if (event.target instanceof HTMLButtonElement) {
@@ -2126,6 +2128,19 @@ export class Shell {
    * something stopped (the Call Stack button) grey with it, honestly, instead of
    * clicking into silence.
    */
+  /** Shows or hides the Immediate pane's "Native Immediate window is open" banner (#464). */
+  setNativeImmediateOpen(open: boolean): void {
+    const banner = document.getElementById("immediate-native-banner");
+    if (banner) {
+      banner.hidden = !open;
+    }
+    const popout = document.getElementById("immediate-popout");
+    if (popout) {
+      popout.classList.toggle("active", open);
+      popout.setAttribute("aria-pressed", String(open));
+    }
+  }
+
   /** Rebuilds the toolbar strip, custom tray, and live debug/PQ button states. */
   rebuildToolbar(preservePicker = false): void {
     buildToolbar(

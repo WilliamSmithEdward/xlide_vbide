@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} کمانڈ {command} کے لیے بھی مقرر ہے۔",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" سے مماثل کوئی شارٹ کٹ نہیں۔",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "مقامی VBE پر سوئچ کریں",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "مقامی Immediate ونڈو ٹوگل کریں"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "مقامی Immediate ونڈو ٹوگل کریں",
+  "ui.vbide.immediate.nativeOpenBanner": "مقامی Immediate ونڈو کھلی ہے۔ اس کے کھلے رہنے تک یہاں آؤٹ پٹ موقوف ہے۔",
+  "ui.vbide.immediate.closeNative": "مقامی ونڈو بند کریں"
 }

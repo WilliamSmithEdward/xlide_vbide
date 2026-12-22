@@ -17,7 +17,54 @@ internal sealed partial class AddInSession
 
     private bool _nativeVbeMode;
     private bool _nativeImmediateOpen;
+    private nint _nativeImmediateHwnd;
     private NativeReturnBanner? _nativeReturnBanner;
+
+    /// <summary>
+    /// Checks whether the floating native Immediate window is still visible on screen. If the
+    /// developer closed it via its own red X button, clears state, hides the XLIDE banner, and
+    /// re-syncs the Immediate reader so XLIDE's Immediate pane immediately resumes working.
+    /// </summary>
+    private bool SyncNativeImmediateState()
+    {
+        if (!_nativeImmediateOpen)
+        {
+            return false;
+        }
+
+        if (_nativeImmediateHwnd != 0 && !Win32.IsWindowVisible(_nativeImmediateHwnd))
+        {
+            _nativeImmediateOpen = false;
+            _nativeImmediateHwnd = 0;
+            ReattachImmediateReaderAfterNativeClose();
+            _editorSurface?.SetNativeImmediateOpen(false);
+            Log.Info("native immediate: detected window closed by user; resumed XLIDE Immediate pane");
+            return false;
+        }
+
+        return true;
+    }
+
+    private void ReattachImmediateReaderAfterNativeClose()
+    {
+        try
+        {
+            var handle = _immediateCaption is { Length: > 0 } caption
+                ? CodePaneTracker.FindPaneByCaption(caption)
+                : 0;
+            if (handle != 0)
+            {
+                AttachImmediateReader(handle, resetBaseline: true);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Verbose($"native immediate: reattach probe failed ({ex.GetType().Name})");
+        }
+
+        _immediateReader?.Reset();
+    }
 
     /// <summary>Temporarily hides the XLIDE surface and restores the native VBE frame and chrome.</summary>
     private void EnterNativeVbeMode()
@@ -56,7 +103,11 @@ internal sealed partial class AddInSession
 
         RefreshSurfacePlacement();
         PublishProjects();
-        _immediateReader?.Reset();
+        SyncNativeImmediateState();
+        if (!_nativeImmediateOpen)
+        {
+            ReattachImmediateReaderAfterNativeClose();
+        }
         Log.Info("native toggle: returned to XLIDE");
     }
 
@@ -207,6 +258,7 @@ internal sealed partial class AddInSession
                     _nativeImmediateOpen = true;
 
                     var hwnd = caption.Length > 0 ? CodePaneTracker.FindTopLevelByCaption(caption) : 0;
+                    _nativeImmediateHwnd = hwnd;
                     if (hwnd != 0)
                     {
                         if (!RestoreNativeImmediateBounds(hwnd))
@@ -232,6 +284,7 @@ internal sealed partial class AddInSession
                         // Best effort: SetForegroundWindow above already activated the floating palette.
                     }
 
+                    _editorSurface?.SetNativeImmediateOpen(true);
                     Log.Info($"native immediate: opened floating Immediate window (hwnd=0x{hwnd:X})");
                 }
                 else
@@ -239,7 +292,9 @@ internal sealed partial class AddInSession
                     SaveNativeImmediateBounds(caption);
                     immediate.SetBool("Visible", false);
                     _nativeImmediateOpen = false;
-                    _immediateReader?.Reset();
+                    _nativeImmediateHwnd = 0;
+                    ReattachImmediateReaderAfterNativeClose();
+                    _editorSurface?.SetNativeImmediateOpen(false);
                     Log.Info("native immediate: hid floating Immediate window");
                 }
             }
@@ -364,5 +419,6 @@ internal sealed partial class AddInSession
         _nativeReturnBanner = null;
         _nativeVbeMode = false;
         _nativeImmediateOpen = false;
+        _nativeImmediateHwnd = 0;
     }
 }
