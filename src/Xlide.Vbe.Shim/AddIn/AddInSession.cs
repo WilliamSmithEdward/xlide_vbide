@@ -4974,11 +4974,34 @@ internal sealed partial class AddInSession : IDisposable
 
     private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
+    private string? ResolveSearchProjectId(string scope)
+    {
+        if (scope is not ("module" or "project"))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_shownProject))
+        {
+            return _shownProject;
+        }
+
+        try
+        {
+            using var active = _editor.GetObject("ActiveVBProject");
+            return active is not null ? ProjectReader.Identity(active).Id : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private void OnSearchRequested(int id, string query, bool matchCase, bool wholeWord, bool regex, bool codeOnly, string scope)
     {
         _editorSurface?.FlushEdits();
 
-        var projectId = scope is "module" or "project" ? _shownProject : null;
+        var projectId = ResolveSearchProjectId(scope);
         var module = scope is "module" ? _editorSurface?.Module : null;
 
         _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase: false, scope, projectId, module, replacement: null);
@@ -4997,7 +5020,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         _editorSurface?.FlushEdits();
 
-        var projectId = scope is "module" or "project" ? _shownProject : null;
+        var projectId = ResolveSearchProjectId(scope);
         var module = scope is "module" ? _editorSurface?.Module : null;
 
         _ = RunSearchAsync(id, query, matchCase, wholeWord, regex, codeOnly, preserveCase, scope, projectId, module, replacement);
@@ -5016,9 +5039,15 @@ internal sealed partial class AddInSession : IDisposable
                     .ConfigureAwait(false);
 
             // Back to the host thread: replacement drives the object model, and even a plain
-            // answer touches the surface.
+            // answer touches the surface. If the engine was unavailable, unseeded, or skipped an
+            // ignored project, fall back to searching live VBE modules directly (#495).
             _editorSurface?.RunOnHostThread(() =>
             {
+                if (result is null && replacement is null)
+                {
+                    result = SearchVbeFallback(scope, projectId, module, query, matchCase, wholeWord, regex, codeOnly);
+                }
+
                 var matches = result?.Matches ?? [];
                 var replaced = 0;
 
@@ -5053,6 +5082,214 @@ internal sealed partial class AddInSession : IDisposable
             Log.Error($"search: '{query}' failed", ex);
             _editorSurface?.RunOnHostThread(() => _editorSurface?.ShowSearchResults(id, [], truncated: false));
         }
+    }
+
+    /// <summary>
+    /// Host-side VBE fallback search used when the analysis engine cannot answer for a scope
+    /// (for example while still seeding, after an engine error, or for an ignored project) (#495).
+    /// </summary>
+    private EngineSearchResult SearchVbeFallback(
+        string scope,
+        string? projectId,
+        string? moduleFilter,
+        string query,
+        bool matchCase,
+        bool wholeWord,
+        bool regex,
+        bool codeOnly)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return new([], Truncated: false, Invalid: false);
+        }
+
+        const int MaxMatches = 2000;
+        System.Text.RegularExpressions.Regex? pattern = null;
+        if (regex || wholeWord)
+        {
+            var rawPattern = regex ? query : System.Text.RegularExpressions.Regex.Escape(query);
+            if (wholeWord)
+            {
+                rawPattern = $@"\b(?:{rawPattern})\b";
+            }
+
+            var options = System.Text.RegularExpressions.RegexOptions.CultureInvariant
+                | (matchCase ? System.Text.RegularExpressions.RegexOptions.None : System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            try
+            {
+                pattern = new System.Text.RegularExpressions.Regex(rawPattern, options, TimeSpan.FromSeconds(1));
+            }
+            catch (ArgumentException)
+            {
+                return new([], Truncated: false, Invalid: true);
+            }
+        }
+
+        var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var matches = new List<EngineSearchMatch>();
+        var truncated = false;
+
+        try
+        {
+            using var projects = _editor.GetObject("VBProjects");
+            var projectCount = projects?.GetInt32("Count") ?? 0;
+            for (var p = 1; p <= projectCount && !truncated; p++)
+            {
+                using var proj = projects!.GetItem(p);
+                if (proj is null || proj.GetInt32("Protection") == 1)
+                {
+                    continue;
+                }
+
+                var currentProjectId = ProjectReader.Identity(proj).Id;
+                if (scope is "project" or "module"
+                    && !string.IsNullOrEmpty(projectId)
+                    && !string.Equals(currentProjectId, projectId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                ForEachRealComponent(proj, (comp, compName) =>
+                {
+                    if (truncated)
+                    {
+                        return;
+                    }
+
+                    if (scope == "module"
+                        && !string.IsNullOrEmpty(moduleFilter)
+                        && !string.Equals(compName, moduleFilter, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return;
+                    }
+
+                    using var codeModule = comp.GetObject("CodeModule");
+                    var lineCount = codeModule?.GetInt32("CountOfLines") ?? 0;
+                    if (lineCount <= 0)
+                    {
+                        return;
+                    }
+
+                    var source = codeModule!.GetStringIndexed("Lines", 1, lineCount) ?? string.Empty;
+                    var lines = source.Split('\n');
+                    for (var lineIdx = 0; lineIdx < lines.Length && !truncated; lineIdx++)
+                    {
+                        var rawLine = lines[lineIdx].TrimEnd('\r');
+                        var searchable = codeOnly ? StripStringsAndCommentsForSearch(rawLine) : rawLine;
+                        if (pattern is not null)
+                        {
+                            try
+                            {
+                                foreach (System.Text.RegularExpressions.Match m in pattern.Matches(searchable))
+                                {
+                                    if (m.Length == 0)
+                                    {
+                                        continue;
+                                    }
+
+                                    if (matches.Count >= MaxMatches)
+                                    {
+                                        truncated = true;
+                                        break;
+                                    }
+
+                                    matches.Add(new EngineSearchMatch(
+                                        currentProjectId,
+                                        compName,
+                                        lineIdx + 1,
+                                        m.Index + 1,
+                                        m.Length,
+                                        rawLine.Trim(),
+                                        0,
+                                        0,
+                                        null));
+                                }
+                            }
+                            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+                            {
+                                continue;
+                            }
+                        }
+                        else
+                        {
+                            var start = 0;
+                            while (start < searchable.Length)
+                            {
+                                var found = searchable.IndexOf(query, start, comparison);
+                                if (found < 0)
+                                {
+                                    break;
+                                }
+
+                                if (matches.Count >= MaxMatches)
+                                {
+                                    truncated = true;
+                                    break;
+                                }
+
+                                matches.Add(new EngineSearchMatch(
+                                    currentProjectId,
+                                    compName,
+                                    lineIdx + 1,
+                                    found + 1,
+                                    query.Length,
+                                    rawLine.Trim(),
+                                    0,
+                                    0,
+                                    null));
+                                start = found + Math.Max(1, query.Length);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"search: VBE fallback failed ({ex.GetType().Name}: {ex.Message})");
+        }
+
+        return new([.. matches], Truncated: truncated, Invalid: false);
+    }
+
+    private static string StripStringsAndCommentsForSearch(string line)
+    {
+        var chars = line.ToCharArray();
+        var inString = false;
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var ch = chars[i];
+            if (inString)
+            {
+                chars[i] = ' ';
+                if (ch == '"')
+                {
+                    if (i + 1 < chars.Length && chars[i + 1] == '"')
+                    {
+                        chars[++i] = ' ';
+                    }
+                    else
+                    {
+                        inString = false;
+                    }
+                }
+            }
+            else if (ch == '"')
+            {
+                inString = true;
+                chars[i] = ' ';
+            }
+            else if (ch == '\'')
+            {
+                for (var j = i; j < chars.Length; j++)
+                {
+                    chars[j] = ' ';
+                }
+                break;
+            }
+        }
+
+        return new string(chars);
     }
 
     /// <summary>

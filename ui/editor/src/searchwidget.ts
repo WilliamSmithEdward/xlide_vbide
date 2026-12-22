@@ -1572,6 +1572,11 @@ export class SearchWidget {
       this.moduleResultsOpen = false;
       this.results.replaceChildren();
       this.results.hidden = true;
+      this.askedScope = null;
+      if (this.findInput.value.length > 0) {
+        this.runScoped(false);
+      }
+      return;
     }
 
     this.askedScope = null;
@@ -2223,6 +2228,10 @@ export class SearchWidget {
   }
 
   private updateCounter(): void {
+    if (!this.isLocalScope()) {
+      this.counter.textContent = "";
+      return;
+    }
     if (this.emptySelectionScope) {
       this.counter.textContent = uiT("ui.vbide.search.noSelection");
     } else if (this.findInput.value.length === 0) {

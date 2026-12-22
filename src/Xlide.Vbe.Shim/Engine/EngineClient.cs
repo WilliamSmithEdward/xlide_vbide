@@ -1250,6 +1250,7 @@ internal sealed class EngineClient : IAsyncDisposable
         or "textDocument/definition"
         or "textDocument/references"
         or "textDocument/outline"
+        or "workspace/search"
         or "powerQuery/analyze"
         or "powerQuery/format";
 
@@ -1364,6 +1365,7 @@ internal sealed class EngineClient : IAsyncDisposable
         // count asks the same question as Background; see NavigateAsync.
         "textDocument/definition" => CallKind.Interactive,
         "textDocument/references" => CallKind.Interactive,
+        "workspace/search" => CallKind.Interactive,
 
         "textDocument/diagnostics" => CallKind.Background,
         "textDocument/semanticTokens" => CallKind.Background,
