@@ -152,7 +152,7 @@ import { Blame } from "./blame.js";
 import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
-import { findCustomHotkeyCommand, openHotkeysDialog } from "./hotkeys.js";
+import { effectiveHotkeyFor, findCustomHotkeyCommand, openHotkeysDialog } from "./hotkeys.js";
 import { COMMANDS } from "./toolbar.js";
 import { openSponsorDialog } from "./sponsordialog.js";
 import { installUpdateHandlers, openUpdateDialog, pressUpdateButton } from "./updatedialog.js";
@@ -3717,9 +3717,28 @@ function boot(): void {
       const inStandaloneInput = target instanceof HTMLElement
         && !target.closest(".monaco-editor")
         && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
-      if (!inStandaloneInput) {
-        const customId = findCustomHotkeyCommand(event, currentSettings().editorKeybindings);
-        if (customId !== null && runCustomHotkeyCommand(customId)) {
+      const keybindings = currentSettings().editorKeybindings;
+      const customId = findCustomHotkeyCommand(event, keybindings);
+      if (customId !== null) {
+        const allowInImmediate = customId === "xlide.pane.immediate" && target?.closest("#immediate-panel") !== null;
+        if ((!inStandaloneInput || allowInImmediate) && runCustomHotkeyCommand(customId)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+
+      // If Ctrl+G or Ctrl+R was remapped away from its default panel command (or cleared),
+      // prevent Monaco's default panel binding or Chromium's Find Next / Reload from firing.
+      if (event.ctrlKey && !event.altKey && !event.shiftKey) {
+        if (event.code === "KeyG"
+          && effectiveHotkeyFor("xlide.pane.immediate", keybindings).toLowerCase() !== "ctrl+g") {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (event.code === "KeyR"
+          && effectiveHotkeyFor("xlide.pane.explorer", keybindings).toLowerCase() !== "ctrl+r") {
           event.preventDefault();
           event.stopPropagation();
           return;

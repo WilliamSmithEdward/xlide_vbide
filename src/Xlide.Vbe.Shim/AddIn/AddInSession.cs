@@ -2407,6 +2407,12 @@ internal sealed partial class AddInSession : IDisposable
         // the document's own key handling.
         if (VbeCommands.SurfaceCommandForKey(virtualKey, shift, control) is { } surfaceCommand)
         {
+            if (IsSurfaceCommandRemapped(surfaceCommand, _settings.EditorKeybindings))
+            {
+                Log.Verbose($"key: 0x{virtualKey:X2} -> {surfaceCommand} remapped by user; forwarding to page");
+                return false;
+            }
+
             Log.Info($"key: 0x{virtualKey:X2} -> surface {surfaceCommand}");
             _editorSurface?.RunEditorCommand(surfaceCommand);
             return true;
@@ -2443,6 +2449,45 @@ internal sealed partial class AddInSession : IDisposable
         }
 
         return true;
+    }
+
+    internal static bool IsSurfaceCommandRemapped(
+        string surfaceCommand,
+        IReadOnlyDictionary<string, string>? keybindings)
+    {
+        if (keybindings is null || keybindings.Count == 0)
+        {
+            return false;
+        }
+
+        var (hotkeyId, defaultKeys) = surfaceCommand switch
+        {
+            "xlide.panel.immediate" => ("xlide.pane.immediate", "Ctrl+G"),
+            "xlide.panel.explorer" => ("xlide.pane.explorer", "Ctrl+R"),
+            _ => (null, null),
+        };
+
+        if (hotkeyId is null || defaultKeys is null)
+        {
+            return false;
+        }
+
+        if (keybindings.TryGetValue(hotkeyId, out var custom)
+            && !string.Equals(custom.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var pair in keybindings)
+        {
+            if (!string.Equals(pair.Key, hotkeyId, StringComparison.Ordinal)
+                && string.Equals(pair.Value.Trim(), defaultKeys, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
