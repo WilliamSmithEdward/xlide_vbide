@@ -153,6 +153,7 @@ export const COMMANDS: ToolbarCommand[] = [
   { id: "openLanguagePicker", target: "editor", icon: "globe", label: "Select language...", labelKey: "ui.vbide.toolbar.cmd.openLanguagePicker", group: "more" },
   { id: "openAnalysisRules", target: "editor", icon: "checklist", label: "Analyzer rules", labelKey: "ui.vbide.toolbar.cmd.openAnalysisRules", group: "more" },
   { id: "openSnippets", target: "editor", icon: "symbol-snippet", label: "Code snippets", labelKey: "ui.vbide.toolbar.cmd.openSnippets", group: "more" },
+  { id: "openReferenceMap", target: "editor", icon: "type-hierarchy", label: "Reference map...", labelKey: "ui.vbide.toolbar.cmd.openReferenceMap", group: "more" },
   { id: "restorePaneDefaults", target: "editor", icon: "discard", label: "Restore default pane layout", labelKey: "ui.vbide.toolbar.cmd.restorePaneDefaults", group: "more" },
   { id: "switchToNativeVbe", target: "host", icon: "window", label: "Switch to native VBE", labelKey: "ui.vbide.toolbar.cmd.switchToNativeVbe", group: "more" },
   { id: "toggleNativeImmediate", target: "host", icon: "terminal", label: "Toggle native Immediate window", labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate", group: "more" },

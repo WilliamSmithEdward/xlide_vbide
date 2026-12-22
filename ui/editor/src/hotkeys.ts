@@ -297,6 +297,7 @@ export const HOTKEY_CATALOG: readonly HotkeyEntry[] = [
   { id: "openSettings", category: "panels", defaultKeys: "", label: "Settings", editable: true },
   { id: "openAnalysisRules", category: "panels", defaultKeys: "", label: "Analyzer rules", editable: true },
   { id: "openSnippets", category: "panels", defaultKeys: "", label: "Code snippets", editable: true },
+  { id: "openReferenceMap", category: "panels", defaultKeys: "", label: "Reference map", editable: true },
   { id: "openHelp", category: "panels", defaultKeys: "", label: "About xlide", editable: true },
   { id: "switchToNativeVbe", category: "panels", defaultKeys: "", label: "Switch to native VBE", editable: true },
   { id: "toggleNativeImmediate", category: "panels", defaultKeys: "", label: "Toggle native Immediate window", editable: true },

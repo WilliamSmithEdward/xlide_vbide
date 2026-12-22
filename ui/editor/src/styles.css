@@ -13578,6 +13578,125 @@ body.objbrowser-page #objbrowser-card {
   border-color: var(--vscode-focusBorder, #0078d4);
 }
 
+/* Reference Map modal (#494) */
+#refmap-card {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(88vh, 720px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+#refmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
+  flex: 0 0 auto;
+}
+
+.refmap-controls {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.22));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.refmap-control-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.refmap-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.refmap-field-label {
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+.refmap-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.38));
+  border-radius: 3px;
+  background: var(--vscode-dropdown-background, #252526);
+  color: var(--vscode-dropdown-foreground, inherit);
+  font-size: 12px;
+}
+
+.refmap-select-narrow {
+  max-width: 190px;
+}
+
+.refmap-options-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.refmap-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.refmap-stats {
+  padding: 8px 18px 0;
+  font-size: 12px;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 0 auto;
+}
+
+.refmap-preview {
+  flex: 1 1 auto;
+  min-height: 200px;
+  margin: 8px 18px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.32));
+  border-radius: 4px;
+  background: var(--vscode-editor-background, #1e1e1e);
+  color: var(--vscode-editor-foreground, inherit);
+  font-family: var(--xl-editor-font, "Cascadia Mono", Consolas, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow: auto;
+  user-select: text;
+  white-space: pre;
+}
+
+.refmap-foot {
+  padding: 12px 18px;
+  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
+  flex: 0 0 auto;
+}
+
+.refmap-foot .modal-buttons {
+  margin-top: 0;
+}
+
 .theme-style-btn {
   width: 24px;
   height: 24px;

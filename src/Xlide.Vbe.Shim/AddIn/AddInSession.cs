@@ -1699,6 +1699,12 @@ internal sealed partial class AddInSession : IDisposable
             _editorSurface?.RunOnHostThread(() => StartComponentExternalDrag(component, project, asText, line, member));
         _editorSurface.ComponentCopyToProjectRequested = (component, sourceProject, targetProject) =>
             _editorSurface?.RunOnHostThread(() => CopyComponentToProject(component, sourceProject, targetProject));
+        _editorSurface.ReferenceMapRequested = (requestId, project) =>
+            _editorSurface?.RunOnHostThread(() => OnReferenceMapRequested(requestId, project));
+        _editorSurface.SaveReferenceMapRequested = (project, ext, content) =>
+            _editorSurface?.RunOnHostThread(() => OnSaveReferenceMapRequested(project, ext, content));
+        _editorSurface.ProjectDragReferenceMapRequested = (project) =>
+            _editorSurface?.RunOnHostThread(() => StartProjectReferenceMapDrag(project));
         _editorSurface.CompletionRequested = OnCompletionRequested;
         _editorSurface.ImmediateQuestionAsked = OnImmediateQuestion;
         _editorSurface.SurfaceFocused = OnSurfaceFocused;
@@ -14605,6 +14611,187 @@ internal sealed partial class AddInSession : IDisposable
                 catch (Exception)
                 {
                     // Best-effort temp cleanup.
+                }
+            }
+        }
+    }
+
+    private ReferenceMapResult? BuildProjectReferenceMap(string? projectName, out string? error)
+    {
+        error = null;
+        _editorSurface?.FlushEdits();
+
+        using var project = !string.IsNullOrWhiteSpace(projectName)
+            ? FindProjectByDisplayName(projectName)
+            : _editor.GetObject("ActiveVBProject");
+        if (project is null)
+        {
+            error = !string.IsNullOrWhiteSpace(projectName)
+                ? $"There is no open project named {projectName}."
+                : "No active VBA project is available.";
+            return null;
+        }
+
+        if (project.GetInt32("Protection") == 1)
+        {
+            error = $"{projectName ?? "This project"} is locked.";
+            return null;
+        }
+
+        var id = ProjectReader.Identity(project).Id;
+        var display = DisplayFromProjectId(id) ?? projectName ?? project.GetString("Name") ?? "VBAProject";
+        var sources = new List<ReferenceMapSourceModule>();
+        using var components = project.GetObject("VBComponents");
+        var count = components?.GetInt32("Count") ?? 0;
+        for (var i = 1; i <= count; i++)
+        {
+            using var comp = components!.GetItem(i);
+            if (comp is null)
+            {
+                continue;
+            }
+
+            var name = comp.GetString("Name");
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                continue;
+            }
+
+            var kind = comp.GetInt32("Type");
+            var source = ProjectReader.ReadSource(comp) ?? string.Empty;
+            sources.Add(new ReferenceMapSourceModule(name, kind, source));
+        }
+
+        return ReferenceMapBuilder.Build(display, sources);
+    }
+
+    private void OnReferenceMapRequested(int requestId, string? projectName)
+    {
+        try
+        {
+            var map = BuildProjectReferenceMap(projectName, out var error);
+            _editorSurface?.SendReferenceMap(requestId, map, error);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("referenceMap: build failed", ex);
+            _editorSurface?.SendReferenceMap(requestId, null, ex.Message.Trim());
+        }
+    }
+
+    private void OnSaveReferenceMapRequested(string projectName, string ext, string content)
+    {
+        try
+        {
+            var cleanExt = ext.TrimStart('.').ToLowerInvariant() switch
+            {
+                "md" => "md",
+                "mmd" => "mmd",
+                "json" => "json",
+                "csv" => "csv",
+                _ => "txt",
+            };
+            var filterLabel = cleanExt switch
+            {
+                "md" => "Markdown File",
+                "mmd" => "Mermaid Diagram",
+                "json" => "JSON File",
+                "csv" => "CSV File",
+                _ => "Text File",
+            };
+            var baseName = Path.GetFileNameWithoutExtension(projectName);
+            var safeBase = string.Concat(baseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+            if (string.IsNullOrWhiteSpace(safeBase))
+            {
+                safeBase = "project";
+            }
+
+            var chosen = FilePicker.Save(
+                CodePaneTracker.MainWindow(),
+                $"Save Reference Map ({projectName})",
+                [(filterLabel, $"*.{cleanExt}"), ("Text File", "*.txt"), ("All Files", "*.*")],
+                $"{safeBase}_reference_map.{cleanExt}",
+                cleanExt,
+                ResolveDefaultExportFolder(null, ProjectIdFromDisplay(projectName)));
+
+            if (chosen is null)
+            {
+                return;
+            }
+
+            File.WriteAllText(chosen, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            Log.Info($"referenceMap: saved to {chosen}");
+            _editorSurface?.Notify($"Saved reference map to {Path.GetFileName(chosen)}.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("referenceMap: save failed", ex);
+            _editorSurface?.Notify($"Could not save reference map ({ex.Message.Trim()}).");
+        }
+    }
+
+    private void StartProjectReferenceMapDrag(string projectName)
+    {
+        if (!Interop.ShellFileDrag.IsMouseButtonDown())
+        {
+            return;
+        }
+
+        string stagingFolder = string.Empty;
+        try
+        {
+            var map = BuildProjectReferenceMap(projectName, out var error);
+            if (map is null)
+            {
+                if (!string.IsNullOrWhiteSpace(error))
+                {
+                    _editorSurface?.Notify(error);
+                }
+                return;
+            }
+
+            var content = ReferenceMapBuilder.FormatMarkdown(map, crossModuleOnly: false, includeUnreferenced: true);
+            Interop.ShellFileDrag.SweepStaleStagingDirectories(TimeSpan.FromMinutes(10));
+            stagingFolder = Path.Combine(Path.GetTempPath(), $"{Interop.ShellFileDrag.TempDirectoryPrefix}{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingFolder);
+            var baseName = Path.GetFileNameWithoutExtension(map.Project);
+            var safeBase = string.Concat(baseName.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+            if (string.IsNullOrWhiteSpace(safeBase))
+            {
+                safeBase = "project";
+            }
+
+            var txtPath = Path.Combine(stagingFolder, $"{safeBase}_reference_map.txt");
+            File.WriteAllText(txtPath, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            var dropped = Interop.ShellFileDrag.TryDragFiles(
+                CodePaneTracker.MainWindow(),
+                _editorSurface?.SurfaceWindow ?? 0,
+                [txtPath],
+                out _,
+                out _,
+                out _,
+                out _);
+            Log.Info($"referenceMap drag-export: {map.Project} -> {dropped}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"referenceMap drag-export: failed for {projectName}", ex);
+        }
+        finally
+        {
+            if (stagingFolder.Length > 0)
+            {
+                try
+                {
+                    if (Directory.Exists(stagingFolder))
+                    {
+                        Directory.Delete(stagingFolder, recursive: true);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Best-effort cleanup.
                 }
             }
         }

@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "重置所有设置",
   "ui.vbide.settings.resetAll.confirmTitle": "重置所有设置？",
   "ui.vbide.settings.resetAll.confirmDetail": "这将把所有编辑器偏好设置、主题与自定义配色方案、自定义快捷键、工具栏固定项以及窗格布局全部恢复为 XLIDE 默认值。确定要继续吗？",
-  "ui.vbide.immediate.copyAll": "复制所有立即窗口输出"
+  "ui.vbide.immediate.copyAll": "复制所有立即窗口输出",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "引用映射...",
+  "ui.vbide.refmap.title": "引用映射",
+  "ui.vbide.refmap.project": "项目",
+  "ui.vbide.refmap.format": "格式",
+  "ui.vbide.refmap.crossModuleOnly": "仅跨模块调用",
+  "ui.vbide.refmap.includeUnreferenced": "包含未被引用的过程",
+  "ui.vbide.refmap.copy": "复制",
+  "ui.vbide.refmap.copied": "已复制",
+  "ui.vbide.refmap.saveFile": "保存到文件...",
+  "ui.vbide.refmap.loading": "正在生成引用映射...",
+  "ui.vbide.refmap.noProjects": "没有已打开的未锁定 VBA 项目。",
+  "ui.vbide.refmap.stats": "{modules} 个模块 · {procedures} 个过程 · {calls} 次调用"
 }

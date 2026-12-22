@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "Ripristina tutte le impostazioni",
   "ui.vbide.settings.resetAll.confirmTitle": "Ripristinare tutte le impostazioni?",
   "ui.vbide.settings.resetAll.confirmDetail": "Questa operazione ripristinerà tutte le preferenze dell'editor, il tema e gli schemi di colori personalizzati, le scorciatoie da tastiera personalizzate, la barra degli strumenti e il layout dei riquadri ai valori predefiniti di XLIDE. Continuare?",
-  "ui.vbide.immediate.copyAll": "Copia tutto l'output di Immediata"
+  "ui.vbide.immediate.copyAll": "Copia tutto l'output di Immediata",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "Mappa dei riferimenti...",
+  "ui.vbide.refmap.title": "Mappa dei riferimenti",
+  "ui.vbide.refmap.project": "Progetto",
+  "ui.vbide.refmap.format": "Formato",
+  "ui.vbide.refmap.crossModuleOnly": "Solo chiamate tra moduli",
+  "ui.vbide.refmap.includeUnreferenced": "Includi procedure senza riferimenti",
+  "ui.vbide.refmap.copy": "Copia",
+  "ui.vbide.refmap.copied": "Copiato",
+  "ui.vbide.refmap.saveFile": "Salva su file...",
+  "ui.vbide.refmap.loading": "Creazione mappa dei riferimenti...",
+  "ui.vbide.refmap.noProjects": "Nessun progetto VBA sbloccato aperto.",
+  "ui.vbide.refmap.stats": "{modules} moduli · {procedures} procedure · {calls} chiamate"
 }

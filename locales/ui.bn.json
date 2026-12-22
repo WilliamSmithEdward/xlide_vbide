@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "সব সেটিংস রিসেট করুন",
   "ui.vbide.settings.resetAll.confirmTitle": "সব সেটিংস রিসেট করবেন?",
   "ui.vbide.settings.resetAll.confirmDetail": "এটি সব এডিটর পছন্দ, থিম ও কাস্টম রঙের স্কিম, কাস্টম কীবোর্ড শর্টকাট, টুলবার কাস্টমাইজেশন এবং প্যান লেআউট XLIDE-এর ডিফল্টে ফিরিয়ে দেবে। আপনি কি নিশ্চিত?",
-  "ui.vbide.immediate.copyAll": "Immediate-এর সব আউটপুট কপি করুন"
+  "ui.vbide.immediate.copyAll": "Immediate-এর সব আউটপুট কপি করুন",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "রেফারেন্স ম্যাপ...",
+  "ui.vbide.refmap.title": "রেফারেন্স ম্যাপ",
+  "ui.vbide.refmap.project": "প্রোজেক্ট",
+  "ui.vbide.refmap.format": "ফরম্যাট",
+  "ui.vbide.refmap.crossModuleOnly": "শুধু ক্রস-মডিউল কল",
+  "ui.vbide.refmap.includeUnreferenced": "অব্যবহৃত প্রসিডিউর অন্তর্ভুক্ত করুন",
+  "ui.vbide.refmap.copy": "কপি",
+  "ui.vbide.refmap.copied": "কপি হয়েছে",
+  "ui.vbide.refmap.saveFile": "ফাইলে সেভ করুন...",
+  "ui.vbide.refmap.loading": "রেফারেন্স ম্যাপ তৈরি হচ্ছে...",
+  "ui.vbide.refmap.noProjects": "কোনো আনলক করা VBA প্রোজেক্ট খোলা নেই।",
+  "ui.vbide.refmap.stats": "{modules} মডিউল · {procedures} প্রসিডিউর · {calls} কল"
 }

@@ -152,6 +152,7 @@ import { Blame } from "./blame.js";
 import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
+import { openReferenceMapDialog } from "./referencemapdialog.js";
 import { openThemeDialog } from "./themedialog.js";
 import {
   canRunCustomHotkeyInImmediate,
@@ -919,6 +920,18 @@ function boot(): void {
       () => workspace.activeEditor().focus(),
       (active) => bridge.setHotkeyRecording(active),
     );
+  };
+
+  const openReferenceMap = (initialProject?: string): void => {
+    const unlocked = shell?.unlockedProjects() ?? [];
+    const activeProject = initialProject ?? workspace.activeDocument()?.project ?? unlocked[0] ?? null;
+    openReferenceMapDialog({
+      projects: unlocked,
+      initialProject: activeProject,
+      requestMap: (proj) => bridge.requestReferenceMap(proj),
+      saveFile: (proj, ext, content) => bridge.saveReferenceMap(proj, ext, content),
+      closed: () => workspace.activeEditor().focus(),
+    });
   };
 
   const openThemes = (): void => {
@@ -2512,6 +2525,65 @@ function boot(): void {
     // The drop ends in the same state the row's own click ends in - the module's activate, or
     // the procedure's navigate with its line - with only the PLACEMENT added: the workspace
     // remembers the group and index the drop chose and the arriving tab lands there.
+    openReferenceMap: (project) => openReferenceMap(project),
+    dragProjectFromTree: (project, start, became) => {
+      if (start.button !== 0) {
+        return;
+      }
+      let moved = false;
+      let ghost: HTMLElement | null = null;
+      const cleanup = (): void => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
+        window.removeEventListener("blur", cleanup);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
+        ghost?.remove();
+        ghost = null;
+      };
+      const triggerExport = (): void => {
+        if (!moved) {
+          moved = true;
+          became();
+        }
+        cleanup();
+        bridge.dragProjectReferenceMap(project);
+      };
+      const onMove = (ev: PointerEvent): void => {
+        if (ev.pointerId !== start.pointerId) return;
+        if ((ev.buttons & 1) === 0) {
+          cleanup();
+          return;
+        }
+        if (!moved && Math.abs(ev.clientX - start.clientX) < 5 && Math.abs(ev.clientY - start.clientY) < 5) {
+          return;
+        }
+        if (ev.clientX <= 0 || ev.clientY <= 0 || ev.clientX >= window.innerWidth || ev.clientY >= window.innerHeight) {
+          triggerExport();
+          return;
+        }
+        if (!moved) {
+          moved = true;
+          became();
+          ghost = document.createElement("div");
+          ghost.className = "drag-ghost drag-ghost-copy";
+          ghost.textContent = `${project} (Reference map)`;
+          document.body.appendChild(ghost);
+        }
+        if (ghost) {
+          ghost.style.transform = `translate3d(${ev.clientX + 12}px, ${ev.clientY + 12}px, 0)`;
+        }
+      };
+      const onLeave = (ev: PointerEvent): void => {
+        if (ev.pointerId !== start.pointerId || (ev.buttons & 1) === 0) return;
+        triggerExport();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
+      window.addEventListener("blur", cleanup);
+      document.documentElement.addEventListener("pointerleave", onLeave);
+    },
     dragFromTree: (payload, start, became) => {
       const isPq = payload.face === POWER_QUERY_FACE;
       const targetProj = isPq && payload.project ? pqStore.canonicalProject(payload.project) : (payload.project ?? null);
@@ -2705,6 +2777,11 @@ function boot(): void {
         return;
       }
 
+      if (command.id === "openReferenceMap") {
+        openReferenceMap();
+        return;
+      }
+
       if (command.id === "openHelp") {
         openHelpDialog(() => workspace.activeEditor().focus(), { openHotkeys });
         return;
@@ -2751,7 +2828,7 @@ function boot(): void {
       || command.id === "openPanes" || command.id === "openHotkeys" || command.id === "openThemes" || command.id === "openHelp"
       || command.id === "openSponsor" || command.id === "openSync" || command.id === "openPowerQuery" || command.id === "openAgent"
       || command.id === "restorePaneDefaults" || command.id === "checkUpdates"
-      || command.id === "openAnalysisRules" || command.id === "openSnippets"
+      || command.id === "openAnalysisRules" || command.id === "openSnippets" || command.id === "openReferenceMap"
       || workspace.activeEditor().getAction(command.id) !== null,
     pinnedCommandsChanged: (next) => bridge.changeSetting("toolbarPinnedCommands", next),
     evaluate: (text) => bridge.evaluate(text),
@@ -3699,6 +3776,10 @@ function boot(): void {
       }
       if (toolbarCmd.id === "openThemes") {
         openThemes();
+        return true;
+      }
+      if (toolbarCmd.id === "openReferenceMap") {
+        openReferenceMap();
         return true;
       }
       if (toolbarCmd.id === "openHelp") {

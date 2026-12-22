@@ -196,6 +196,8 @@ export interface ExplorerHandlers {
    * the tree cannot leave a click eaten later.
    */
   dragRow(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  /** Dragging a project row out of the window exports a full reference map .txt (#494). */
+  dragProject?: (project: string, start: PointerEvent, became: () => void) => void;
   /**
    * The developer pressed the other layout's tab. The layout is a SETTING, so this asks the host
    * to change it the way the dialog does; the tree redraws when the echo lands, and not before.
@@ -580,6 +582,15 @@ export class Explorer {
         // The flag is RESET by the next pointerdown (above), not by a timer, so a drag that
         // ends outside the tree cannot leave it armed for the next click.
         this.handlers.dragRow(payload, event, () => {
+          this.dragConsumedClick = true;
+        });
+        return;
+      }
+
+      const projHeader = target.closest<HTMLElement>("[data-project]");
+      const projName = projHeader?.dataset.project ?? null;
+      if (projName && !this.isProjectLocked(projName) && this.handlers.dragProject) {
+        this.handlers.dragProject(projName, event, () => {
           this.dragConsumedClick = true;
         });
       }
@@ -1138,6 +1149,13 @@ export class Explorer {
       this.dropTargetRow?.classList.add("tree-drop-target");
     }
     return targetProject;
+  }
+
+  /** Names of all currently open unlocked projects in display order (#494). */
+  unlockedProjects(): string[] {
+    return this.projects
+      .filter((p) => !p.locked)
+      .map((p) => p.name);
   }
 
   /** Clears any active inter-project drop highlight in the Explorer (#493). */

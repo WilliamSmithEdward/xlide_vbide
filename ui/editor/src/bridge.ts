@@ -9,6 +9,7 @@ import { setSystemColours, type SystemColour } from "./colourpicker.js";
 import { setInstallPath } from "./helpdialog.js";
 import { applyUpdateState, type UpdateState } from "./updatedialog.js";
 import type { MenuItem } from "./menubar.js";
+import type { ReferenceMapData } from "./referencemap.js";
 import type { Shell, ShellFinding, ShellProperty } from "./shell.js";
 import type { SearchWidget } from "./searchwidget.js";
 import type { ToolbarCommand } from "./toolbar.js";
@@ -121,6 +122,7 @@ export type HostMessage =
   | { type: "moveToModuleResult"; id: number; moved?: string | null; from?: string | null; to?: string | null; modules: string[]; requalified: number; refused?: string | null }
   | { type: "introduceParameterResult"; id: number; parameter?: string | null; declaredType?: string | null; value?: string | null; procedure?: string | null; modules: string[]; callSites: number; refused?: string | null }
   | { type: "outlineResult"; id: number; procedures: HostProcedure[]; symbols?: HostProcedure[]; failed?: boolean }
+  | { type: "referenceMapResult"; id: number; map: ReferenceMapData | null; error?: string }
   | { type: "codeObjectsResult"; id: number; objects: HostCodeObject[]; failed?: boolean }
   | { type: "designerAutoSizeResult"; id: number; width: number | null; height: number | null }
   | { type: "syncResult"; id: number; json: string }
@@ -647,6 +649,9 @@ export type ClientMessage =
   | { type: "exportComponent"; name: string; project?: string }
   | { type: "dragExportComponent"; name: string; project?: string; asText?: boolean; line?: number; member?: string }
   | { type: "copyComponentToProject"; name: string; sourceProject?: string; targetProject: string }
+  | { type: "referenceMap"; id: number; project?: string }
+  | { type: "saveReferenceMap"; project: string; ext: string; content: string }
+  | { type: "dragProjectReferenceMap"; project: string }
   | { type: "hostAction"; command: string; arguments: (string | null)[] }
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
@@ -972,6 +977,7 @@ export class EditorBridge {
   private readonly pendingMoves = new RequestTable<HostMoveToModuleAnswer>();
   private readonly pendingParameters = new RequestTable<HostIntroduceParameterAnswer>();
   private readonly pendingOutlines = new RequestTable<HostOutlinePayload | null>();
+  private readonly pendingReferenceMaps = new RequestTable<{ map: ReferenceMapData | null; error?: string }>();
   private readonly pendingCodeObjects = new RequestTable<HostCodeObject[] | null>();
   private readonly pendingAutoSize = new RequestTable<{ width: number; height: number } | null>();
   private readonly pendingSyncs = new RequestTable<Record<string, unknown>>();
@@ -1554,6 +1560,25 @@ export class EditorBridge {
     clientX: number;
     clientY: number;
   }) => void;
+
+  /** Requests a computed project reference map from the host (#494). */
+  requestReferenceMap(project?: string): Promise<{ map: ReferenceMapData | null; error?: string }> {
+    return this.pendingReferenceMaps.ask(
+      () => ({ map: null, error: "Timed out building reference map." }),
+      10000,
+      (id) => this.transport.post({ type: "referenceMap", id, ...(project ? { project } : {}) }),
+    );
+  }
+
+  /** Opens the native Save dialog to write a formatted reference map file (#494). */
+  saveReferenceMap(project: string, ext: string, content: string): void {
+    this.transport.post({ type: "saveReferenceMap", project, ext, content });
+  }
+
+  /** Initiates an external Windows file drag of a full project reference map .txt (#494). */
+  dragProjectReferenceMap(project: string): void {
+    this.transport.post({ type: "dragProjectReferenceMap", project });
+  }
 
   /** Copies an exportable module/class/form from one open project into another (#493). */
   copyComponentToProject(name: string, sourceProject: string | undefined, targetProject: string): void {
@@ -2955,6 +2980,12 @@ export class EditorBridge {
         this.pendingApi.settle(message.id, answer);
         return;
       }
+      case "referenceMapResult":
+        this.pendingReferenceMaps.settle(message.id, {
+          map: message.map ?? null,
+          ...(message.error ? { error: message.error } : {}),
+        });
+        return;
       case "outlineResult":
         // A failed answer is a shrug, not a statement of emptiness.
         this.pendingOutlines.settle(

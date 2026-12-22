@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "सर्व सेटिंग्ज रीसेट करा",
   "ui.vbide.settings.resetAll.confirmTitle": "सर्व सेटिंग्ज रीसेट करायच्या?",
   "ui.vbide.settings.resetAll.confirmDetail": "यामुळे सर्व एडिटर प्राधान्ये, थीम आणि कस्टम रंग योजना, कस्टम कीबोर्ड शॉर्टकट, टूलबार बदल आणि पेन लेआउट XLIDE च्या डीफॉल्टवर परत येतील. तुम्हाला खात्री आहे का?",
-  "ui.vbide.immediate.copyAll": "Immediate चे सर्व आउटपुट कॉपी करा"
+  "ui.vbide.immediate.copyAll": "Immediate चे सर्व आउटपुट कॉपी करा",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "संदर्भ नकाशा...",
+  "ui.vbide.refmap.title": "संदर्भ नकाशा",
+  "ui.vbide.refmap.project": "प्रकल्प",
+  "ui.vbide.refmap.format": "स्वरूप",
+  "ui.vbide.refmap.crossModuleOnly": "केवळ क्रॉस-मॉड्यूल कॉल",
+  "ui.vbide.refmap.includeUnreferenced": "असंदर्भित प्रोसीजर्स समाविष्ट करा",
+  "ui.vbide.refmap.copy": "कॉपी करा",
+  "ui.vbide.refmap.copied": "कॉपी केले",
+  "ui.vbide.refmap.saveFile": "फाइलमध्ये जतन करा...",
+  "ui.vbide.refmap.loading": "संदर्भ नकाशा तयार होत आहे...",
+  "ui.vbide.refmap.noProjects": "कोणताही अनलॉक VBA प्रकल्प उघडा नाही.",
+  "ui.vbide.refmap.stats": "{modules} मॉड्यूल · {procedures} प्रोसीजर · {calls} कॉल"
 }

@@ -1239,6 +1239,13 @@ public sealed record SetTagsMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("tags")] SurfaceCodeTag[] Tags);
 
+/// <summary>Result of a project reference map request (#494).</summary>
+public sealed record ReferenceMapResultMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("map")] ReferenceMapResult? Map,
+    [property: JsonPropertyName("error")] string? Error = null);
+
 /// <summary>
 /// Serialisation for surface messages. Source generated, because ahead-of-time compilation has no
 /// reflection to fall back on and a message type that is not registered here fails at run time
@@ -1343,6 +1350,7 @@ public sealed record SetTagsMessage(
 [JsonSerializable(typeof(ReferenceCountResultMessage))]
 [JsonSerializable(typeof(SurfaceOutlineProcedure))]
 [JsonSerializable(typeof(OutlineResultMessage))]
+[JsonSerializable(typeof(ReferenceMapResultMessage))]
 [JsonSerializable(typeof(CodeObjectsResultMessage))]
 [JsonSerializable(typeof(DesignerAutoSizeResultMessage))]
 [JsonSerializable(typeof(SyncResultMessage))]

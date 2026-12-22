@@ -299,6 +299,15 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     public Action<string, string?, string>? ComponentCopyToProjectRequested { get; set; }
 
+    /// <summary>Raised when the page requests a project's reference map: (requestId, projectDisplayName) (#494).</summary>
+    public Action<int, string?>? ReferenceMapRequested { get; set; }
+
+    /// <summary>Raised when the page asks to save a formatted reference map file: (project, ext, content) (#494).</summary>
+    public Action<string, string, string>? SaveReferenceMapRequested { get; set; }
+
+    /// <summary>Raised when a project row drag leaves the window to export a full reference map .txt (#494).</summary>
+    public Action<string>? ProjectDragReferenceMapRequested { get; set; }
+
     /// <summary>A host-performed fix or menu action the page chose: the command and its string arguments.</summary>
     public Action<string, string?[]>? HostActionRequested { get; set; }
 
@@ -2114,6 +2123,12 @@ internal sealed partial class EditorSurface : IDisposable
     /// </summary>
     private ProductSettings _settingsAsSent = new();
 
+    /// <summary>Answers a `referenceMap` request from the page (#494).</summary>
+    public void SendReferenceMap(int requestId, ReferenceMapResult? map, string? error = null) =>
+        Send("referenceMapResult", JsonSerializer.Serialize(
+            new ReferenceMapResultMessage("referenceMapResult", requestId, map, error),
+            EditorMessageContext.Default.ReferenceMapResultMessage));
+
     /// <summary>Sends the developer's settings, for the page's dialog and typing behaviour.</summary>
     public void ShowSettings(
         ProductSettings settings,
@@ -3417,6 +3432,40 @@ internal sealed partial class EditorSurface : IDisposable
                             ? exportProjProp.GetString()
                             : null;
                         ComponentExportRequested?.Invoke(exportingName, exportProject);
+                    }
+
+                    break;
+
+                case "referenceMap":
+                    if (document.RootElement.TryGetProperty("id", out var refMapIdProp)
+                        && refMapIdProp.TryGetInt32(out var refMapId))
+                    {
+                        var refMapProj = document.RootElement.TryGetProperty("project", out var refMapProjProp)
+                            ? refMapProjProp.GetString()
+                            : null;
+                        ReferenceMapRequested?.Invoke(refMapId, refMapProj);
+                    }
+
+                    break;
+
+                case "saveReferenceMap":
+                    if (document.RootElement.TryGetProperty("project", out var saveMapProjProp)
+                        && saveMapProjProp.GetString() is { Length: > 0 } saveMapProj
+                        && document.RootElement.TryGetProperty("ext", out var saveMapExtProp)
+                        && saveMapExtProp.GetString() is { Length: > 0 } saveMapExt
+                        && document.RootElement.TryGetProperty("content", out var saveMapContentProp)
+                        && saveMapContentProp.GetString() is { } saveMapContent)
+                    {
+                        SaveReferenceMapRequested?.Invoke(saveMapProj, saveMapExt, saveMapContent);
+                    }
+
+                    break;
+
+                case "dragProjectReferenceMap":
+                    if (document.RootElement.TryGetProperty("project", out var dragMapProjProp)
+                        && dragMapProjProp.GetString() is { Length: > 0 } dragMapProj)
+                    {
+                        ProjectDragReferenceMapRequested?.Invoke(dragMapProj);
                     }
 
                     break;

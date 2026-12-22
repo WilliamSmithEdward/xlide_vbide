@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "重設所有設定",
   "ui.vbide.settings.resetAll.confirmTitle": "重設所有設定？",
   "ui.vbide.settings.resetAll.confirmDetail": "這會將所有編輯器偏好設定、佈景主題與自訂配色方案、自訂快速鍵、工具列釘選項目以及窗格版面配置全部還原為 XLIDE 預設值。確定要繼續嗎？",
-  "ui.vbide.immediate.copyAll": "複製所有即時運算視窗輸出"
+  "ui.vbide.immediate.copyAll": "複製所有即時運算視窗輸出",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "參照對應...",
+  "ui.vbide.refmap.title": "參照對應",
+  "ui.vbide.refmap.project": "專案",
+  "ui.vbide.refmap.format": "格式",
+  "ui.vbide.refmap.crossModuleOnly": "僅跨模組呼叫",
+  "ui.vbide.refmap.includeUnreferenced": "包含未被引用的程序",
+  "ui.vbide.refmap.copy": "複製",
+  "ui.vbide.refmap.copied": "已複製",
+  "ui.vbide.refmap.saveFile": "儲存至檔案...",
+  "ui.vbide.refmap.loading": "正在建立參照對應...",
+  "ui.vbide.refmap.noProjects": "沒有已開啟的未鎖定 VBA 專案。",
+  "ui.vbide.refmap.stats": "{modules} 個模組 · {procedures} 個程序 · {calls} 次呼叫"
 }

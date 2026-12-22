@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "تمام ترتیبات ری سیٹ کریں",
   "ui.vbide.settings.resetAll.confirmTitle": "تمام ترتیبات ری سیٹ کریں؟",
   "ui.vbide.settings.resetAll.confirmDetail": "اس سے تمام ایڈیٹر ترجیحات، تھیم اور کسٹم رنگ اسکیمیں، کسٹم کی بورڈ شارٹ کٹس، ٹول بار تبدیلیاں اور پین لے آؤٹس XLIDE کے ڈیفالٹ پر واپس آ جائیں گے۔ کیا آپ کو یقین ہے؟",
-  "ui.vbide.immediate.copyAll": "Immediate کا تمام آؤٹ پٹ کاپی کریں"
+  "ui.vbide.immediate.copyAll": "Immediate کا تمام آؤٹ پٹ کاپی کریں",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "حوالہ نقشہ...",
+  "ui.vbide.refmap.title": "حوالہ نقشہ",
+  "ui.vbide.refmap.project": "پروجیکٹ",
+  "ui.vbide.refmap.format": "فارمیٹ",
+  "ui.vbide.refmap.crossModuleOnly": "صرف ماڈیولز کے درمیان کالز",
+  "ui.vbide.refmap.includeUnreferenced": "غیر حوالہ شدہ پروسیجرز شامل کریں",
+  "ui.vbide.refmap.copy": "کاپی کریں",
+  "ui.vbide.refmap.copied": "کاپی ہو گیا",
+  "ui.vbide.refmap.saveFile": "فائل میں محفوظ کریں...",
+  "ui.vbide.refmap.loading": "حوالہ نقشہ تیار ہو رہا ہے...",
+  "ui.vbide.refmap.noProjects": "کوئی غیر مقفل VBA پروجیکٹ کھلا نہیں ہے۔",
+  "ui.vbide.refmap.stats": "{modules} ماڈیولز · {procedures} پروسیجرز · {calls} کالز"
 }

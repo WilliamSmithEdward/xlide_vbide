@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "Reset all settings",
   "ui.vbide.settings.resetAll.confirmTitle": "Reset all settings?",
   "ui.vbide.settings.resetAll.confirmDetail": "Dis go reset all editor settings, theme and custom color schemes, custom keyboard shortcuts, toolbar pins, and pane layout back to XLIDE default. You sure?",
-  "ui.vbide.immediate.copyAll": "Copy all Immediate output"
+  "ui.vbide.immediate.copyAll": "Copy all Immediate output",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "Reference map...",
+  "ui.vbide.refmap.title": "Reference map",
+  "ui.vbide.refmap.project": "Project",
+  "ui.vbide.refmap.format": "Format",
+  "ui.vbide.refmap.crossModuleOnly": "Cross-module calls only",
+  "ui.vbide.refmap.includeUnreferenced": "Include unused procedures",
+  "ui.vbide.refmap.copy": "Copy",
+  "ui.vbide.refmap.copied": "Don copy",
+  "ui.vbide.refmap.saveFile": "Save to file...",
+  "ui.vbide.refmap.loading": "Dey build reference map...",
+  "ui.vbide.refmap.noProjects": "No unlocked VBA project dey open.",
+  "ui.vbide.refmap.stats": "{modules} modules · {procedures} procedures · {calls} calls"
 }

@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "إعادة تعيين جميع الإعدادات",
   "ui.vbide.settings.resetAll.confirmTitle": "إعادة تعيين جميع الإعدادات؟",
   "ui.vbide.settings.resetAll.confirmDetail": "سيؤدي هذا إلى إعادة تعيين جميع تفضيلات المحرر والسمة ومخططات الألوان المخصصة واختصارات لوحة المفاتيح المخصصة وتخصيصات شريط الأدوات وتخطيطات الأجزاء إلى إعدادات XLIDE الافتراضية. هل أنت متأكد؟",
-  "ui.vbide.immediate.copyAll": "نسخ جميع مخرجات نافذة Immediate"
+  "ui.vbide.immediate.copyAll": "نسخ جميع مخرجات نافذة Immediate",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "خريطة المراجع...",
+  "ui.vbide.refmap.title": "خريطة المراجع",
+  "ui.vbide.refmap.project": "المشروع",
+  "ui.vbide.refmap.format": "التنسيق",
+  "ui.vbide.refmap.crossModuleOnly": "الاستدعاءات بين الوحدات فقط",
+  "ui.vbide.refmap.includeUnreferenced": "تضمين الإجراءات غير المستخدمة",
+  "ui.vbide.refmap.copy": "نسخ",
+  "ui.vbide.refmap.copied": "تم النسخ",
+  "ui.vbide.refmap.saveFile": "حفظ إلى ملف...",
+  "ui.vbide.refmap.loading": "جارٍ إنشاء خريطة المراجع...",
+  "ui.vbide.refmap.noProjects": "لا توجد مشاريع VBA مفتوحة وغير مقفلة.",
+  "ui.vbide.refmap.stats": "{modules} وحدة · {procedures} إجراء · {calls} استدعاء"
 }

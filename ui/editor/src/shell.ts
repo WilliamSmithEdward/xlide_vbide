@@ -108,6 +108,8 @@ interface ShellHandlers {
    * The workspace runs the gesture; `became` says the press turned into a real drag.
    */
   dragFromTree(payload: { module: string; project?: string; kind?: number; line?: number; member?: string; face?: string }, start: PointerEvent, became: () => void): void;
+  dragProjectFromTree?: (project: string, start: PointerEvent, became: () => void) => void;
+  openReferenceMap?: (project?: string) => void;
   /** The panel was shown or hidden, so the editor has to re-measure. */
   layoutChanged(): void;
   /** A toolbar command was chosen. */
@@ -479,6 +481,7 @@ export class Shell {
       openProcedure: (module, line, project) => handlers.navigate(module, line, 1, true, project),
       openDesigner: (module, project) => handlers.openDesigner(module, project),
       dragRow: (payload, start, became) => handlers.dragFromTree(payload, start, became),
+      dragProject: (project, start, became) => handlers.dragProjectFromTree?.(project, start, became),
       trace: (text) => handlers.trace(text),
     }, root.querySelector("#explorer-views") as HTMLElement | null);
 
@@ -2749,6 +2752,11 @@ export class Shell {
     return this.explorer.highlightProjectDropTarget(clientX, clientY, sourceProject);
   }
 
+  /** Names of all currently open unlocked projects in display order (#494). */
+  unlockedProjects(): string[] {
+    return this.explorer.unlockedProjects();
+  }
+
   /** Clears any inter-project module drop highlight (#493). */
   clearProjectDropTarget(): void {
     this.explorer.clearProjectDropTarget();
@@ -3249,6 +3257,7 @@ export class Shell {
       {},
       { label: "References...", run: () => this.hostCommand("references", project) },
       { label: "Project Properties...", run: () => this.hostCommand("projectProperties", project) },
+      { label: uiT("ui.vbide.toolbar.cmd.openReferenceMap"), run: () => this.handlers.openReferenceMap?.(project) },
       {},
       ignoreItem,
     ]);

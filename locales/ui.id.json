@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "Atur ulang semua pengaturan",
   "ui.vbide.settings.resetAll.confirmTitle": "Atur ulang semua pengaturan?",
   "ui.vbide.settings.resetAll.confirmDetail": "Ini akan mengembalikan semua preferensi editor, tema dan skema warna kustom, pintasan keyboard kustom, kustomisasi bilah alat, dan tata letak panel ke default XLIDE. Apakah Anda yakin?",
-  "ui.vbide.immediate.copyAll": "Salin semua output Immediate"
+  "ui.vbide.immediate.copyAll": "Salin semua output Immediate",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "Peta referensi...",
+  "ui.vbide.refmap.title": "Peta referensi",
+  "ui.vbide.refmap.project": "Proyek",
+  "ui.vbide.refmap.format": "Format",
+  "ui.vbide.refmap.crossModuleOnly": "Hanya panggilan lintas modul",
+  "ui.vbide.refmap.includeUnreferenced": "Sertakan prosedur tidak direferensikan",
+  "ui.vbide.refmap.copy": "Salin",
+  "ui.vbide.refmap.copied": "Disalin",
+  "ui.vbide.refmap.saveFile": "Simpan ke file...",
+  "ui.vbide.refmap.loading": "Membangun peta referensi...",
+  "ui.vbide.refmap.noProjects": "Tidak ada proyek VBA terbuka yang tidak terkunci.",
+  "ui.vbide.refmap.stats": "{modules} modul · {procedures} prosedur · {calls} panggilan"
 }

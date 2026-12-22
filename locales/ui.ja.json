@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "すべての設定をリセット",
   "ui.vbide.settings.resetAll.confirmTitle": "すべての設定をリセットしますか？",
   "ui.vbide.settings.resetAll.confirmDetail": "エディター設定、テーマおよびカスタム配色、カスタムショートカットキー、ツールバーのカスタマイズ、ペインレイアウトをすべて XLIDE の既定値に戻します。よろしいですか？",
-  "ui.vbide.immediate.copyAll": "イミディエイト出力をすべてコピー"
+  "ui.vbide.immediate.copyAll": "イミディエイト出力をすべてコピー",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "参照マップ...",
+  "ui.vbide.refmap.title": "参照マップ",
+  "ui.vbide.refmap.project": "プロジェクト",
+  "ui.vbide.refmap.format": "形式",
+  "ui.vbide.refmap.crossModuleOnly": "モジュール間の呼び出しのみ",
+  "ui.vbide.refmap.includeUnreferenced": "未参照のプロシージャを含める",
+  "ui.vbide.refmap.copy": "コピー",
+  "ui.vbide.refmap.copied": "コピーしました",
+  "ui.vbide.refmap.saveFile": "ファイルに保存...",
+  "ui.vbide.refmap.loading": "参照マップを作成しています...",
+  "ui.vbide.refmap.noProjects": "ロック解除された VBA プロジェクトが開いていません。",
+  "ui.vbide.refmap.stats": "{modules} モジュール · {procedures} プロシージャ · {calls} 呼び出し"
 }

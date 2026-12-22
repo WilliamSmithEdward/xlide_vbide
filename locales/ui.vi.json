@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "Đặt lại tất cả cài đặt",
   "ui.vbide.settings.resetAll.confirmTitle": "Đặt lại tất cả cài đặt?",
   "ui.vbide.settings.resetAll.confirmDetail": "Thao tác này sẽ khôi phục toàn bộ tùy chọn trình soạn thảo, giao diện và bảng màu tùy chỉnh, phím tắt tùy chỉnh, thanh công cụ và bố cục ngăn về mặc định của XLIDE. Bạn có chắc chắn không?",
-  "ui.vbide.immediate.copyAll": "Sao chép toàn bộ đầu ra Immediate"
+  "ui.vbide.immediate.copyAll": "Sao chép toàn bộ đầu ra Immediate",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "Bản đồ tham chiếu...",
+  "ui.vbide.refmap.title": "Bản đồ tham chiếu",
+  "ui.vbide.refmap.project": "Dự án",
+  "ui.vbide.refmap.format": "Định dạng",
+  "ui.vbide.refmap.crossModuleOnly": "Chỉ các lệnh gọi giữa các mô-đun",
+  "ui.vbide.refmap.includeUnreferenced": "Bao gồm thủ tục chưa được tham chiếu",
+  "ui.vbide.refmap.copy": "Sao chép",
+  "ui.vbide.refmap.copied": "Đã sao chép",
+  "ui.vbide.refmap.saveFile": "Lưu vào tệp...",
+  "ui.vbide.refmap.loading": "Đang tạo bản đồ tham chiếu...",
+  "ui.vbide.refmap.noProjects": "Không có dự án VBA mở khóa nào đang mở.",
+  "ui.vbide.refmap.stats": "{modules} mô-đun · {procedures} thủ tục · {calls} lệnh gọi"
 }

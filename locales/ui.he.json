@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "איפוס כל ההגדרות",
   "ui.vbide.settings.resetAll.confirmTitle": "לאפס את כל ההגדרות?",
   "ui.vbide.settings.resetAll.confirmDetail": "פעולה זו תאפס את כל העדפות העורך, ערכת הנושא וערכות הצבעים המותאמות אישית, קיצורי המקשים המותאמים, התאמות סרגל הכלים ופריסות החלוניות לברירת המחדל של XLIDE. האם להמשיך?",
-  "ui.vbide.immediate.copyAll": "העתקת כל הפלט של חלון Immediate"
+  "ui.vbide.immediate.copyAll": "העתקת כל הפלט של חלון Immediate",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "מפת הפניות...",
+  "ui.vbide.refmap.title": "מפת הפניות",
+  "ui.vbide.refmap.project": "פרויקט",
+  "ui.vbide.refmap.format": "פורמט",
+  "ui.vbide.refmap.crossModuleOnly": "קריאות בין מודולים בלבד",
+  "ui.vbide.refmap.includeUnreferenced": "כלול פרוצדורות ללא הפניות",
+  "ui.vbide.refmap.copy": "העתק",
+  "ui.vbide.refmap.copied": "הועתק",
+  "ui.vbide.refmap.saveFile": "שמירה לקובץ...",
+  "ui.vbide.refmap.loading": "בונה מפת הפניות...",
+  "ui.vbide.refmap.noProjects": "אין פרויקטי VBA פתוחים שאינם נעולים.",
+  "ui.vbide.refmap.stats": "{modules} מודולים · {procedures} פרוצדורות · {calls} קריאות"
 }

@@ -648,5 +648,17 @@
   "ui.vbide.settings.resetAll.button": "అన్ని సెట్టింగ్లను రీసెట్ చేయండి",
   "ui.vbide.settings.resetAll.confirmTitle": "అన్ని సెట్టింగ్లను రీసెట్ చేయాలా?",
   "ui.vbide.settings.resetAll.confirmDetail": "ఇది అన్ని ఎడిటర్ ప్రాధాన్యతలు, థీమ్ మరియు కస్టమ్ రంగు పథకాలు, కస్టమ్ కీబోర్డ్ షార్ట్కట్లు, టూల్బార్ మార్పులు మరియు పేన్ లేఅవుట్లను XLIDE డిఫాల్ట్లకు మారుస్తుంది. మీరు ఖచ్చితంగా ఉన్నారా?",
-  "ui.vbide.immediate.copyAll": "Immediate అవుట్పుట్ అంతా కాపీ చేయండి"
+  "ui.vbide.immediate.copyAll": "Immediate అవుట్పుట్ అంతా కాపీ చేయండి",
+  "ui.vbide.toolbar.cmd.openReferenceMap": "రిఫరెన్స్ మ్యాప్...",
+  "ui.vbide.refmap.title": "రిఫరెన్స్ మ్యాప్",
+  "ui.vbide.refmap.project": "ప్రాజెక్ట్",
+  "ui.vbide.refmap.format": "ఫార్మాట్",
+  "ui.vbide.refmap.crossModuleOnly": "క్రాస్-మాడ్యూల్ కాల్స్ మాత్రమే",
+  "ui.vbide.refmap.includeUnreferenced": "సూచించబడని ప్రొసీజర్లను చేర్చండి",
+  "ui.vbide.refmap.copy": "కాపీ",
+  "ui.vbide.refmap.copied": "కాపీ చేయబడింది",
+  "ui.vbide.refmap.saveFile": "ఫైల్కు సేవ్ చేయండి...",
+  "ui.vbide.refmap.loading": "రిఫరెన్స్ మ్యాప్ రూపొందించబడుతోంది...",
+  "ui.vbide.refmap.noProjects": "అన్లాక్ చేసిన VBA ప్రాజెక్ట్లు ఏవీ తెరిచి లేవు.",
+  "ui.vbide.refmap.stats": "{modules} మాడ్యూల్లు · {procedures} ప్రొసీజర్లు · {calls} కాల్స్"
 }
