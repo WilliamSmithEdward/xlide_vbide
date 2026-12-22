@@ -87,8 +87,9 @@ internal sealed unsafe partial class NativeReturnBanner : IDisposable
         }
 
         var width = (int)Math.Round(136.0 * dpi / 96.0);
-        var height = (int)Math.Round(26.0 * dpi / 96.0);
-        var marginRight = (int)Math.Round(16.0 * dpi / 96.0);
+        var height = (int)Math.Round(24.0 * dpi / 96.0);
+        // Clear the native MDI child's minimize/restore/close buttons at the far right of the menu bar.
+        var marginRight = (int)Math.Round(84.0 * dpi / 96.0);
         var marginTop = (int)Math.Round(34.0 * dpi / 96.0);
 
         var left = Math.Max(rect.Left + 8, rect.Right - width - marginRight);
