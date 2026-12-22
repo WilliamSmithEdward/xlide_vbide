@@ -328,7 +328,11 @@ public sealed record SetSettingsMessage(
     /// <summary>Custom keyboard shortcut overrides keyed by command id (#477).</summary>
     [property: JsonPropertyName("editorKeybindings")] Dictionary<string, string>? EditorKeybindings = null,
     /// <summary>Editor indentation guide style: "solid", "dashed", "dotted", or "off" (#465).</summary>
-    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid");
+    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid",
+    /// <summary>Hides diagnostic problem count badges on Explorer rows (#470).</summary>
+    [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
+    /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
+    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = false);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(

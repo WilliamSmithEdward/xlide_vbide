@@ -100,6 +100,10 @@ export interface EditorSettings {
   editorKeybindings: Record<string, string>;
   /** Visual style of editor indentation guides: "solid", "dashed", "dotted", or "off" (#465). */
   indentGuideStyle: "solid" | "dashed" | "dotted" | "off";
+  /** Hides diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470). */
+  explorerHideProblemBadges: boolean;
+  /** Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree (#470). */
+  explorerPinPersonalToBottom: boolean;
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -274,6 +278,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   toolbarPinnedCommands: [],
   editorKeybindings: {},
   indentGuideStyle: "solid",
+  explorerHideProblemBadges: false,
+  explorerPinPersonalToBottom: false,
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -371,6 +377,12 @@ export function applySettings(next: IncomingSettings): void {
           : next.indentGuideStyle !== undefined
             ? "solid"
             : current.indentGuideStyle,
+    explorerHideProblemBadges: next.explorerHideProblemBadges !== undefined
+      ? next.explorerHideProblemBadges === true
+      : current.explorerHideProblemBadges,
+    explorerPinPersonalToBottom: next.explorerPinPersonalToBottom !== undefined
+      ? next.explorerPinPersonalToBottom === true
+      : current.explorerPinPersonalToBottom,
   };
 
   for (const listener of listeners) {

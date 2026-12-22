@@ -1373,7 +1373,11 @@ public sealed record DebugSettingsReply(
     /// <summary>Custom keyboard shortcut overrides keyed by command id (#477).</summary>
     [property: JsonPropertyName("editorKeybindings")] Dictionary<string, string>? EditorKeybindings = null,
     /// <summary>Editor indentation guide style: "solid", "dashed", "dotted", or "off" (#465).</summary>
-    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid");
+    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid",
+    /// <summary>Hides diagnostic problem count badges on Explorer rows (#470).</summary>
+    [property: JsonPropertyName("explorerHideProblemBadges")] bool ExplorerHideProblemBadges = false,
+    /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
+    [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = false);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(

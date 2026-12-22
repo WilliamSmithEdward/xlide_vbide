@@ -287,6 +287,7 @@ export class Explorer {
 
   /** The member order last drawn, for the same reason. */
   private drawnSort: ExplorerSort = currentSettings().explorerSort;
+  private drawnPinPersonal: boolean = currentSettings().explorerPinPersonalToBottom;
 
   /** The member-order picker in the header, kept to follow the setting's echo. */
   private sortSelect: HTMLSelectElement | null = null;
@@ -446,8 +447,11 @@ export class Explorer {
     }
 
     onSettingsApplied((settings) => {
-      if (settings.explorerView !== this.drawnView || settings.explorerSort !== this.drawnSort) {
+      if (settings.explorerView !== this.drawnView
+        || settings.explorerSort !== this.drawnSort
+        || settings.explorerPinPersonalToBottom !== this.drawnPinPersonal) {
         this.drawnSort = settings.explorerSort;
+        this.drawnPinPersonal = settings.explorerPinPersonalToBottom;
         if (this.sortSelect) {
           this.sortSelect.value = settings.explorerSort;
         }
@@ -1862,7 +1866,8 @@ export class Explorer {
 
     const needle = this.filterText;
     let matchedAny = false;
-    for (const project of this.projects) {
+    const orderedProjects = orderExplorerProjects(this.projects, currentSettings().explorerPinPersonalToBottom);
+    for (const project of orderedProjects) {
       if (needle.length > 0) {
         if (project.locked) {
           continue;
@@ -2731,6 +2736,34 @@ export class Explorer {
 }
 
 /** The flat tree's default order: documents, forms, modules, classes, and by name within a kind. */
+/** Whether an Explorer project entry represents Excel's PERSONAL.XLSB macro workbook (#470). */
+export function isPersonalWorkbook(project: Pick<ExplorerProject, "name">): boolean {
+  const leaf = project.name.trim().replace(/^.*[/\\]/, "");
+  return leaf.toLowerCase() === "personal.xlsb";
+}
+
+/**
+ * Returns projects in display order, optionally pinning PERSONAL.XLSB stably to the bottom (#470).
+ */
+export function orderExplorerProjects<T extends Pick<ExplorerProject, "name">>(
+  projects: readonly T[],
+  pinPersonalToBottom: boolean,
+): T[] {
+  if (!pinPersonalToBottom || projects.length <= 1) {
+    return [...projects];
+  }
+  const regular: T[] = [];
+  const personal: T[] = [];
+  for (const project of projects) {
+    if (isPersonalWorkbook(project)) {
+      personal.push(project);
+    } else {
+      regular.push(project);
+    }
+  }
+  return personal.length === 0 ? [...projects] : [...regular, ...personal];
+}
+
 export function componentOrder(a: ExplorerComponent, b: ExplorerComponent): number {
   const left = kindMeta(a.kind);
   const right = kindMeta(b.kind);

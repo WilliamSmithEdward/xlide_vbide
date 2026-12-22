@@ -13052,3 +13052,8 @@ body.objbrowser-page #objbrowser-card {
   box-shadow: 1px 0 0 0 var(--indent-color-active) inset;
   border-left: none;
 }
+
+/* Explorer option: hide red diagnostic problem count badges on tree rows (#470). */
+:root[data-explorer-hide-problem-badges="true"] .tree-badge {
+  display: none;
+}

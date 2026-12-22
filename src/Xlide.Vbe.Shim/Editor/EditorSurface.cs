@@ -2148,7 +2148,9 @@ internal sealed partial class EditorSurface : IDisposable
                 SystemFonts.InstalledMonospace(),
                 settings.ToolbarPinnedCommands?.ToArray() ?? [],
                 settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
-                settings.IndentGuideStyle),
+                settings.IndentGuideStyle,
+                settings.ExplorerHideProblemBadges,
+                settings.ExplorerPinPersonalToBottom),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3233,6 +3235,14 @@ internal sealed partial class EditorSurface : IDisposable
                         && indentGuideValue.ValueKind == JsonValueKind.String
                             ? indentGuideValue.GetString() ?? held.IndentGuideStyle
                             : held.IndentGuideStyle;
+                    var explorerHideProblemBadges = document.RootElement.TryGetProperty("explorerHideProblemBadges", out var hideBadgesValue)
+                        && hideBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? hideBadgesValue.GetBoolean()
+                            : held.ExplorerHideProblemBadges;
+                    var explorerPinPersonalToBottom = document.RootElement.TryGetProperty("explorerPinPersonalToBottom", out var pinPersonalValue)
+                        && pinPersonalValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? pinPersonalValue.GetBoolean()
+                            : held.ExplorerPinPersonalToBottom;
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -3269,6 +3279,8 @@ internal sealed partial class EditorSurface : IDisposable
                         ToolbarPinnedCommands = toolbarPinnedCommands,
                         EditorKeybindings = editorKeybindings,
                         IndentGuideStyle = indentGuideStyle,
+                        ExplorerHideProblemBadges = explorerHideProblemBadges,
+                        ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
                     }).Normalized());
                     break;
                 }

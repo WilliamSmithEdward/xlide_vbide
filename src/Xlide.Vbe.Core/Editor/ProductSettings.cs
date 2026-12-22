@@ -190,6 +190,18 @@ public sealed record ProductSettings
     public string ExplorerSort { get; set; } = "code";
 
     /// <summary>
+    /// Hides the red diagnostic problem count badges on Explorer rows while keeping the Problems pane active (#470).
+    /// </summary>
+    [JsonPropertyName("explorer.hideProblemBadges")]
+    public bool ExplorerHideProblemBadges { get; set; }
+
+    /// <summary>
+    /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
+    /// </summary>
+    [JsonPropertyName("explorer.pinPersonalToBottom")]
+    public bool ExplorerPinPersonalToBottom { get; set; }
+
+    /// <summary>
     /// Whether the Outline pane automatically expands the active member (procedure, Enum, or Type)
     /// when the editor caret moves inside it.
     /// </summary>

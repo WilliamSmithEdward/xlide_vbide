@@ -780,9 +780,13 @@ function boot(): void {
   const applyIndentGuideStyle = (style: EditorSettings["indentGuideStyle"]): void => {
     document.documentElement.dataset.indentGuides = style;
   };
+  const applyExplorerBadgeVisibility = (hide: boolean): void => {
+    document.documentElement.dataset.explorerHideProblemBadges = hide ? "true" : "false";
+  };
   let appliedFontCss = editorFontFamilyCss(currentSettings());
   applyCodeFontCssVars(appliedFontCss);
   applyIndentGuideStyle(currentSettings().indentGuideStyle);
+  applyExplorerBadgeVisibility(currentSettings().explorerHideProblemBadges);
 
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
@@ -791,6 +795,7 @@ function boot(): void {
     appliedFontCss = nextFontCss;
     applyCodeFontCssVars(nextFontCss);
     applyIndentGuideStyle(next.indentGuideStyle);
+    applyExplorerBadgeVisibility(next.explorerHideProblemBadges);
 
     const guidesOption = {
       indentation: next.indentGuideStyle !== "off",

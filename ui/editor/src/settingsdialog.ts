@@ -47,6 +47,8 @@ type SettingRowDefinition =
         | "mirrorCommentSpacing"
         | "insertOptionExplicit"
         | "treeFollowsEditor"
+        | "explorerHideProblemBadges"
+        | "explorerPinPersonalToBottom"
         | "outlineAutoExpand"
         | "codeLens"
         | "minimap"
@@ -183,6 +185,18 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.treeFollows.label"),
       description: uiT("ui.vbide.settings.treeFollows.description"),
+    },
+    {
+      key: "explorerHideProblemBadges",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.explorerHideProblemBadges.label"),
+      description: uiT("ui.vbide.settings.explorerHideProblemBadges.description"),
+    },
+    {
+      key: "explorerPinPersonalToBottom",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.explorerPinPersonalToBottom.label"),
+      description: uiT("ui.vbide.settings.explorerPinPersonalToBottom.description"),
     },
     {
       key: "outlineAutoExpand",
