@@ -74,6 +74,7 @@ export function translateStaticShellDom(): void {
 
   setAttr("#immediate-log", "aria-label", "ui.vbide.shell.immediateOutputAria");
   setTitleAndAria("#immediate-clear", "ui.vbide.shell.clearImmediateTitle", "ui.vbide.shell.clearImmediateAria");
+  setTitleAndAria("#immediate-popout", "ui.vbide.toolbar.cmd.toggleNativeImmediate");
 
   setAttr("#locals-table", "aria-label", "ui.vbide.shell.localVariablesAria");
   setAttr("#watch-actions", "aria-label", "ui.vbide.shell.watchExpressionsAria");

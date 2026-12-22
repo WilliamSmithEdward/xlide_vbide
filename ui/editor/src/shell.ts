@@ -1046,6 +1046,15 @@ export class Shell {
       this.immediateLog.replaceChildren();
       this.immediateInput.focus();
     });
+    (root.querySelector("#immediate-popout") as HTMLButtonElement | null)?.addEventListener("click", () => {
+      handlers.command({
+        id: "toggleNativeImmediate",
+        target: "host",
+        icon: "terminal",
+        label: uiT("ui.vbide.toolbar.cmd.toggleNativeImmediate"),
+        labelKey: "ui.vbide.toolbar.cmd.toggleNativeImmediate",
+      });
+    });
 
     this.panelList.addEventListener("keydown", (event) => {
       if (event.target instanceof HTMLButtonElement) {

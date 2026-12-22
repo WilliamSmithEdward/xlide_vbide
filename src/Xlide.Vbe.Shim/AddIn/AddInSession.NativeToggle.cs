@@ -56,6 +56,7 @@ internal sealed partial class AddInSession
 
         RefreshSurfacePlacement();
         PublishProjects();
+        _immediateReader?.Reset();
         Log.Info("native toggle: returned to XLIDE");
     }
 
@@ -238,6 +239,7 @@ internal sealed partial class AddInSession
                     SaveNativeImmediateBounds(caption);
                     immediate.SetBool("Visible", false);
                     _nativeImmediateOpen = false;
+                    _immediateReader?.Reset();
                     Log.Info("native immediate: hid floating Immediate window");
                 }
             }
