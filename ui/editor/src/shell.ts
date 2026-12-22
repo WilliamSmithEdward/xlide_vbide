@@ -324,7 +324,7 @@ export class Shell {
     stopped: boolean;
     rows: { expression: string; value: string; kind: string; context: string }[];
   } = { stopped: false, rows: [] };
-  private lastPositionState: { line: number; column: number; selectedChars: number; selectedLines: number } | null = null;
+  private lastPositionState: { line: number; column: number; selectedChars: number; selectedLines: number; rawColumn?: number } | null = null;
   private debugMode = "design";
   private powerQueryAvailable = true;
 
@@ -2672,8 +2672,8 @@ export class Shell {
   }
 
   /** Shows where the caret is, plus selection size when text is selected. */
-  setPosition(line: number, column: number, selectedChars = 0, selectedLines = 0): void {
-    this.lastPositionState = { line, column, selectedChars, selectedLines };
+  setPosition(line: number, column: number, selectedChars = 0, selectedLines = 0, rawColumn?: number): void {
+    this.lastPositionState = { line, column, selectedChars, selectedLines, ...(rawColumn !== undefined ? { rawColumn } : {}) };
     const sel = selectedChars > 0
       ? selectedLines > 1
         ? ` ${uiT("ui.vbide.status.selectedLinesChars", { lines: selectedLines, chars: selectedChars })}`
@@ -2681,6 +2681,10 @@ export class Shell {
       : "";
     this.statusPosition.hidden = false;
     this.statusPosition.textContent = `${uiT("ui.vbide.status.position", { line, column })}${sel}`;
+    const baseTip = uiT("ui.vbide.status.goToLine");
+    this.statusPosition.title = rawColumn !== undefined && rawColumn !== column
+      ? `${baseTip} (Col ${column} / Char ${rawColumn})`
+      : baseTip;
   }
 
   private lastPqCaretStepName: string | null = null;
@@ -2776,8 +2780,8 @@ export class Shell {
     this.statusModule.title = uiT("ui.vbide.status.revealModule");
     this.statusProcedure.title = uiT("ui.vbide.status.goToSymbol");
     if (this.lastPositionState && !this.statusPosition.hidden) {
-      const { line, column, selectedChars, selectedLines } = this.lastPositionState;
-      this.setPosition(line, column, selectedChars, selectedLines);
+      const { line, column, selectedChars, selectedLines, rawColumn } = this.lastPositionState;
+      this.setPosition(line, column, selectedChars, selectedLines, rawColumn);
     }
     if (this.lastPqCaretHasQuery && !this.statusProcedure.hidden) {
       this.statusProcedure.textContent = this.lastPqCaretStepName

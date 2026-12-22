@@ -16,6 +16,7 @@ import type { Workspace } from "./workspace.js";
 import { markNotTyped, takeFormattingMark } from "./format.js";
 import { applySettings, currentSettings, type EditorSettings, type IncomingSettings } from "./settings.js";
 import { procedureAt, scanProceduresLines, type ProcedureRange } from "./procedureat.js";
+import { visualColumnAt } from "./visualcolumn.js";
 import { widenIfEmpty } from "./markerspan.js";
 import { effectiveTheme, showTheme, themeGround, themeIsLight, themeName, type ThemeSetting } from "./theme.js";
 import { updateVbaLanguageFacts } from "./vba.js";
@@ -3573,7 +3574,8 @@ export class EditorBridge {
         selectedChars = model.getValueLengthInRange(selection);
         selectedLines = selection.endLineNumber - selection.startLineNumber + 1;
       }
-      this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, selectedChars, selectedLines);
+      const visualCol = visualColumnAt(model.getLineContent(selection.positionLineNumber), selection.positionColumn);
+      this.shell?.setPosition(selection.positionLineNumber, visualCol, selectedChars, selectedLines, selection.positionColumn);
       return;
     }
     if (this.caretRescanTimer !== undefined) {
@@ -3611,7 +3613,8 @@ export class EditorBridge {
         selectedChars = model.getValueLengthInRange(selection);
         selectedLines = selection.endLineNumber - selection.startLineNumber + 1;
       }
-      this.shell?.setPosition(selection.positionLineNumber, selection.positionColumn, selectedChars, selectedLines);
+      const visualCol = visualColumnAt(model.getLineContent(selection.positionLineNumber), selection.positionColumn);
+      this.shell?.setPosition(selection.positionLineNumber, visualCol, selectedChars, selectedLines, selection.positionColumn);
       this.transport.post({
         type: "selectionChanged",
         startLine: selection.startLineNumber,
