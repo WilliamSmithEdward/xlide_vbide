@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "ठोस (डिफ़ॉल्ट)",
   "ui.vbide.settings.indentGuideStyle.dashed": "डैश्ड (सक्रिय ठोस)",
   "ui.vbide.settings.indentGuideStyle.dotted": "डॉटेड (सक्रिय ठोस)",
-  "ui.vbide.settings.indentGuideStyle.off": "बंद"
+  "ui.vbide.settings.indentGuideStyle.off": "बंद",
+  "ui.vbide.hotkeys.sectionReadonly": "अंतर्निहित शॉर्टकट (केवल पढ़ने के लिए)",
+  "ui.vbide.hotkeys.readonlyTooltip": "अंतर्निहित शॉर्टकट (बदला नहीं जा सकता)"
 }

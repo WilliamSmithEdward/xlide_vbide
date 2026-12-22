@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "সলিড (ডিফল্ট)",
   "ui.vbide.settings.indentGuideStyle.dashed": "ড্যাশড (সক্রিয় সলিড)",
   "ui.vbide.settings.indentGuideStyle.dotted": "ডটেড (সক্রিয় সলিড)",
-  "ui.vbide.settings.indentGuideStyle.off": "বন্ধ"
+  "ui.vbide.settings.indentGuideStyle.off": "বন্ধ",
+  "ui.vbide.hotkeys.sectionReadonly": "বিল্ট-ইন শর্টকাট (শুধু পঠনযোগ্য)",
+  "ui.vbide.hotkeys.readonlyTooltip": "বিল্ট-ইন শর্টকাট (পরিবর্তন করা যাবে না)"
 }

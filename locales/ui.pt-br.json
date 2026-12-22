@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Contínua (padrão)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Tracejada (ativa contínua)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Pontilhada (ativa contínua)",
-  "ui.vbide.settings.indentGuideStyle.off": "Desativadas"
+  "ui.vbide.settings.indentGuideStyle.off": "Desativadas",
+  "ui.vbide.hotkeys.sectionReadonly": "Atalhos integrados (somente leitura)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Atalho integrado (não pode ser alterado)"
 }

@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Penuh (bawaan)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Putus-putus (aktif penuh)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Titik-titik (aktif penuh)",
-  "ui.vbide.settings.indentGuideStyle.off": "Mati"
+  "ui.vbide.settings.indentGuideStyle.off": "Mati",
+  "ui.vbide.hotkeys.sectionReadonly": "Pintasan bawaan (hanya baca)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Pintasan bawaan (tidak dapat diubah)"
 }

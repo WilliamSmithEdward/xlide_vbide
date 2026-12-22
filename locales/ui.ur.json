@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "ٹھوس (ڈیفالٹ)",
   "ui.vbide.settings.indentGuideStyle.dashed": "ڈیشڈ (فعال ٹھوس)",
   "ui.vbide.settings.indentGuideStyle.dotted": "ڈاٹڈ (فعال ٹھوس)",
-  "ui.vbide.settings.indentGuideStyle.off": "بند"
+  "ui.vbide.settings.indentGuideStyle.off": "بند",
+  "ui.vbide.hotkeys.sectionReadonly": "بلٹ ان شارٹ کٹس (صرف پڑھنے کے لیے)",
+  "ui.vbide.hotkeys.readonlyTooltip": "بلٹ ان شارٹ کٹ (تبدیل نہیں کیا جا سکتا)"
 }

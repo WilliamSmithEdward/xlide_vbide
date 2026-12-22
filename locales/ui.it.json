@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Continua (predefinita)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Tratteggiata (attiva continua)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Punteggiata (attiva continua)",
-  "ui.vbide.settings.indentGuideStyle.off": "Disattivate"
+  "ui.vbide.settings.indentGuideStyle.off": "Disattivate",
+  "ui.vbide.hotkeys.sectionReadonly": "Scorciatoie integrate (sola lettura)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Scorciatoia integrata (non modificabile)"
 }

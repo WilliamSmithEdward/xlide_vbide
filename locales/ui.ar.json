@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "متصل (افتراضي)",
   "ui.vbide.settings.indentGuideStyle.dashed": "متقطع (النشط متصل)",
   "ui.vbide.settings.indentGuideStyle.dotted": "منقط (النشط متصل)",
-  "ui.vbide.settings.indentGuideStyle.off": "إيقاف"
+  "ui.vbide.settings.indentGuideStyle.off": "إيقاف",
+  "ui.vbide.hotkeys.sectionReadonly": "اختصارات مدمجة (للقراءة فقط)",
+  "ui.vbide.hotkeys.readonlyTooltip": "اختصار مدمج (لا يمكن تغييره)"
 }

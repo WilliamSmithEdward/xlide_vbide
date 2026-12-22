@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Сплошные (по умолчанию)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Пунктирные (активный сплошной)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Точечные (активный сплошной)",
-  "ui.vbide.settings.indentGuideStyle.off": "Выкл"
+  "ui.vbide.settings.indentGuideStyle.off": "Выкл",
+  "ui.vbide.hotkeys.sectionReadonly": "Встроенные сочетания (только чтение)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Встроенное сочетание (нельзя изменить)"
 }

@@ -606,13 +606,16 @@ export function openHotkeysDialog(
       return;
     }
 
-    for (const entry of matched) {
+    const appendRow = (entry: HotkeyEntry): void => {
       const isCustom = Object.prototype.hasOwnProperty.call(overrides, entry.id);
       const isRecording = recordingId === entry.id;
       const activeKeys = effectiveHotkeyFor(entry.id, overrides);
 
       const row = document.createElement("div");
-      row.className = "hotkeys-row" + (isCustom ? " customized" : "") + (isRecording ? " recording" : "");
+      row.className = "hotkeys-row"
+        + (isCustom ? " customized" : "")
+        + (isRecording ? " recording" : "")
+        + (!entry.editable ? " readonly" : "");
       row.dataset.hotkeyId = entry.id;
 
       const info = document.createElement("div");
@@ -677,15 +680,43 @@ export function openHotkeysDialog(
           actions.appendChild(resetBtn);
         }
       } else {
-        const refKbd = document.createElement("kbd");
+        const refKbd = document.createElement("span");
         refKbd.className = "hotkeys-ref-kbd";
-        refKbd.dir = "ltr";
-        refKbd.textContent = entry.defaultKeys;
+        refKbd.title = uiT("ui.vbide.hotkeys.readonlyTooltip");
+        refKbd.setAttribute("aria-disabled", "true");
+
+        const lock = document.createElement("span");
+        lock.className = "codicon codicon-lock hotkeys-ref-lock";
+        lock.setAttribute("aria-hidden", "true");
+
+        const kbd = document.createElement("kbd");
+        kbd.dir = "ltr";
+        kbd.textContent = entry.defaultKeys;
+
+        refKbd.append(lock, kbd);
         actions.appendChild(refKbd);
       }
 
       row.append(info, actions);
       fragment.appendChild(row);
+    };
+
+    const editableEntries = matched.filter((entry) => entry.editable);
+    const readonlyEntries = matched.filter((entry) => !entry.editable);
+
+    for (const entry of editableEntries) {
+      appendRow(entry);
+    }
+
+    if (readonlyEntries.length > 0) {
+      const heading = document.createElement("div");
+      heading.className = "hotkeys-section-head";
+      heading.textContent = uiT("ui.vbide.hotkeys.sectionReadonly");
+      fragment.appendChild(heading);
+
+      for (const entry of readonlyEntries) {
+        appendRow(entry);
+      }
     }
 
     list.replaceChildren(fragment);

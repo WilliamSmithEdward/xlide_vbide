@@ -623,6 +623,8 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.hotkeys.unbound": "Not set",
   "ui.vbide.hotkeys.conflictWarning": "{key} is also assigned to {command}.",
   "ui.vbide.hotkeys.noMatches": "No shortcuts matching \"{query}\".",
+  "ui.vbide.hotkeys.sectionReadonly": "Built-in shortcuts (read-only)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Built-in shortcut (cannot be changed)",
 };
 
 registerCanonicalUiMessages(CANONICAL_VBIDE_UI_MESSAGES);

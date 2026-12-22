@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "సాలిడ్ (డిఫాల్ట్)",
   "ui.vbide.settings.indentGuideStyle.dashed": "డాష్డ్ (యాక్టివ్ సాలిడ్)",
   "ui.vbide.settings.indentGuideStyle.dotted": "డాటెడ్ (యాక్టివ్ సాలిడ్)",
-  "ui.vbide.settings.indentGuideStyle.off": "ఆఫ్"
+  "ui.vbide.settings.indentGuideStyle.off": "ఆఫ్",
+  "ui.vbide.hotkeys.sectionReadonly": "అంతర్నిర్మిత షార్ట్కట్లు (చదవడానికి మాత్రమే)",
+  "ui.vbide.hotkeys.readonlyTooltip": "అంతర్నిర్మిత షార్ట్కట్ (మార్చలేరు)"
 }

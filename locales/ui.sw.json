@@ -579,5 +579,7 @@
   "ui.vbide.settings.indentGuideStyle.solid": "Mnyoofu (chaguo-msingi)",
   "ui.vbide.settings.indentGuideStyle.dashed": "Uliokatika (inayofanya kazi mnyoofu)",
   "ui.vbide.settings.indentGuideStyle.dotted": "Wenye nukta (inayofanya kazi mnyoofu)",
-  "ui.vbide.settings.indentGuideStyle.off": "Zima"
+  "ui.vbide.settings.indentGuideStyle.off": "Zima",
+  "ui.vbide.hotkeys.sectionReadonly": "Mikato iliyojengewa (kusoma tu)",
+  "ui.vbide.hotkeys.readonlyTooltip": "Mkato uliojengewa (hauwezi kubadilishwa)"
 }
