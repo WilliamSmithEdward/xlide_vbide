@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "設定をフィルター...",
   "ui.webviews.moduleSearch.findPlaceholder": "検索",
   "ui.webviews.moduleSearch.replaceAll": "すべて置換",
-  "ui.webviews.moduleSearch.replaceOne": "置換"
+  "ui.webviews.moduleSearch.replaceOne": "置換",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next のループ変数名を省略",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter で For / For Each ループを閉じるとき、Next <var> ではなく Next のみを挿入します。",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "On Error GoTo 0 を自動挿入",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next の行で Enter を押したとき、下に対応する On Error GoTo 0 がなければ空行と On Error GoTo 0 を挿入します。"
 }

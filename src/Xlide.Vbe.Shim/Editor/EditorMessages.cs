@@ -336,7 +336,11 @@ public sealed record SetSettingsMessage(
     /// <summary>Hides diagnostic problem count badges on editor tabs (#470).</summary>
     [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false,
     /// <summary>Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).</summary>
-    [property: JsonPropertyName("immediateFreeEditMode")] bool ImmediateFreeEditMode = false);
+    [property: JsonPropertyName("immediateFreeEditMode")] bool ImmediateFreeEditMode = false,
+    /// <summary>Omits the loop variable name on Smart Enter `Next` closers (#472).</summary>
+    [property: JsonPropertyName("smartEnterOmitNextVariable")] bool SmartEnterOmitNextVariable = false,
+    /// <summary>Auto-inserts `On Error GoTo 0` after `On Error Resume Next` on Enter (#472).</summary>
+    [property: JsonPropertyName("smartEnterAutoOnErrorGoto0")] bool SmartEnterAutoOnErrorGoto0 = false);
 
 /// <summary>One search hit, as the results list draws it. Project is the display name.</summary>
 public sealed record SurfaceSearchMatch(

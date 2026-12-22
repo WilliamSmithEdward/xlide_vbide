@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "ترتیبات فلٹر کریں...",
   "ui.webviews.moduleSearch.findPlaceholder": "تلاش کریں",
   "ui.webviews.moduleSearch.replaceAll": "سب بدلیں",
-  "ui.webviews.moduleSearch.replaceOne": "بدلیں"
+  "ui.webviews.moduleSearch.replaceOne": "بدلیں",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next پر لوپ متغیر ہٹائیں",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "جب Smart Enter کسی For یا For Each لوپ کو بند کرے تو Next <var> کے بجائے صرف Next شامل کریں۔",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "خودکار طور پر On Error GoTo 0 شامل کریں",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next کے بعد Enter دبانے پر اگر نیچے موجود نہ ہو تو خالی سطر اور On Error GoTo 0 شامل کریں۔"
 }

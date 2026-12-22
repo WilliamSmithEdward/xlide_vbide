@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Lọc cài đặt...",
   "ui.webviews.moduleSearch.findPlaceholder": "Tìm",
   "ui.webviews.moduleSearch.replaceAll": "Thay thế tất cả",
-  "ui.webviews.moduleSearch.replaceOne": "Thay thế"
+  "ui.webviews.moduleSearch.replaceOne": "Thay thế",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Bỏ biến vòng lặp ở Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Khi Smart Enter đóng vòng lặp For hoặc For Each, chỉ chèn Next thay vì Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Tự động chèn On Error GoTo 0",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Khi nhấn Enter sau On Error Resume Next, chèn một dòng trống rồi On Error GoTo 0 nếu bên dưới chưa có."
 }

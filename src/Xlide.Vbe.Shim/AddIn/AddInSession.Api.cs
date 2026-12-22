@@ -5545,6 +5545,8 @@ internal sealed partial class AddInSession
                         ExplorerPinPersonalToBottom = Flag("explorerPinPersonalToBottom", settings.ExplorerPinPersonalToBottom),
                         EditorHideTabProblemBadges = Flag("editorHideTabProblemBadges", settings.EditorHideTabProblemBadges),
                         ImmediateFreeEditMode = Flag("immediateFreeEditMode", settings.ImmediateFreeEditMode),
+                        SmartEnterOmitNextVariable = Flag("smartEnterOmitNextVariable", settings.SmartEnterOmitNextVariable),
+                        SmartEnterAutoOnErrorGoto0 = Flag("smartEnterAutoOnErrorGoto0", settings.SmartEnterAutoOnErrorGoto0),
                         EditorZoom = request.Query.TryGetValue("editorZoom", out var zoom)
                             && int.TryParse(zoom, out var zoomAsked) ? zoomAsked : settings.EditorZoom,
                         UiFontSize = request.Query.TryGetValue("uiFontSize", out var uiSize)
@@ -5598,7 +5600,9 @@ internal sealed partial class AddInSession
                         settings.ExplorerHideProblemBadges,
                         settings.ExplorerPinPersonalToBottom,
                         settings.EditorHideTabProblemBadges,
-                        settings.ImmediateFreeEditMode),
+                        settings.ImmediateFreeEditMode,
+                        settings.SmartEnterOmitNextVariable,
+                        settings.SmartEnterAutoOnErrorGoto0),
                     DebugJsonContext.Default.DebugSettingsReply);
             }
 

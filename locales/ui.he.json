@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "סינון הגדרות...",
   "ui.webviews.moduleSearch.findPlaceholder": "חיפוש",
   "ui.webviews.moduleSearch.replaceAll": "החלף הכול",
-  "ui.webviews.moduleSearch.replaceOne": "החלף"
+  "ui.webviews.moduleSearch.replaceOne": "החלף",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "השמטת משתנה הלולאה ב-Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "כאשר Smart Enter סוגר לולאת For או For Each, הוסף רק Next במקום Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "הוספה אוטומטית של On Error GoTo 0",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "בעת לחיצה על Enter אחרי On Error Resume Next, הוסף שורה ריקה ואחריה On Error GoTo 0 אם אין כזו בהמשך."
 }

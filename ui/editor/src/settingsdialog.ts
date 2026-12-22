@@ -63,6 +63,8 @@ type SettingRowDefinition =
         | "editorHideTabProblemBadges"
         | "explorerPinPersonalToBottom"
         | "immediateFreeEditMode"
+        | "smartEnterOmitNextVariable"
+        | "smartEnterAutoOnErrorGoto0"
         | "outlineAutoExpand"
         | "codeLens"
         | "minimap"
@@ -245,6 +247,20 @@ function buildOptions(): SettingRowDefinition[] {
         { value: "comfy", label: uiT("ui.vbide.settings.blockLayout.comfy") },
         { value: "compact", label: uiT("ui.vbide.settings.blockLayout.compact") },
       ],
+    },
+    {
+      key: "smartEnterOmitNextVariable",
+      category: "editor",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.smartEnterOmitNextVariable.label"),
+      description: uiT("ui.vbide.settings.smartEnterOmitNextVariable.description"),
+    },
+    {
+      key: "smartEnterAutoOnErrorGoto0",
+      category: "editor",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.smartEnterAutoOnErrorGoto0.label"),
+      description: uiT("ui.vbide.settings.smartEnterAutoOnErrorGoto0.description"),
     },
     {
       key: "continueCommentOnNewline",

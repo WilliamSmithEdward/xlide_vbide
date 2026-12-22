@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "सेटिंग्ज फिल्टर करा...",
   "ui.webviews.moduleSearch.findPlaceholder": "शोधा",
   "ui.webviews.moduleSearch.replaceAll": "सर्व बदला",
-  "ui.webviews.moduleSearch.replaceOne": "बदला"
+  "ui.webviews.moduleSearch.replaceOne": "बदला",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next वर लूप व्हेरिएबल वगळा",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter जेव्हा For किंवा For Each लूप बंद करते, तेव्हा Next <var> ऐवजी फक्त Next टाका.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "आपोआप On Error GoTo 0 टाका",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next नंतर Enter दाबल्यावर खाली नसल्यास रिकामी ओळ आणि On Error GoTo 0 टाका."
 }

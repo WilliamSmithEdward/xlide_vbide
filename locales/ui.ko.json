@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "설정 필터...",
   "ui.webviews.moduleSearch.findPlaceholder": "찾기",
   "ui.webviews.moduleSearch.replaceAll": "모두 바꾸기",
-  "ui.webviews.moduleSearch.replaceOne": "바꾸기"
+  "ui.webviews.moduleSearch.replaceOne": "바꾸기",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next에서 루프 변수 생략",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter가 For 또는 For Each 루프를 닫을 때 Next <var> 대신 Next만 삽입합니다.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "On Error GoTo 0 자동 삽입",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next 뒤에서 Enter를 누르면 아래에 없는 경우 빈 줄과 On Error GoTo 0을 삽입합니다."
 }

@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Фильтр настроек...",
   "ui.webviews.moduleSearch.findPlaceholder": "Найти",
   "ui.webviews.moduleSearch.replaceAll": "Заменить все",
-  "ui.webviews.moduleSearch.replaceOne": "Заменить"
+  "ui.webviews.moduleSearch.replaceOne": "Заменить",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Не добавлять переменную цикла в Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Когда Smart Enter закрывает цикл For или For Each, вставлять просто Next вместо Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Автоматически вставлять On Error GoTo 0",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "При нажатии Enter после On Error Resume Next вставлять пустую строку и On Error GoTo 0, если ниже его ещё нет."
 }

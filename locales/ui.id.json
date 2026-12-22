@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filter pengaturan...",
   "ui.webviews.moduleSearch.findPlaceholder": "Cari",
   "ui.webviews.moduleSearch.replaceAll": "Ganti Semua",
-  "ui.webviews.moduleSearch.replaceOne": "Ganti"
+  "ui.webviews.moduleSearch.replaceOne": "Ganti",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Hilangkan variabel loop pada Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Saat Smart Enter menutup loop For atau For Each, sisipkan Next saja alih-alih Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Sisipkan On Error GoTo 0 otomatis",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Saat menekan Enter setelah On Error Resume Next, sisipkan baris kosong diikuti On Error GoTo 0 jika belum ada di bawahnya."
 }

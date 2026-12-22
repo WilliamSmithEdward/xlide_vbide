@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "فلترة الإعدادات...",
   "ui.webviews.moduleSearch.findPlaceholder": "بحث",
   "ui.webviews.moduleSearch.replaceAll": "استبدال الكل",
-  "ui.webviews.moduleSearch.replaceOne": "استبدال"
+  "ui.webviews.moduleSearch.replaceOne": "استبدال",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "شيل متغير اللوب بعد Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "لما الإدخال الذكي يقفل حلقة For أو For Each، يكتب Next بس بدل Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "إدراج On Error GoTo 0 تلقائي",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "لما تضغط Enter بعد On Error Resume Next، يضيف سطر فاضي وبعده On Error GoTo 0 لو مش موجود تحت."
 }

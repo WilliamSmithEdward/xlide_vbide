@@ -208,6 +208,18 @@ public sealed record ProductSettings
     public bool ImmediateFreeEditMode { get; set; }
 
     /// <summary>
+    /// When Smart Enter closes a For / For Each loop, inserts plain `Next` instead of `Next &lt;var&gt;` (#472).
+    /// </summary>
+    [JsonPropertyName("smartEnter.omitNextVariable")]
+    public bool SmartEnterOmitNextVariable { get; set; }
+
+    /// <summary>
+    /// When pressing Enter after `On Error Resume Next`, inserts a blank line followed by `On Error GoTo 0` (#472).
+    /// </summary>
+    [JsonPropertyName("smartEnter.autoOnErrorGoto0")]
+    public bool SmartEnterAutoOnErrorGoto0 { get; set; }
+
+    /// <summary>
     /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
     /// </summary>
     [JsonPropertyName("explorer.pinPersonalToBottom")]

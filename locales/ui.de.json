@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Einstellungen filtern...",
   "ui.webviews.moduleSearch.findPlaceholder": "Suchen",
   "ui.webviews.moduleSearch.replaceAll": "Alle ersetzen",
-  "ui.webviews.moduleSearch.replaceOne": "Ersetzen"
+  "ui.webviews.moduleSearch.replaceOne": "Ersetzen",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Schleifenvariable bei Next weglassen",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Wenn Smart Enter eine For- oder For Each-Schleife schließt, nur Next statt Next <var> einfügen.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "On Error GoTo 0 automatisch einfügen",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Beim Drücken von Enter nach On Error Resume Next eine Leerzeile und On Error GoTo 0 einfügen, sofern unten noch keines steht."
 }

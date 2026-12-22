@@ -2153,7 +2153,9 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.ExplorerHideProblemBadges,
                 settings.ExplorerPinPersonalToBottom,
                 settings.EditorHideTabProblemBadges,
-                settings.ImmediateFreeEditMode),
+                settings.ImmediateFreeEditMode,
+                settings.SmartEnterOmitNextVariable,
+                settings.SmartEnterAutoOnErrorGoto0),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3262,6 +3264,14 @@ internal sealed partial class EditorSurface : IDisposable
                         && freeEditValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? freeEditValue.GetBoolean()
                             : held.ImmediateFreeEditMode;
+                    var smartEnterOmitNextVariable = document.RootElement.TryGetProperty("smartEnterOmitNextVariable", out var omitNextValue)
+                        && omitNextValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? omitNextValue.GetBoolean()
+                            : held.SmartEnterOmitNextVariable;
+                    var smartEnterAutoOnErrorGoto0 = document.RootElement.TryGetProperty("smartEnterAutoOnErrorGoto0", out var autoGoto0Value)
+                        && autoGoto0Value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? autoGoto0Value.GetBoolean()
+                            : held.SmartEnterAutoOnErrorGoto0;
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -3302,6 +3312,8 @@ internal sealed partial class EditorSurface : IDisposable
                         ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
                         EditorHideTabProblemBadges = editorHideTabProblemBadges,
                         ImmediateFreeEditMode = immediateFreeEditMode,
+                        SmartEnterOmitNextVariable = smartEnterOmitNextVariable,
+                        SmartEnterAutoOnErrorGoto0 = smartEnterAutoOnErrorGoto0,
                     }).Normalized());
                     break;
                 }

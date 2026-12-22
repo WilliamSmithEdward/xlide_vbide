@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Chuja mipangilio...",
   "ui.webviews.moduleSearch.findPlaceholder": "Tafuta",
   "ui.webviews.moduleSearch.replaceAll": "Badilisha Zote",
-  "ui.webviews.moduleSearch.replaceOne": "Badilisha"
+  "ui.webviews.moduleSearch.replaceOne": "Badilisha",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Ondoa kigezo cha kitanzi kwenye Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter inapofunga kitanzi cha For au For Each, weka Next pekee badala ya Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Weka On Error GoTo 0 kiotomatiki",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Unapobonyeza Enter baada ya On Error Resume Next, weka mstari tupu na On Error GoTo 0 ikiwa hakuna chini."
 }

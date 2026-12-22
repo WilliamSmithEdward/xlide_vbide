@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "篩選設定...",
   "ui.webviews.moduleSearch.findPlaceholder": "尋找",
   "ui.webviews.moduleSearch.replaceAll": "全部取代",
-  "ui.webviews.moduleSearch.replaceOne": "取代"
+  "ui.webviews.moduleSearch.replaceOne": "取代",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next 陳述式省略迴圈變數名稱",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter 閉合 For 或 For Each 迴圈時，僅插入 Next，而非 Next <var>。",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "自動插入 On Error GoTo 0",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "在 On Error Resume Next 後按 Enter 時，若下方尚未存在，則插入空行與 On Error GoTo 0。"
 }

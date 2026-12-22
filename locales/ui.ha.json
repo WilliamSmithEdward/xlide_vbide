@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Tace saituna...",
   "ui.webviews.moduleSearch.findPlaceholder": "Nemo",
   "ui.webviews.moduleSearch.replaceAll": "Sauya Duka",
-  "ui.webviews.moduleSearch.replaceOne": "Sauya"
+  "ui.webviews.moduleSearch.replaceOne": "Sauya",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Cire sunan ma'auni a Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Lokacin da Smart Enter ya rufe madaukin For ko For Each, sanya Next kawai maimakon Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Sanya On Error GoTo 0 kai tsaye",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "Lokacin danna Enter bayan On Error Resume Next, sanya layi fanko sai On Error GoTo 0 idan babu shi a ƙasa."
 }

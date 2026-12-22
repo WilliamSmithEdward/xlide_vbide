@@ -108,6 +108,10 @@ export interface EditorSettings {
   explorerPinPersonalToBottom: boolean;
   /** Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). */
   immediateFreeEditMode: boolean;
+  /** When Smart Enter closes a For loop, inserts plain Next instead of Next <var> (#472). */
+  smartEnterOmitNextVariable: boolean;
+  /** When pressing Enter after On Error Resume Next, inserts a blank line + On Error GoTo 0 (#472). */
+  smartEnterAutoOnErrorGoto0: boolean;
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -286,6 +290,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   editorHideTabProblemBadges: false,
   explorerPinPersonalToBottom: true,
   immediateFreeEditMode: false,
+  smartEnterOmitNextVariable: false,
+  smartEnterAutoOnErrorGoto0: false,
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -395,6 +401,12 @@ export function applySettings(next: IncomingSettings): void {
     immediateFreeEditMode: next.immediateFreeEditMode !== undefined
       ? next.immediateFreeEditMode === true
       : current.immediateFreeEditMode,
+    smartEnterOmitNextVariable: next.smartEnterOmitNextVariable !== undefined
+      ? next.smartEnterOmitNextVariable === true
+      : current.smartEnterOmitNextVariable,
+    smartEnterAutoOnErrorGoto0: next.smartEnterAutoOnErrorGoto0 !== undefined
+      ? next.smartEnterAutoOnErrorGoto0 === true
+      : current.smartEnterAutoOnErrorGoto0,
   };
 
   for (const listener of listeners) {

@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "Filtrer les paramètres...",
   "ui.webviews.moduleSearch.findPlaceholder": "Rechercher",
   "ui.webviews.moduleSearch.replaceAll": "Tout remplacer",
-  "ui.webviews.moduleSearch.replaceOne": "Remplacer"
+  "ui.webviews.moduleSearch.replaceOne": "Remplacer",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Omettre la variable de boucle dans Next",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Lorsque Smart Enter ferme une boucle For ou For Each, insérer Next seul au lieu de Next <var>.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "Insérer On Error GoTo 0 automatiquement",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "En appuyant sur Entrée après On Error Resume Next, insérer une ligne vide suivie de On Error GoTo 0 s'il n'y en a pas en dessous."
 }

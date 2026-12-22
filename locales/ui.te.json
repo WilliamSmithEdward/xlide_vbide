@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "సెట్టింగులను ఫిల్టర్ చేయి...",
   "ui.webviews.moduleSearch.findPlaceholder": "వెతుకు",
   "ui.webviews.moduleSearch.replaceAll": "అన్నీ మార్చు",
-  "ui.webviews.moduleSearch.replaceOne": "మార్చు"
+  "ui.webviews.moduleSearch.replaceOne": "మార్చు",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next వద్ద లూప్ వేరియబుల్ వదిలివేయి",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter For లేదా For Each లూప్ మూసివేసినప్పుడు Next <var> బదులుగా కేవలం Next చేర్చండి.",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "స్వయంచాలకంగా On Error GoTo 0 చేర్చండి",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "On Error Resume Next తర్వాత Enter నొక్కినప్పుడు కింద లేకపోతే ఖాళీ లైన్ మరియు On Error GoTo 0 చేర్చండి."
 }

@@ -598,5 +598,9 @@
   "ui.webviews.globalSettings.searchPlaceholder": "筛选设置...",
   "ui.webviews.moduleSearch.findPlaceholder": "查找",
   "ui.webviews.moduleSearch.replaceAll": "全部替换",
-  "ui.webviews.moduleSearch.replaceOne": "替换"
+  "ui.webviews.moduleSearch.replaceOne": "替换",
+  "ui.vbide.settings.smartEnterOmitNextVariable.label": "Next 语句省略循环变量名",
+  "ui.vbide.settings.smartEnterOmitNextVariable.description": "Smart Enter 闭合 For 或 For Each 循环时，仅插入 Next，而不是 Next <var>。",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.label": "自动插入 On Error GoTo 0",
+  "ui.vbide.settings.smartEnterAutoOnErrorGoto0.description": "在 On Error Resume Next 后按 Enter 时，如果下方尚未存在，则插入空行和 On Error GoTo 0。"
 }
