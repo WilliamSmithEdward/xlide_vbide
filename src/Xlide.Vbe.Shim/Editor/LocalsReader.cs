@@ -264,6 +264,51 @@ internal sealed class LocalsReader : GhostWindowReader
         previous.Row.Depth + (previous.State == UiAutomationIds.Expanded ? 1 : 0);
 
     /// <summary>
+    /// Depth of a subsequent row inside <see cref="RecoverTail"/>. VBE's UIA provider reports
+    /// rows recovered through selection as leaves even when expanded, so for an array slice
+    /// container like <c>arr(2)</c> (empty value), detect its children (<c>arr(2,1)</c>) by
+    /// expression hierarchy (#496).
+    /// </summary>
+    private static int RecoveredChainDepth(WalkedRow previous, LocalRow current)
+    {
+        if (previous.State == UiAutomationIds.Expanded)
+        {
+            return previous.Row.Depth + 1;
+        }
+
+        if (previous.Row.Value.Length == 0
+            && IsArrayChildExpression(previous.Row.Expression, current.Expression))
+        {
+            return previous.Row.Depth + 1;
+        }
+
+        return previous.Row.Depth;
+    }
+
+    internal static bool IsArrayChildExpression(string parentExpression, string childExpression)
+    {
+        var parent = parentExpression.Trim();
+        var child = childExpression.Trim();
+        if (parent.Length == 0 || child.Length <= parent.Length + 1 || !child.EndsWith(')'))
+        {
+            return false;
+        }
+
+        if (parent.EndsWith(')') && parent.IndexOf('(') > 0)
+        {
+            // Multi-dimensional array slice: `arr(2)` -> `arr(2,1)` or `arr(2,1)` -> `arr(2,1,3)`.
+            var stem = parent[..^1];
+            return child.StartsWith(stem, StringComparison.OrdinalIgnoreCase)
+                && child.Length > stem.Length + 1
+                && child[stem.Length] == ',';
+        }
+
+        // Top-level array: `arr` -> `arr(1)`.
+        return child.StartsWith(parent, StringComparison.OrdinalIgnoreCase)
+            && child[parent.Length] == '(';
+    }
+
+    /// <summary>
     /// Sets a row's depth and moves the reading's path to it: the rows enclosing it, each with
     /// its place among its parent's rows.
     /// </summary>
@@ -311,7 +356,11 @@ internal sealed class LocalsReader : GhostWindowReader
             ? DisplayIndex(runtimeId.TakeRuntimeId()) : null;
         // A row that can head a block reads Expanded, or - recovered through the selection,
         // where the provider reports every row as a leaf - is an object, whose value is empty.
-        for (var level = reading.Path.Count - 1; level >= 0 && place is not null; level--)
+        // Start at Path.Count - 3: RecoveredDepth only runs after a strict fall in depth, so
+        // neither the last row (Path.Count - 1) nor the parent of the block that just ended
+        // (Path.Count - 2) can be the recovered row's parent. Starting higher caused 2D array
+        // elements like arr(1) (level 1, at 0) to shadow arr (level 0, at 0) (#496).
+        for (var level = reading.Path.Count - 3; level >= 0 && place is not null; level--)
         {
             var (row, at) = reading.Path[level];
             var candidate = reading.Rows[row];
@@ -421,7 +470,9 @@ internal sealed class LocalsReader : GhostWindowReader
                             break;
                         }
 
-                        var depth = first ? RecoveredDepth(reading, current) : ChainDepth(reading.Rows[^1]);
+                        var depth = first
+                            ? RecoveredDepth(reading, current)
+                            : RecoveredChainDepth(reading.Rows[^1], parsed);
                         var owned = current;
                         current = null;
                         reading.Rows.Add(new WalkedRow(parsed, found.Text, found.Identity, found.State, owned));
