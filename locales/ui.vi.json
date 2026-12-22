@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} cũng đang được gán cho {command}.",
   "ui.vbide.hotkeys.noMatches": "Không có phím tắt nào khớp với \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Chuyển sang VBE gốc",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Bật/tắt cửa sổ Immediate gốc"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Bật/tắt cửa sổ Immediate gốc",
+  "ui.vbide.immediate.nativeOpenBanner": "Cửa sổ Immediate gốc đang mở. Đầu ra tại đây tạm dừng khi cửa sổ đó đang mở.",
+  "ui.vbide.immediate.closeNative": "Đóng cửa sổ gốc"
 }

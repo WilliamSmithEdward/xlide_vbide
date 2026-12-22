@@ -3709,6 +3709,51 @@ body.live-resize .minimap {
   opacity: 1;
 }
 
+#immediate-popout.active {
+  color: var(--vscode-focusBorder, #0078d4);
+  opacity: 1;
+}
+
+.immediate-native-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: rgba(0, 120, 212, 0.12);
+  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.25));
+  font-size: 12px;
+}
+
+.immediate-native-banner[hidden] {
+  display: none;
+}
+
+#immediate-native-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#immediate-native-close {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--vscode-button-border, rgba(128, 128, 128, 0.35));
+  border-radius: 3px;
+  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.18));
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#immediate-native-close:hover {
+  background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.28));
+}
+
 #immediate-clear .codicon,
 #immediate-popout .codicon {
   font-size: 14px;

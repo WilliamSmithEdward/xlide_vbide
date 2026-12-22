@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} ist auch {command} zugewiesen.",
   "ui.vbide.hotkeys.noMatches": "Keine Tastenkombinationen für \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Zum nativen VBE wechseln",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Natives Direktfenster umschalten"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Natives Direktfenster umschalten",
+  "ui.vbide.immediate.nativeOpenBanner": "Das native Direktfenster ist geöffnet. Die Ausgabe hier ist solange pausiert.",
+  "ui.vbide.immediate.closeNative": "Natives Fenster schließen"
 }

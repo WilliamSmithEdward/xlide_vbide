@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} è assegnato anche a {command}.",
   "ui.vbide.hotkeys.noMatches": "Nessuna scorciatoia corrispondente a \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Passa al VBE nativo",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Attiva/disattiva finestra Immediata nativa"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Attiva/disattiva finestra Immediata nativa",
+  "ui.vbide.immediate.nativeOpenBanner": "La finestra Immediata nativa è aperta. L'output qui è in pausa finché resta aperta.",
+  "ui.vbide.immediate.closeNative": "Chiudi finestra nativa"
 }

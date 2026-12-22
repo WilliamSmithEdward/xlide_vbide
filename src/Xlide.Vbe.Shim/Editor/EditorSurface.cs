@@ -1891,6 +1891,14 @@ internal sealed partial class EditorSurface : IDisposable
             EditorMessageContext.Default.SetChromeMessage));
     }
 
+    /// <summary>Tells the Immediate panel whether the floating native Immediate window is open (#464).</summary>
+    public void SetNativeImmediateOpen(bool open)
+    {
+        Send("setNativeImmediate", JsonSerializer.Serialize(
+            new SetNativeImmediateMessage("setNativeImmediate", open),
+            EditorMessageContext.Default.SetNativeImmediateMessage));
+    }
+
     /// <summary>
     /// Tells the surface where this library is loaded from, so its About dialog can say whether it
     /// is the installed build or one published straight out of the repository.

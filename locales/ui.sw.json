@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} pia imepewa amri {command}.",
   "ui.vbide.hotkeys.noMatches": "Hakuna mikato inayolingana na \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Badili kwenda VBE ya asili",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Washa/zima dirisha la Immediate la asili"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Washa/zima dirisha la Immediate la asili",
+  "ui.vbide.immediate.nativeOpenBanner": "Dirisha la Immediate la asili liko wazi. Matokeo hapa yamesitishwa likiwa wazi.",
+  "ui.vbide.immediate.closeNative": "Funga dirisha la asili"
 }

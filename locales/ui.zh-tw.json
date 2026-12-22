@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} 也已指派給 {command}。",
   "ui.vbide.hotkeys.noMatches": "沒有符合 \"{query}\" 的快速鍵。",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "切換至原生 VBE",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "切換原生立即視窗"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "切換原生立即視窗",
+  "ui.vbide.immediate.nativeOpenBanner": "原生立即視窗已開啟。開啟期間此處輸出已暫停。",
+  "ui.vbide.immediate.closeNative": "關閉原生視窗"
 }

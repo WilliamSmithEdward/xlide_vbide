@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} still dey for {command}.",
   "ui.vbide.hotkeys.noMatches": "No shortcut match \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Switch go native VBE",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Toggle native Immediate window",
+  "ui.vbide.immediate.nativeOpenBanner": "Native Immediate window dey open. Output pause for here while e dey open.",
+  "ui.vbide.immediate.closeNative": "Close native window"
 }

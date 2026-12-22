@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} также назначено команде {command}.",
   "ui.vbide.hotkeys.noMatches": "Нет сочетаний для \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Переключиться на встроенный VBE",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Переключить встроенное окно Immediate"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Переключить встроенное окно Immediate",
+  "ui.vbide.immediate.nativeOpenBanner": "Открыто встроенное окно Immediate. Вывод здесь приостановлен, пока оно открыто.",
+  "ui.vbide.immediate.closeNative": "Закрыть встроенное окно"
 }

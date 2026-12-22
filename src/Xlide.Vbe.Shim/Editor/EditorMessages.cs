@@ -669,6 +669,11 @@ public sealed record SetChromeMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("menuBar")] bool MenuBar);
 
+/// <summary>Whether the floating native VBE Immediate window is currently open (#464).</summary>
+public sealed record SetNativeImmediateMessage(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("open")] bool Open);
+
 /// <summary>
 /// Where the add-in is loaded from, for the surface's About dialog. Only the host can answer it:
 /// the page has no filesystem, and the question behind it is always the same one, which is whether
@@ -1261,6 +1266,7 @@ public sealed record SetTagsMessage(
 [JsonSerializable(typeof(SetBreakpointsMessage))]
 [JsonSerializable(typeof(SetMenuMessage))]
 [JsonSerializable(typeof(SetChromeMessage))]
+[JsonSerializable(typeof(SetNativeImmediateMessage))]
 [JsonSerializable(typeof(SetInstallPathMessage))]
 [JsonSerializable(typeof(Xlide.Vbe.Shim.Updates.SetUpdateMessage))]
 [JsonSerializable(typeof(Xlide.Vbe.Shim.Updates.UpdateStateReply))]

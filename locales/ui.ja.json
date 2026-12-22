@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} は {command} にも割り当てられています。",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" に一致するショートカットがありません。",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "標準の VBE に切り替え",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "標準イミディエイト ウィンドウの切り替え"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "標準イミディエイト ウィンドウの切り替え",
+  "ui.vbide.immediate.nativeOpenBanner": "標準のイミディエイト ウィンドウが開いています。開いている間、ここへの出力は一時停止されます。",
+  "ui.vbide.immediate.closeNative": "標準ウィンドウを閉じる"
 }

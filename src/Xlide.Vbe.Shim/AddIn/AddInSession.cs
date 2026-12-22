@@ -7811,6 +7811,7 @@ internal sealed partial class AddInSession : IDisposable
         PerfCounters.Beat();
 
         WatchNativeUnlockPrompt();
+        SyncNativeImmediateState();
         if (!PumpPendingBreakpointRestore())
         {
             PutBackMovedSelection();
@@ -8128,7 +8129,7 @@ internal sealed partial class AddInSession : IDisposable
     {
         // While the native Immediate window (or native VBE) is open directly, the developer may
         // type in it interactively; do not mirror partial keystrokes as broken lines into XLIDE.
-        if (_nativeImmediateOpen || _nativeVbeMode)
+        if (SyncNativeImmediateState() || _nativeVbeMode)
         {
             return;
         }
@@ -9235,6 +9236,7 @@ internal sealed partial class AddInSession : IDisposable
             // The cached answer stands.
         }
 
+        SyncNativeImmediateState();
         var result = evaluator.Evaluate(line, stopped);
         if (result.HostRunUnavailable && !stopped)
         {
@@ -15699,6 +15701,7 @@ internal sealed partial class AddInSession : IDisposable
             _codePanes.SurfaceStirred = () =>
             {
                 WatchNativeUnlockPrompt();
+        SyncNativeImmediateState();
                 CheckDesignerTabsForOutsideEdits();
             };
 

@@ -4,6 +4,13 @@
 import "./i18nCatalog.js";
 import { uiT } from "./i18n.js";
 
+function setText(selector: string, key: string): void {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (el) {
+    el.textContent = uiT(key);
+  }
+}
+
 function setAttr(selector: string, attr: string, key: string): void {
   const el = document.querySelector<HTMLElement>(selector);
   if (el) {
@@ -75,6 +82,8 @@ export function translateStaticShellDom(): void {
   setAttr("#immediate-log", "aria-label", "ui.vbide.shell.immediateOutputAria");
   setTitleAndAria("#immediate-clear", "ui.vbide.shell.clearImmediateTitle", "ui.vbide.shell.clearImmediateAria");
   setTitleAndAria("#immediate-popout", "ui.vbide.toolbar.cmd.toggleNativeImmediate");
+  setText("#immediate-native-banner-text", "ui.vbide.immediate.nativeOpenBanner");
+  setText("#immediate-native-close", "ui.vbide.immediate.closeNative");
 
   setAttr("#locals-table", "aria-label", "ui.vbide.shell.localVariablesAria");
   setAttr("#watch-actions", "aria-label", "ui.vbide.shell.watchExpressionsAria");

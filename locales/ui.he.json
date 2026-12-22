@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} מוקצה גם לפקודה {command}.",
   "ui.vbide.hotkeys.noMatches": "אין קיצורים התואמים ל-\"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "עבור אל VBE המקורי",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "הצג/הסתר חלון Immediate מקורי"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "הצג/הסתר חלון Immediate מקורי",
+  "ui.vbide.immediate.nativeOpenBanner": "חלון Immediate המקורי פתוח. הפלט כאן מושהה בזמן שהוא פתוח.",
+  "ui.vbide.immediate.closeNative": "סגור חלון מקורי"
 }

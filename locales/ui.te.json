@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} ఇప్పటికే {command} కు కేటాయించబడింది.",
   "ui.vbide.hotkeys.noMatches": "\"{query}\" కు సరిపోయే షార్ట్కట్లు లేవు.",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "నేటివ్ VBE కి మారండి",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "నేటివ్ Immediate విండో టోగుల్ చేయి"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "నేటివ్ Immediate విండో టోగుల్ చేయి",
+  "ui.vbide.immediate.nativeOpenBanner": "నేటివ్ Immediate విండో తెరిచి ఉంది. అది తెరిచి ఉన్నంతవరకు ఇక్కడ అవుట్పుట్ నిలిపివేయబడింది.",
+  "ui.vbide.immediate.closeNative": "నేటివ్ విండో మూసివేయి"
 }

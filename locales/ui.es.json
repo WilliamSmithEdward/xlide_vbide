@@ -571,5 +571,7 @@
   "ui.vbide.hotkeys.conflictWarning": "{key} también está asignado a {command}.",
   "ui.vbide.hotkeys.noMatches": "No hay atajos que coincidan con \"{query}\".",
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Cambiar al VBE nativo",
-  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alternar ventana Inmediato nativa"
+  "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alternar ventana Inmediato nativa",
+  "ui.vbide.immediate.nativeOpenBanner": "La ventana Inmediato nativa está abierta. La salida aquí está pausada mientras permanece abierta.",
+  "ui.vbide.immediate.closeNative": "Cerrar ventana nativa"
 }
