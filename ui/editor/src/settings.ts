@@ -98,6 +98,8 @@ export interface EditorSettings {
   toolbarPinnedCommands: string[];
   /** Custom keyboard shortcut overrides keyed by command id (#477). */
   editorKeybindings: Record<string, string>;
+  /** Visual style of editor indentation guides: "solid", "dashed", "dotted", or "off" (#465). */
+  indentGuideStyle: "solid" | "dashed" | "dotted" | "off";
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -271,6 +273,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   suppressLanguageWelcome: false,
   toolbarPinnedCommands: [],
   editorKeybindings: {},
+  indentGuideStyle: "solid",
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -359,6 +362,15 @@ export function applySettings(next: IncomingSettings): void {
     editorKeybindings: next.editorKeybindings !== undefined
       ? normalizeKeybindings(next.editorKeybindings)
       : current.editorKeybindings,
+    indentGuideStyle: next.indentGuideStyle === "dashed"
+      ? "dashed"
+      : next.indentGuideStyle === "dotted"
+        ? "dotted"
+        : next.indentGuideStyle === "off"
+          ? "off"
+          : next.indentGuideStyle !== undefined
+            ? "solid"
+            : current.indentGuideStyle,
   };
 
   for (const listener of listeners) {

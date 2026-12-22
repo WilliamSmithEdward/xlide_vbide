@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "నేటివ్ VBE కి మారండి",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "నేటివ్ Immediate విండో టోగుల్ చేయి",
   "ui.vbide.immediate.nativeOpenBanner": "నేటివ్ Immediate విండో తెరిచి ఉంది. అది తెరిచి ఉన్నంతవరకు ఇక్కడ అవుట్పుట్ నిలిపివేయబడింది.",
-  "ui.vbide.immediate.closeNative": "నేటివ్ విండో మూసివేయి"
+  "ui.vbide.immediate.closeNative": "నేటివ్ విండో మూసివేయి",
+  "ui.vbide.settings.indentGuideStyle.label": "ఇండెంట్ గైడ్లు",
+  "ui.vbide.settings.indentGuideStyle.description": "కోడ్ ఎడిటర్లో ఇండెంట్ గైడ్ల శైలి. డాష్డ్ మరియు డాటెడ్ శైలులు యాక్టివ్ బ్లాక్ను సాలిడ్ లైన్తో చూపిస్తాయి.",
+  "ui.vbide.settings.indentGuideStyle.solid": "సాలిడ్ (డిఫాల్ట్)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "డాష్డ్ (యాక్టివ్ సాలిడ్)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "డాటెడ్ (యాక్టివ్ సాలిడ్)",
+  "ui.vbide.settings.indentGuideStyle.off": "ఆఫ్"
 }

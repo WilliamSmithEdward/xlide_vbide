@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "עבור אל VBE המקורי",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "הצג/הסתר חלון Immediate מקורי",
   "ui.vbide.immediate.nativeOpenBanner": "חלון Immediate המקורי פתוח. הפלט כאן מושהה בזמן שהוא פתוח.",
-  "ui.vbide.immediate.closeNative": "סגור חלון מקורי"
+  "ui.vbide.immediate.closeNative": "סגור חלון מקורי",
+  "ui.vbide.settings.indentGuideStyle.label": "קווי הזחה",
+  "ui.vbide.settings.indentGuideStyle.description": "סגנון חזותי של קווי ההזחה בעורך הקוד. סגנון מקווקו ומנוקד מדגיש את הבלוק הפעיל בקו רציף.",
+  "ui.vbide.settings.indentGuideStyle.solid": "רציף (ברירת מחדל)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "מקווקו (פעיל רציף)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "מנוקד (פעיל רציף)",
+  "ui.vbide.settings.indentGuideStyle.off": "כבוי"
 }

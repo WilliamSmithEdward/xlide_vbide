@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "নেটিভ VBE-তে যান",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "নেটিভ Immediate উইন্ডো টগল করুন",
   "ui.vbide.immediate.nativeOpenBanner": "নেটিভ Immediate উইন্ডো খোলা আছে। এটি খোলা থাকা অবস্থায় এখানে আউটপুট বিরতি দেওয়া আছে।",
-  "ui.vbide.immediate.closeNative": "নেটিভ উইন্ডো বন্ধ করুন"
+  "ui.vbide.immediate.closeNative": "নেটিভ উইন্ডো বন্ধ করুন",
+  "ui.vbide.settings.indentGuideStyle.label": "ইন্ডেন্ট গাইড",
+  "ui.vbide.settings.indentGuideStyle.description": "কোড এডিটরে ইন্ডেন্ট গাইডের ধরন। ড্যাশড ও ডটেড স্টাইল সক্রিয় ব্লককে গাঢ় রেখায় চিহ্নিত করে।",
+  "ui.vbide.settings.indentGuideStyle.solid": "সলিড (ডিফল্ট)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "ড্যাশড (সক্রিয় সলিড)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "ডটেড (সক্রিয় সলিড)",
+  "ui.vbide.settings.indentGuideStyle.off": "বন্ধ"
 }

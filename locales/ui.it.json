@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Passa al VBE nativo",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Attiva/disattiva finestra Immediata nativa",
   "ui.vbide.immediate.nativeOpenBanner": "La finestra Immediata nativa è aperta. L'output qui è in pausa finché resta aperta.",
-  "ui.vbide.immediate.closeNative": "Chiudi finestra nativa"
+  "ui.vbide.immediate.closeNative": "Chiudi finestra nativa",
+  "ui.vbide.settings.indentGuideStyle.label": "Guide di rientro",
+  "ui.vbide.settings.indentGuideStyle.description": "Stile visivo delle guide di rientro nell'editor. Gli stili tratteggiato e punteggiato evidenziano il blocco attivo con una linea continua.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Continua (predefinita)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Tratteggiata (attiva continua)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Punteggiata (attiva continua)",
+  "ui.vbide.settings.indentGuideStyle.off": "Disattivate"
 }

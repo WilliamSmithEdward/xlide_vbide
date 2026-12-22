@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Chuyển sang VBE gốc",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Bật/tắt cửa sổ Immediate gốc",
   "ui.vbide.immediate.nativeOpenBanner": "Cửa sổ Immediate gốc đang mở. Đầu ra tại đây tạm dừng khi cửa sổ đó đang mở.",
-  "ui.vbide.immediate.closeNative": "Đóng cửa sổ gốc"
+  "ui.vbide.immediate.closeNative": "Đóng cửa sổ gốc",
+  "ui.vbide.settings.indentGuideStyle.label": "Đường dẫn thụt lề",
+  "ui.vbide.settings.indentGuideStyle.description": "Kiểu hiển thị đường dẫn thụt lề trong trình soạn thảo. Kiểu nét đứt và chấm làm nổi bật khối đang chọn bằng nét liền.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Nét liền (mặc định)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Nét đứt (khối chọn nét liền)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Nét chấm (khối chọn nét liền)",
+  "ui.vbide.settings.indentGuideStyle.off": "Tắt"
 }

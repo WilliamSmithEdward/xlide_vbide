@@ -2139,7 +2139,8 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.EditorFontFamily,
                 SystemFonts.InstalledMonospace(),
                 settings.ToolbarPinnedCommands?.ToArray() ?? [],
-                settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal)),
+                settings.EditorKeybindings ?? new Dictionary<string, string>(StringComparer.Ordinal),
+                settings.IndentGuideStyle),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3220,6 +3221,11 @@ internal sealed partial class EditorSurface : IDisposable
                         }
                     }
 
+                    var indentGuideStyle = document.RootElement.TryGetProperty("indentGuideStyle", out var indentGuideValue)
+                        && indentGuideValue.ValueKind == JsonValueKind.String
+                            ? indentGuideValue.GetString() ?? held.IndentGuideStyle
+                            : held.IndentGuideStyle;
+
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
                     // wiped everything the dialog does not carry - the developer's api.enabled
@@ -3254,6 +3260,7 @@ internal sealed partial class EditorSurface : IDisposable
                         LanguageWelcomeDismissed = languageWelcomeDismissed,
                         ToolbarPinnedCommands = toolbarPinnedCommands,
                         EditorKeybindings = editorKeybindings,
+                        IndentGuideStyle = indentGuideStyle,
                     }).Normalized());
                     break;
                 }

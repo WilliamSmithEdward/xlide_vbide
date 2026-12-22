@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "切换到原生 VBE",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "切换原生立即窗口",
   "ui.vbide.immediate.nativeOpenBanner": "原生立即窗口已打开。打开期间此处输出已暂停。",
-  "ui.vbide.immediate.closeNative": "关闭原生窗口"
+  "ui.vbide.immediate.closeNative": "关闭原生窗口",
+  "ui.vbide.settings.indentGuideStyle.label": "缩进参考线",
+  "ui.vbide.settings.indentGuideStyle.description": "代码编辑器中缩进参考线的样式。虚线和点线样式会以实线高亮当前活动代码块。",
+  "ui.vbide.settings.indentGuideStyle.solid": "实线 (默认)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "虚线 (活动块实线)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "点线 (活动块实线)",
+  "ui.vbide.settings.indentGuideStyle.off": "关闭"
 }

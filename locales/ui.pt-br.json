@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Alternar para o VBE nativo",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Alternar janela Verificação Imediata nativa",
   "ui.vbide.immediate.nativeOpenBanner": "A janela Verificação Imediata nativa está aberta. A saída aqui fica pausada enquanto ela estiver aberta.",
-  "ui.vbide.immediate.closeNative": "Fechar janela nativa"
+  "ui.vbide.immediate.closeNative": "Fechar janela nativa",
+  "ui.vbide.settings.indentGuideStyle.label": "Guias de recuo",
+  "ui.vbide.settings.indentGuideStyle.description": "Estilo visual das guias de recuo no editor. Os estilos tracejado e pontilhado destacam o bloco ativo com linha contínua.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Contínua (padrão)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Tracejada (ativa contínua)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Pontilhada (ativa contínua)",
+  "ui.vbide.settings.indentGuideStyle.off": "Desativadas"
 }

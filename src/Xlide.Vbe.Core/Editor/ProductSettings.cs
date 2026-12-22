@@ -114,6 +114,13 @@ public sealed record ProductSettings
     public const int MaximumKeybindings = 120;
 
     /// <summary>
+    /// Visual style of editor indentation guides: "solid" (default), "dashed" (dashed inactive
+    /// guides with solid active-block guide), "dotted", or "off" (#465).
+    /// </summary>
+    [JsonPropertyName("editor.indentGuideStyle")]
+    public string IndentGuideStyle { get; set; } = "solid";
+
+    /// <summary>
     /// The size of the code text, as a percentage (#184, #201): the code editors and the
     /// designer's markup. 100 is the 13 pixels the editor was fixed at before there was a
     /// setting. A percentage and not a pixel count because that is how the size is changed -
@@ -480,6 +487,7 @@ public sealed record ProductSettings
         EditorFontFamily = NormalizeFontFamily(EditorFontFamily),
         ToolbarPinnedCommands = NormalizePinnedCommands(ToolbarPinnedCommands),
         EditorKeybindings = NormalizeKeybindings(EditorKeybindings),
+        IndentGuideStyle = NormalizeIndentGuideStyle(IndentGuideStyle),
         EditorZoom = EditorZoom <= 0
             ? DefaultEditorZoom
             : Math.Clamp(EditorZoom, MinimumEditorZoom, MaximumEditorZoom),
@@ -718,6 +726,16 @@ public sealed record ProductSettings
 
         return result.Count > 0 ? result : null;
     }
+
+    /// <summary>Normalizes <see cref="IndentGuideStyle"/> to one of "solid", "dashed", "dotted", or "off".</summary>
+    public static string NormalizeIndentGuideStyle(string? value) =>
+        value?.Trim().ToLowerInvariant() switch
+        {
+            "dashed" => "dashed",
+            "dotted" => "dotted",
+            "off" => "off",
+            _ => "solid",
+        };
 
     private static string? NormalizeCommandId(string? value)
     {

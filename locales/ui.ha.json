@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Koma zuwa VBE na asali",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Kunna/kashe tagar Immediate ta asali",
   "ui.vbide.immediate.nativeOpenBanner": "Tagar Immediate ta asali tana buɗe. An dakatar da fitarwa a nan yayin da take buɗe.",
-  "ui.vbide.immediate.closeNative": "Rufe tagar asali"
+  "ui.vbide.immediate.closeNative": "Rufe tagar asali",
+  "ui.vbide.settings.indentGuideStyle.label": "Layukan shiga ciki",
+  "ui.vbide.settings.indentGuideStyle.description": "Salon layukan shiga ciki a editan lamba. Layin da ke yanke ko dige yana nuna ɓangaren da ke aiki da madaidaicin layi.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Madaidaici (tsoho)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Yanke (mai aiki madaidaici)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Dige-dige (mai aiki madaidaici)",
+  "ui.vbide.settings.indentGuideStyle.off": "Kashe"
 }

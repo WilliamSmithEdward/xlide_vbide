@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "Zum nativen VBE wechseln",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "Natives Direktfenster umschalten",
   "ui.vbide.immediate.nativeOpenBanner": "Das native Direktfenster ist geöffnet. Die Ausgabe hier ist solange pausiert.",
-  "ui.vbide.immediate.closeNative": "Natives Fenster schließen"
+  "ui.vbide.immediate.closeNative": "Natives Fenster schließen",
+  "ui.vbide.settings.indentGuideStyle.label": "Einzugslinien",
+  "ui.vbide.settings.indentGuideStyle.description": "Darstellung der Einzugslinien im Code-Editor. Gestrichelt und gepunktet heben den aktiven Block mit einer durchgezogenen Linie hervor.",
+  "ui.vbide.settings.indentGuideStyle.solid": "Durchgezogen (Standard)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "Gestrichelt (aktiv durchgezogen)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "Gepunktet (aktiv durchgezogen)",
+  "ui.vbide.settings.indentGuideStyle.off": "Aus"
 }

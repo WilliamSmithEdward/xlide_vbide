@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "기본 VBE로 전환",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "기본 직접 실행 창 전환",
   "ui.vbide.immediate.nativeOpenBanner": "기본 직접 실행 창이 열려 있습니다. 열려 있는 동안 여기 출력은 일시 중지됩니다.",
-  "ui.vbide.immediate.closeNative": "기본 창 닫기"
+  "ui.vbide.immediate.closeNative": "기본 창 닫기",
+  "ui.vbide.settings.indentGuideStyle.label": "들여쓰기 안내선",
+  "ui.vbide.settings.indentGuideStyle.description": "코드 편집기의 들여쓰기 안내선 스타일입니다. 파선과 점선은 활성 블록을 실선으로 강조합니다.",
+  "ui.vbide.settings.indentGuideStyle.solid": "실선 (기본값)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "파선 (활성 실선)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "점선 (활성 실선)",
+  "ui.vbide.settings.indentGuideStyle.off": "끄기"
 }

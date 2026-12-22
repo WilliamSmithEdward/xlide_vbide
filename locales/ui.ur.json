@@ -573,5 +573,11 @@
   "ui.vbide.toolbar.cmd.switchToNativeVbe": "مقامی VBE پر سوئچ کریں",
   "ui.vbide.toolbar.cmd.toggleNativeImmediate": "مقامی Immediate ونڈو ٹوگل کریں",
   "ui.vbide.immediate.nativeOpenBanner": "مقامی Immediate ونڈو کھلی ہے۔ اس کے کھلے رہنے تک یہاں آؤٹ پٹ موقوف ہے۔",
-  "ui.vbide.immediate.closeNative": "مقامی ونڈو بند کریں"
+  "ui.vbide.immediate.closeNative": "مقامی ونڈو بند کریں",
+  "ui.vbide.settings.indentGuideStyle.label": "انڈینٹ گائیڈز",
+  "ui.vbide.settings.indentGuideStyle.description": "کوڈ ایڈیٹر میں انڈینٹ گائیڈز کا انداز۔ ڈیشڈ اور ڈاٹڈ انداز فعال بلاک کو ٹھوس لائن سے نمایاں کرتے ہیں۔",
+  "ui.vbide.settings.indentGuideStyle.solid": "ٹھوس (ڈیفالٹ)",
+  "ui.vbide.settings.indentGuideStyle.dashed": "ڈیشڈ (فعال ٹھوس)",
+  "ui.vbide.settings.indentGuideStyle.dotted": "ڈاٹڈ (فعال ٹھوس)",
+  "ui.vbide.settings.indentGuideStyle.off": "بند"
 }

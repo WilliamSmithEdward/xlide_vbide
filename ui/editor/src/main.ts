@@ -760,6 +760,10 @@ function boot(): void {
     // The developer's switch (Settings). The lenses' own provider answers nothing when it is off,
     // and this takes the feature's line of space away with them.
     codeLens: currentSettings().codeLens,
+    guides: {
+      indentation: currentSettings().indentGuideStyle !== "off",
+      highlightActiveIndentation: currentSettings().indentGuideStyle !== "off",
+    },
   };
 
   const transport = webView2Transport();
@@ -773,8 +777,12 @@ function boot(): void {
     document.documentElement.style.setProperty("--vscode-editor-font-family", fontCss);
     document.documentElement.style.setProperty("--xl-code-font", fontCss);
   };
+  const applyIndentGuideStyle = (style: EditorSettings["indentGuideStyle"]): void => {
+    document.documentElement.dataset.indentGuides = style;
+  };
   let appliedFontCss = editorFontFamilyCss(currentSettings());
   applyCodeFontCssVars(appliedFontCss);
+  applyIndentGuideStyle(currentSettings().indentGuideStyle);
 
   onSettingsApplied((next) => {
     // The shared options too: an editor made after the change is built from them.
@@ -782,10 +790,17 @@ function boot(): void {
     const fontChanged = nextFontCss !== appliedFontCss;
     appliedFontCss = nextFontCss;
     applyCodeFontCssVars(nextFontCss);
+    applyIndentGuideStyle(next.indentGuideStyle);
+
+    const guidesOption = {
+      indentation: next.indentGuideStyle !== "off",
+      highlightActiveIndentation: next.indentGuideStyle !== "off",
+    };
 
     editorOptions.tabSize = next.formatIndentSize;
     editorOptions.fontFamily = nextFontCss;
     editorOptions.fontSize = editorFontPixels(next);
+    editorOptions.guides = guidesOption;
     // The minimap the same way (#283): hidden in one group is hidden in every group, and in each
     // one split off afterwards, because they are all built from these options.
     editorOptions.minimap = { ...editorOptions.minimap, enabled: next.minimap };
@@ -795,6 +810,7 @@ function boot(): void {
         fontFamily: nextFontCss,
         fontSize: editorFontPixels(next),
         minimap: { enabled: next.minimap },
+        guides: guidesOption,
       });
     }
     for (const view of historyViews.values()) {
@@ -802,6 +818,7 @@ function boot(): void {
         fontFamily: nextFontCss,
         fontSize: editorFontPixels(next),
         minimap: { enabled: next.minimap },
+        guides: guidesOption,
       });
     }
     if (fontChanged) {

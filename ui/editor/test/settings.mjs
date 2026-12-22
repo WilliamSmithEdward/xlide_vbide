@@ -60,6 +60,16 @@ try {
     { compile: "Ctrl+Shift+B", save: "" },
   );
   console.log("ok   normalizePinnedCommands and normalizeKeybindings preserve order and sanitize inputs");
+
+  settings.applySettings({ indentGuideStyle: "dashed" });
+  assert.equal(settings.currentSettings().indentGuideStyle, "dashed");
+  settings.applySettings({ indentGuideStyle: "dotted" });
+  assert.equal(settings.currentSettings().indentGuideStyle, "dotted");
+  settings.applySettings({ indentGuideStyle: "off" });
+  assert.equal(settings.currentSettings().indentGuideStyle, "off");
+  settings.applySettings({ indentGuideStyle: "unknown" });
+  assert.equal(settings.currentSettings().indentGuideStyle, "solid");
+  console.log("ok   applySettings normalizes indentGuideStyle across solid/dashed/dotted/off");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

@@ -1371,7 +1371,9 @@ public sealed record DebugSettingsReply(
     /// <summary>Ordered command ids pinned to the custom toolbar tray (#463).</summary>
     [property: JsonPropertyName("toolbarPinnedCommands")] string[]? ToolbarPinnedCommands = null,
     /// <summary>Custom keyboard shortcut overrides keyed by command id (#477).</summary>
-    [property: JsonPropertyName("editorKeybindings")] Dictionary<string, string>? EditorKeybindings = null);
+    [property: JsonPropertyName("editorKeybindings")] Dictionary<string, string>? EditorKeybindings = null,
+    /// <summary>Editor indentation guide style: "solid", "dashed", "dotted", or "off" (#465).</summary>
+    [property: JsonPropertyName("indentGuideStyle")] string IndentGuideStyle = "solid");
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(
