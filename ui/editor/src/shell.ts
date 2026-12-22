@@ -3175,6 +3175,8 @@ export class Shell {
       return;
     }
     showContextMenu(x, y, [
+      ...this.newComponentItems(project),
+      {},
       { label: "References...", run: () => this.hostCommand("references", project) },
       { label: "Project Properties...", run: () => this.hostCommand("projectProperties", project) },
       {},
@@ -3183,11 +3185,8 @@ export class Shell {
   }
 
   /**
-   * What the plus on a project's row offers: the same three things, and only those three.
-   *
-   * The PLUS's list, and the only place that offers to add a component to a project. The
-   * right-click menu carried a copy until 2026-08-20; one list means the next component kind
-   * is added in one place.
+   * The component creation items shared between a project row's `+` button and its right-click
+   * context menu (#483). Keeping one list ensures any future component kind is added in one place.
    */
   private newComponentItems(project: string): ContextMenuItem[] {
     const items: ContextMenuItem[] = [
