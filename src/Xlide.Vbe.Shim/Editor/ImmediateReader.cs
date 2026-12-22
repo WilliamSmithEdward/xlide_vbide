@@ -372,37 +372,7 @@ internal sealed class ImmediateReader : IDisposable
             try
             {
                 var raw = Marshal.PtrToStringBSTR(value);
-                if (raw.Length < 1024) { return raw; }
-
-                // The VBE provider caps each GetText call, even with maxLength = -1.
-                // Read smaller ranges so a long history cannot hide the newest command.
-                if (range.Target.Clone(out var copy) < 0 || copy == 0) { return null; }
-                using var chunk = ComHandle<IUIAutomationTextRange>.Own(copy);
-                if (chunk is null || chunk.Target.MoveEndpointByRange(1, range.Pointer, 0) < 0)
-                {
-                    return null;
-                }
-
-                var all = new System.Text.StringBuilder();
-                while (all.Length < 1024 * 1024)
-                {
-                    if (chunk.Target.MoveEndpointByUnit(1, 0, 512, out var moved) < 0 || moved == 0
-                        || chunk.Target.GetText(UiAutomationIds.WholeRange, out var part) < 0 || part == 0)
-                    {
-                        return null;
-                    }
-
-                    try { all.Append(Marshal.PtrToStringBSTR(part).TrimEnd('\0')); }
-                    finally { Marshal.FreeBSTR(part); }
-                    if (chunk.Target.CompareEndpoints(1, range.Pointer, 1, out var compared) < 0)
-                    {
-                        return null;
-                    }
-                    if (compared >= 0) { return all.Append('\0').ToString(); }
-                    if (chunk.Target.MoveEndpointByRange(0, chunk.Pointer, 1) < 0) { return null; }
-                }
-
-                return null;
+                return Xlide.Vbe.Core.Editor.ImmediateChunkReader.ReadAll(raw, () => CreateChunkCursor(range));
             }
             finally
             {
@@ -417,6 +387,79 @@ internal sealed class ImmediateReader : IDisposable
             Log.Error("immediate: the window could not be read, no longer trying", ex);
             return null;
         }
+    }
+
+    private static UiaTextCursor? CreateChunkCursor(ComHandle<IUIAutomationTextRange> documentRange)
+    {
+        if (documentRange.Target.Clone(out var copy) < 0 || copy == 0)
+        {
+            return null;
+        }
+
+        var chunk = ComHandle<IUIAutomationTextRange>.Own(copy);
+        if (chunk is null)
+        {
+            return null;
+        }
+
+        if (chunk.Target.MoveEndpointByRange(1, documentRange.Pointer, 0) < 0)
+        {
+            chunk.Dispose();
+            return null;
+        }
+
+        return new UiaTextCursor(chunk, documentRange.Pointer);
+    }
+
+    private sealed class UiaTextCursor : Xlide.Vbe.Core.Editor.IImmediateTextCursor
+    {
+        private readonly ComHandle<IUIAutomationTextRange> _chunk;
+        private readonly nint _documentRangePointer;
+
+        public UiaTextCursor(ComHandle<IUIAutomationTextRange> chunk, nint documentRangePointer)
+        {
+            _chunk = chunk;
+            _documentRangePointer = documentRangePointer;
+        }
+
+        public bool TryExtendEnd(int units, out int moved) =>
+            _chunk.Target.MoveEndpointByUnit(1, 0, units, out moved) >= 0;
+
+        public bool TryGetText(out string text)
+        {
+            if (_chunk.Target.GetText(UiAutomationIds.WholeRange, out var part) < 0)
+            {
+                text = string.Empty;
+                return false;
+            }
+
+            if (part == 0)
+            {
+                text = string.Empty;
+                return true;
+            }
+
+            try
+            {
+                text = Marshal.PtrToStringBSTR(part);
+                return true;
+            }
+            finally
+            {
+                Marshal.FreeBSTR(part);
+            }
+        }
+
+        public bool TryStepStartBackOne() =>
+            _chunk.Target.MoveEndpointByUnit(0, 0, -1, out var moved) >= 0 && moved == -1;
+
+        public bool TryCompareEndToDocumentEnd(out int comparison) =>
+            _chunk.Target.CompareEndpoints(1, _documentRangePointer, 1, out comparison) >= 0;
+
+        public bool TryAdvanceStartToEnd() =>
+            _chunk.Target.MoveEndpointByRange(0, _chunk.Pointer, 1) >= 0;
+
+        public void Dispose() => _chunk.Dispose();
     }
 
     public void Dispose()
