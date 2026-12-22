@@ -2469,6 +2469,7 @@ function boot(): void {
     changeView: (view) => bridge.changeSetting("explorerView", view),
     changeSort: (sort) => bridge.changeSetting("explorerSort", sort),
     hideExplorerProblemBadges: () => bridge.changeSetting("explorerHideProblemBadges", true),
+    toggleImmediateFreeEdit: (enabled) => bridge.changeSetting("immediateFreeEditMode", enabled),
     openDesigner: (name, project) => bridge.activateModule(name, project, "design"),
     navigate: (module, line, column, selectLine, project, face) => {
       if (face === POWER_QUERY_FACE) {
@@ -3678,7 +3679,7 @@ function boot(): void {
         shell?.showExplorer();
         return true;
       case "xlide.pane.immediate":
-        shell?.showImmediate();
+        shell?.toggleImmediateFocus();
         return true;
       case "xlide.pane.properties":
         shell?.revealProperties();
@@ -5067,7 +5068,7 @@ function registerHostActions(
 
     const paneActions: Array<[string, string, number, () => void]> = [
       ["xlide.panel.immediate", "ui.vbide.action.immediateWindow", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG,
-        () => bridge.shell?.showImmediate()],
+        () => bridge.shell?.toggleImmediateFocus()],
       ["xlide.panel.explorer", "ui.vbide.action.projectExplorer", monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyR,
         () => bridge.shell?.showExplorer()],
       ["xlide.panel.properties", "ui.vbide.action.propertiesWindow", monaco.KeyCode.F4,

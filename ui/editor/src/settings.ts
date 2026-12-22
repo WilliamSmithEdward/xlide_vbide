@@ -106,6 +106,8 @@ export interface EditorSettings {
   editorHideTabProblemBadges: boolean;
   /** Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree (#470). */
   explorerPinPersonalToBottom: boolean;
+  /** Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471). */
+  immediateFreeEditMode: boolean;
 }
 
 /** Default monospace font stack when `editorFontFamily` is unset (#462). */
@@ -283,6 +285,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   explorerHideProblemBadges: false,
   editorHideTabProblemBadges: false,
   explorerPinPersonalToBottom: true,
+  immediateFreeEditMode: false,
 };
 
 let current: EditorSettings = { ...DEFAULT_SETTINGS };
@@ -389,6 +392,9 @@ export function applySettings(next: IncomingSettings): void {
     explorerPinPersonalToBottom: next.explorerPinPersonalToBottom !== undefined
       ? next.explorerPinPersonalToBottom !== false
       : current.explorerPinPersonalToBottom,
+    immediateFreeEditMode: next.immediateFreeEditMode !== undefined
+      ? next.immediateFreeEditMode === true
+      : current.immediateFreeEditMode,
   };
 
   for (const listener of listeners) {

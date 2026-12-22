@@ -76,13 +76,18 @@
         <button id="immediate-native-close" type="button">Close native window</button>
       </div>
       <div id="immediate-log" role="log" aria-live="polite" aria-label="Immediate window output"></div>
+      <textarea id="immediate-buffer" class="immediate-buffer" spellcheck="false" hidden
+                aria-label="Immediate window free-edit buffer" placeholder="? 1 + 1"></textarea>
       <div id="immediate-entry">
         <button id="immediate-clear" type="button" title="Clear the output"
                 aria-label="Clear the Immediate output"><span class="codicon codicon-clear-all" aria-hidden="true"></span></button>
         <button id="immediate-popout" type="button" title="Toggle native Immediate window"
                 aria-label="Toggle native Immediate window"><span class="codicon codicon-link-external" aria-hidden="true"></span></button>
+        <button id="immediate-mode-toggle" type="button" title="Free-edit single-buffer mode"
+                aria-label="Free-edit single-buffer mode" aria-pressed="false"><span class="codicon codicon-edit" aria-hidden="true"></span></button>
         <span id="immediate-prompt" aria-hidden="true">&gt;</span>
         <div id="immediate-input"></div>
+        <span id="immediate-free-hint" class="immediate-free-hint" hidden>Enter: run line · Ctrl+Enter: new line</span>
       </div>
     </div>
     <div id="locals">

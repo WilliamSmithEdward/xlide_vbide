@@ -62,6 +62,7 @@ type SettingRowDefinition =
         | "explorerHideProblemBadges"
         | "editorHideTabProblemBadges"
         | "explorerPinPersonalToBottom"
+        | "immediateFreeEditMode"
         | "outlineAutoExpand"
         | "codeLens"
         | "minimap"
@@ -265,6 +266,13 @@ function buildOptions(): SettingRowDefinition[] {
       kind: "toggle",
       label: uiT("ui.vbide.settings.optionExplicit.label"),
       description: uiT("ui.vbide.settings.optionExplicit.description"),
+    },
+    {
+      key: "immediateFreeEditMode",
+      category: "editor",
+      kind: "toggle",
+      label: uiT("ui.vbide.settings.immediateFreeEditMode.label"),
+      description: uiT("ui.vbide.settings.immediateFreeEditMode.description"),
     },
     {
       key: "vimMode",

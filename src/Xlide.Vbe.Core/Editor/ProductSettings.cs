@@ -202,6 +202,12 @@ public sealed record ProductSettings
     public bool EditorHideTabProblemBadges { get; set; }
 
     /// <summary>
+    /// Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).
+    /// </summary>
+    [JsonPropertyName("immediate.freeEditMode")]
+    public bool ImmediateFreeEditMode { get; set; }
+
+    /// <summary>
     /// Always sorts PERSONAL.XLSB at the bottom of the Explorer project tree so active workbooks stay at the top (#470).
     /// </summary>
     [JsonPropertyName("explorer.pinPersonalToBottom")]

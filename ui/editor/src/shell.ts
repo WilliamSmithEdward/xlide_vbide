@@ -14,6 +14,7 @@ import { dismissPopups, registerPopupDisposer, showContextMenu, type ContextMenu
 import { ComponentKind, Explorer, problemCountKey, type ExplorerPowerQueryHandlers, type ExplorerProcedure, type ExplorerProject, type ExplorerSort, type ExplorerView } from "./explorer.js";
 import type { PowerQueryStore } from "./powerquery/pqStore.js";
 import { ImmediateEntry } from "./immediateentry.js";
+import { insertBufferResult, insertPlainNewline, prepareLineExecution } from "./immediatebuffer.js";
 import { Menubar, type MenuItem } from "./menubar.js";
 import { openModal, registerModalBeforeOpen } from "./modal.js";
 import { positionAnchoredPopup } from "./popupPosition.js";
@@ -25,7 +26,7 @@ import "./i18nCatalog.js";
 import { translateStaticShellDom } from "./staticDomI18n.js";
 import type { PaneVisibilityControl } from "./settingsdialog.js";
 import { describeProcedure, type ProcedureRange } from "./procedureat.js";
-import { currentSettings } from "./settings.js";
+import { currentSettings, onSettingsApplied } from "./settings.js";
 import {
   buildToolbar, closeGroupIfDisabled, openToolbarGroup, pressGroupedCommand, toolbarEntries, type ToolbarCommand,
 } from "./toolbar.js";
@@ -143,6 +144,8 @@ interface ShellHandlers {
   selectComponent(name: string, project?: string | null): void;
   /** Hides Explorer diagnostic problem count badges via the badge context menu (#470). */
   hideExplorerProblemBadges?(): void;
+  /** Toggles Immediate pane free-edit single-buffer mode (#471). */
+  toggleImmediateFreeEdit?(enabled: boolean): void;
   /** The developer renamed a module, and everything that names it follows. */
   renameModule(name: string, project: string | null, newName: string): void;
   /** The developer opened a menu; the host is asked for its items. [] is the bar itself. */
@@ -301,6 +304,13 @@ export class Shell {
   private readonly problemsBody: HTMLElement;
   private readonly immediateBody: HTMLElement;
   private readonly immediateLog: HTMLElement;
+  private readonly immediateBuffer: HTMLTextAreaElement;
+  private readonly immediateModeToggle: HTMLButtonElement | null;
+  private readonly immediatePrompt: HTMLElement | null;
+  private readonly immediateInputHost: HTMLElement | null;
+  private readonly immediateFreeHint: HTMLElement | null;
+  private immediateFreeEdit = false;
+  private immediateBufferPendingOffset: number | null = null;
   /** The entry line: a one-line code editor, with the code window's completions (#97). */
   readonly immediateInput: ImmediateEntry;
   private readonly localsBody: HTMLElement;
@@ -647,11 +657,75 @@ export class Shell {
     this.problemsBody = root.querySelector("#panel-list") as HTMLElement;
     this.immediateBody = root.querySelector("#immediate") as HTMLElement;
     this.immediateLog = root.querySelector("#immediate-log") as HTMLElement;
+    this.immediateBuffer = root.querySelector("#immediate-buffer") as HTMLTextAreaElement;
+    this.immediateModeToggle = root.querySelector("#immediate-mode-toggle") as HTMLButtonElement | null;
+    this.immediatePrompt = root.querySelector("#immediate-prompt") as HTMLElement | null;
+    this.immediateInputHost = root.querySelector("#immediate-input") as HTMLElement | null;
+    this.immediateFreeHint = root.querySelector("#immediate-free-hint") as HTMLElement | null;
     this.immediateInput = new ImmediateEntry(
       root.querySelector("#immediate-input") as HTMLElement,
       (text) => this.submitImmediate(text),
-      () => this.immediateLog.replaceChildren(),
-      () => handlers.focusEditor?.());
+      () => this.clearImmediate(),
+      () => handlers.focusEditor?.(),
+      () => this.toggleImmediateFocus());
+
+    this.immediateBuffer.addEventListener("keydown", (event) => {
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyG") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.toggleImmediateFocus();
+        return;
+      }
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyK") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.clearImmediate();
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        handlers.focusEditor?.();
+        return;
+      }
+      if (event.key === "Enter") {
+        if (event.ctrlKey) {
+          event.preventDefault();
+          const res = insertPlainNewline(
+            this.immediateBuffer.value,
+            this.immediateBuffer.selectionStart,
+            this.immediateBuffer.selectionEnd,
+          );
+          this.immediateBuffer.value = res.nextValue;
+          this.immediateBuffer.setSelectionRange(res.nextCaret, res.nextCaret);
+          return;
+        }
+        if (!event.shiftKey && !event.altKey) {
+          const prep = prepareLineExecution(this.immediateBuffer.value, this.immediateBuffer.selectionStart);
+          if (prep !== null) {
+            event.preventDefault();
+            this.immediateBuffer.value = prep.nextValue;
+            this.immediateBuffer.setSelectionRange(prep.resultOffset, prep.resultOffset);
+            this.immediateBufferPendingOffset = prep.resultOffset;
+            this.immediateAwaitingResult = true;
+            this.handlers.evaluate(prep.command);
+          }
+        }
+      }
+    });
+
+    this.immediateModeToggle?.addEventListener("click", () => {
+      const next = !this.immediateFreeEdit;
+      this.applyImmediateFreeEditMode(next);
+      this.handlers.toggleImmediateFreeEdit?.(next);
+      this.focusImmediate();
+    });
+    this.applyImmediateFreeEditMode(currentSettings().immediateFreeEditMode);
+    onSettingsApplied((next) => {
+      if (next.immediateFreeEditMode !== this.immediateFreeEdit) {
+        this.applyImmediateFreeEditMode(next.immediateFreeEditMode);
+      }
+    });
     this.localsBody = root.querySelector("#locals") as HTMLElement;
     this.watchBody = root.querySelector("#watch") as HTMLElement;
     this.watchTable = root.querySelector("#watch-table") as HTMLElement;
@@ -1054,8 +1128,8 @@ export class Shell {
     // this panel's history only; the hidden native window keeps its text, and the mirror
     // appends only what is new, so nothing cleared ever comes back on its own.
     (root.querySelector("#immediate-clear") as HTMLButtonElement).addEventListener("click", () => {
-      this.immediateLog.replaceChildren();
-      this.immediateInput.focus();
+      this.clearImmediate();
+      this.focusImmediate();
     });
     const toggleNativeImmediate = (): void => {
       handlers.command({
@@ -1971,6 +2045,28 @@ export class Shell {
 
   /** Appends a line to the Immediate panel's output. */
   appendImmediate(text: string, kind: "echo" | "result" | "failed" = "result"): void {
+    if (this.immediateFreeEdit) {
+      if (kind === "echo") {
+        return;
+      }
+      const nearBottom = this.immediateBuffer.scrollHeight - this.immediateBuffer.scrollTop - this.immediateBuffer.clientHeight <= 24;
+      const offset = this.immediateAwaitingResult ? this.immediateBufferPendingOffset : null;
+      this.immediateBufferPendingOffset = null;
+      const inserted = insertBufferResult(this.immediateBuffer.value, text, offset);
+      this.immediateBuffer.value = inserted.nextValue;
+      if (this.immediateAwaitingResult) {
+        this.immediateAwaitingResult = false;
+        this.immediateBuffer.setSelectionRange(inserted.nextCaret, inserted.nextCaret);
+        const at = document.activeElement;
+        if (!at || at === document.body || document.getElementById("immediate")?.contains(at)) {
+          this.immediateBuffer.focus();
+        }
+      } else if (nearBottom) {
+        this.immediateBuffer.scrollTop = this.immediateBuffer.scrollHeight;
+      }
+      return;
+    }
+
     const line = document.createElement("div");
     line.className = `immediate-line ${kind}`;
     line.textContent = text;
@@ -2009,10 +2105,80 @@ export class Shell {
     }
   }
 
+  private clearImmediate(): void {
+    if (this.immediateFreeEdit) {
+      this.immediateBuffer.value = "";
+      this.immediateBufferPendingOffset = null;
+    } else {
+      this.immediateLog.replaceChildren();
+    }
+  }
+
+  private focusImmediate(): void {
+    if (this.immediateFreeEdit) {
+      this.immediateBuffer.focus();
+    } else {
+      this.immediateInput.focus();
+    }
+  }
+
+  private applyImmediateFreeEditMode(enabled: boolean): void {
+    this.immediateFreeEdit = enabled;
+    this.immediateBufferPendingOffset = null;
+    this.immediateLog.hidden = enabled;
+    this.immediateBuffer.hidden = !enabled;
+    if (this.immediatePrompt) {
+      this.immediatePrompt.hidden = enabled;
+    }
+    if (this.immediateInputHost) {
+      this.immediateInputHost.hidden = enabled;
+    }
+    if (this.immediateFreeHint) {
+      this.immediateFreeHint.hidden = !enabled;
+      this.immediateFreeHint.textContent = uiT("ui.vbide.immediate.freeEditHint");
+    }
+    if (this.immediateModeToggle) {
+      const tip = uiT("ui.vbide.immediate.freeEditToggle");
+      this.immediateModeToggle.title = tip;
+      this.immediateModeToggle.setAttribute("aria-label", tip);
+      this.immediateModeToggle.setAttribute("aria-pressed", String(enabled));
+      this.immediateModeToggle.classList.toggle("active", enabled);
+    }
+    if (enabled && this.immediateBuffer.value.length === 0) {
+      const seed = [...this.immediateLog.querySelectorAll<HTMLElement>(".immediate-line")]
+        .map((el) => el.textContent ?? "")
+        .join("\n");
+      if (seed.length > 0) {
+        this.immediateBuffer.value = `${seed}\n`;
+      }
+    }
+  }
+
+  /** True while keyboard focus is inside the Immediate pane (#471). */
+  isImmediateFocused(): boolean {
+    if (this.immediateInput.hasFocus() || document.activeElement === this.immediateBuffer) {
+      return true;
+    }
+    const at = document.activeElement;
+    return at instanceof Node && this.immediateBody.contains(at);
+  }
+
   /** Brings the Immediate pane forward wherever it is docked. */
   showImmediate(): void {
     this.docks.reveal("immediate");
-    this.immediateInput.focus();
+    this.focusImmediate();
+  }
+
+  /**
+   * Toggles focus between the active code editor and the Immediate pane (Ctrl+G, #471).
+   * Pressing Ctrl+G while already focused in Immediate returns focus to the editor's previous caret.
+   */
+  toggleImmediateFocus(): void {
+    if (this.isImmediateFocused()) {
+      this.handlers.focusEditor?.();
+      return;
+    }
+    this.showImmediate();
   }
 
   /** Brings the Locals pane forward wherever it is docked. */

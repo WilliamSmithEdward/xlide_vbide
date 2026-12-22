@@ -1379,7 +1379,9 @@ public sealed record DebugSettingsReply(
     /// <summary>Pins PERSONAL.XLSB to the bottom of the Explorer tree (#470).</summary>
     [property: JsonPropertyName("explorerPinPersonalToBottom")] bool ExplorerPinPersonalToBottom = true,
     /// <summary>Hides diagnostic problem count badges on editor tabs (#470).</summary>
-    [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false);
+    [property: JsonPropertyName("editorHideTabProblemBadges")] bool EditorHideTabProblemBadges = false,
+    /// <summary>Enables native VBE-style single-buffer free-edit mode in the Immediate pane (#471).</summary>
+    [property: JsonPropertyName("immediateFreeEditMode")] bool ImmediateFreeEditMode = false);
 
 /// <summary>Where a marker landed in the log, so a caller can read back from exactly there.</summary>
 public sealed record DebugMarkReply(

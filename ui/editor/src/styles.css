@@ -13172,3 +13172,68 @@ body.objbrowser-page #objbrowser-card {
 :root[data-editor-hide-tab-problem-badges="true"] .tab-strip .tab-badge {
   display: none;
 }
+
+/* Immediate pane free-edit single-buffer mode (#471). */
+.immediate-buffer {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  resize: none;
+  outline: none;
+  overflow: auto;
+  background: transparent;
+  color: var(--vscode-editor-foreground, inherit);
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, "Courier New", monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.immediate-buffer[hidden],
+.immediate-free-hint[hidden] {
+  display: none;
+}
+
+#immediate-mode-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+}
+
+#immediate-mode-toggle:hover {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+}
+
+#immediate-mode-toggle.active,
+#immediate-mode-toggle[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--vscode-focusBorder, #0078d4);
+  background: rgba(0, 120, 212, 0.18);
+}
+
+.immediate-free-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-inline-start: 6px;
+  font-size: 11px;
+  opacity: 0.62;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

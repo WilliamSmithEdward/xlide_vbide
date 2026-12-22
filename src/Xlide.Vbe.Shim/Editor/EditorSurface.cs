@@ -2151,7 +2151,8 @@ internal sealed partial class EditorSurface : IDisposable
                 settings.IndentGuideStyle,
                 settings.ExplorerHideProblemBadges,
                 settings.ExplorerPinPersonalToBottom,
-                settings.EditorHideTabProblemBadges),
+                settings.EditorHideTabProblemBadges,
+                settings.ImmediateFreeEditMode),
             EditorMessageContext.Default.SetSettingsMessage));
     }
 
@@ -3248,6 +3249,10 @@ internal sealed partial class EditorSurface : IDisposable
                         && hideTabBadgesValue.ValueKind is JsonValueKind.True or JsonValueKind.False
                             ? hideTabBadgesValue.GetBoolean()
                             : held.EditorHideTabProblemBadges;
+                    var immediateFreeEditMode = document.RootElement.TryGetProperty("immediateFreeEditMode", out var freeEditValue)
+                        && freeEditValue.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? freeEditValue.GetBoolean()
+                            : held.ImmediateFreeEditMode;
 
                     // FROM THE HELD RECORD, not from a fresh one. `new ProductSettings { ... }`
                     // names eight fields and zeroes the rest, so a page settings change silently
@@ -3287,6 +3292,7 @@ internal sealed partial class EditorSurface : IDisposable
                         ExplorerHideProblemBadges = explorerHideProblemBadges,
                         ExplorerPinPersonalToBottom = explorerPinPersonalToBottom,
                         EditorHideTabProblemBadges = editorHideTabProblemBadges,
+                        ImmediateFreeEditMode = immediateFreeEditMode,
                     }).Normalized());
                     break;
                 }

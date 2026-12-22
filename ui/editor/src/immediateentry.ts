@@ -37,6 +37,7 @@ export class ImmediateEntry {
     private readonly onSubmit: (text: string) => void,
     private readonly onClear?: () => void,
     private readonly onEscapeEmpty?: () => void,
+    private readonly onToggleFocus?: () => void,
   ) {
     this.model = monaco.editor.createModel("", VBA_LANGUAGE_ID, monaco.Uri.parse(`${IMMEDIATE_SCHEME}:/line`));
     this.editor = monaco.editor.create(host, {
@@ -123,6 +124,9 @@ export class ImmediateEntry {
     this.editor.addCommand(monaco.KeyCode.DownArrow, () => this.walk(1), listClosed);
     this.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, () => {
       this.onClear?.();
+    }, here);
+    this.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG, () => {
+      this.onToggleFocus?.();
     }, here);
     this.editor.addCommand(monaco.KeyCode.Escape, () => {
       if (this.model.getValue().length === 0) {
