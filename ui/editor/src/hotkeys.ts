@@ -315,7 +315,7 @@ export function effectiveHotkeyFor(
   return entry ? entry.defaultKeys : "";
 }
 
-/** Finds another editable command currently bound to the same shortcut, if any. */
+/** Finds another command (editable or locked) currently bound to the same shortcut, if any. */
 export function findHotkeyConflict(
   commandId: string,
   shortcut: string,
@@ -326,7 +326,15 @@ export function findHotkeyConflict(
     return null;
   }
   for (const entry of HOTKEY_CATALOG) {
-    if (!entry.editable || entry.id === commandId) {
+    if (entry.id === commandId) {
+      continue;
+    }
+    if (!entry.editable) {
+      // Reference entries can list multiple chords separated by " / " (e.g. "Ctrl+= / Ctrl+- / Ctrl+0").
+      const parts = entry.defaultKeys.split("/").map((part) => normalizeHotkey(part.trim())).filter(Boolean);
+      if (parts.includes(normalized)) {
+        return entry;
+      }
       continue;
     }
     const active = normalizeHotkey(effectiveHotkeyFor(entry.id, overrides));
@@ -360,6 +368,68 @@ export function findCustomHotkeyCommand(
   return null;
 }
 
+/**
+ * Returns the command id when `event` matches the default shortcut of an editable command that
+ * the user has explicitly remapped away or cleared, and no other command currently claims that
+ * shortcut; otherwise returns `null`.
+ */
+export function findDisplacedDefaultHotkey(
+  event: KeyboardEvent,
+  overrides: Readonly<Record<string, string>> = currentSettings().editorKeybindings,
+): string | null {
+  const pressed = hotkeyFromKeyboardEvent(event);
+  if (pressed === null) {
+    return null;
+  }
+  let displacedId: string | null = null;
+  for (const entry of HOTKEY_CATALOG) {
+    if (!entry.editable || entry.defaultKeys.length === 0) {
+      continue;
+    }
+    if (normalizeHotkey(entry.defaultKeys) === pressed
+      && Object.prototype.hasOwnProperty.call(overrides, entry.id)
+      && normalizeHotkey(overrides[entry.id] ?? "") !== pressed) {
+      displacedId = entry.id;
+      break;
+    }
+  }
+  if (displacedId === null) {
+    return null;
+  }
+  // If another editable command still actively uses this shortcut (default or custom), do not suppress it.
+  for (const entry of HOTKEY_CATALOG) {
+    if (!entry.editable) {
+      continue;
+    }
+    if (normalizeHotkey(effectiveHotkeyFor(entry.id, overrides)) === pressed) {
+      return null;
+    }
+  }
+  return displacedId;
+}
+
+/**
+ * Returns true when `event` matches a displaced default shortcut that should be suppressed.
+ */
+export function isDisplacedDefaultHotkey(
+  event: KeyboardEvent,
+  overrides: Readonly<Record<string, string>> = currentSettings().editorKeybindings,
+): boolean {
+  return findDisplacedDefaultHotkey(event, overrides) !== null;
+}
+
+/**
+ * Whether a custom hotkey command is safe to dispatch while focus is inside the Immediate pane's
+ * standalone input/textarea (pane navigation, debug/run, and save; never text-editing actions).
+ */
+export function canRunCustomHotkeyInImmediate(commandId: string): boolean {
+  if (commandId === "save") {
+    return true;
+  }
+  const entry = ENTRY_BY_ID.get(commandId);
+  return entry !== undefined && (entry.category === "panels" || entry.category === "debug");
+}
+
 function categoryLabel(category: HotkeyCategory): string {
   switch (category) {
     case "editing":
@@ -382,6 +452,7 @@ function categoryLabel(category: HotkeyCategory): string {
 export function openHotkeysDialog(
   saveKeybindings: (next: Record<string, string>) => void,
   closed?: () => void,
+  onRecordingChange?: (active: boolean) => void,
 ): void {
   const existing = document.getElementById("hotkeys-card");
   if (existing) {
@@ -398,6 +469,7 @@ export function openHotkeysDialog(
     if (recordingId !== null) {
       recordingId = null;
       document.removeEventListener("keydown", onRecordKey, true);
+      onRecordingChange?.(false);
     }
   };
 
@@ -565,6 +637,7 @@ export function openHotkeysDialog(
     recordingId = id;
     conflictMessage = "";
     document.addEventListener("keydown", onRecordKey, true);
+    onRecordingChange?.(true);
     render();
   };
 

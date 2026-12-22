@@ -650,6 +650,8 @@ export type ClientMessage =
   | { type: "completion"; id: number; offset: number; triggerCharacter?: string }
   /** The page's window took the focus back; the host re-reads what can change while away (#98). */
   | { type: "surfaceFocused" }
+  /** Pauses or resumes host accelerator interception while recording a custom shortcut. */
+  | { type: "hotkeyRecording"; active: boolean }
   | { type: "codeObjects"; id: number; module: string; project?: string; text: string }
   | { type: "eventHandler"; module: string; project?: string; object: string; event: string }
   | { type: "immediateCompletion" | "immediateHover" | "immediateSignatureHelp"; id: number; text: string; offset: number; triggerCharacter?: string }
@@ -1593,6 +1595,11 @@ export class EditorBridge {
   /** Tells the host the developer is back in the editor: a sheet tab renamed meanwhile shows (#98). */
   surfaceFocused(): void {
     this.transport.post({ type: "surfaceFocused" });
+  }
+
+  /** Pauses or resumes host-level accelerator interception while recording a custom shortcut. */
+  setHotkeyRecording(active: boolean): void {
+    this.transport.post({ type: "hotkeyRecording", active });
   }
 
   requestImmediateCompletions(text: string, offset: number, triggerCharacter?: string): Promise<HostCompletionItem[]> {

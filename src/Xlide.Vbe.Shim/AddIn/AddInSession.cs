@@ -146,6 +146,7 @@ internal sealed partial class AddInSession : IDisposable
 
     /// <summary>The developer's settings, loaded once per session and written on every change.</summary>
     private ProductSettings _settings = ProductSettings.Default;
+    private bool _hotkeyRecording;
     private string _savedSettingsJson = ProductSettings.Default.ToJson();
     private string _savedSyncJson = SyncSettings.Empty.ToJson();
     private static readonly UserStateStore UserPreferences = new(
@@ -1777,6 +1778,7 @@ internal sealed partial class AddInSession : IDisposable
         ScaleInterface();
         _editorSurface.SettingsChangeRequested = OnSettingsChanged;
         _editorSurface.UiStateChangeRequested = SaveUiState;
+        _editorSurface.HotkeyRecordingChanged = active => _hotkeyRecording = active;
         _editorSurface.ThemeShown = OnPageThemeShown;
         _editorSurface.Ready = () =>
         {
@@ -2401,6 +2403,19 @@ internal sealed partial class AddInSession : IDisposable
         var shift = (Win32.GetKeyState(Win32.VkShift) & Win32.KeyDownMask) != 0;
         var control = (Win32.GetKeyState(Win32.VkControl) & Win32.KeyDownMask) != 0;
 
+        // While the Keyboard Shortcuts modal is actively recording a keystroke, let every key
+        // pass through to the page's recorder instead of firing VBE commands. Keep Ctrl+W /
+        // Ctrl+F4 claimed (without closing a tab) so Chromium never closes the WebView2 host.
+        if (_hotkeyRecording)
+        {
+            if (control && !shift && (virtualKey == VirtualKey.W || virtualKey == VirtualKey.F4))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         // Keys the surface owns are claimed here, before the host is asked about them. F1 opens the
         // host's help, and a key that reaches the host is gone: the browser's hook is the only place
         // it can be taken, and taking it means the command has to be asked for rather than left to
@@ -2435,6 +2450,12 @@ internal sealed partial class AddInSession : IDisposable
             return false;
         }
 
+        if (IsHostCommandRemapped(command, _settings.EditorKeybindings))
+        {
+            Log.Verbose($"key: 0x{virtualKey:X2} -> host command {command} remapped by user; forwarding to page");
+            return false;
+        }
+
         Log.Info($"key: 0x{virtualKey:X2}{(shift ? " shift" : string.Empty)}{(control ? " ctrl" : string.Empty)}"
                  + $" -> {command.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
@@ -2455,19 +2476,54 @@ internal sealed partial class AddInSession : IDisposable
         string surfaceCommand,
         IReadOnlyDictionary<string, string>? keybindings)
     {
-        if (keybindings is null || keybindings.Count == 0)
-        {
-            return false;
-        }
-
         var (hotkeyId, defaultKeys) = surfaceCommand switch
         {
+            "editor.action.quickCommand" => ("editor.action.quickCommand", "F1"),
             "xlide.panel.immediate" => ("xlide.pane.immediate", "Ctrl+G"),
             "xlide.panel.explorer" => ("xlide.pane.explorer", "Ctrl+R"),
+            "xlide.panel.properties" => ("xlide.pane.properties", "F4"),
             _ => (null, null),
         };
 
-        if (hotkeyId is null || defaultKeys is null)
+        return hotkeyId is not null
+            && defaultKeys is not null
+            && IsKeybindingRemapped(hotkeyId, defaultKeys, keybindings);
+    }
+
+    internal static bool IsHostCommandRemapped(
+        int command,
+        IReadOnlyDictionary<string, string>? keybindings)
+    {
+        var (hotkeyId, defaultKeys) = command switch
+        {
+            VbeCommands.Command.ObjectBrowser => ("objectBrowser", "F2"),
+            VbeCommands.Command.Run => ("run", "F5"),
+            VbeCommands.Command.Break => ("break", "Ctrl+F5"),
+            VbeCommands.Command.Reset => ("reset", "Shift+F5"),
+            VbeCommands.Command.StepInto => ("stepInto", "F8"),
+            VbeCommands.Command.StepOver => ("stepOver", "Shift+F8"),
+            VbeCommands.Command.StepOut => ("stepOut", "Ctrl+Shift+F8"),
+            VbeCommands.Command.RunToCursor => ("runToCursor", "Ctrl+F8"),
+            VbeCommands.Command.ToggleBreakpoint => ("toggleBreakpoint", "F9"),
+            VbeCommands.Command.SetNextStatement => ("setNextStatement", "Ctrl+F9"),
+            VbeCommands.Command.ClearAllBreakpoints => ("clearAllBreakpoints", "Ctrl+Shift+F9"),
+            VbeCommands.Command.Save => ("save", "Ctrl+S"),
+            VbeCommands.Command.CallStack => ("callStack", "Ctrl+L"),
+            VbeCommands.Command.Compile => ("compile", "Ctrl+Shift+C"),
+            _ => (null, null),
+        };
+
+        return hotkeyId is not null
+            && defaultKeys is not null
+            && IsKeybindingRemapped(hotkeyId, defaultKeys, keybindings);
+    }
+
+    private static bool IsKeybindingRemapped(
+        string hotkeyId,
+        string defaultKeys,
+        IReadOnlyDictionary<string, string>? keybindings)
+    {
+        if (keybindings is null || keybindings.Count == 0)
         {
             return false;
         }

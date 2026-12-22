@@ -152,7 +152,13 @@ import { Blame } from "./blame.js";
 import { openSyncDialog } from "./syncdialog.js";
 import { openAgentDialog } from "./agentdialog.js";
 import { openHelpDialog } from "./helpdialog.js";
-import { effectiveHotkeyFor, findCustomHotkeyCommand, openHotkeysDialog } from "./hotkeys.js";
+import {
+  canRunCustomHotkeyInImmediate,
+  effectiveHotkeyFor,
+  findCustomHotkeyCommand,
+  findDisplacedDefaultHotkey,
+  openHotkeysDialog,
+} from "./hotkeys.js";
 import { COMMANDS } from "./toolbar.js";
 import { openSponsorDialog } from "./sponsordialog.js";
 import { installUpdateHandlers, openUpdateDialog, pressUpdateButton } from "./updatedialog.js";
@@ -899,6 +905,7 @@ function boot(): void {
     openHotkeysDialog(
       (next) => bridge.changeSetting("editorKeybindings", next),
       () => workspace.activeEditor().focus(),
+      (active) => bridge.setHotkeyRecording(active),
     );
   };
 
@@ -3717,10 +3724,11 @@ function boot(): void {
       const inStandaloneInput = target instanceof HTMLElement
         && !target.closest(".monaco-editor")
         && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      const inImmediatePanel = target instanceof HTMLElement && target.closest("#immediate-panel") !== null;
       const keybindings = currentSettings().editorKeybindings;
       const customId = findCustomHotkeyCommand(event, keybindings);
       if (customId !== null) {
-        const allowInImmediate = customId === "xlide.pane.immediate" && target?.closest("#immediate-panel") !== null;
+        const allowInImmediate = inImmediatePanel && canRunCustomHotkeyInImmediate(customId);
         if ((!inStandaloneInput || allowInImmediate) && runCustomHotkeyCommand(customId)) {
           event.preventDefault();
           event.stopPropagation();
@@ -3728,21 +3736,13 @@ function boot(): void {
         }
       }
 
-      // If Ctrl+G or Ctrl+R was remapped away from its default panel command (or cleared),
-      // prevent Monaco's default panel binding or Chromium's Find Next / Reload from firing.
-      if (event.ctrlKey && !event.altKey && !event.shiftKey) {
-        if (event.code === "KeyG"
-          && effectiveHotkeyFor("xlide.pane.immediate", keybindings).toLowerCase() !== "ctrl+g") {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-        if (event.code === "KeyR"
-          && effectiveHotkeyFor("xlide.pane.explorer", keybindings).toLowerCase() !== "ctrl+r") {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
+      // Suppress default keys that the user explicitly remapped away or cleared so Monaco,
+      // shell shortcuts, or Chromium built-ins (Find Next / Reload) do not keep firing on them.
+      const displacedId = findDisplacedDefaultHotkey(event, keybindings);
+      if (displacedId !== null && (!inStandaloneInput || (inImmediatePanel && canRunCustomHotkeyInImmediate(displacedId)))) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
       }
     }
 
@@ -3751,7 +3751,9 @@ function boot(): void {
     if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") {
       event.preventDefault();
       event.stopPropagation();
-      if (shell && (!hasOpenModal() || isQuickOpenOpen())) {
+      if (shell
+        && (!hasOpenModal() || isQuickOpenOpen())
+        && effectiveHotkeyFor("xlide.quickOpen", currentSettings().editorKeybindings) === "Ctrl+P") {
         openQuickOpen();
       }
       return;

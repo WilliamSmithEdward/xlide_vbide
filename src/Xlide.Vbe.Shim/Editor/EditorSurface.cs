@@ -260,6 +260,7 @@ internal sealed partial class EditorSurface : IDisposable
     /// <summary>Raised when the developer changed a setting in the page's dialog.</summary>
     public Action<ProductSettings>? SettingsChangeRequested { get; set; }
     public Action<string, string>? UiStateChangeRequested { get; set; }
+    public Action<bool>? HotkeyRecordingChanged { get; set; }
 
     /// <summary>
     /// Raised when the page starts showing a theme: at load, when the setting changes, and when
@@ -2597,6 +2598,13 @@ internal sealed partial class EditorSurface : IDisposable
 
             switch (type.GetString())
             {
+                case "hotkeyRecording":
+                    if (document.RootElement.TryGetProperty("active", out var recordingValue)
+                        && recordingValue.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    {
+                        HotkeyRecordingChanged?.Invoke(recordingValue.GetBoolean());
+                    }
+                    break;
                 case "uiStateChanged":
                     if (document.RootElement.TryGetProperty("key", out var stateKey)
                         && stateKey.ValueKind == JsonValueKind.String
@@ -2628,6 +2636,7 @@ internal sealed partial class EditorSurface : IDisposable
                     break;
                 case "ready":
                     _loaded = true;
+                    HotkeyRecordingChanged?.Invoke(false);
 
                     // A fresh page has the default chrome, whatever was last said to the
                     // page before it; the cache would otherwise skip re-saying it. The same
