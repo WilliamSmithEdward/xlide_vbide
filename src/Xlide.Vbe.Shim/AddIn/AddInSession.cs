@@ -7431,7 +7431,7 @@ internal sealed partial class AddInSession : IDisposable
             if (placed && !SameStop(stopKey, _markerJudgedFor))
             {
                 _markerJudgedFor = stopKey;
-                _markerCarries = Core.Editor.Breakpoints.CanCarry(SurfaceLines(), line);
+                _markerCarries = Core.Editor.Breakpoints.CanCarryCurrentLine(SurfaceLines(), line);
             }
 
             if (!placed || !_markerCarries)
