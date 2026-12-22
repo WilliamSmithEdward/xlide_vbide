@@ -256,7 +256,7 @@ internal sealed partial class AddInSession
                 // After the mode, so a watcher that sees the line started also sees whether it
                 // started paused at the developer's own stop.
                 Volatile.Write(ref started, true);
-                var result = EvaluateImmediate(text, ticket, silent: caller == ImmediateCaller.Locals);
+                var result = EvaluateImmediate(text, ticket, caller);
                 outcome = result.Text;
                 failed = result.Failed;
             }

@@ -9143,8 +9143,10 @@ internal sealed partial class AddInSession : IDisposable
     /// it had run. So the debug route could report that an evaluation had been asked for and never
     /// what it came to, and the Immediate window ended up with a route nothing could assert on.
     /// </summary>
-    private ImmediateEvaluator.Result EvaluateImmediate(string line, ImmediateTicket ticket, bool silent)
+    private ImmediateEvaluator.Result EvaluateImmediate(string line, ImmediateTicket ticket, ImmediateCaller caller)
     {
+        var silent = caller == ImmediateCaller.Locals;
+        var autoDismissNotices = caller != ImmediateCaller.Panel;
         /*
          * A LINE UNDER A LINE STILL RUNNING is taken, in the stopped scope only.
          *
@@ -9173,7 +9175,7 @@ internal sealed partial class AddInSession : IDisposable
         try
         {
             ImmediateEvaluator.Result result;
-            try { result = EvaluateImmediateCore(line, stoppedScopeOnly: nested); }
+            try { result = EvaluateImmediateCore(line, stoppedScopeOnly: nested, autoDismissNotices: autoDismissNotices); }
             catch (Exception ex)
             {
                 Log.Error("immediate: evaluation failed", ex);
@@ -9200,7 +9202,7 @@ internal sealed partial class AddInSession : IDisposable
         }
     }
 
-    private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly)
+    private ImmediateEvaluator.Result EvaluateImmediateCore(string line, bool stoppedScopeOnly, bool autoDismissNotices)
     {
         Log.Info($"immediate: evaluate '{(line.Length > 80 ? line[..80] : line)}'");
 
@@ -9247,7 +9249,10 @@ internal sealed partial class AddInSession : IDisposable
             using var pane = _editor.GetObject("ActiveCodePane");
             try
             {
-                return _immediateReader?.Evaluate(line, () => ProjectModeNow() == BreakMode)
+                return _immediateReader?.Evaluate(
+                        line,
+                        () => ProjectModeNow() == BreakMode,
+                        autoDismissNotices: autoDismissNotices)
                     ?? new("The native Immediate window is unavailable. The debugger was not reset.", true);
             }
             finally
@@ -9371,7 +9376,8 @@ internal sealed partial class AddInSession : IDisposable
                     result = _immediateReader.Evaluate(
                         line,
                         () => ProjectModeNow() == DesignMode,
-                        "The project is no longer in design mode; the line was not executed.");
+                        "The project is no longer in design mode; the line was not executed.",
+                        autoDismissNotices: autoDismissNotices);
                 }
                 finally
                 {

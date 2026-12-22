@@ -259,7 +259,8 @@ internal sealed class ImmediateReader : IDisposable
     public ImmediateEvaluator.Result Evaluate(
         string line,
         Func<bool> stillPaused,
-        string modeChangedMessage = "The debugger is no longer paused; the line was not executed.")
+        string modeChangedMessage = "The debugger is no longer paused; the line was not executed.",
+        bool autoDismissNotices = true)
     {
         if (_evaluating)
         {
@@ -318,15 +319,39 @@ internal sealed class ImmediateReader : IDisposable
                 return new("The native Immediate window did not accept the complete line; it was not executed.", true);
             }
 
-            using var errors = new NativeImmediateErrors();
+            using var errors = new NativeImmediateErrors(autoDismiss: autoDismissNotices);
             Win32.SendMessage(_window, 0x0100, 13, 1); // WM_KEYDOWN: Enter executes; WM_CHAR does not.
             Win32.SendMessage(_window, 0x0101, 13, unchecked((nint)0xC0000001));
-            if (errors.Message is { } error)
+            var output = Xlide.Vbe.Core.Editor.ImmediateTranscript.Output(ReadAll(), marker);
+            if (!autoDismissNotices)
             {
-                return new(error, true);
+                // Interactive developer call from the Immediate panel (#490): dialogs (such as the
+                // developer's own MsgBox) stay on screen for them to answer and are never echoed
+                // back as errors, and any Debug.Print output produced before or after the dialog
+                // is always preserved.
+                if (output is not null)
+                {
+                    return new(output, false, HasOutput: true);
+                }
+
+                // When VBE aborted execution on a compile/runtime error dialog that the developer
+                // already saw and dismissed, no newline follows the marker; avoid adding a bogus
+                // "output could not be read in full" error on top of the dialog they just answered.
+                if (errors.Message is not null)
+                {
+                    return new(string.Empty, false, HasOutput: false);
+                }
+
+                return new("The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.", true);
             }
 
-            var output = Xlide.Vbe.Core.Editor.ImmediateTranscript.Output(ReadAll(), marker);
+            if (errors.Message is { } error)
+            {
+                return !string.IsNullOrEmpty(output)
+                    ? new(output + Environment.NewLine + error, true, HasOutput: true)
+                    : new(error, true);
+            }
+
             return output is null
                 ? new("The native evaluation completed, but its output could not be read in full. Do not retry statements with side effects automatically.", true)
                 : new(output, false, HasOutput: true);

@@ -11,11 +11,13 @@ internal sealed class NativeImmediateErrors : IDisposable
     private readonly object _gate = new();
     private readonly HashSet<string> _seen;
     private readonly Timer _timer;
+    private readonly bool _autoDismiss;
     private string? _message;
     private bool _closed;
 
-    public NativeImmediateErrors()
+    public NativeImmediateErrors(bool autoDismiss = true)
     {
+        _autoDismiss = autoDismiss;
         _seen = DialogWatch.Dialogs().Select(dialog => dialog.Window).ToHashSet(StringComparer.Ordinal);
         _timer = new Timer(Poll, null, 60, 60);
     }
@@ -33,7 +35,7 @@ internal sealed class NativeImmediateErrors : IDisposable
                 {
                     if (!DialogWatch.IsNotice(dialog) || !_seen.Add(dialog.Window)) { continue; }
                     _message = dialog.Text.Length > 0 ? dialog.Text : dialog.Caption;
-                    if (DialogWatch.SafeAnswerFor(dialog) is { } button)
+                    if (_autoDismiss && DialogWatch.SafeAnswerFor(dialog) is { } button)
                     {
                         DialogWatch.DismissWindow(dialog.Window, button);
                     }
