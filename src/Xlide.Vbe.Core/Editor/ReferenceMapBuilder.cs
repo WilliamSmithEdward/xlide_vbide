@@ -57,6 +57,11 @@ public static partial class ReferenceMapBuilder
     private static partial Regex ProcedureEndRegex();
 
     [GeneratedRegex(
+        @":\s*End\s+(?:Sub|Function|Property)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SingleLineProcedureEndRegex();
+
+    [GeneratedRegex(
         @"\b(?:Dim|Private|Public|Static|ByVal|ByRef|Optional)\s+(?<var>[A-Za-z_][A-Za-z0-9_]*)\s+As\s+(?:New\s+)?(?<type>[A-Za-z_][A-Za-z0-9_]*)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TypedDeclarationRegex();
@@ -173,6 +178,13 @@ public static partial class ReferenceMapBuilder
                         CollectTypedDeclarations(stripped, localTypedVars);
                         current = new ParsedProcedure(proc, i + 1, localTypedVars);
                         parsedProcs.Add(current);
+
+                        // Handle single-line procedures such as `Sub Foo(): End Sub`.
+                        if (SingleLineProcedureEndRegex().IsMatch(stripped))
+                        {
+                            current.EndLineIndex = i;
+                            current = null;
+                        }
                     }
                 }
                 else

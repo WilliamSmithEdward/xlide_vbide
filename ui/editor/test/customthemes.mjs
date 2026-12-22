@@ -84,6 +84,15 @@ try {
   const safeVars = mod.customThemeCssVariables(flipDraft);
   assert.ok(mod.hexLuminance(safeVars["--vscode-dropdown-foreground"]) > 0.5, "dropdown text stays bright on dark ground");
   console.log("ok   base mode switching and luminance guard prevent black-on-black chrome");
+
+  // 6. Editing a single syntax token on standard Dark/Light does not overwrite workbench chrome CSS vars
+  const darkTweak = mod.resolveThemeDraft("dark", {});
+  darkTweak.tokens.keyword.color = "#f033e0";
+  const darkTweakVars = mod.customThemeCssVariables(darkTweak);
+  assert.equal(darkTweakVars["--vscode-sideBar-background"], undefined);
+  assert.equal(darkTweakVars["--vscode-list-activeSelectionBackground"], undefined);
+  assert.equal(darkTweakVars["--vscode-panel-background"], undefined);
+  console.log("ok   syntax-only edits on standard Dark/Light preserve workbench chrome");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

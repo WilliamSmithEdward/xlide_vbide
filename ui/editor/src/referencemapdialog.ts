@@ -49,6 +49,7 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
     cardId: "refmap-card",
     label: uiT("ui.vbide.refmap.title"),
     closed: () => {
+      requestSeq++;
       if (copyTimer !== null) {
         clearTimeout(copyTimer);
         copyTimer = null;
@@ -236,14 +237,24 @@ export function openReferenceMapDialog(options: ReferenceMapDialogOptions): void
     currentMap = null;
     currentError = null;
     renderPreview();
-    void options.requestMap(selectedProject).then((reply) => {
-      if (seq !== requestSeq) {
-        return;
-      }
-      currentMap = reply.map;
-      currentError = reply.error ?? null;
-      renderPreview();
-    });
+    void options.requestMap(selectedProject).then(
+      (reply) => {
+        if (seq !== requestSeq) {
+          return;
+        }
+        currentMap = reply.map;
+        currentError = reply.error ?? null;
+        renderPreview();
+      },
+      (err: unknown) => {
+        if (seq !== requestSeq) {
+          return;
+        }
+        currentMap = null;
+        currentError = err instanceof Error ? err.message : String(err);
+        renderPreview();
+      },
+    );
   };
 
   projSelect.addEventListener("change", () => {

@@ -55,11 +55,13 @@ export function clampReferencesSize(
   viewportWidth: number,
   viewportHeight: number,
 ): { width: number; height: number } {
-  const maxW = Math.max(REFERENCES_MIN_WIDTH, viewportWidth - 24);
-  const maxH = Math.max(REFERENCES_MIN_HEIGHT, viewportHeight - 24);
+  const maxW = Math.max(200, viewportWidth - 24);
+  const maxH = Math.max(180, viewportHeight - 24);
+  const minW = Math.min(REFERENCES_MIN_WIDTH, maxW);
+  const minH = Math.min(REFERENCES_MIN_HEIGHT, maxH);
   return {
-    width: Math.round(Math.max(REFERENCES_MIN_WIDTH, Math.min(width, maxW))),
-    height: Math.round(Math.max(REFERENCES_MIN_HEIGHT, Math.min(height, maxH))),
+    width: Math.round(Math.max(minW, Math.min(width, maxW))),
+    height: Math.round(Math.max(minH, Math.min(height, maxH))),
   };
 }
 
@@ -409,10 +411,12 @@ export function openReferencesDialog(
     applySavedSize();
   });
 
+  let abortActiveResize: (() => void) | null = null;
   resizeHandle.addEventListener("pointerdown", (startEvent) => {
     if (startEvent.button !== 0) {
       return;
     }
+    abortActiveResize?.();
     startEvent.preventDefault();
     startEvent.stopPropagation();
     const startRect = dialog.getBoundingClientRect();
@@ -444,10 +448,7 @@ export function openReferencesDialog(
       applySavedSize();
     };
 
-    const onEnd = (endEvent: PointerEvent): void => {
-      if (endEvent.pointerId !== pointerId) {
-        return;
-      }
+    const cleanupResize = (): void => {
       try {
         resizeHandle.releasePointerCapture(pointerId);
       } catch {
@@ -456,9 +457,20 @@ export function openReferencesDialog(
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
+      if (abortActiveResize === cleanupResize) {
+        abortActiveResize = null;
+      }
+    };
+
+    const onEnd = (endEvent: PointerEvent): void => {
+      if (endEvent.pointerId !== pointerId) {
+        return;
+      }
+      cleanupResize();
       saveReferencesLayout(layout);
     };
 
+    abortActiveResize = cleanupResize;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onEnd);
     window.addEventListener("pointercancel", onEnd);
@@ -500,6 +512,7 @@ export function openReferencesDialog(
   dialog.addEventListener("wheel", onDialogWheel, { passive: false });
   window.addEventListener("resize", onWindowResize);
   disposeLayoutListeners = () => {
+    abortActiveResize?.();
     dialog.removeEventListener("keydown", onDialogKeyDown);
     dialog.removeEventListener("wheel", onDialogWheel);
     window.removeEventListener("resize", onWindowResize);

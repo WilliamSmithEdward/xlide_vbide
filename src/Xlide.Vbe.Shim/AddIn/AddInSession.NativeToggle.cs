@@ -257,9 +257,12 @@ internal sealed partial class AddInSession
                         using var frame = immediate.GetObject("LinkedWindowFrame");
                         if (frame is not null)
                         {
-                            _nativeImmediateWasDocked = true;
                             using var linked = frame.GetObject("LinkedWindows");
-                            linked?.InvokeWithObject("Remove", immediate);
+                            if (linked is not null)
+                            {
+                                linked.InvokeWithObject("Remove", immediate);
+                                _nativeImmediateWasDocked = true;
+                            }
                         }
                     }
                     catch (Exception ex)

@@ -14490,7 +14490,7 @@ internal sealed partial class AddInSession : IDisposable
                 return;
             }
 
-            using var sourceComp = FindComponent(component, sourceProjectId, out _);
+            using var sourceComp = FindComponent(component, sourceProjectId, out var resolvedSourceProjectId);
             if (sourceComp is null)
             {
                 _editorSurface?.Notify($"There is no module named {component}"
@@ -14526,7 +14526,7 @@ internal sealed partial class AddInSession : IDisposable
 
             var actualName = sourceComp.GetString("Name") ?? component;
             var destProjectId = ProjectReader.Identity(destProj).Id;
-            if (string.Equals(sourceProjectId, destProjectId, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(resolvedSourceProjectId ?? sourceProjectId, destProjectId, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -14767,7 +14767,10 @@ internal sealed partial class AddInSession : IDisposable
             {
                 if (Interlocked.Exchange(ref _resumedDragPollQueued, 1) == 0)
                 {
-                    _editorSurface?.RunOnHostThread(PollResumedDrag);
+                    if (_editorSurface?.RunOnHostThread(PollResumedDrag) != true)
+                    {
+                        Interlocked.Exchange(ref _resumedDragPollQueued, 0);
+                    }
                 }
             },
             null,
@@ -16501,6 +16504,7 @@ internal sealed partial class AddInSession : IDisposable
             }
         }
 
+        RunCleanup("cancel resumed drag", () => CancelResumedDrag(notifyPage: false));
         RunCleanup("invalidate exported headers", () => Sync.ModuleSyncService.InvalidateExportedHeaders());
         RunCleanup("close native immediate popup", CloseNativeImmediateOnStop);
         RunCleanup("capture frame preferences", () => _framePreferences?.Capture(_frame));
@@ -16605,7 +16609,6 @@ internal sealed partial class AddInSession : IDisposable
 
         RunCleanup("cleanup drag-export temp folders", () =>
         {
-            CancelResumedDrag(notifyPage: false);
             foreach (var folder in _dragStagingFolders)
             {
                 TryDeleteDirectory(folder);

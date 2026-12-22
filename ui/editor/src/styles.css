@@ -2990,9 +2990,19 @@ body.live-resize .minimap {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 14px;
   font-weight: 600;
   border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+}
+
+#settings-head > span,
+#theme-head > span,
+#refmap-head > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #settings-close,
@@ -13273,6 +13283,7 @@ body.objbrowser-page #objbrowser-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 12px 18px;
   font-weight: 600;
   border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
@@ -13318,6 +13329,8 @@ body.objbrowser-page #objbrowser-card {
   height: 28px;
   padding: 0 10px;
   font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -13350,7 +13363,7 @@ body.objbrowser-page #objbrowser-card {
   padding: 8px 10px;
   border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
   border-radius: 4px;
-  font-family: var(--xl-editor-font, "Cascadia Mono", Consolas, monospace);
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, monospace);
   font-size: 12px;
   line-height: 1.5;
   overflow-x: auto;
@@ -13430,6 +13443,8 @@ body.objbrowser-page #objbrowser-card {
   opacity: 0.72;
   font-size: 12px;
   cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -13462,6 +13477,10 @@ body.objbrowser-page #objbrowser-card {
   letter-spacing: 0.04em;
   opacity: 0.65;
   margin-top: 2px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .theme-grid {
@@ -13521,7 +13540,7 @@ body.objbrowser-page #objbrowser-card {
   border-radius: 3px;
   background: var(--vscode-input-background, #1e1e1e);
   color: var(--vscode-input-foreground, inherit);
-  font-family: var(--xl-editor-font, "Cascadia Mono", Consolas, monospace);
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, monospace);
   font-size: 11px;
 }
 
@@ -13592,6 +13611,7 @@ body.objbrowser-page #objbrowser-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 12px 18px;
   font-weight: 600;
   border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.28));
@@ -13657,7 +13677,17 @@ body.objbrowser-page #objbrowser-card {
   gap: 6px;
   font-size: 12px;
   cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.refmap-check > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .refmap-stats {
@@ -13679,7 +13709,7 @@ body.objbrowser-page #objbrowser-card {
   border-radius: 4px;
   background: var(--vscode-editor-background, #1e1e1e);
   color: var(--vscode-editor-foreground, inherit);
-  font-family: var(--xl-editor-font, "Cascadia Mono", Consolas, monospace);
+  font-family: var(--xl-code-font, "Cascadia Mono", Consolas, monospace);
   font-size: 12px;
   line-height: 1.45;
   overflow: auto;

@@ -360,17 +360,50 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
   colors: Record<string, string>;
 } {
   const bgIsLight = isLightBackground(draft.colors.background);
+  const defaultBg = bgIsLight ? "#ffffff" : "#1e1e1e";
+  const usesStandardChrome = !draft.highContrast && draft.colors.background === defaultBg;
   const synthetic: Palette = {
     id: "custom-synthetic",
     label: draft.name,
     group: draft.highContrast ? "contrast" : "color",
     ground: draft.colors.background,
     accent: draft.accent,
-    second: draft.tokens.function.color,
-    third: draft.tokens.type.color,
+    second: draft.accent,
+    third: draft.accent,
     ...(bgIsLight ? { light: true } : {}),
   };
-  const baseEditor = paletteEditorColours(synthetic);
+  const baseEditorColors: Record<string, string> = usesStandardChrome
+    ? (bgIsLight
+      ? {
+        "editorCodeLens.foreground": "#5c5c66",
+        "editor.placeholder.foreground": "#6b6b75",
+        "editor.inactiveSelectionBackground": "#e5ebf1",
+        "editorWidget.background": "#f5f5f7",
+        "editorWidget.border": "#d9d9de",
+        "editorHoverWidget.background": "#f5f5f7",
+        "menu.background": "#ffffff",
+        "menu.foreground": "#1b1b1f",
+        "menu.border": "#d9d9de",
+        "menu.selectionBackground": "#cce8ff",
+        "menu.selectionForeground": "#1b1b1f",
+        "scrollbarSlider.background": "#64646466",
+        "scrollbarSlider.hoverBackground": "#64646499",
+      }
+      : {
+        "editorCodeLens.foreground": "#9d9d9d",
+        "editor.inactiveSelectionBackground": "#3a3d41",
+        "editorWidget.background": "#252526",
+        "editorWidget.border": "#3c3c3c",
+        "editorHoverWidget.background": "#252526",
+        "menu.background": "#252526",
+        "menu.foreground": "#f0f0f0",
+        "menu.border": "#3c3c3c",
+        "menu.selectionBackground": "#094771",
+        "menu.selectionForeground": "#ffffff",
+        "scrollbarSlider.background": "#4e4e4e66",
+        "scrollbarSlider.hoverBackground": "#5a5a5a99",
+      })
+    : paletteEditorColours(synthetic).colors;
   const bare = (hex: string): string => normalizeHexColor(hex, "#d4d4d4").slice(1);
 
   const kwStyle = fontStyleOf(draft.tokens.keyword);
@@ -401,8 +434,8 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
       { token: "comment.tag.hack", foreground: draft.base === "light" ? "7e22ce" : "c586c0", fontStyle: "bold" },
       { token: "comment.tag.note", foreground: draft.base === "light" ? "005fb8" : "4fc1ff", fontStyle: "bold" },
       rule("keyword", draft.tokens.keyword.color, kwStyle),
-      rule("keyword.option", draft.tokens.string.color, kwStyle),
-      rule("keyword.continuation", draft.tokens.comment.color, opStyle),
+      rule("keyword.option", draft.tokens.string.color, ""),
+      rule("keyword.continuation", "#808080", ""),
       rule("constant", draft.tokens.constant.color, constStyle),
       rule("type", draft.tokens.type.color, typeStyle),
       rule("class", draft.tokens.type.color, typeStyle),
@@ -422,7 +455,7 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
       rule("delimiter.angle", draft.tokens.operator.color, opStyle),
     ],
     colors: {
-      ...baseEditor.colors,
+      ...baseEditorColors,
       "editor.background": draft.colors.background,
       "editor.foreground": draft.colors.foreground,
       "editorGutter.background": draft.colors.background,
@@ -442,23 +475,56 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
 /** Builds root CSS variables for a custom theme draft so chrome, debug, and editor harmonize. */
 export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<string, string> {
   const bgIsLight = isLightBackground(draft.colors.background);
+  const defaultBg = bgIsLight ? "#ffffff" : "#1e1e1e";
+  const defaultAccent = bgIsLight ? "#005fb8" : "#007acc";
+  const usesStandardChrome = !draft.highContrast && draft.colors.background === defaultBg;
+  const editorAndDebugVars: Record<string, string> = {
+    "--vscode-editor-background": draft.colors.background,
+    "--vscode-editor-foreground": draft.colors.foreground,
+    "--vscode-editorLineNumber-foreground": draft.colors.lineNumber,
+    "--xl-editor-bg": draft.colors.background,
+    "--xl-execution-line-bg": hexToRgba(draft.colors.executionLine, bgIsLight ? 0.28 : 0.2),
+    "--xl-breakpoint-color": draft.colors.breakpoint,
+  };
+  if (usesStandardChrome) {
+    // Keep the built-in Dark or Light workbench chrome intact so tweaking a syntax token
+    // never shifts sidebars, tabs, or selection backgrounds. Only apply accent overrides
+    // if the user explicitly changed UI accent away from the default.
+    if (draft.accent !== defaultAccent) {
+      const accentVars = paletteVariables({
+        id: "custom-accent",
+        label: draft.name,
+        group: "color",
+        ground: defaultBg,
+        accent: draft.accent,
+        second: draft.accent,
+        third: draft.accent,
+        ...(bgIsLight ? { light: true } : {}),
+      });
+      return {
+        ...editorAndDebugVars,
+        "--vscode-focusBorder": accentVars["--vscode-focusBorder"]!,
+        "--vscode-textLink-foreground": accentVars["--vscode-textLink-foreground"]!,
+        "--vscode-button-background": accentVars["--vscode-button-background"]!,
+        "--vscode-button-hoverBackground": accentVars["--vscode-button-hoverBackground"]!,
+        "--vscode-button-foreground": accentVars["--vscode-button-foreground"]!,
+      };
+    }
+    return editorAndDebugVars;
+  }
+
   const synthetic: Palette = {
     id: "custom-synthetic",
     label: draft.name,
     group: draft.highContrast ? "contrast" : "color",
     ground: draft.colors.background,
     accent: draft.accent,
-    second: draft.tokens.function.color,
-    third: draft.tokens.type.color,
+    second: draft.accent,
+    third: draft.accent,
     ...(bgIsLight ? { light: true } : {}),
   };
   return {
     ...paletteVariables(synthetic),
-    "--vscode-editor-background": draft.colors.background,
-    "--vscode-editor-foreground": draft.colors.foreground,
-    "--vscode-editorLineNumber-foreground": draft.colors.lineNumber,
-    "--xl-editor-bg": draft.colors.background,
-    "--xl-execution-line-bg": hexToRgba(draft.colors.executionLine, draft.base === "light" ? 0.28 : 0.2),
-    "--xl-breakpoint-color": draft.colors.breakpoint,
+    ...editorAndDebugVars,
   };
 }

@@ -17,7 +17,7 @@ export { isThemeSetting, type ThemeSetting };
 
 export const THEME_DARK = "xlide-dark";
 export const THEME_LIGHT = "xlide-light";
-const THEME_PREVIEW = "xlide-custom-preview";
+const THEME_PREVIEW = "xlide-theme-preview";
 
 /** A code editor theme's name: light, dark, or a colour theme's (`xlide-<id>`, #265). */
 export type XlideTheme = string;
