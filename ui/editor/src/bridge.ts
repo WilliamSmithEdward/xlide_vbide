@@ -99,7 +99,18 @@ export type HostMessage =
   | { type: "setMenu"; path: number[]; items: MenuItem[] }
   | { type: "setChrome"; menuBar: boolean }
   | { type: "setNativeImmediate"; open: boolean }
-  | { type: "resumeDocumentDrag"; module: string; project?: string | null; line?: number | null; member?: string | null; clientX: number; clientY: number }
+  | {
+    type: "resumeDocumentDrag";
+    phase: "start" | "move" | "drop" | "cancel";
+    module: string;
+    project?: string | null;
+    line?: number | null;
+    member?: string | null;
+    kind?: number | null;
+    isProjectMap?: boolean;
+    clientX: number;
+    clientY: number;
+  }
   | { type: "setInstallPath"; path: string | null }
   | { type: "setSystemColours"; colours: SystemColour[] }
   | { type: "setProperties"; component: string; kind: string; properties: ShellProperty[] }
@@ -1551,12 +1562,15 @@ export class EditorBridge {
     });
   }
 
-  /** Called when an external OLE drag re-enters the XLIDE window while the mouse button is still held. */
+  /** Called by the host to drive an internal drag after an external OLE drag re-enters the XLIDE window. */
   onResumeDocumentDrag?: (payload: {
+    phase: "start" | "move" | "drop" | "cancel";
     module: string;
     project?: string;
     line?: number;
     member?: string;
+    kind?: number;
+    isProjectMap: boolean;
     clientX: number;
     clientY: number;
   }) => void;
@@ -2783,10 +2797,13 @@ export class EditorBridge {
         return;
       case "resumeDocumentDrag":
         this.onResumeDocumentDrag?.({
+          phase: message.phase,
           module: message.module,
           ...(message.project ? { project: message.project } : {}),
           ...(typeof message.line === "number" ? { line: message.line } : {}),
           ...(message.member ? { member: message.member } : {}),
+          ...(typeof message.kind === "number" ? { kind: message.kind } : {}),
+          isProjectMap: Boolean(message.isProjectMap),
           clientX: message.clientX,
           clientY: message.clientY,
         });

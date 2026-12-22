@@ -2487,20 +2487,86 @@ function boot(): void {
   let quickFixAtSeq = 0;
   let quickFixAtTimer: number | undefined;
 
-  bridge.onResumeDocumentDrag = (payload) => {
-    workspace.resumeDocumentDrag(
-      { module: payload.module, project: payload.project ?? null },
-      payload.member ? `${payload.module} - ${payload.member}` : payload.module,
-      payload.clientX,
-      payload.clientY,
-      {
-        leftWindow: ({ shiftKey }: { shiftKey: boolean }) =>
-          bridge.dragExportComponent(payload.module, payload.project, shiftKey, payload.line, payload.member),
-        open: payload.line === undefined
-          ? () => bridge.activateModule(payload.module, payload.project)
-          : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+  const buildProjectCopyTarget = (
+    moduleName: string,
+    sourceProject: string | undefined,
+    kind: number | undefined,
+    line: number | undefined,
+  ) => {
+    const canCopyToProject = line === undefined && (kind === 1 || kind === 2 || kind === 3);
+    if (!canCopyToProject) {
+      return undefined;
+    }
+    const targetProj = sourceProject ?? null;
+    let hoveredCopyTarget: string | null = null;
+    return {
+      hover: (x: number, y: number): string | null => {
+        hoveredCopyTarget = shell?.highlightProjectDropTarget(x, y, targetProj) ?? null;
+        return hoveredCopyTarget ? `Copy ${moduleName} -> ${hoveredCopyTarget}` : null;
       },
-    );
+      drop: (): boolean => {
+        if (!hoveredCopyTarget) {
+          return false;
+        }
+        const dest = hoveredCopyTarget;
+        hoveredCopyTarget = null;
+        bridge.copyComponentToProject(moduleName, sourceProject, dest);
+        return true;
+      },
+      clear: (): void => {
+        hoveredCopyTarget = null;
+        shell?.clearProjectDropTarget();
+      },
+    };
+  };
+
+  let resumedProjectMapGhost: HTMLElement | null = null;
+  const clearResumedProjectMapGhost = (): void => {
+    resumedProjectMapGhost?.remove();
+    resumedProjectMapGhost = null;
+  };
+
+  bridge.onResumeDocumentDrag = (payload) => {
+    if (payload.isProjectMap) {
+      if (payload.phase === "start") {
+        clearResumedProjectMapGhost();
+        resumedProjectMapGhost = document.createElement("div");
+        resumedProjectMapGhost.className = "drag-ghost drag-ghost-copy";
+        resumedProjectMapGhost.textContent = `${payload.project ?? ""} (Reference map)`;
+        resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
+        document.body.appendChild(resumedProjectMapGhost);
+      } else if (payload.phase === "move") {
+        if (resumedProjectMapGhost) {
+          resumedProjectMapGhost.style.transform = `translate3d(${payload.clientX + 12}px, ${payload.clientY + 12}px, 0)`;
+        }
+      } else {
+        clearResumedProjectMapGhost();
+      }
+      return;
+    }
+
+    clearResumedProjectMapGhost();
+    if (payload.phase === "start") {
+      const customTarget = buildProjectCopyTarget(payload.module, payload.project, payload.kind, payload.line);
+      workspace.resumeDocumentDrag(
+        { module: payload.module, project: payload.project ?? null },
+        payload.member ? `${payload.module} - ${payload.member}` : payload.module,
+        payload.clientX,
+        payload.clientY,
+        {
+          ...(customTarget ? { customTarget } : {}),
+          open: payload.line === undefined
+            ? () => bridge.activateModule(payload.module, payload.project)
+            : () => bridge.navigate(payload.module, payload.line!, 1, true, payload.project),
+        },
+      );
+    } else if (payload.phase === "move") {
+      workspace.updateResumedDrag(payload.clientX, payload.clientY);
+    } else if (payload.phase === "drop") {
+      workspace.completeResumedDrag(payload.clientX, payload.clientY);
+    } else {
+      workspace.cancelResumedDrag();
+    }
   };
 
   shell = new Shell(document.body, {
@@ -2587,31 +2653,9 @@ function boot(): void {
     dragFromTree: (payload, start, became) => {
       const isPq = payload.face === POWER_QUERY_FACE;
       const targetProj = isPq && payload.project ? pqStore.canonicalProject(payload.project) : (payload.project ?? null);
-      const canCopyToProject = !isPq
-        && payload.line === undefined
-        && (payload.kind === 1 || payload.kind === 2 || payload.kind === 3);
-      let hoveredCopyTarget: string | null = null;
-      const customTarget = canCopyToProject
-        ? {
-          hover: (x: number, y: number): string | null => {
-            hoveredCopyTarget = shell?.highlightProjectDropTarget(x, y, targetProj) ?? null;
-            return hoveredCopyTarget ? `Copy ${payload.module} -> ${hoveredCopyTarget}` : null;
-          },
-          drop: (): boolean => {
-            if (!hoveredCopyTarget) {
-              return false;
-            }
-            const dest = hoveredCopyTarget;
-            hoveredCopyTarget = null;
-            bridge.copyComponentToProject(payload.module, payload.project, dest);
-            return true;
-          },
-          clear: (): void => {
-            hoveredCopyTarget = null;
-            shell?.clearProjectDropTarget();
-          },
-        }
-        : undefined;
+      const customTarget = isPq
+        ? undefined
+        : buildProjectCopyTarget(payload.module, payload.project, payload.kind, payload.line);
       workspace.beginDocumentDrag(
         { module: payload.module, project: targetProj, ...(isPq ? { face: POWER_QUERY_FACE } : {}) },
         payload.member ? `${payload.module} - ${payload.member}` : (isPq ? `${payload.module} [PQ]` : payload.module),

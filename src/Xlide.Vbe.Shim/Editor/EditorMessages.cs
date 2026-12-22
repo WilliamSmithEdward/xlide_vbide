@@ -691,13 +691,16 @@ public sealed record SetNativeImmediateMessage(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("open")] bool Open);
 
-/// <summary>Resumes XLIDE's internal drag/drop mode when an external OS drag re-enters the editor window.</summary>
+/// <summary>Drives XLIDE's resumed internal drag/drop mode when an external OS drag re-enters the editor window.</summary>
 public sealed record ResumeDocumentDragMessage(
     [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("phase")] string Phase,
     [property: JsonPropertyName("module")] string Module,
     [property: JsonPropertyName("project")] string? Project,
     [property: JsonPropertyName("line")] int? Line,
     [property: JsonPropertyName("member")] string? Member,
+    [property: JsonPropertyName("kind")] int? Kind,
+    [property: JsonPropertyName("isProjectMap")] bool IsProjectMap,
     [property: JsonPropertyName("clientX")] double ClientX,
     [property: JsonPropertyName("clientY")] double ClientY);
 

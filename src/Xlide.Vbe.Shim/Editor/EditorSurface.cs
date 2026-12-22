@@ -1916,11 +1916,30 @@ internal sealed partial class EditorSurface : IDisposable
             EditorMessageContext.Default.SetNativeImmediateMessage));
     }
 
-    /// <summary>Resumes internal XLIDE drag-and-drop after an external OLE drag re-enters the editor window.</summary>
-    public void ResumeDocumentDrag(string module, string? project, int? line, string? member, double clientX, double clientY)
+    /// <summary>Drives internal XLIDE drag-and-drop after an external OLE drag re-enters the editor window.</summary>
+    public void ResumeDocumentDrag(
+        string phase,
+        string module,
+        string? project,
+        int? line,
+        string? member,
+        int? kind,
+        bool isProjectMap,
+        double clientX,
+        double clientY)
     {
         Send("resumeDocumentDrag", JsonSerializer.Serialize(
-            new ResumeDocumentDragMessage("resumeDocumentDrag", module, project, line, member, clientX, clientY),
+            new ResumeDocumentDragMessage(
+                "resumeDocumentDrag",
+                phase,
+                module,
+                project,
+                line,
+                member,
+                kind,
+                isProjectMap,
+                clientX,
+                clientY),
             EditorMessageContext.Default.ResumeDocumentDragMessage));
     }
 

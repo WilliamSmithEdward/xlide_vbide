@@ -1790,8 +1790,8 @@ export class Workspace {
   }
 
   /**
-   * Resumes an internal XLIDE drag-and-drop gesture immediately when an external Windows OLE drag
-   * re-enters the XLIDE viewport with the left mouse button still held down.
+   * Resumes an internal XLIDE drag-and-drop gesture driven by the host when an external Windows
+   * OLE drag re-enters the XLIDE viewport with the mouse button still held down.
    */
   resumeDocumentDrag(
     id: DocumentId,
@@ -1800,7 +1800,6 @@ export class Workspace {
     clientY: number,
     hooks: {
       open: () => void;
-      leftWindow?: (options: { shiftKey: boolean }) => void;
       customTarget?: {
         hover: (x: number, y: number) => string | null;
         drop: () => boolean;
@@ -1811,13 +1810,28 @@ export class Workspace {
     this.startDocumentDrag(id, label, clientX, clientY, null, true, hooks);
   }
 
+  /** Updates the active host-driven resumed drag to a new viewport position. */
+  updateResumedDrag(clientX: number, clientY: number): void {
+    this.activeHostDrag?.move(clientX, clientY);
+  }
+
+  /** Completes the active host-driven resumed drag at the final viewport position. */
+  completeResumedDrag(clientX: number, clientY: number): void {
+    this.activeHostDrag?.drop(clientX, clientY);
+  }
+
+  /** Cancels the active host-driven resumed drag without dropping (e.g. Escape or re-exiting the window). */
+  cancelResumedDrag(): void {
+    this.activeHostDrag?.cancel();
+  }
+
   private startDocumentDrag(
     id: DocumentId,
     label: string,
     startX: number,
     startY: number,
     pointerId: number | null,
-    startImmediately: boolean,
+    hostDriven: boolean,
     hooks: {
       open: () => void;
       became?: () => void;
@@ -1894,15 +1908,8 @@ export class Workspace {
         return;
       }
       if ((during.buttons & 1) === 0) {
-        if (startImmediately) {
-          pendingX = during.clientX;
-          pendingY = during.clientY;
-          hasPendingMove = true;
-          end(during);
-        } else {
-          drop = null;
-          end(new Event("pointercancel"));
-        }
+        drop = null;
+        end(new Event("pointercancel"));
         return;
       }
       if (!moved && Math.abs(during.clientX - startX) < 5 && Math.abs(during.clientY - startY) < 5) {
@@ -1936,18 +1943,8 @@ export class Workspace {
       }
     };
 
-    const onLeaveViewport = (leave: MouseEvent | PointerEvent): void => {
-      if (leave instanceof PointerEvent && !matchesPointer(leave)) {
-        return;
-      }
-      if (leave.type === "mouseout" && leave.relatedTarget !== null) {
-        return;
-      }
-      // For a normal drag (started via pointerdown inside WebView2), require buttons & 1.
-      // For a resumed drag (after OLE DoDragDrop re-entered without a fresh pointerdown),
-      // Chromium may report buttons === 0 on viewport exit even while the physical button is
-      // still held; the host verifies GetAsyncKeyState(VK_LBUTTON) before re-starting OLE drag.
-      if ((!startImmediately && (leave.buttons & 1) === 0) || !hooks.leftWindow) {
+    const onLeaveViewport = (leave: PointerEvent): void => {
+      if (!matchesPointer(leave) || (leave.buttons & 1) === 0 || !hooks.leftWindow) {
         return;
       }
       const outside = leave.clientX <= 0
@@ -1993,13 +1990,14 @@ export class Workspace {
       if (this.activeDragEnd === cancelDrag) {
         this.activeDragEnd = null;
       }
+      if (this.activeHostDrag === hostDragHandle) {
+        this.activeHostDrag = null;
+      }
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       window.removeEventListener("blur", onBlur);
       document.documentElement.removeEventListener("pointerleave", onLeaveViewport);
-      document.documentElement.removeEventListener("mouseleave", onLeaveViewport);
-      window.removeEventListener("mouseout", onLeaveViewport);
       compass.end();
       this.clearDropIndicator();
       ghost?.remove();
@@ -2066,17 +2064,43 @@ export class Workspace {
       drop = null;
       end(new Event("pointercancel"));
     };
+    const hostDragHandle = {
+      move: (clientX: number, clientY: number): void => {
+        if (dragEnded) {
+          return;
+        }
+        pendingX = clientX;
+        pendingY = clientY;
+        hasPendingMove = true;
+        if (rafId === 0) {
+          rafId = window.requestAnimationFrame(applyFrame);
+        }
+      },
+      drop: (clientX: number, clientY: number): void => {
+        if (dragEnded) {
+          return;
+        }
+        pendingX = clientX;
+        pendingY = clientY;
+        hasPendingMove = true;
+        end();
+      },
+      cancel: cancelDrag,
+    };
     this.activeDragEnd = cancelDrag;
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    window.addEventListener("blur", onBlur);
-    document.documentElement.addEventListener("pointerleave", onLeaveViewport);
-    document.documentElement.addEventListener("mouseleave", onLeaveViewport);
-    window.addEventListener("mouseout", onLeaveViewport);
-    if (startImmediately) {
+    if (hostDriven) {
+      // Host-driven resumed drag: Win32 polls GetCursorPos + GetAsyncKeyState(VK_LBUTTON)
+      // authoritatively so Chromium's missing mouse capture after OLE DoDragDrop never drops
+      // or cancels the gesture, and re-exiting the window re-arms OLE drag infinitely.
+      this.activeHostDrag = hostDragHandle;
       activateVisuals(startX, startY);
       applyFrame();
+    } else {
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
+      window.addEventListener("blur", onBlur);
+      document.documentElement.addEventListener("pointerleave", onLeaveViewport);
     }
   }
 
@@ -2084,6 +2108,11 @@ export class Workspace {
 
   private placementTimer: ReturnType<typeof setTimeout> | null = null;
   private activeDragEnd: (() => void) | null = null;
+  private activeHostDrag: {
+    move: (clientX: number, clientY: number) => void;
+    drop: (clientX: number, clientY: number) => void;
+    cancel: () => void;
+  } | null = null;
 
   private clearPlacement(dissolve: boolean): void {
     if (this.placementTimer !== null) {

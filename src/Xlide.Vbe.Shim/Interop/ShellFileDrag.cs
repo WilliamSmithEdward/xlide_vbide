@@ -133,6 +133,37 @@ internal static unsafe partial class ShellFileDrag
     public static bool IsMouseButtonDown() =>
         ((GetAsyncKeyState(0x01) | GetAsyncKeyState(0x02)) & unchecked((short)0x8000)) != 0;
 
+    public static bool IsShiftDown() =>
+        (GetAsyncKeyState(0x10) & unchecked((short)0x8000)) != 0;
+
+    public static bool IsEscapeDown() =>
+        (GetAsyncKeyState(0x1B) & unchecked((short)0x8000)) != 0;
+
+    public static bool TryGetCursorPosition(out int screenX, out int screenY)
+    {
+        if (GetCursorPos(out var pt))
+        {
+            screenX = pt.X;
+            screenY = pt.Y;
+            return true;
+        }
+
+        screenX = 0;
+        screenY = 0;
+        return false;
+    }
+
+    public static bool IsPointInsideWindow(nint hwnd, int screenX, int screenY)
+    {
+        if (hwnd == 0 || !GetWindowRect(hwnd, out var rect))
+        {
+            return false;
+        }
+
+        return screenX >= rect.Left && screenX <= rect.Right
+            && screenY >= rect.Top && screenY <= rect.Bottom;
+    }
+
     /// <summary>
     /// Converts a screen-space cursor coordinate into WebView2 CSS client coordinates on
     /// <paramref name="hwnd"/>.
