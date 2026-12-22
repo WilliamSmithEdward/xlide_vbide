@@ -29,6 +29,7 @@ import {
     setVbaProjectModule,
 } from '../../../xlide_vscode/src/vbaProjectAnalysis';
 import { analyzerInputFor, type AnalyzerModuleInput } from './analyzerInput.js';
+import { LIVE_ATTRIBUTE_RULE, liveAttributeDiagnostics } from './liveAttributes.js';
 import { factsDigest } from './factsDigest.js';
 import { forgetAccessDesigns, moduleTypeWithDesign, withAccessDesigns } from './accessDesigns.js';
 import { registerReferenceLibraries } from './referenceLibraries.js';
@@ -1413,16 +1414,17 @@ export class Dispatcher {
             ...Object.values(STRUCTURAL_DIAGNOSTIC_RULES),
         ];
 
-        const rules: AnalysisRulePayload[] = catalog
-            .map((rule) => ({
+        const rules: AnalysisRulePayload[] = [
+            ...catalog.map((rule) => ({
                 code: rule.code,
                 title: rule.title,
                 category: rule.category,
                 defaultSeverity: rule.defaultSeverity,
                 allowed: [...allowedDiagnosticSeverityOverridesForCode(rule.code)],
                 suppressionScopes: [...((rule as { suppressionScopes?: readonly string[] }).suppressionScopes ?? ['line'])],
-            }))
-            .sort((a, b) => a.category.localeCompare(b.category) || a.code.localeCompare(b.code));
+            })),
+            LIVE_ATTRIBUTE_RULE,
+        ].sort((a, b) => a.category.localeCompare(b.category) || a.code.localeCompare(b.code));
 
         return { rules };
     }
@@ -2197,7 +2199,8 @@ export class Dispatcher {
             throw new RpcError(ErrorCode.InternalError, 'The analyzer cancelled an active diagnostics request.');
         }
 
-        const answer = this.positioned(response.diagnostics, source, response.incrementalMode);
+        const mergedDiagnostics = [...liveAttributeDiagnostics(source), ...response.diagnostics];
+        const answer = this.positioned(mergedDiagnostics, source, response.incrementalMode);
 
         // Kept whole for quick fixes, which need the parts of a finding that do not travel below,
         // and now for the comparison above as well.
@@ -2208,7 +2211,7 @@ export class Dispatcher {
             }
             this.lastAnalysis.set(key, {
                 source,
-                diagnostics: response.diagnostics,
+                diagnostics: mergedDiagnostics,
                 request,
                 facts,
                 shape,
