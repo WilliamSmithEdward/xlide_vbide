@@ -69,6 +69,7 @@ export class TagSelect {
 
     this.popup = document.createElement("div");
     this.popup.className = "tag-select-popup";
+    this.popup.dataset.sf = "xl-tag-select-popup";
     this.popup.setAttribute("role", "group");
     this.popup.setAttribute("aria-label", uiT("ui.vbide.tags.filterTestsByTagAria"));
     this.popup.hidden = true;
@@ -313,6 +314,7 @@ export class TagSelect {
   ): HTMLElement {
     const label = document.createElement("label");
     label.className = "tag-select-row";
+    label.dataset.sf = "@row";
 
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -322,10 +324,12 @@ export class TagSelect {
 
     const said = document.createElement("span");
     said.className = "tag-select-name";
+    said.dataset.sf = "@name";
     said.textContent = displayLabel;
 
     const tally = document.createElement("span");
     tally.className = "tag-select-count";
+    tally.dataset.sf = "@count";
     tally.textContent = `(${count})`;
 
     label.append(box, said, tally);

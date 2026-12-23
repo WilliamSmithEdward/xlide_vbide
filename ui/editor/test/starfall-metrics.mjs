@@ -146,6 +146,7 @@ for (const expectedTemplate of [
   "xl-pq-shell",
   "xl-color-pill",
   "xl-theme-picker",
+  "xl-tag-select-popup",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),

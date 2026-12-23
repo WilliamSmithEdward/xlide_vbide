@@ -1,5 +1,51 @@
 // XLIDE Test Runner Panel (#513)
 
+@template xl-tag-select-popup extends xl-menu-dropdown {
+  @block layout {
+    @parent;
+    z-index: 70;
+    min-width: 180px;
+    max-height: 260px;
+    padding: 4px;
+    border-radius: $radius.md;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  @block surface {
+    @parent;
+    border-color: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+
+  @slot row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: $radius.sm;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover {
+      background: $color.hover;
+    }
+  }
+
+  @slot name {
+    flex: 1 1 auto;
+    @include xl-truncate-rules();
+  }
+
+  @slot count {
+    flex: 0 0 auto;
+    opacity: 0.65;
+  }
+}
+
 @layer sf.utilities {
   #tests {
     container-type: inline-size;
@@ -47,54 +93,7 @@
     @include xl-option-active-rules();
   }
 
-  /* Dressed as the product's menus are - same background, same foreground, same dark fallbacks.
-  The first cut fell back LIGHT while the text stayed theme-light, which in the dark theme
-  was pale grey words on a white box (the owner's screenshot, 2026-08-31). */
-  .tag-select-popup {
-    position: fixed;
-    z-index: 70;
-    min-width: 180px;
-    max-height: 260px;
-    overflow-y: auto;
-    padding: 4px;
-    border: 1px solid var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
-    border-radius: 4px;
-    background: $color.menu-bg;
-    color: $color.menu-fg;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-  }
-
-  /* Restated over any author display: hidden MEANS gone, the lesson of the summary ghost. */
-  .tag-select-popup[hidden] {
-    display: none;
-  }
-
-  .tag-select-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 6px;
-    border-radius: 3px;
-    font-size: 12px;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .tag-select-row:hover {
-    background: $color.hover;
-  }
-
-  .tag-select-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .tag-select-count {
-    flex: 0 0 auto;
-    opacity: 0.65;
-  }
+  /* Tag select popup migrated to @template xl-tag-select-popup extends xl-menu-dropdown above. */
 
   /* Under the toolbar's own id, because `#tests-actions button` outranks a bare class. */
   #tests-actions .tag-select-clear {
