@@ -321,9 +321,11 @@ public sealed record ProductSettings
     /// kept, and the page's test reads this list and refuses a difference between the two.
     /// </summary>
     public static readonly IReadOnlyList<string> ColorThemes = [
-        "midnight", "forest", "ember", "orchid", "harbor", "monokai", "dracula", "nord", "one-dark", "solarized-dark",
-        "royal-blue", "navy-silver", "green-gold", "red-gold", "black-gold", "teal-silver", "purple-gold",
-        "aqua-orange", "navy-lime", "blue-red", "high-contrast-dark", "high-contrast-light"
+        "dracula", "ember", "forest", "harbor", "midnight", "monokai", "nord", "one-dark", "orchid", "royal-blue",
+        "solarized-dark", "aqua-orange", "black-gold", "black-orange", "black-silver", "blue-gold", "blue-red",
+        "brown-gold", "brown-orange", "burgundy-gold", "crimson-silver", "forest-white", "green-gold", "navy-lime",
+        "navy-orange", "navy-red", "navy-silver", "purple-black", "purple-gold", "red-gold", "teal-gold", "teal-silver",
+        "high-contrast-dark", "high-contrast-light"
     ];
 
     /// <summary>The one color theme whose ground is light.</summary>

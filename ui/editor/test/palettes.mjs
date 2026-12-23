@@ -69,6 +69,11 @@ try {
     PALETTES.length,
     "no two themes share a name",
   );
+  for (const group of ["color", "pair", "contrast"]) {
+    const labels = PALETTES.filter((p) => p.group === group).map((p) => p.label);
+    const sorted = [...labels].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+    assert.deepEqual(labels, sorted, `themes in '${group}' category must be sorted A-Z by label`);
+  }
 
   for (const palette of PALETTES) {
     const name = palette.id;
