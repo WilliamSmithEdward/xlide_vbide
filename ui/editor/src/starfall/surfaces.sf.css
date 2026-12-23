@@ -1,0 +1,266 @@
+// XLIDE Milestone 7: Specialized Surfaces (#513)
+// Shared StarfallCSS templates for the Object Browser, UserForm Designer shell,
+// Power Query 3-pane modal shell (extending xl-modal-card), and Changes/SCM panes.
+
+// ---------------------------------------------------------------------------
+// 1. Object Browser Surface (xl-objbrowser)
+// ---------------------------------------------------------------------------
+
+@template xl-objbrowser {
+  @block layout {
+    display: flex;
+    flex-direction: column;
+    width: min(880px, calc(100vw - 60px));
+    height: min(620px, calc(100vh - 80px));
+    font-size: 13px;
+  }
+
+  @block surface {
+    background: $color.surface-2;
+    border: 1px solid var(--vscode-editorWidget-border, #454545);
+    border-radius: $radius.lg;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  @slot head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
+  }
+
+  @slot picker {
+    background: var(--vscode-dropdown-background, #3c3c3c);
+    color: inherit;
+    border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
+    border-radius: $radius.sm;
+    padding: 3px 6px;
+    font: inherit;
+  }
+
+  @slot search {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: $color.input-bg;
+    color: $color.input-fg;
+    border: 1px solid var(--vscode-input-border, #5a5a5a);
+    border-radius: $radius.sm;
+    padding: 4px 8px;
+    font: inherit;
+  }
+
+  @slot body {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) 2fr;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  @slot modules {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 0;
+    border-right: 1px solid var(--vscode-editorWidget-border, #454545);
+  }
+
+  @slot members {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 0;
+  }
+
+  @slot detail {
+    flex: none;
+    height: 110px;
+    min-height: 48px;
+    overflow: auto;
+    padding: 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  @slot signature {
+    font-family: $font.mono;
+    font-size: 13px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @slot detail-context {
+    opacity: 0.65;
+  }
+
+  @slot description {
+    opacity: 0.85;
+    white-space: pre-wrap;
+    max-width: 72ch;
+    unicode-bidi: plaintext;
+    text-align: start;
+  }
+
+  @slot row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+
+    &:hover {
+      background: $color.hover;
+    }
+
+    &.selected {
+      background: $color.selection;
+      color: $color.on-selection;
+    }
+
+    & .codicon {
+      flex: none;
+      opacity: 0.85;
+    }
+  }
+
+  @slot name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @slot context {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+    padding-left: 12px;
+    opacity: 0.55;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @slot empty {
+    padding: 10px 14px;
+    opacity: 0.55;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. UserForm Designer Surface Shell (xl-designer-view)
+// ---------------------------------------------------------------------------
+
+@template xl-designer-view {
+  @block layout {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: var(--xl-editor-bg, $color.bg);
+  }
+
+  @slot markup-half {
+    flex: 0 0 46%;
+    min-width: 160px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  @slot markup {
+    flex: 1 1 auto;
+    min-height: 0;
+    position: relative;
+  }
+
+  @slot error {
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    font-size: 12px;
+    color: #ffffff;
+    background: #8b2e2e;
+    border-top: 1px solid #a94444;
+    white-space: pre-wrap;
+  }
+
+  @slot canvas-half {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  @slot canvas-scroll {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    box-sizing: border-box;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Power Query 3-Pane Modal Shell (xl-pq-shell extends xl-modal-card)
+// ---------------------------------------------------------------------------
+
+@template xl-pq-shell extends xl-modal-card {
+  @block layout {
+    @parent;
+    position: relative;
+    width: min(1360px, calc(100vw - 40px));
+    height: min(860px, calc(100vh - 48px));
+    min-width: min(640px, calc(100vw - 16px));
+    min-height: min(420px, calc(100vh - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+
+    &.pq-modal-maximized {
+      width: calc(100vw - 12px);
+      height: calc(100vh - 12px);
+      max-width: none;
+      max-height: none;
+      border-radius: $radius.md;
+    }
+  }
+
+  @slot pq-head {
+    position: static;
+    z-index: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 12px 8px 16px;
+    border-bottom: 1px solid $color.border;
+    flex: 0 0 auto;
+    min-width: 0;
+    user-select: none;
+
+    &.pq-head-stacked {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+
+  @slot pq-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(200px, 245px) minmax(0, 1fr) minmax(225px, 285px);
+    overflow: hidden;
+
+    &.inspector-collapsed {
+      grid-template-columns: minmax(200px, 245px) minmax(0, 1fr);
+    }
+
+    &.pq-narrow {
+      grid-template-columns: minmax(165px, 205px) minmax(0, 1fr);
+    }
+  }
+}

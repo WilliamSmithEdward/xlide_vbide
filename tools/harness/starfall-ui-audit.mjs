@@ -203,6 +203,20 @@ const DRIVE = `(async () => {
     JSON.stringify({ sf: searchWidget?.dataset.sf, pos: searchWidgetCs?.position, z: searchWidgetCs?.zIndex }),
   );
 
+  // 4g. Verify Milestone 7 Specialized Surfaces (Changes & SCM panels) render cleanly via StarfallCSS.
+  const changesPane = document.getElementById('changes');
+  const scmPane = document.getElementById('scm');
+  const changesActions = document.getElementById('changes-actions');
+  const scmActions = document.getElementById('scm-actions');
+  check(
+    'Milestone 7 Changes & SCM panels use StarfallCSS xl-panel and xl-panel-bar',
+    changesPane?.dataset.sf === 'xl-panel'
+      && scmPane?.dataset.sf === 'xl-panel'
+      && changesActions?.dataset.sf === 'xl-panel-bar wide-end'
+      && scmActions?.dataset.sf === 'xl-panel-bar wide-end',
+    JSON.stringify({ ch: changesPane?.dataset.sf, scm: scmPane?.dataset.sf, chAct: changesActions?.dataset.sf, scmAct: scmActions?.dataset.sf }),
+  );
+
   // 5. Verify zero uncaught page errors in boot ring.
   const consoleRing = Array.isArray(window.__xlideConsole) ? window.__xlideConsole : [];
   const uncaught = consoleRing.filter((line) => typeof line === 'string' && /^(UNCAUGHT|UNHANDLED REJECTION):/.test(line));

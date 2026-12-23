@@ -1842,6 +1842,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     host.notifyModalState?.(true);
 
     const card = modal.card;
+    card.dataset.sf = "xl-pq-shell";
 
     const formatActiveFormula = (): void => {
       if (!editor || !model) return;
@@ -1880,6 +1881,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     // --- Header ---
     const head = document.createElement("div");
     head.className = "modal-head pq-modal-head";
+    head.dataset.sf = "@pq-head";
 
     const titleWrap = document.createElement("div");
     titleWrap.className = "pq-modal-title-wrap";
@@ -2113,6 +2115,7 @@ export function createPowerQueryModal(host: PowerQueryModalHost): PowerQueryModa
     // --- 3-Pane Body ---
     const body = document.createElement("div");
     body.className = "pq-modal-body";
+    body.dataset.sf = "@pq-body";
     modalBodyEl = body;
 
     // Left: Explorer Sidebar

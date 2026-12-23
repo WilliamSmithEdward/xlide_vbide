@@ -196,16 +196,20 @@ export function bootObjectBrowserPage(): void {
 
   const root = document.createElement("div");
   root.id = "objbrowser-card";
+  root.dataset.sf = "xl-objbrowser";
 
   const head = document.createElement("div");
   head.id = "objbrowser-head";
+  head.dataset.sf = "@head";
 
   const picker = document.createElement("select");
   picker.id = "objbrowser-library";
+  picker.dataset.sf = "@picker";
   picker.setAttribute("aria-label", uiT("ui.vbide.objbrowser.libraryAria"));
 
   const search = document.createElement("input");
   search.id = "objbrowser-search";
+  search.dataset.sf = "@search";
   search.type = "text";
   search.placeholder = uiT("ui.vbide.objbrowser.searchPlaceholder");
   search.setAttribute("aria-label", uiT("ui.vbide.objbrowser.searchAria"));
@@ -213,6 +217,7 @@ export function bootObjectBrowserPage(): void {
   // What the search reads: the left pane's groups, the selected type's members, or both.
   const scopePick = document.createElement("select");
   scopePick.id = "objbrowser-scope";
+  scopePick.dataset.sf = "@picker";
   scopePick.setAttribute("aria-label", uiT("ui.vbide.objbrowser.scopeAria"));
   for (const [value, key] of [
     ["group", "ui.vbide.objbrowser.scopeGroup"],
@@ -229,14 +234,17 @@ export function bootObjectBrowserPage(): void {
 
   const body = document.createElement("div");
   body.id = "objbrowser-body";
+  body.dataset.sf = "@body";
 
   const typesPane = document.createElement("div");
   typesPane.id = "objbrowser-modules";
+  typesPane.dataset.sf = "@modules";
   typesPane.setAttribute("role", "listbox");
   typesPane.setAttribute("aria-label", uiT("ui.vbide.objbrowser.typesAria"));
 
   const membersPane = document.createElement("div");
   membersPane.id = "objbrowser-members";
+  membersPane.dataset.sf = "@members";
   membersPane.setAttribute("role", "listbox");
   membersPane.setAttribute("aria-label", uiT("ui.vbide.objbrowser.membersAria"));
 
@@ -247,6 +255,7 @@ export function bootObjectBrowserPage(): void {
   // lives, then whatever the library documents about it.
   const splitter = document.createElement("div");
   splitter.id = "objbrowser-splitter";
+  splitter.dataset.sf = "xl-splitter horizontal";
   splitter.setAttribute("role", "separator");
   splitter.setAttribute("aria-orientation", "horizontal");
   splitter.setAttribute("aria-label", uiT("ui.vbide.objbrowser.resizeDetailAria"));
@@ -254,16 +263,20 @@ export function bootObjectBrowserPage(): void {
 
   const detail = document.createElement("div");
   detail.id = "objbrowser-detail";
+  detail.dataset.sf = "@detail";
   detail.setAttribute("aria-live", "polite");
 
   const detailSignature = document.createElement("div");
   detailSignature.id = "objbrowser-detail-signature";
+  detailSignature.dataset.sf = "@signature";
 
   const detailContext = document.createElement("div");
   detailContext.id = "objbrowser-detail-context";
+  detailContext.dataset.sf = "@detail-context";
 
   const detailDescription = document.createElement("div");
   detailDescription.id = "objbrowser-detail-description";
+  detailDescription.dataset.sf = "@description";
 
   detail.append(detailSignature, detailContext, detailDescription);
 
@@ -527,6 +540,7 @@ export function bootObjectBrowserPage(): void {
           const isSelected = selectedMemberKey === rowKey;
           const item = document.createElement("div");
           item.className = "objbrowser-row" + (isSelected ? " selected" : "");
+          item.dataset.sf = "@row";
           item.setAttribute("role", "option");
           item.setAttribute("aria-selected", String(isSelected));
           item.tabIndex = isSelected || (selectedMemberKey === null && shown === 1) ? 0 : -1;
@@ -540,10 +554,12 @@ export function bootObjectBrowserPage(): void {
 
           const label = document.createElement("span");
           label.className = "objbrowser-name";
+          label.dataset.sf = "@name";
           label.textContent = member.name;
 
           const trailing = document.createElement("span");
           trailing.className = "objbrowser-context";
+          trailing.dataset.sf = "@context";
           trailing.textContent = spanTypes ? type.name : member.kind;
 
           item.append(glyph, label, trailing);
@@ -804,6 +820,7 @@ export function bootObjectBrowserPage(): void {
       const isSelected = type.name === selectedType;
       const item = document.createElement("div");
       item.className = "objbrowser-row" + (isSelected ? " selected" : "");
+      item.dataset.sf = "@row";
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(isSelected));
       item.tabIndex = isSelected || (selectedType === null && fragment.childElementCount === 0) ? 0 : -1;
@@ -816,10 +833,12 @@ export function bootObjectBrowserPage(): void {
 
       const label = document.createElement("span");
       label.className = "objbrowser-name";
+      label.dataset.sf = "@name";
       label.textContent = type.name;
 
       const context = document.createElement("span");
       context.className = "objbrowser-context";
+      context.dataset.sf = "@context";
       context.textContent = type.kind;
 
       item.append(glyph, label, context);

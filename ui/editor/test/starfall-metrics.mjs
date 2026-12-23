@@ -1,6 +1,7 @@
 // Milestone 0 & 1 regression checks and DRY metrics for the StarfallCSS migration (#513).
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -92,6 +93,9 @@ for (const expectedTemplate of [
   "xl-modal-close",
   "xl-menu-dropdown",
   "xl-search-widget",
+  "xl-objbrowser",
+  "xl-designer-view",
+  "xl-pq-shell",
 ]) {
   assert.ok(
     compiled.templates.includes(expectedTemplate),
@@ -107,11 +111,28 @@ assert.ok(
   "Built dist/editor.css must declare the 8-tier StarfallCSS @layer stack",
 );
 
-// 4. Report baseline DRY migration metrics so progress is visible across milestones.
+// 4. Run StarfallCSS strict CLI validator (`starfall check --strict --json`) per AgentImplementation.md.
+const sfPkg = JSON.parse(readFileSync(path.join(root, "node_modules", "starfallcss", "package.json"), "utf8"));
+const starfallBin = path.resolve(root, "node_modules", "starfallcss", typeof sfPkg.bin === "string" ? sfPkg.bin : sfPkg.bin.starfall);
+const strictOut = execFileSync(process.execPath, [starfallBin, "check", "--strict", "--json"], {
+  cwd: root,
+  encoding: "utf8",
+});
+const strictReport = JSON.parse(strictOut);
+assert.equal(
+  strictReport.ok,
+  true,
+  `starfall check --strict failed: ${JSON.stringify(strictReport.diagnostics ?? strictReport)}`,
+);
+assert.equal(strictReport.diagnostics.length, 0, "starfall check --strict must report 0 diagnostics");
+assert.equal(strictReport.conflicts.length, 0, "starfall check --strict must report 0 conflicts");
+
+// 5. Report baseline DRY migration metrics so progress is visible across milestones.
 const legacyLines = legacyCss.split(/\r?\n/).length;
 const legacyImportantCount = (legacyCss.match(/!important/g) || []).length;
 console.log(
   `starfall-metrics: 0 diagnostics, ${compiled.templates.length} template(s), `
+    + `strict-check=${strictReport.scannedFiles} files ok, `
     + `legacy styles.css=${legacyLines} lines (${legacyImportantCount} !important), `
     + `dist/editor.css=${builtCss.length} bytes`,
 );

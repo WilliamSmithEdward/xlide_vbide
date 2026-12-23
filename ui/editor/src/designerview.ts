@@ -508,11 +508,13 @@ export class DesignerView {
 
     this.root = document.createElement("div");
     this.root.className = "designer-view";
+    this.root.dataset.sf = "xl-designer-view";
     this.root.dataset.module = id.module;
     this.root.dataset.project = id.project ?? "";
 
     this.markupHost = document.createElement("div");
     this.markupHost.className = "designer-markup";
+    this.markupHost.dataset.sf = "@markup";
 
     const splitter = document.createElement("div");
     splitter.className = "designer-splitter";
@@ -562,6 +564,7 @@ export class DesignerView {
 
     const canvasHalf = document.createElement("div");
     canvasHalf.className = "designer-canvas-half";
+    canvasHalf.dataset.sf = "@canvas-half";
 
     // The xlide toolbox: our own palette, docked in the tab rather than floating over it, in
     // the strip the draft banner used to occupy. The native Toolbox stays suppressed - this is
@@ -695,6 +698,7 @@ export class DesignerView {
 
     this.canvasScroll = document.createElement("div");
     this.canvasScroll.className = "designer-canvas-scroll";
+    this.canvasScroll.dataset.sf = "@canvas-scroll";
     canvasHalf.appendChild(this.canvasScroll);
 
     // The wheel scrolls the canvas when it lands over the canvas area (not the toolbox row,
@@ -756,11 +760,13 @@ export class DesignerView {
     // the line number for a parse, "what landed first" for a stop partway.
     this.errorStrip = document.createElement("div");
     this.errorStrip.className = "designer-error";
+    this.errorStrip.dataset.sf = "@error";
     this.errorStrip.setAttribute("role", "alert");
     this.errorStrip.hidden = true;
 
     this.markupHalf = document.createElement("div");
     this.markupHalf.className = "designer-markup-half";
+    this.markupHalf.dataset.sf = "@markup-half";
     this.markupHalf.append(this.markupHost, this.errorStrip);
 
     this.root.append(this.markupHalf, splitter, canvasHalf);

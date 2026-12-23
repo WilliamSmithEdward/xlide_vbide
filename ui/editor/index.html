@@ -121,22 +121,22 @@
       </div>
       <div id="tests-list" role="tree" aria-label="Tests"></div>
     </div>
-    <div id="changes">
-      <div id="changes-actions" role="toolbar" aria-label="Change log">
+    <div id="changes" data-sf="xl-panel">
+      <div id="changes-actions" data-sf="xl-panel-bar wide-end" role="toolbar" aria-label="Change log">
         <button id="changes-snapshot" type="button" title="End the current round. Later writes are counted separately from these."><span class="codicon codicon-history" aria-hidden="true"></span><span class="changes-label-text">Snapshot</span></button>
         <button id="changes-accept" type="button" title="Mark these rounds as reviewed. They stay in the log, and new ones appear above them."><span class="codicon codicon-check" aria-hidden="true"></span><span class="changes-label-text">Accept</span></button>
         <button id="changes-reject" type="button" title="Put every module back the way it was at the accept mark."><span class="codicon codicon-discard" aria-hidden="true"></span><span class="changes-label-text">Reject</span></button>
         <button id="changes-summary" type="button" hidden title="Everything since the accept mark, summed. Click for the changed modules; click a module to see its changes highlighted in the editor."></button>
         <select id="changes-file" class="scope-select scope-select-file" aria-label="Show changes from"></select>
-        <span id="changes-project" aria-live="polite"></span>
+        <span id="changes-project" data-sf="@project" aria-live="polite"></span>
       </div>
       <div id="changes-body">
         <div id="changes-list" role="list" aria-label="Rounds"></div>
         <div id="changes-diff" aria-label="What changed"></div>
       </div>
     </div>
-    <div id="scm">
-      <div id="scm-actions" role="toolbar" aria-label="Source control">
+    <div id="scm" data-sf="xl-panel">
+      <div id="scm-actions" data-sf="xl-panel-bar wide-end" role="toolbar" aria-label="Source control">
         <button id="scm-refresh" type="button" title="Read the repository again" aria-label="Read the repository again"><span class="codicon codicon-refresh" aria-hidden="true"></span></button>
         <button id="scm-commit" type="button" disabled title="Save, export, and commit the ticked modules with the message"><span class="codicon codicon-check" aria-hidden="true"></span><span class="scm-label-text">Commit</span></button>
         <button id="scm-export" type="button" disabled title="Write every module to the folder (project to folder)"><span class="codicon codicon-arrow-down" aria-hidden="true"></span><span class="scm-label-text">Export</span></button>
@@ -147,7 +147,7 @@
         <button id="scm-blame" type="button" title="Show who last touched each line of the active module"><span class="codicon codicon-person" aria-hidden="true"></span><span class="scm-label-text">Blame</span></button>
         <select id="scm-branch" class="scope-select" aria-label="Branch" hidden></select>
         <select id="scm-file" class="scope-select scope-select-file" aria-label="Show the repository of"></select>
-        <span id="scm-project" aria-live="polite"></span>
+        <span id="scm-project" data-sf="@project" aria-live="polite"></span>
       </div>
       <div id="scm-body">
         <div id="scm-list" role="list" aria-label="Changes, folder and history"></div>

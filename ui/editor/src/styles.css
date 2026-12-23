@@ -3799,187 +3799,16 @@ body.objbrowser-page #objbrowser-card {
   box-shadow: none;
 }
 
-#objbrowser-card {
-  display: flex;
-  flex-direction: column;
-  width: min(880px, calc(100vw - 60px));
-  height: min(620px, calc(100vh - 80px));
-  background: var(--vscode-editorWidget-background, #252526);
-  border: 1px solid var(--vscode-editorWidget-border, #454545);
-  border-radius: 6px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-}
-
-#objbrowser-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--vscode-editorWidget-border, #454545);
-}
-
-#objbrowser-library,
-#objbrowser-scope {
-  background: var(--vscode-dropdown-background, #3c3c3c);
-  color: inherit;
-  border: 1px solid var(--vscode-dropdown-border, #5a5a5a);
-  border-radius: 3px;
-  padding: 3px 6px;
-  font: inherit;
-}
+/* #objbrowser-* layout, rows, splitter, and detail rules migrated to src/starfall/surfaces.sf.css (#513 Milestone 7). */
 
 #objbrowser-library {
   min-width: 0;
   max-width: 240px;
 }
 
-#objbrowser-search {
-  flex: 1;
-  min-width: 0;
-  background: var(--vscode-input-background, #3c3c3c);
-  color: var(--vscode-input-foreground, #cccccc);
-  border: 1px solid var(--vscode-input-border, #5a5a5a);
-  border-radius: 3px;
-  padding: 4px 8px;
-  font: inherit;
-}
-
-#objbrowser-body {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) 2fr;
-  flex: 1;
-  min-height: 0;
-}
-
-#objbrowser-modules,
-#objbrowser-members {
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 6px 0;
-}
-
-#objbrowser-modules {
-  border-right: 1px solid var(--vscode-editorWidget-border, #454545);
-}
-
-.objbrowser-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.objbrowser-row:hover {
-  background: var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.12));
-}
-
-.objbrowser-row.selected {
-  background: var(--vscode-list-activeSelectionBackground, #04395e);
-  color: var(--vscode-list-activeSelectionForeground, #ffffff);
-}
-
-.objbrowser-row .codicon {
-  flex: none;
-  opacity: 0.85;
-}
-
-.objbrowser-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.objbrowser-context {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
-  padding-left: 12px;
-  opacity: 0.55;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .objbrowser-empty {
   padding: 10px 14px;
   opacity: 0.55;
-}
-
-/* The details pane stacks under both lists behind its own splitter: the signature in the
-   code face, where the member lives, and the library's description when it has one. */
-#objbrowser-splitter {
-  flex: none;
-  position: relative;
-  height: 5px;
-  cursor: ns-resize;
-  border-top: 1px solid var(--vscode-editorWidget-border, #454545);
-}
-
-#objbrowser-splitter::before {
-  content: "";
-  position: absolute;
-  inset: -4.5px 0;
-  z-index: 4;
-}
-
-/* The same centred grip every resizable divider wears (developer, 2026-08-06). */
-#objbrowser-splitter::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 36px;
-  height: 3px;
-  margin: -1.5px 0 0 -18px;
-  border-radius: 2px;
-  background: var(--vscode-editor-foreground, #d4d4d4);
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-#objbrowser-splitter:hover,
-#objbrowser-splitter:focus-visible {
-  background: var(--vscode-focusBorder, #0078d4);
-  outline: none;
-}
-
-#objbrowser-splitter:hover::after,
-#objbrowser-splitter:focus-visible::after {
-  background: #ffffff;
-  opacity: 0.9;
-}
-
-#objbrowser-detail {
-  flex: none;
-  height: 110px;
-  min-height: 48px;
-  overflow: auto;
-  padding: 8px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-}
-
-#objbrowser-detail-signature {
-  font-family: var(--vscode-editor-font-family, Consolas, "Courier New", monospace);
-  font-size: 13px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-#objbrowser-detail-context {
-  opacity: 0.65;
-}
-
-#objbrowser-detail-description {
-  opacity: 0.85;
-  white-space: pre-wrap;
-  max-width: 72ch;
-  unicode-bidi: plaintext;
-  text-align: start;
 }
 
 /* A command that cannot run right now says so by resting, not by clicking into silence. */
@@ -5069,69 +4898,7 @@ body.objbrowser-page #objbrowser-card {
   opacity: 0.7;
 }
 
-/* ---- the form designer tab: markup document beside the honest canvas ---- */
-
-.designer-view {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  background: var(--xl-editor-bg, #1e1e1e);
-}
-
-.designer-markup-half {
-  flex: 0 0 46%;
-  min-width: 160px;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.designer-markup {
-  flex: 1 1 auto;
-  min-height: 0;
-  position: relative;
-}
-
-/* A refusal lands at the document that earned it, in the host's own words. */
-.designer-error {
-  flex: 0 0 auto;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: #fff;
-  background: #8b2e2e;
-  border-top: 1px solid #a94444;
-  white-space: pre-wrap;
-}
-
-/* A COLUMN, since the toolbox arrived: the palette takes the height it needs - one row, or two
-   when the tab is narrow - and the canvas takes the rest. It was a positioning context with an
-   inset-0 scroll box inside it, which put the form underneath the strip rather than below it
-   (the owner, 2026-08-15: "the form is overlapping the strip"). */
-.designer-canvas-half {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  /* Still the positioning context the "form could not be read" notice hangs from - it covers
-     the palette as well as the canvas, which is right: with no form there is nothing to drag. */
-  position: relative;
-}
-
-/* BORDER-BOX, and that is not a detail: with the default content-box, `min-height: 0` still
-   leaves the 48px of padding, so in a short tab the scroll box stayed 48px tall inside a half
-   only 37px high. Its parent clips the paint, so the canvas LOOKED right - and every gesture
-   aimed by coordinates went wrong, because scrollIntoView and scrollToPoint measure the scroll
-   box's own rect and happily placed a pointer 20px below the clip, where the markup editor is.
-   Found 2026-08-16 by a toolbox drop that answered "nothing landed" over an `mtk4` token. */
-.designer-canvas-scroll {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  box-sizing: border-box;
-}
+/* ---- the form designer tab shell migrated to src/starfall/surfaces.sf.css (#513 Milestone 7) ---- */
 
 /* The `display: grid` here BEATS the browser's own `[hidden] { display: none }` - author
    styles outrank the UA sheet - so without the explicit [hidden] rule below, the "form
@@ -6084,64 +5851,9 @@ body.objbrowser-page #objbrowser-card {
 /* The list on the left and the comparison on the right, the same shape the import dialog uses:
    choose a thing, see what it did. The comparison rows are dressed as the dialog's, because they
    are the dialog's - one renderer, one idea of what a removed line looks like. */
+/* #changes container, #changes-actions, and #changes-project migrated to src/starfall/panels.sf.css (#513 Milestone 7). */
 #changes {
   container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1;
-}
-
-#changes[hidden] {
-  display: none;
-}
-
-#changes-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-}
-
-/* The same flat toolbar the Tests pane wears. Without this the buttons fall back to the
-   platform's own boxed button and the two panes read as parts of different products - which is
-   exactly how they looked before somebody put them side by side. */
-#changes-actions button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  opacity: 0.8;
-}
-
-#changes-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  opacity: 1;
-}
-
-#changes-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-#changes-project {
-  margin-left: auto;
-  opacity: 0.7;
-  font-size: 11px;
-  min-width: 0;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 #changes-body {
@@ -7508,50 +7220,7 @@ body.objbrowser-page #objbrowser-card {
 /* The Changes pane's shape, worn a third time: the rows on the left, what one of them means on
    the right. The comparison rows are the sync dialog's renderer and the sync dialog's classes,
    so a removed line looks the same in every place this product shows one. */
-#scm {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex: 1;
-}
-
-#scm[hidden] {
-  display: none;
-}
-
-#scm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.25));
-}
-
-#scm-actions button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  opacity: 0.8;
-}
-
-#scm-actions button:hover:not(:disabled) {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
-  opacity: 1;
-}
-
-#scm-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+/* #scm container, #scm-actions, and #scm-project migrated to src/starfall/panels.sf.css (#513 Milestone 7). */
 
 /* Blame is a toggle; pressed says so the way the full card's rail toggle says it. */
 #scm-actions #scm-blame[aria-pressed="true"] {
@@ -7562,17 +7231,6 @@ body.objbrowser-page #objbrowser-card {
 
 #scm-branch {
   width: 150px;
-}
-
-#scm-project {
-  margin-left: auto;
-  opacity: 0.7;
-  font-size: 11px;
-  min-width: 0;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 #scm-body {
@@ -9086,49 +8744,10 @@ body.objbrowser-page #objbrowser-card {
   cursor: pointer;
 }
 
-/* Full 3-Pane Power Query Explorer & Editor Modal */
-#pq-modal {
-  position: relative;
-  width: min(1360px, calc(100vw - 40px));
-  height: min(860px, calc(100vh - 48px));
-  min-width: min(640px, calc(100vw - 16px));
-  min-height: min(420px, calc(100vh - 16px));
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0;
-}
-
+/* Full 3-Pane Power Query Modal shell (#pq-modal, .pq-modal-head, .pq-modal-body) migrated to
+   src/starfall/surfaces.sf.css (#513 Milestone 7). */
 #pq-modal-backdrop:has(#pq-modal.pq-modal-maximized) {
   padding: 6px;
-}
-
-#pq-modal.pq-modal-maximized {
-  width: calc(100vw - 12px);
-  height: calc(100vh - 12px);
-  max-width: none;
-  max-height: none;
-  border-radius: 4px;
-}
-
-.pq-modal-head {
-  position: static;
-  z-index: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 8px 12px 8px 16px;
-  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
-  flex: 0 0 auto;
-  min-width: 0;
-  user-select: none;
-}
-
-.pq-modal-head.pq-head-stacked {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .pq-modal-head.pq-head-stacked .pq-modal-title-wrap {
@@ -9236,25 +8855,8 @@ body.objbrowser-page #objbrowser-card {
   justify-content: center;
 }
 
-.pq-modal-body {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(200px, 245px) minmax(0, 1fr) minmax(225px, 285px);
-  overflow: hidden;
-}
-
-.pq-modal-body.inspector-collapsed {
-  grid-template-columns: minmax(200px, 245px) minmax(0, 1fr);
-}
-
 .pq-modal-body.inspector-collapsed .pq-modal-inspector {
   display: none;
-}
-
-.pq-modal-body.pq-narrow {
-  grid-template-columns: minmax(165px, 205px) minmax(0, 1fr);
 }
 
 @media (max-width: 960px) {
