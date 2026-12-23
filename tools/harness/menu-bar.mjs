@@ -181,17 +181,17 @@ for (const [group, ids] of Object.entries({
   stopped: ["setNextStatement", "showNextStatement", "callStack"],
   find: ["xlide.search.open", "xlide.search.replace", "editor.action.gotoLine", "editor.action.quickCommand"],
   lines: ["editor.action.addCommentLine", "editor.action.removeCommentLine", "editor.action.commentLine",
-    "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument"],
+    "editor.action.indentLines", "editor.action.outdentLines", "editor.action.formatDocument", "xlide.alignAs"],
   folding: ["editor.foldAll", "editor.unfoldAll"],
-  // Language picker (#438), Code snippets (#256), and Analyzer Rules under the gear face.
-  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "restorePaneDefaults", "checkUpdates", "openHelp", "openSponsor"],
+  // Language picker (#438), Code snippets (#256), Reference map, Native VBE / Immediate, and Analyzer Rules under the gear face.
+  more: ["openSettings", "openLanguagePicker", "openAnalysisRules", "openSnippets", "openReferenceMap", "restorePaneDefaults", "switchToNativeVbe", "toggleNativeImmediate", "checkUpdates", "openHelp", "openSponsor"],
 })) {
   const under = listed.filter((one) => one.group === group).map((one) => one.id);
   check(`the ${group} face holds its ${ids.length} rows in order`, under.join() === ids.join(), under.join());
 }
 
 const buttons = await api.ask(`document.querySelectorAll('#toolbar button[data-command], #toolbar button[data-group]').length`);
-check("the strip is 25 buttons, down from 40", buttons === 25, String(buttons));
+check("the strip is 27 buttons, down from 40", buttons === 27, String(buttons));
 
 // The face of the commands that only exist while stopped is greyed with them: a face that
 // opened onto four dead rows would be the click into silence the greying is there to prevent.
@@ -255,7 +255,7 @@ await api.ask(`window.xlideBridge.workspace.activeEditor().focus()`);
 const fits = await api.ask(`(() => { const s = document.querySelector('#toolbar .toolbar-strip');
   const last = s.lastElementChild.getBoundingClientRect(), first = s.firstElementChild.getBoundingClientRect();
   return Math.round(last.right - first.left); })()`);
-check("the strip's buttons span under 800px", fits < 800, `${fits}px`);
+check("the strip's buttons span under 900px", fits < 900, `${fits}px`);
 
 const found = await api.act("toolbar", { command: "xlide.search.open" });
 check("act toolbar opens Find through its row", found.did && (await api.ui()).search?.open === true, found.detail);
