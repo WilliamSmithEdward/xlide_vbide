@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "活动缩进参考线",
   "ui.vbide.themes.color.lineHighlight": "当前行",
   "ui.vbide.themes.color.lineNumber": "行号",
+  "ui.vbide.themes.color.codeLens": "CodeLens / 引用",
   "ui.vbide.themes.color.selection": "选区",
   "ui.vbide.themes.delete": "删除",
   "ui.vbide.themes.groupCustom": "自定义主题",

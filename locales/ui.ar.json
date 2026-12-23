@@ -550,6 +550,7 @@
   "ui.vbide.themes.color.background": "الخلفية",
   "ui.vbide.themes.color.foreground": "النص الأمامي",
   "ui.vbide.themes.color.lineNumber": "أرقام الأسطر",
+  "ui.vbide.themes.color.codeLens": "CodeLens / المراجع",
   "ui.vbide.themes.color.cursor": "مؤشر الكتابة",
   "ui.vbide.themes.color.selection": "التحديد",
   "ui.vbide.themes.color.lineHighlight": "السطر الحالي",

@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "Active indent guide",
   "ui.vbide.themes.color.lineHighlight": "Current line",
   "ui.vbide.themes.color.lineNumber": "Line numbers",
+  "ui.vbide.themes.color.codeLens": "CodeLens / References",
   "ui.vbide.themes.color.selection": "Selection",
   "ui.vbide.themes.delete": "Delete",
   "ui.vbide.themes.groupCustom": "Custom themes",

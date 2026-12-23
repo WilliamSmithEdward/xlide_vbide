@@ -642,6 +642,7 @@
   "ui.vbide.themes.color.background": "Plano de fundo",
   "ui.vbide.themes.color.foreground": "Primeiro plano",
   "ui.vbide.themes.color.lineNumber": "Números de linha",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Referências",
   "ui.vbide.themes.color.cursor": "Cursor",
   "ui.vbide.themes.color.selection": "Seleção",
   "ui.vbide.themes.color.lineHighlight": "Linha atual",

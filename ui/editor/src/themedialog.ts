@@ -63,6 +63,7 @@ const COLOR_ROWS: readonly ColorRowSpec[] = [
   { key: "background", labelKey: "ui.vbide.themes.color.background", group: "surface" },
   { key: "foreground", labelKey: "ui.vbide.themes.color.foreground", group: "surface" },
   { key: "lineNumber", labelKey: "ui.vbide.themes.color.lineNumber", group: "surface" },
+  { key: "codeLens", labelKey: "ui.vbide.themes.color.codeLens", group: "surface" },
   { key: "cursor", labelKey: "ui.vbide.themes.color.cursor", group: "surface" },
   { key: "selection", labelKey: "ui.vbide.themes.color.selection", group: "debug" },
   { key: "lineHighlight", labelKey: "ui.vbide.themes.color.lineHighlight", group: "debug" },
@@ -693,8 +694,20 @@ export function openThemeDialog(callbacks: ThemeDialogCallbacks): void {
     caret.className = "theme-preview-caret";
     caret.style.background = draft.colors.cursor;
 
+    const codeLensRow = document.createElement("div");
+    codeLensRow.className = "theme-preview-line";
+    const codeLensGutter = document.createElement("span");
+    codeLensGutter.className = "theme-preview-gutter";
+    const codeLensText = document.createElement("span");
+    codeLensText.className = "theme-preview-code";
+    codeLensText.style.color = draft.colors.codeLens;
+    codeLensText.style.fontSize = "0.88em";
+    codeLensText.textContent = "2 references";
+    codeLensRow.append(codeLensGutter, codeLensText);
+
     preview.replaceChildren(
       makeLine(1, [tok("comment", "' Summarize values on the active sheet")]),
+      codeLensRow,
       makeLine(2, [
         tok("keyword", "Public Sub "),
         tok("function", "Summarize"),

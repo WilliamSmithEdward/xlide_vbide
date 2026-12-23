@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "Layin shiga ciki mai aiki",
   "ui.vbide.themes.color.lineHighlight": "Layin yanzu",
   "ui.vbide.themes.color.lineNumber": "Lambobin layi",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Nuni",
   "ui.vbide.themes.color.selection": "Zaɓi",
   "ui.vbide.themes.delete": "Share",
   "ui.vbide.themes.groupCustom": "Jigogi na musamman",

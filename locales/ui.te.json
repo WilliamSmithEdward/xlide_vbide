@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "యాక్టివ్ ఇండెంట్ గైడ్",
   "ui.vbide.themes.color.lineHighlight": "ప్రస్తుత వరుస",
   "ui.vbide.themes.color.lineNumber": "వరుస సంఖ్యలు",
+  "ui.vbide.themes.color.codeLens": "CodeLens / సూచనలు",
   "ui.vbide.themes.color.selection": "ఎంపిక",
   "ui.vbide.themes.delete": "తొలగించు",
   "ui.vbide.themes.groupCustom": "కస్టమ్ థీమ్లు",

@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "Mwongozo wa ujongezaji unaotumika",
   "ui.vbide.themes.color.lineHighlight": "Mstari wa sasa",
   "ui.vbide.themes.color.lineNumber": "Nambari za mistari",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Marejeleo",
   "ui.vbide.themes.color.selection": "Uteuzi",
   "ui.vbide.themes.delete": "Futa",
   "ui.vbide.themes.groupCustom": "Mandhari maalum",

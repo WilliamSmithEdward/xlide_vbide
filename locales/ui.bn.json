@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "সক্রিয় ইন্ডেন্ট গাইড",
   "ui.vbide.themes.color.lineHighlight": "বর্তমান লাইন",
   "ui.vbide.themes.color.lineNumber": "লাইন নম্বর",
+  "ui.vbide.themes.color.codeLens": "CodeLens / রেফারেন্স",
   "ui.vbide.themes.color.selection": "নির্বাচন",
   "ui.vbide.themes.delete": "মুছুন",
   "ui.vbide.themes.groupCustom": "কাস্টম থিম",

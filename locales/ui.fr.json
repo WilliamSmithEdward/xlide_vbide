@@ -550,6 +550,7 @@
   "ui.vbide.themes.color.background": "Arrière-plan",
   "ui.vbide.themes.color.foreground": "Premier plan",
   "ui.vbide.themes.color.lineNumber": "Numéros de ligne",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Références",
   "ui.vbide.themes.color.cursor": "Curseur",
   "ui.vbide.themes.color.selection": "Sélection",
   "ui.vbide.themes.color.lineHighlight": "Ligne courante",

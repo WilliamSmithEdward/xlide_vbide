@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "활성 들여쓰기 안내선",
   "ui.vbide.themes.color.lineHighlight": "현재 줄",
   "ui.vbide.themes.color.lineNumber": "줄 번호",
+  "ui.vbide.themes.color.codeLens": "CodeLens / 참조",
   "ui.vbide.themes.color.selection": "선택 영역",
   "ui.vbide.themes.delete": "삭제",
   "ui.vbide.themes.groupCustom": "사용자 지정 테마",

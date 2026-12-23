@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "सक्रिय इंडेंट गाइड",
   "ui.vbide.themes.color.lineHighlight": "वर्तमान पंक्ति",
   "ui.vbide.themes.color.lineNumber": "पंक्ति संख्या",
+  "ui.vbide.themes.color.codeLens": "CodeLens / संदर्भ",
   "ui.vbide.themes.color.selection": "चयन",
   "ui.vbide.themes.delete": "हटाएँ",
   "ui.vbide.themes.groupCustom": "कस्टम थीम",

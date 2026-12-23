@@ -43,6 +43,7 @@ try {
   monokai.tokens.comment.italic = true;
   monokai.colors.breakpoint = "#ff00aa";
   monokai.colors.executionLine = "#00ff88";
+  monokai.colors.codeLens = "#77ccff";
   monokai.colors.indentGuide = "#334455";
   monokai.colors.indentGuideActive = "#88aacc";
 
@@ -54,14 +55,17 @@ try {
   assert.equal(reloaded.tokens.comment.italic, true);
   assert.equal(reloaded.colors.breakpoint, "#ff00aa");
   assert.equal(reloaded.colors.executionLine, "#00ff88");
+  assert.equal(reloaded.colors.codeLens, "#77ccff");
 
   const editorData = mod.customThemeEditorData(reloaded);
   assert.equal(editorData.base, "vs-dark");
   assert.equal(editorData.rules.find((r) => r.token === "keyword")?.fontStyle, "bold");
+  assert.equal(editorData.colors["editorCodeLens.foreground"], "#77ccff");
   assert.equal(editorData.colors["editorIndentGuide.background1"], "#334455");
   assert.equal(editorData.colors["editorIndentGuide.activeBackground1"], "#88aacc");
 
   const cssVars = mod.customThemeCssVariables(reloaded);
+  assert.equal(cssVars["--vscode-editorCodeLens-foreground"], "#77ccff");
   assert.equal(cssVars["--xl-breakpoint-color"], "#ff00aa");
   assert.match(cssVars["--xl-execution-line-bg"], /^rgba\(0, 255, 136,/);
   console.log(

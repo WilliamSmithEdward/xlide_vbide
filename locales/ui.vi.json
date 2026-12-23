@@ -642,6 +642,7 @@
   "ui.vbide.themes.color.background": "Nền",
   "ui.vbide.themes.color.foreground": "Tiền cảnh",
   "ui.vbide.themes.color.lineNumber": "Số dòng",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Tham chiếu",
   "ui.vbide.themes.color.cursor": "Con trỏ",
   "ui.vbide.themes.color.selection": "Vùng chọn",
   "ui.vbide.themes.color.lineHighlight": "Dòng hiện tại",

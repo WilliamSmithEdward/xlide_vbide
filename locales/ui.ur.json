@@ -550,6 +550,7 @@
   "ui.vbide.themes.color.background": "پس منظر",
   "ui.vbide.themes.color.foreground": "پیش منظر",
   "ui.vbide.themes.color.lineNumber": "سطر نمبر",
+  "ui.vbide.themes.color.codeLens": "CodeLens / حوالہ جات",
   "ui.vbide.themes.color.cursor": "کرسر",
   "ui.vbide.themes.color.selection": "انتخاب",
   "ui.vbide.themes.color.lineHighlight": "موجودہ سطر",

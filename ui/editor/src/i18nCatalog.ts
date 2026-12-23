@@ -686,6 +686,7 @@ export const CANONICAL_VBIDE_UI_MESSAGES: Readonly<Record<string, string>> = {
   "ui.vbide.themes.color.background": "Background",
   "ui.vbide.themes.color.foreground": "Foreground",
   "ui.vbide.themes.color.lineNumber": "Line numbers",
+  "ui.vbide.themes.color.codeLens": "CodeLens / References",
   "ui.vbide.themes.color.cursor": "Caret",
   "ui.vbide.themes.color.selection": "Selection",
   "ui.vbide.themes.color.lineHighlight": "Current line",

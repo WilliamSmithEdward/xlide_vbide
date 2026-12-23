@@ -642,6 +642,7 @@
   "ui.vbide.themes.color.background": "Фон",
   "ui.vbide.themes.color.foreground": "Передний план",
   "ui.vbide.themes.color.lineNumber": "Номера строк",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Ссылки",
   "ui.vbide.themes.color.cursor": "Курсор",
   "ui.vbide.themes.color.selection": "Выделение",
   "ui.vbide.themes.color.lineHighlight": "Текущая строка",

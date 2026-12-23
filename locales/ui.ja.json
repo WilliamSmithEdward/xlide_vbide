@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "アクティブなインデント ガイド",
   "ui.vbide.themes.color.lineHighlight": "現在の行",
   "ui.vbide.themes.color.lineNumber": "行番号",
+  "ui.vbide.themes.color.codeLens": "CodeLens / 参照数",
   "ui.vbide.themes.color.selection": "選択範囲",
   "ui.vbide.themes.delete": "削除",
   "ui.vbide.themes.groupCustom": "カスタム テーマ",

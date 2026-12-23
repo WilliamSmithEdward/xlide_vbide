@@ -38,11 +38,12 @@ export const CUSTOM_TOKEN_KEYS = [
 
 export type CustomTokenKey = (typeof CUSTOM_TOKEN_KEYS)[number];
 
-/** The 10 granular editor/debug/indent color roles exposed in the Theme Editor (#473). */
+/** The 11 granular editor/debug/indent color roles exposed in the Theme Editor (#473, #509). */
 export const CUSTOM_COLOR_KEYS = [
   "background",
   "foreground",
   "lineNumber",
+  "codeLens",
   "cursor",
   "selection",
   "lineHighlight",
@@ -84,6 +85,7 @@ const DEFAULT_DARK_DRAFT: ResolvedThemeDraft = {
     background: "#1e1e1e",
     foreground: "#d4d4d4",
     lineNumber: "#6e7681",
+    codeLens: "#9d9d9d",
     cursor: "#d4d4d4",
     selection: "#264f78",
     lineHighlight: "#242424",
@@ -115,6 +117,7 @@ const DEFAULT_LIGHT_DRAFT: ResolvedThemeDraft = {
     background: "#ffffff",
     foreground: "#1b1b1f",
     lineNumber: "#6b6b75",
+    codeLens: "#5c5c66",
     cursor: "#1b1b1f",
     selection: "#add6ff",
     lineHighlight: "#f3f3f5",
@@ -335,6 +338,10 @@ export function resolveThemeDraft(
         lineNumber: normalizeHexColor(
           editor.colors["editorLineNumber.foreground"],
           fallback.colors.lineNumber,
+        ),
+        codeLens: normalizeHexColor(
+          editor.colors["editorCodeLens.foreground"],
+          fallback.colors.codeLens,
         ),
         cursor: normalizeHexColor(editor.colors["editorCursor.foreground"], fallback.colors.cursor),
         selection: normalizeHexColor(
@@ -558,6 +565,7 @@ export function customThemeEditorData(draft: ResolvedThemeDraft): {
       "editorGutter.background": draft.colors.background,
       "editorLineNumber.foreground": draft.colors.lineNumber,
       "editorLineNumber.activeForeground": draft.colors.foreground,
+      "editorCodeLens.foreground": draft.colors.codeLens,
       "editorCursor.foreground": draft.colors.cursor,
       "editor.selectionBackground": draft.colors.selection,
       "editor.lineHighlightBackground": draft.colors.lineHighlight,
@@ -579,6 +587,7 @@ export function customThemeCssVariables(draft: ResolvedThemeDraft): Record<strin
     "--vscode-editor-background": draft.colors.background,
     "--vscode-editor-foreground": draft.colors.foreground,
     "--vscode-editorLineNumber-foreground": draft.colors.lineNumber,
+    "--vscode-editorCodeLens-foreground": draft.colors.codeLens,
     "--xl-editor-bg": draft.colors.background,
     "--xl-execution-line-bg": hexToRgba(draft.colors.executionLine, bgIsLight ? 0.28 : 0.2),
     "--xl-breakpoint-color": draft.colors.breakpoint,

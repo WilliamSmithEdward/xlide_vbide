@@ -642,6 +642,7 @@
   "ui.vbide.themes.color.background": "Latar belakang",
   "ui.vbide.themes.color.foreground": "Latar depan",
   "ui.vbide.themes.color.lineNumber": "Nomor baris",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Referensi",
   "ui.vbide.themes.color.cursor": "Kursor",
   "ui.vbide.themes.color.selection": "Pilihan",
   "ui.vbide.themes.color.lineHighlight": "Baris saat ini",

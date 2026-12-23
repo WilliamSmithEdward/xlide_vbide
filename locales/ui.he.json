@@ -550,6 +550,7 @@
   "ui.vbide.themes.color.background": "רקע",
   "ui.vbide.themes.color.foreground": "חזית",
   "ui.vbide.themes.color.lineNumber": "מספרי שורות",
+  "ui.vbide.themes.color.codeLens": "CodeLens / הפניות",
   "ui.vbide.themes.color.cursor": "סמן",
   "ui.vbide.themes.color.selection": "בחירה",
   "ui.vbide.themes.color.lineHighlight": "שורה נוכחית",

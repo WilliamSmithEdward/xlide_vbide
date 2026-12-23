@@ -550,6 +550,7 @@
   "ui.vbide.themes.color.background": "Hintergrund",
   "ui.vbide.themes.color.foreground": "Vordergrund",
   "ui.vbide.themes.color.lineNumber": "Zeilennummern",
+  "ui.vbide.themes.color.codeLens": "CodeLens / Verweise",
   "ui.vbide.themes.color.cursor": "Cursor",
   "ui.vbide.themes.color.selection": "Auswahl",
   "ui.vbide.themes.color.lineHighlight": "Aktuelle Zeile",

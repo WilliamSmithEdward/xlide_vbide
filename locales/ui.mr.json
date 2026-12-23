@@ -526,6 +526,7 @@
   "ui.vbide.themes.color.indentGuideActive": "सक्रिय इंडेंट मार्गदर्शिका",
   "ui.vbide.themes.color.lineHighlight": "सध्याची ओळ",
   "ui.vbide.themes.color.lineNumber": "ओळ क्रमांक",
+  "ui.vbide.themes.color.codeLens": "CodeLens / संदर्भ",
   "ui.vbide.themes.color.selection": "निवड",
   "ui.vbide.themes.delete": "हटवा",
   "ui.vbide.themes.groupCustom": "कस्टम थीम्स",
